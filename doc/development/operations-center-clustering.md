@@ -195,6 +195,9 @@ Rules:
 * An endpoint that changes data on the receiving member only must be added to
   `memberLocalPaths`. Examples are the local configuration and the join of a
   member. The match is on the exact path.
+* A `POST` that only reads, for example the support bundle, may be added to
+  `memberLocalPaths` too. It must not return state from the memory of the
+  leader.
 * A `GET` that returns state from the memory of the leader must call
   `forward.toLeader`.
 * An endpoint that reads or writes files stored on one member must call
