@@ -14,6 +14,7 @@ Metrics </reference/metrics>
 High availability </reference/high-availability>
 Server </reference/server>
 Settings </reference/settings>
+Support bundle </reference/support-bundle>
 Token </reference/token>
 Update </reference/update>
 Update channel </reference/channel>
