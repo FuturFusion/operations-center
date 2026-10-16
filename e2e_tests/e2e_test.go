@@ -107,7 +107,7 @@ func TestE2E_StableServers(t *testing.T) {
 		{
 			name:       "create_cluster",
 			standalone: names,
-			run:        createAndAssertCluster("stable", names),
+			run:        createClusterAndSupportBundle(names),
 		},
 		{
 			name:    "cluster_rolling_reboot",
