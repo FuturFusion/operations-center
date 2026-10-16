@@ -48,7 +48,7 @@ linters:
             - "!$test"
             - "**/internal/provisioning/*.go"
             - "**/internal/provisioning/{channel,cluster,cluster_template,server,token,update}/*.go"
-            - "**/internal/{image,inventory,system,warning}/*.go"
+            - "**/internal/{image,inventory,supportbundle,system,warning}/*.go"
             - "**/internal/domain/*.go"
             - "**/shared/api/*.go"
             - "**/shared/api/*/*.go"
@@ -253,7 +253,7 @@ linters:
       - linters:
           - forbidigo
         text: "Pure packages must"
-        path-except: '^(internal/(provisioning|image|inventory|system|warning|domain)/[^/]+\.go|internal/provisioning/(channel|cluster|cluster_template|server|token|update)/[^/]+\.go|shared/api/.*\.go)$'
+        path-except: '^(internal/(provisioning|image|inventory|supportbundle|system|warning|domain)/[^/]+\.go|internal/provisioning/(channel|cluster|cluster_template|server|token|update)/[^/]+\.go|shared/api/.*\.go)$'
       - linters:
           - forbidigo
         text: "Pure packages must"

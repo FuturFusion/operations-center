@@ -117,6 +117,11 @@ runtime:
 
 - `runtime`
 
+supportbundle:
+
+- `supportbundle.support_bundle_client_port`
+- `supportbundle.support_bundle_service`
+
 system:
 
 - `system.acme_port`
