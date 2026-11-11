@@ -25,6 +25,7 @@ CLI
 config
 cowsql
 CPUs
+CWE
 dbx
 DCO
 DHCP
@@ -60,6 +61,7 @@ IPv
 iSCSI
 js
 JSON
+JSONL
 KEK
 Keychain
 keychain
@@ -111,6 +113,7 @@ Resync
 retryable
 rollout
 ROMs
+SARIF
 scriptlet
 semver
 SHA
