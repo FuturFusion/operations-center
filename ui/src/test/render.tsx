@@ -4,9 +4,9 @@ import {
   QueryClientProvider,
   QueryKey,
 } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect } from "vitest";
 import Notification from "components/Notification";
 import { AuthProvider } from "context/authProvider";
@@ -17,6 +17,8 @@ import { Settings } from "types/server";
 interface Options {
   // Initial URL of the router.
   route?: string;
+  // Route patterns rendering the UI, other URLs render nothing.
+  path?: string | string[];
   // Merged into the default settings, which describe an OIDC login. With null, they are fetched.
   settings?: Partial<Settings> | null;
   // Data preloaded into the query cache.
@@ -58,21 +60,40 @@ export const renderWithProviders = (
 
   const user = userEvent.setup();
 
+  const paths = [options.path ?? "*"].flat();
+  const router = createMemoryRouter(
+    [
+      ...paths.map((path) => ({ path, element: ui })),
+      { path: "*", element: null },
+    ],
+    { initialEntries: [options.route ?? "/ui"] },
+  );
+
   const result = render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={[options.route ?? "/ui"]}>
-          <NotificationProvider>
-            {ui}
-            {options.notifications !== false && <Notification />}
-          </NotificationProvider>
-        </MemoryRouter>
+        <NotificationProvider>
+          <RouterProvider router={router} />
+          {options.notifications !== false && <Notification />}
+        </NotificationProvider>
       </AuthProvider>
     </QueryClientProvider>,
   );
 
-  return { ...result, queryClient, user };
+  // pathname returns the current pathname of the router.
+  return {
+    ...result,
+    queryClient,
+    user,
+    pathname: () => router.state.location.pathname,
+  };
 };
+
+// rowValue returns the value shown next to the given header.
+export const rowValue = (
+  header: string,
+  container: HTMLElement = document.body,
+) => within(container).getByText(header).nextElementSibling?.textContent;
 
 // Spelled out instead of reusing notificationVariant, so a broken mapping fails the tests.
 const toastClass: Record<NotificationType, string> = {
