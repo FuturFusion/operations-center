@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import UpdateList from "pages/UpdateList";
-import { mockFetch, ok } from "test/fetch";
-import { renderWithProviders } from "test/render";
+import { apiError, mockFetch, ok } from "test/fetch";
+import { expectToast, renderWithProviders } from "test/render";
 
 const deleteUpdates = "DELETE /1.0/provisioning/updates";
 
@@ -24,7 +24,8 @@ test("cleanup without force keeps protected updates", async () => {
     [deleteUpdates]: ok(),
     "GET /1.0/provisioning/updates": ok([]),
   });
-  const { user } = renderList();
+  const { user, queryClient } = renderList();
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
   const dialog = await openCleanup(user);
   expect(
@@ -34,7 +35,9 @@ test("cleanup without force keeps protected updates", async () => {
   ).not.toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Clean up" }));
 
-  await waitFor(() => expect(api.calls(deleteUpdates)).toHaveLength(1));
+  await expectToast("Updates cleanup performed successfully", "success");
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["updates"] });
+  expect(api.calls(deleteUpdates)).toHaveLength(1);
   expect(api.calls(deleteUpdates)[0].url).toBe(
     "/1.0/provisioning/updates?force=false",
   );
@@ -58,6 +61,16 @@ test("cleanup with force removes all updates", async () => {
   expect(api.calls(deleteUpdates)[0].url).toBe(
     "/1.0/provisioning/updates?force=true",
   );
+});
+
+test("reports a failed cleanup", async () => {
+  mockFetch({ [deleteUpdates]: apiError(500, "Cleanup failed") });
+  const { user } = renderList();
+
+  const dialog = await openCleanup(user);
+  await user.click(within(dialog).getByRole("button", { name: "Clean up" }));
+
+  await expectToast("Cleanup failed", "error");
 });
 
 test("closing the cleanup dialog resets force", async () => {
