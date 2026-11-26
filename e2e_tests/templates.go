@@ -37,6 +37,7 @@ metrics_enabled: true
 metrics_components:
   - runtime
   - api
+  - daemon.task
 `)
 
 	operationsCenterSeedTemplate = []byte(`{
