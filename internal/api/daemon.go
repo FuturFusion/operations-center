@@ -1985,15 +1985,16 @@ func (d *Daemon) leaderOnly(name string, f task.Func) task.Func {
 }
 
 // leaderTask returns the leader task named after component. It runs f every interval. f logs its errors itself.
-func (d *Daemon) leaderTask(component logger.Component, interval time.Duration, stopDeadline time.Duration, f func(context.Context) error, opts ...task.EveryOption) clusteringSvc.LeaderTask {
+func (d *Daemon) leaderTask(component taskComponent, interval time.Duration, stopDeadline time.Duration, f func(context.Context) error, opts ...task.EveryOption) clusteringSvc.LeaderTask {
 	name := taskName(component)
+	startTask := task.New(d.leaderOnly(name, componentTask(component, f)), task.Every(interval, opts...), stopDeadline)
 
-	return clusteringSvc.LeaderTask{Name: name, Start: task.New(d.leaderOnly(name, componentTask(component, f)), task.Every(interval, opts...), stopDeadline)}
+	return clusteringSvc.LeaderTask{Name: name, Start: trackedTask(component, interval, startTask)}
 }
 
 // taskName returns the name of the leader task logging as component.
-func taskName(component logger.Component) string {
-	return strings.TrimPrefix(string(component), "daemon.task.")
+func taskName(component taskComponent) string {
+	return strings.TrimPrefix(string(component.log), "daemon.task.")
 }
 
 // localMemberName returns the name of this cluster member, or its cluster address if the name can't be looked up.
@@ -2785,7 +2786,7 @@ func attachedSecureBootMediaIDs(ctx context.Context, serverSvc provisioning.Serv
 }
 
 func (d *Daemon) backgroundPollingTask(
-	component logger.Component,
+	component taskComponent,
 	serverSvc provisioning.ServerService,
 	stateDescription string,
 	serverFilter provisioning.ServerFilter,
