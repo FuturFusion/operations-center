@@ -93,7 +93,7 @@ See [system settings](settings.md) for details.
 | :---          | :---                                                                  | :---               |
 | `runtime`     | Go runtime, process, build information and the metrics handler        | yes                |
 | `api`         | Count, server errors, aborted responses and duration of HTTP requests | yes                |
-| `daemon.task` | Errors, duration, last success and interval of the background tasks   | no                 |
+| `daemon.task` | Errors, duration, last success and interval of the background tasks   | yes                |
 
 The defaults apply to new installations. Operations Center saves the list of
 enabled components in its configuration file. An upgrade keeps the saved list.
@@ -156,8 +156,8 @@ refresh of the updates or the polling of the servers. These metrics record
 scheduled background task runs. Each background task has its own component
 `daemon.task.<name>`. See [Metrics components](settings.md#metrics-components)
 for the complete list.
-The component is disabled by default. Add `daemon.task` to
-`metrics_components` to enable the metrics of all background tasks.
+The component is enabled by default. Remove `daemon.task` from
+`metrics_components` to disable the metrics of all background tasks.
 
 | Metric                                                  | Type      | Labels              | Description                          |
 | :---                                                    | :---      | :---                | :---                                 |

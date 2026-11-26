@@ -1719,7 +1719,7 @@ func TestSystemService_UpdateSettingsConfig(t *testing.T) {
 					SettingsLocalPut: systemapi.SettingsLocalPut{
 						LogLevel:          "",
 						MetricsEnabled:    true,
-						MetricsComponents: []string{"runtime", "api"},
+						MetricsComponents: []string{"runtime", "api", "daemon.task"},
 					},
 				},
 			},
