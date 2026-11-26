@@ -81,6 +81,7 @@ settings:
   metrics_components:
     - runtime
     - api
+    - daemon.task
 
 updates:
   # URL of the server providing updates for incus-os.
