@@ -1984,11 +1984,11 @@ func (d *Daemon) leaderOnly(name string, f task.Func) task.Func {
 	}
 }
 
-// leaderTask returns the leader task named after component.
-func (d *Daemon) leaderTask(component logger.Component, f task.Func, schedule task.Schedule, stopDeadline time.Duration) clusteringSvc.LeaderTask {
+// leaderTask returns the leader task named after component. It runs f every interval. f logs its errors itself.
+func (d *Daemon) leaderTask(component logger.Component, interval time.Duration, stopDeadline time.Duration, f func(context.Context) error, opts ...task.EveryOption) clusteringSvc.LeaderTask {
 	name := taskName(component)
 
-	return clusteringSvc.LeaderTask{Name: name, Start: task.New(d.leaderOnly(name, f), schedule, stopDeadline)}
+	return clusteringSvc.LeaderTask{Name: name, Start: task.New(d.leaderOnly(name, componentTask(component, f)), task.Every(interval, opts...), stopDeadline)}
 }
 
 // taskName returns the name of the leader task logging as component.
@@ -2137,22 +2137,24 @@ func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher 
 		return []task.TaskFunc{}
 	}
 
-	// Start background task to prune the cache of generated seed images.
-	pruneSeedImageCacheTask := componentTask(componentTaskPruneSeedImageCache, func(ctx context.Context) {
+	// Background task to prune the cache of generated seed images.
+	pruneSeedImageCacheTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Seed image cache prune triggered")
 
 		err := imageFlasher.PruneCache(ctx, config.SeedImageCacheTTL)
 		if err != nil {
 			slog.WarnContext(ctx, "Seed image cache prune failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "Seed image cache prune completed")
-	})
 
-	// Start background task to prune the generated secure boot enrollment media.
-	pruneSecureBootMediaTask := func(ctx context.Context) {
+		return nil
+	}
+
+	// Background task to prune the generated secure boot enrollment media.
+	pruneSecureBootMediaTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Secure boot enrollment media prune triggered")
 
 		// A media, that a deployment has attached to a BMC, is kept: the BMC
@@ -2162,22 +2164,24 @@ func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher 
 		if err != nil {
 			slog.WarnContext(ctx, "Secure boot enrollment media prune failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		err = secureBootMedia.Prune(ctx, config.SecureBootMediaCacheTTL, inUse)
 		if err != nil {
 			slog.WarnContext(ctx, "Secure boot enrollment media prune failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "Secure boot enrollment media prune completed")
+
+		return nil
 	}
 
 	return []task.TaskFunc{
-		task.New(pruneSeedImageCacheTask, task.Every(config.SeedImageCachePruneInterval), 10*time.Second),
-		task.New(pruneSecureBootMediaTask, task.Every(config.SecureBootMediaPruneInterval), 10*time.Second),
+		memberTask(componentTaskPruneSeedImageCache, config.SeedImageCachePruneInterval, 10*time.Second, pruneSeedImageCacheTask),
+		memberTask(componentTaskPruneSecureBootMedia, config.SecureBootMediaPruneInterval, 10*time.Second, pruneSecureBootMediaTask),
 	}
 }
 
@@ -2242,10 +2246,10 @@ func (d *Daemon) backgroundTasks(
 		}, 30*time.Second)
 	}
 
-	// Start background task to refresh updates from the sources.
-	refreshUpdatesFromSourcesTask := componentTask(componentTaskRefreshUpdates, func(ctx context.Context) {
+	// Background task to refresh updates from the sources.
+	refreshUpdatesFromSourcesTask := func(ctx context.Context) error {
 		if !delayFirstUpdates(ctx) {
-			return
+			return nil
 		}
 
 		slog.InfoContext(ctx, "Refresh updates triggered")
@@ -2259,7 +2263,7 @@ func (d *Daemon) backgroundTasks(
 			warningSvc.RemoveStale(ctx, scope, nil)
 			slog.InfoContext(ctx, "Refresh updates completed without download, no update source configured")
 
-			return
+			return nil
 		}
 
 		if err != nil {
@@ -2273,13 +2277,15 @@ func (d *Daemon) backgroundTasks(
 				),
 			)
 
-			return
+			return err
 		}
 
 		warningSvc.RemoveStale(ctx, scope, nil)
 
 		slog.InfoContext(ctx, "Refresh updates completed")
-	})
+
+		return nil
+	}
 
 	var updateSourceOptions []task.EveryOption
 	if config.SourcePollSkipFirst() {
@@ -2295,10 +2301,10 @@ func (d *Daemon) backgroundTasks(
 		}, 10*time.Minute)
 	}
 
-	// Start background task to refresh images from the sources.
-	refreshImageSourcesTask := componentTask(componentTaskRefreshImageSources, func(ctx context.Context) {
+	// Background task to refresh images from the sources.
+	refreshImageSourcesTask := func(ctx context.Context) error {
 		if !delayFirstImageSourcesRefresh(ctx) {
-			return
+			return nil
 		}
 
 		slog.InfoContext(ctx, "Refresh image sources triggered")
@@ -2319,16 +2325,18 @@ func (d *Daemon) backgroundTasks(
 				),
 			)
 
-			return
+			return err
 		}
 
 		warningSvc.RemoveStale(ctx, scope, nil)
 
 		slog.InfoContext(ctx, "Refresh image sources completed")
-	})
 
-	// Start background task for cluster update control loop.
-	clusterUpdateControlLoop := componentTask(componentTaskClusterUpdate, func(ctx context.Context) {
+		return nil
+	}
+
+	// Background task for cluster update control loop.
+	clusterUpdateControlLoop := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Cluster update control loop triggered")
 		err := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
 		if err != nil {
@@ -2339,16 +2347,18 @@ func (d *Daemon) backgroundTasks(
 
 			logCtx(ctx, "Cluster update control loop failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "Cluster update control loop completed")
-	})
+
+		return nil
+	}
 
 	// runServerDeploymentControlLoop advances the automated deployments. A name
 	// restricts it to a single server, so an event, that satisfies a wait
 	// condition, resolves within seconds instead of on the next tick.
-	runServerDeploymentControlLoop := func(ctx context.Context, trigger string, name *string) {
+	runServerDeploymentControlLoop := func(ctx context.Context, trigger string, name *string) error {
 		slog.DebugContext(ctx, "Server deployment control loop triggered", slog.String("trigger", trigger), slog.String("server", ptr.From(name)))
 
 		err := serverSvc.DeploymentControlLoop(ctx, name)
@@ -2360,15 +2370,17 @@ func (d *Daemon) backgroundTasks(
 
 			logCtx(ctx, "Server deployment control loop failed", logger.Err(err), slog.String("trigger", trigger), slog.String("server", ptr.From(name)))
 
-			return
+			return err
 		}
 
 		slog.DebugContext(ctx, "Server deployment control loop completed", slog.String("trigger", trigger), slog.String("server", ptr.From(name)))
+
+		return nil
 	}
 
-	serverDeploymentControlLoopTask := componentTask(componentTaskServerDeployment, func(ctx context.Context) {
-		runServerDeploymentControlLoop(ctx, "tick", nil)
-	})
+	serverDeploymentControlLoopTask := func(ctx context.Context) error {
+		return runServerDeploymentControlLoop(ctx, "tick", nil)
+	}
 
 	// Trigger the server deployment control loop from the virtual media events,
 	// so attaching and detaching the installation media resolves promptly.
@@ -2389,7 +2401,8 @@ func (d *Daemon) backgroundTasks(
 				return
 			}
 
-			runServerDeploymentControlLoop(leaderCtx, "virtual media", &name)
+			// runServerDeploymentControlLoop already logs failures.
+			_ = runServerDeploymentControlLoop(leaderCtx, "virtual media", &name)
 		}()
 	})
 
@@ -2411,7 +2424,8 @@ func (d *Daemon) backgroundTasks(
 		go func() {
 			defer done()
 
-			runServerDeploymentControlLoop(leaderCtx, "server lifecycle", &name)
+			// runServerDeploymentControlLoop already logs failures.
+			_ = runServerDeploymentControlLoop(leaderCtx, "server lifecycle", &name)
 		}()
 
 		// The cluster update loop gets its own term context, since the deployment loop ends leaderCtx when it is done.
@@ -2437,8 +2451,8 @@ func (d *Daemon) backgroundTasks(
 		slog.InfoContext(ctx, "Server lifecycle event completed", slog.String("server", slm.Server), slog.String("cluster", ptr.From(slm.Cluster)), slog.String("update_state", slm.ServerUpdateState.String()))
 	})
 
-	// Start background task to test connectivity and update configuration with servers in ready state.
-	pollReadyServersTask := componentTask(componentTaskPollReadyServers, func(ctx context.Context) {
+	// Background task to test connectivity and update configuration with servers in ready state.
+	pollReadyServersTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Connectivity test for ready servers triggered")
 
 		// Within the first connectivityInterval of the hour, we also update the configuration.
@@ -2454,14 +2468,16 @@ func (d *Daemon) backgroundTasks(
 
 			logCtx(ctx, "Connectivity test for some servers failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "Connectivity test for ready servers completed")
-	})
 
-	// Start background task to refresh inventory through polling.
-	refreshInventoryTask := componentTask(componentTaskRefreshInventory, func(ctx context.Context) {
+		return nil
+	}
+
+	// Background task to refresh inventory through polling.
+	refreshInventoryTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Inventory update triggered")
 		err := clusterSvc.ResyncInventory(ctx)
 		if err != nil {
@@ -2472,14 +2488,16 @@ func (d *Daemon) backgroundTasks(
 
 			logCtx(ctx, "Inventory update failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "Inventory update completed")
-	})
 
-	// Start background task to refresh BMC data.
-	refreshBMCDataTask := componentTask(componentTaskRefreshBMCData, func(ctx context.Context) {
+		return nil
+	}
+
+	// Background task to refresh BMC data.
+	refreshBMCDataTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "BMC data resync triggered")
 		err := serverSvc.ResyncBMCData(ctx)
 		if err != nil {
@@ -2490,14 +2508,16 @@ func (d *Daemon) backgroundTasks(
 
 			logCtx(ctx, "BMC data resync failed", logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "BMC data resync completed")
-	})
 
-	// Start background task to renew ACME server certificate.
-	renewACMEServerCertificateTask := componentTask(componentTaskRenewACMECertificate, func(ctx context.Context) {
+		return nil
+	}
+
+	// Background task to renew ACME server certificate.
+	renewACMEServerCertificateTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "ACME server certificate renewal triggered")
 
 		scope := warning.ScopeACMECertificateUpdate
@@ -2513,26 +2533,30 @@ func (d *Daemon) backgroundTasks(
 					"ACME server certificate renewal task failed",
 				),
 			)
-			return
+			return err
 		}
 
 		warningSvc.RemoveStale(ctx, scope, nil)
 
 		if !changed {
 			slog.InfoContext(ctx, "ACME server certificate renewal completed, no change")
-			return
+			return nil
 		}
 
 		slog.InfoContext(ctx, "ACME server certificate renewal completed")
-	})
 
-	// Start background task to check certificate validity of server and cluster certificates.
-	certificatesValidityCheckTask := componentTask(componentTaskCertificatesValidityCheck, func(ctx context.Context) {
+		return nil
+	}
+
+	// Background task to check certificate validity of server and cluster certificates.
+	certificatesValidityCheckTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Certificates validity check triggered")
 
-		clusters, err := clusterSvc.GetAll(ctx)
-		if err != nil {
-			slog.ErrorContext(ctx, "Failed to get clusters during certificates validity check", logger.Err(err))
+		// An expiring or invalid certificate creates a warning. Only a failure to
+		// get the clusters or the servers fails the run.
+		clusters, clustersErr := clusterSvc.GetAll(ctx)
+		if clustersErr != nil {
+			slog.ErrorContext(ctx, "Failed to get clusters during certificates validity check", logger.Err(clustersErr))
 		}
 
 		warnings := warning.Warnings{}
@@ -2568,9 +2592,9 @@ func (d *Daemon) backgroundTasks(
 			warningSvc.Emit(ctx, w)
 		}
 
-		servers, err := serverSvc.GetAll(ctx)
-		if err != nil {
-			slog.ErrorContext(ctx, "Failed to get servers during certificates validity check", logger.Err(err))
+		servers, serversErr := serverSvc.GetAll(ctx)
+		if serversErr != nil {
+			slog.ErrorContext(ctx, "Failed to get servers during certificates validity check", logger.Err(serversErr))
 		}
 
 		acmeCfg := config.GetSecurity().ACME
@@ -2623,21 +2647,23 @@ func (d *Daemon) backgroundTasks(
 		}
 
 		slog.InfoContext(ctx, "Certificates validity check completed")
-	})
 
-	refreshUpdatesTask := d.leaderTask(componentTaskRefreshUpdates, refreshUpdatesFromSourcesTask, task.Every(config.UpdatesSourcePollInterval, updateSourceOptions...), 60*time.Second)
+		return errors.Join(clustersErr, serversErr)
+	}
+
+	refreshUpdatesTask := d.leaderTask(componentTaskRefreshUpdates, config.UpdatesSourcePollInterval, 60*time.Second, refreshUpdatesFromSourcesTask, updateSourceOptions...)
 	refreshUpdatesTask.BeforeStart = pruneUpdates
 
 	return []clusteringSvc.LeaderTask{
 		refreshUpdatesTask,
-		d.leaderTask(componentTaskRefreshImageSources, refreshImageSourcesTask, task.Every(config.ImageSourcePollInterval), 60*time.Second),
-		d.leaderTask(componentTaskClusterUpdate, clusterUpdateControlLoop, task.Every(config.PendingServerPollInterval), 5*time.Second),
-		d.leaderTask(componentTaskServerDeployment, serverDeploymentControlLoopTask, task.Every(config.ServerDeploymentControlLoopInterval), 5*time.Second),
-		d.leaderTask(componentTaskPollReadyServers, pollReadyServersTask, task.Every(config.ConnectivityCheckInterval), 1*time.Second),
-		d.leaderTask(componentTaskRefreshInventory, refreshInventoryTask, task.Every(config.InventoryUpdateInterval), 10*time.Second),
-		d.leaderTask(componentTaskRefreshBMCData, refreshBMCDataTask, task.Every(config.BMCDataResyncInterval), 10*time.Second),
-		d.leaderTask(componentTaskRenewACMECertificate, renewACMEServerCertificateTask, task.Every(config.ACMEServerCertificateRenewInterval), 10*time.Second),
-		d.leaderTask(componentTaskCertificatesValidityCheck, certificatesValidityCheckTask, task.Every(config.CertificatesValidityCheckInterval), 10*time.Second),
+		d.leaderTask(componentTaskRefreshImageSources, config.ImageSourcePollInterval, 60*time.Second, refreshImageSourcesTask),
+		d.leaderTask(componentTaskClusterUpdate, config.PendingServerPollInterval, 5*time.Second, clusterUpdateControlLoop),
+		d.leaderTask(componentTaskServerDeployment, config.ServerDeploymentControlLoopInterval, 5*time.Second, serverDeploymentControlLoopTask),
+		d.leaderTask(componentTaskPollReadyServers, config.ConnectivityCheckInterval, 1*time.Second, pollReadyServersTask),
+		d.leaderTask(componentTaskRefreshInventory, config.InventoryUpdateInterval, 10*time.Second, refreshInventoryTask),
+		d.leaderTask(componentTaskRefreshBMCData, config.BMCDataResyncInterval, 10*time.Second, refreshBMCDataTask),
+		d.leaderTask(componentTaskRenewACMECertificate, config.ACMEServerCertificateRenewInterval, 10*time.Second, renewACMEServerCertificateTask),
+		d.leaderTask(componentTaskCertificatesValidityCheck, config.CertificatesValidityCheckInterval, 10*time.Second, certificatesValidityCheckTask),
 
 		// Start background task to poll servers in pending state to become available.
 		d.backgroundPollingTask(
@@ -2766,7 +2792,7 @@ func (d *Daemon) backgroundPollingTask(
 	updateServerConfiguration bool,
 	interval time.Duration,
 ) clusteringSvc.LeaderTask {
-	backgroundTask := componentTask(component, func(ctx context.Context) {
+	backgroundTask := func(ctx context.Context) error {
 		slog.InfoContext(ctx, "Polling servers triggered", slog.String("state_description", stateDescription))
 		err := serverSvc.PollServers(ctx, serverFilter, updateServerConfiguration)
 		if err != nil {
@@ -2777,13 +2803,15 @@ func (d *Daemon) backgroundPollingTask(
 
 			logCtx(ctx, "Polling servers failed", slog.String("state_description", stateDescription), logger.Err(err))
 
-			return
+			return err
 		}
 
 		slog.InfoContext(ctx, "Polling servers completed", slog.String("state_description", stateDescription))
-	})
 
-	return d.leaderTask(component, backgroundTask, task.Every(interval), time.Second)
+		return nil
+	}
+
+	return d.leaderTask(component, interval, time.Second, backgroundTask)
 }
 
 func (d *Daemon) setupSocketListener(ctx context.Context) error {
