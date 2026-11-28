@@ -219,7 +219,7 @@ func (d *dbtxWrapper) QueryRowContext(ctx context.Context, query string, args ..
 type startingAuthorizer struct{}
 
 func (startingAuthorizer) CheckPermission(context.Context, *authz.RequestDetails, authz.Object, authz.Entitlement) error {
-	return api.StatusErrorf(http.StatusTooEarly, "Daemon is still starting")
+	return api.StatusErrorf(http.StatusTooEarly, "Operations Center is still starting")
 }
 
 func NewDaemon(ctx context.Context, env environment) *Daemon {
@@ -893,6 +893,7 @@ func (d *Daemon) securityConfigReload(ctx context.Context, cfg apisystem.Securit
 		),
 	)
 
+	// Apply valid authers even on error so one broken setting does not block all clients.
 	d.authenticator.Replace(authn.New(authers))
 
 	authorizers := []authz.Authorizer{
@@ -1366,39 +1367,6 @@ func (d *Daemon) setupAPIRoutes(
 		registerOIDCHandlers(router, d.oidcVerifier)
 	}
 
-	isAuthenticationRequired := func(r *http.Request) bool {
-		// GET /1.0 signals the available authentication methods
-		if r.Method == http.MethodGet && r.URL.Path == "/1.0" {
-			return false
-		}
-
-		// POST /1.0/provisioning/servers is authenticated using a token.
-		if r.Method == http.MethodPost && r.URL.Path == "/1.0/provisioning/servers" {
-			return false
-		}
-
-		// PUT /1.0/provisioning/servers/:self is authenticated using the servers
-		// certificate.
-		if r.Method == http.MethodPut && r.URL.Path == "/1.0/provisioning/servers/:self" {
-			return false
-		}
-
-		// GET /1.0/provisioning/updates no authentication required to get updates.
-		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/1.0/provisioning/updates") {
-			return false
-		}
-
-		if r.Pattern == "GET /1.0/provisioning/tokens/{uuid}/seeds/{name}/{params...}" {
-			return false
-		}
-
-		if r.Pattern == "GET /1.0/provisioning/secure-boot-media/{filename}" {
-			return false
-		}
-
-		return true
-	}
-
 	isContentTypeCheckExempt := func(r *http.Request) bool {
 		// POST /1.0/images/incus requires multipart/form-data. It relies on the
 		// cross-origin check only.
@@ -1431,6 +1399,7 @@ func (d *Daemon) setupAPIRoutes(
 
 	authenticatorMiddleware := d.authenticator.Middleware(
 		authn.WithIsAuthenticationRequired(isAuthenticationRequired),
+		authn.WithIsAuthenticationReported(isAuthenticationReported),
 		authn.WithIsContentTypeCheckExempt(isContentTypeCheckExempt),
 	)
 
@@ -1492,6 +1461,43 @@ func (d *Daemon) setupAPIRoutes(
 	inventorySyncers := registerInventoryRoutes(db, clusterSvc, serverClientProvider, d.authorizer, inventoryRouter, inventoryInventoryAggregateSvc)
 
 	return serveMux, inventorySyncers, nil
+}
+
+func isAuthenticationRequired(r *http.Request) bool {
+	// GET /1.0 signals the available authentication methods
+	if r.Method == http.MethodGet && r.URL.Path == "/1.0" {
+		return false
+	}
+
+	// POST /1.0/provisioning/servers is authenticated using a token.
+	if r.Method == http.MethodPost && r.URL.Path == "/1.0/provisioning/servers" {
+		return false
+	}
+
+	// PUT /1.0/provisioning/servers/:self is authenticated using the servers
+	// certificate.
+	if r.Method == http.MethodPut && r.URL.Path == "/1.0/provisioning/servers/:self" {
+		return false
+	}
+
+	// GET /1.0/provisioning/updates no authentication required to get updates.
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/1.0/provisioning/updates") {
+		return false
+	}
+
+	if r.Pattern == "GET /1.0/provisioning/tokens/{uuid}/seeds/{name}/{params...}" {
+		return false
+	}
+
+	if r.Pattern == "GET /1.0/provisioning/secure-boot-media/{filename}" {
+		return false
+	}
+
+	return true
+}
+
+func isAuthenticationReported(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/1.0"
 }
 
 // Variables instead of constants, so tests can shorten the delays.
