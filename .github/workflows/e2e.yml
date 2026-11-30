@@ -72,7 +72,7 @@ jobs:
       # For PR runs, the default ref is the merge commit at label time.
       # A push after the label does not change the tested code.
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # Do not store the token on the persistent runner.
           persist-credentials: false
