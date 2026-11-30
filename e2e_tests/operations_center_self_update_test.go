@@ -338,7 +338,7 @@ func setupSelfUpdateCLI(ctx context.Context, t *testing.T, tmpDir string) string
 
 	oc := fmt.Sprintf("OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s", confDir, cpuArch)
 
-	mustRun(t, `%s remote add --accept-certificate %s https://%s/`, oc, selfUpdateRemoteName, net.JoinHostPort(address, "8443"))
+	addOperationsCenterRemote(ctx, t, oc, selfUpdateRemoteName, fmt.Sprintf("https://%s/", net.JoinHostPort(address, "8443")))
 	mustRun(t, `%s remote switch %s`, oc, selfUpdateRemoteName)
 
 	return oc
