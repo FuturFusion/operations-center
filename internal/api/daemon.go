@@ -1094,7 +1094,9 @@ func (d *Daemon) setupIncusImageService(db dbdriver.DBTX) (image.ImageIncusServi
 			imageRepoMiddleware.NewImageIncusFileRepoWithSlog(
 				imageFilesRepo,
 			),
-			simplestreams.New(),
+			imageAdapterMiddleware.NewSimplestreamsPortWithSlog(
+				simplestreams.New(),
+			),
 			image.WithFileTargets(
 				imageAdapterMiddleware.NewImageFileTargetPortWithSlog(
 					imagefiletarget.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
