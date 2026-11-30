@@ -2,12 +2,17 @@ package response
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
+
+// StatusClientClosedRequest is the non-standard status code 499 for a request
+// the client canceled before the response. The code is not a server error.
+const StatusClientClosedRequest = 499
 
 func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -18,7 +23,7 @@ func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc
 			next = middleware(next)
 		}
 
-		resp := next(r)
+		resp := clientClosedResponse(r.Context(), next(r))
 
 		logResponse(r.Context(), log, resp)
 
@@ -32,7 +37,7 @@ func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc
 				panic(http.ErrAbortHandler)
 			}
 
-			writeErr := SmartError(err).Render(w)
+			writeErr := clientClosedResponse(r.Context(), SmartError(err)).Render(w)
 			if writeErr != nil {
 				log.ErrorContext(r.Context(), "Failed writing error for HTTP response", logger.Err(err), slog.Any("write_err", writeErr))
 				return
@@ -40,6 +45,28 @@ func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc
 
 			log.ErrorContext(r.Context(), "Render error")
 		}
+	}
+}
+
+// clientClosedResponse replaces a server error with the status code 499 if the
+// canceled request caused it. It checks the context and the error. The server
+// can cancel an internal operation. A canceled request can also fail for
+// another reason. Both remain server errors.
+func clientClosedResponse(ctx context.Context, resp Response) Response {
+	errResp, ok := resp.(*errorResponse)
+	if !ok || errResp.code < http.StatusInternalServerError {
+		return resp
+	}
+
+	if !errors.Is(ctx.Err(), context.Canceled) || !errors.Is(errResp.err, context.Canceled) {
+		return resp
+	}
+
+	return &errorResponse{
+		code:   StatusClientClosedRequest,
+		msg:    "Client closed request",
+		reason: errResp.reason,
+		err:    errResp.err,
 	}
 }
 

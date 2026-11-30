@@ -1,16 +1,20 @@
 package response_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/util/response"
 )
 
@@ -35,4 +39,117 @@ func TestWith_abortsStartedResponse(t *testing.T) {
 	// The client must not take the truncated content for a complete response.
 	_, err = io.ReadAll(resp.Body)
 	require.Error(t, err)
+}
+
+func TestWith_clientClosedRequest(t *testing.T) {
+	t.Parallel()
+
+	canceledContext := func() context.Context {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		return ctx
+	}
+
+	expiredContext := func() context.Context {
+		ctx, cancel := context.WithDeadline(context.Background(), time.Time{})
+		cancel()
+
+		return ctx
+	}
+
+	handlerError := func(err error) response.HandlerFunc {
+		return func(r *http.Request) response.Response {
+			return response.SmartError(err)
+		}
+	}
+
+	tests := []struct {
+		name    string
+		context func() context.Context
+		handler response.HandlerFunc
+
+		wantStatusCode int
+	}{
+		{
+			name:    "client canceled - wrapped error",
+			context: canceledContext,
+			handler: handlerError(fmt.Errorf("query: %w", context.Canceled)),
+
+			wantStatusCode: response.StatusClientClosedRequest,
+		},
+		{
+			name:    "client canceled - retryable error",
+			context: canceledContext,
+			handler: handlerError(domain.NewRetryableErr(context.Canceled)),
+
+			wantStatusCode: response.StatusClientClosedRequest,
+		},
+		{
+			name:    "client canceled - render error",
+			context: canceledContext,
+			handler: func(r *http.Request) response.Response {
+				return response.ManualResponse(func(w http.ResponseWriter) error {
+					return context.Canceled
+				})
+			},
+
+			wantStatusCode: response.StatusClientClosedRequest,
+		},
+		{
+			name:    "client canceled - unrelated server error",
+			context: canceledContext,
+			handler: handlerError(errors.New("boom")),
+
+			wantStatusCode: http.StatusInternalServerError,
+		},
+		{
+			name:    "client canceled - client error",
+			context: canceledContext,
+			handler: func(r *http.Request) response.Response {
+				return response.BadRequest(context.Canceled)
+			},
+
+			wantStatusCode: http.StatusBadRequest,
+		},
+		{
+			name:    "client canceled - success",
+			context: canceledContext,
+			handler: func(r *http.Request) response.Response {
+				return response.EmptySyncResponse
+			},
+
+			wantStatusCode: http.StatusOK,
+		},
+		{
+			name:    "internal operation canceled",
+			context: context.Background,
+			handler: handlerError(context.Canceled),
+
+			wantStatusCode: http.StatusInternalServerError,
+		},
+		{
+			name:    "deadline exceeded",
+			context: expiredContext,
+			handler: handlerError(context.DeadlineExceeded),
+
+			wantStatusCode: http.StatusInternalServerError,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(tc.context(), http.MethodGet, "/", http.NoBody)
+
+			// Run test
+			response.With(tc.handler)(rec, req)
+
+			// Assert
+			require.Equal(t, tc.wantStatusCode, rec.Code, "status code of the response")
+		})
+	}
 }
