@@ -261,6 +261,7 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 	authenticationNotReported := func(*http.Request) bool { return false }
 
 	withTrusted := func(r *http.Request) { r.Header.Set("X-Trusted", "1") }
+	withForwardedAddress := func(r *http.Request) { r.Header.Set(authn.HeaderForwardedAddress, "192.0.2.1:1234") }
 	withoutCredentials := func(*http.Request) {}
 	withClientCertificate := func(r *http.Request) {
 		r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{{}}}
@@ -301,6 +302,19 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			isAuthenticationRequired: authenticationRequired,
 			isAuthenticationReported: authenticationNotReported,
 			prepareRequest:           withoutCredentials,
+
+			wantStatusCode: http.StatusTooEarly,
+			wantBody:       tooEarlyBody,
+		},
+		{
+			name:                     "starting - authentication required - trusted and forwarded",
+			opts:                     []authn.Option{authn.WithStarting()},
+			isAuthenticationRequired: authenticationRequired,
+			isAuthenticationReported: authenticationNotReported,
+			prepareRequest: func(r *http.Request) {
+				withTrusted(r)
+				withForwardedAddress(r)
+			},
 
 			wantStatusCode: http.StatusTooEarly,
 			wantBody:       tooEarlyBody,

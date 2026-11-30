@@ -24,7 +24,7 @@ func Test_api10Get_starting(t *testing.T) {
 	}
 
 	loadedAuthenticator := func(trustedFingerprint string) authn.Authenticator {
-		return authn.New([]authn.Auther{authnunixsocket.UnixSocket{}, authntls.New([]string{trustedFingerprint})})
+		return authn.New([]authn.Auther{authnunixsocket.UnixSocket{}, authntls.New(func() []string { return []string{trustedFingerprint} })})
 	}
 
 	withClientCertificate := func(cert *incustls.CertInfo) []client.Option {
@@ -109,7 +109,7 @@ func Test_api10Get_startingRetry(t *testing.T) {
 
 	// Run test
 	_, errStarting := ocClient.GetAPIServerInfo(t.Context())
-	authenticator.Replace(authn.New([]authn.Auther{authntls.New([]string{cert.Fingerprint()})}))
+	authenticator.Replace(authn.New([]authn.Auther{authntls.New(func() []string { return []string{cert.Fingerprint()} })}))
 	serverInfo, errLoaded := ocClient.GetAPIServerInfo(t.Context())
 
 	// Assert
