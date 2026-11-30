@@ -653,9 +653,9 @@ func setupLocalOperationsCenterConfig(ctx context.Context, t *testing.T, freshIn
 }
 
 // addOperationsCenterRemote retries only while the daemon is starting. The
-// open port does not mean the daemon is ready. It answers with 425 Too Early
-// until the security configuration is loaded. oc is the command prefix to run
-// the CLI.
+// open port does not mean the daemon is ready. It answers with 503 Service
+// Unavailable until the security configuration is loaded. oc is the command
+// prefix to run the CLI.
 func addOperationsCenterRemote(ctx context.Context, t *testing.T, oc string, remoteName string, operationsCenterAddress string) {
 	t.Helper()
 
@@ -668,7 +668,7 @@ func addOperationsCenterRemote(ctx context.Context, t *testing.T, oc string, rem
 			return
 		}
 
-		if !strings.Contains(resp.Output(), "Operations Center is still starting") {
+		if !strings.Contains(resp.Output(), "Operations Center is starting up") {
 			t.Fatalf("Failed to add the Operations Center remote: %s", resp.Error())
 		}
 

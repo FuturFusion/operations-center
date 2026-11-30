@@ -257,8 +257,6 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 
 	authenticationRequired := func(*http.Request) bool { return true }
 	authenticationExempt := func(*http.Request) bool { return false }
-	authenticationReported := func(*http.Request) bool { return true }
-	authenticationNotReported := func(*http.Request) bool { return false }
 
 	withTrusted := func(r *http.Request) { r.Header.Set("X-Trusted", "1") }
 	withForwardedAddress := func(r *http.Request) { r.Header.Set(authn.HeaderForwardedAddress, "192.0.2.1:1234") }
@@ -267,12 +265,9 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 		r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{{}}}
 	}
 
-	withAuthorizationHeader := func(r *http.Request) { r.Header.Set("Authorization", "Bearer token") }
-	withOIDCCookie := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: authn.OIDCAccessCookieName, Value: "token"}) }
-
 	const (
 		nextHandlerCalled = "next handler called"
-		tooEarlyBody      = `"error_code":425,"error":"Operations Center is still starting"`
+		unavailableBody   = `"error_code":503,"error":"Operations Center is starting up"`
 		unauthorizedBody  = `"error_code":401,"error":"Unauthorized"`
 	)
 
@@ -280,7 +275,7 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 		name                     string
 		opts                     []authn.Option
 		isAuthenticationRequired func(*http.Request) bool
-		isAuthenticationReported func(*http.Request) bool
+		middlewareOpts           []authn.MiddlewareOption
 		prepareRequest           func(r *http.Request)
 
 		wantStatusCode int
@@ -290,7 +285,7 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			name:                     "starting - authentication required - trusted",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationRequired,
-			isAuthenticationReported: authenticationNotReported,
+			middlewareOpts:           nil,
 			prepareRequest:           withTrusted,
 
 			wantStatusCode: http.StatusOK,
@@ -300,40 +295,40 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			name:                     "starting - authentication required - no credentials",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationRequired,
-			isAuthenticationReported: authenticationNotReported,
+			middlewareOpts:           nil,
 			prepareRequest:           withoutCredentials,
 
-			wantStatusCode: http.StatusTooEarly,
-			wantBody:       tooEarlyBody,
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
 		},
 		{
 			name:                     "starting - authentication required - trusted and forwarded",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationRequired,
-			isAuthenticationReported: authenticationNotReported,
+			middlewareOpts:           nil,
 			prepareRequest: func(r *http.Request) {
 				withTrusted(r)
 				withForwardedAddress(r)
 			},
 
-			wantStatusCode: http.StatusTooEarly,
-			wantBody:       tooEarlyBody,
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
 		},
 		{
-			name:                     "starting - authentication exempt - reported - no credentials",
+			name:                     "starting - authentication exempt - no credentials",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationReported,
+			middlewareOpts:           nil,
 			prepareRequest:           withoutCredentials,
 
 			wantStatusCode: http.StatusOK,
 			wantBody:       nextHandlerCalled,
 		},
 		{
-			name:                     "starting - authentication exempt - reported - trusted with client certificate",
+			name:                     "starting - authentication exempt - trusted with client certificate",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationReported,
+			middlewareOpts:           nil,
 			prepareRequest: func(r *http.Request) {
 				withTrusted(r)
 				withClientCertificate(r)
@@ -343,41 +338,51 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			wantBody:       nextHandlerCalled,
 		},
 		{
-			name:                     "starting - authentication exempt - reported - client certificate",
+			name:                     "starting - authentication exempt - client certificate",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationReported,
+			middlewareOpts:           nil,
 			prepareRequest:           withClientCertificate,
 
-			wantStatusCode: http.StatusTooEarly,
-			wantBody:       tooEarlyBody,
+			wantStatusCode: http.StatusOK,
+			wantBody:       nextHandlerCalled,
 		},
 		{
-			name:                     "starting - authentication exempt - reported - authorization header",
+			name:                     "starting, refusing - authentication required - trusted",
 			opts:                     []authn.Option{authn.WithStarting()},
-			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationReported,
-			prepareRequest:           withAuthorizationHeader,
+			isAuthenticationRequired: authenticationRequired,
+			middlewareOpts:           []authn.MiddlewareOption{authn.WithRefuseWhileStarting()},
+			prepareRequest:           withTrusted,
 
-			wantStatusCode: http.StatusTooEarly,
-			wantBody:       tooEarlyBody,
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
 		},
 		{
-			name:                     "starting - authentication exempt - reported - OIDC cookie",
+			name:                     "starting, refusing - authentication exempt - no credentials",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationReported,
-			prepareRequest:           withOIDCCookie,
+			middlewareOpts:           []authn.MiddlewareOption{authn.WithRefuseWhileStarting()},
+			prepareRequest:           withoutCredentials,
 
-			wantStatusCode: http.StatusTooEarly,
-			wantBody:       tooEarlyBody,
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
 		},
 		{
-			name:                     "starting - authentication exempt - not reported - client certificate",
+			name:                     "starting, refusing - authentication exempt - client certificate",
 			opts:                     []authn.Option{authn.WithStarting()},
 			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationNotReported,
+			middlewareOpts:           []authn.MiddlewareOption{authn.WithRefuseWhileStarting()},
 			prepareRequest:           withClientCertificate,
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
+		},
+		{
+			name:                     "started, refusing - authentication required - trusted",
+			opts:                     nil,
+			isAuthenticationRequired: authenticationRequired,
+			middlewareOpts:           []authn.MiddlewareOption{authn.WithRefuseWhileStarting()},
+			prepareRequest:           withTrusted,
 
 			wantStatusCode: http.StatusOK,
 			wantBody:       nextHandlerCalled,
@@ -386,17 +391,17 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			name:                     "started - authentication required - no credentials",
 			opts:                     nil,
 			isAuthenticationRequired: authenticationRequired,
-			isAuthenticationReported: authenticationNotReported,
+			middlewareOpts:           nil,
 			prepareRequest:           withoutCredentials,
 
 			wantStatusCode: http.StatusUnauthorized,
 			wantBody:       unauthorizedBody,
 		},
 		{
-			name:                     "started - authentication exempt - reported - client certificate",
+			name:                     "started - authentication exempt - client certificate",
 			opts:                     nil,
 			isAuthenticationRequired: authenticationExempt,
-			isAuthenticationReported: authenticationReported,
+			middlewareOpts:           nil,
 			prepareRequest:           withClientCertificate,
 
 			wantStatusCode: http.StatusOK,
@@ -410,10 +415,11 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 
 			// Setup
 			authenticator := authn.New([]authn.Auther{headerAuther{}}, tc.opts...)
-			handler := authenticator.Middleware(
+			middlewareOpts := append([]authn.MiddlewareOption{
 				authn.WithIsAuthenticationRequired(tc.isAuthenticationRequired),
-				authn.WithIsAuthenticationReported(tc.isAuthenticationReported),
-			)(func(w http.ResponseWriter, _ *http.Request) {
+			}, tc.middlewareOpts...)
+
+			handler := authenticator.Middleware(middlewareOpts...)(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(nextHandlerCalled))
 			})
 

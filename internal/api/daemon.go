@@ -231,7 +231,7 @@ func (d *dbtxWrapper) QueryRowContext(ctx context.Context, query string, args ..
 type startingAuthorizer struct{}
 
 func (startingAuthorizer) CheckPermission(context.Context, *authz.RequestDetails, authz.Object, authz.Entitlement) error {
-	return api.StatusErrorf(http.StatusTooEarly, "Operations Center is still starting")
+	return api.StatusErrorf(http.StatusServiceUnavailable, "Operations Center is starting up")
 }
 
 func NewDaemon(ctx context.Context, env environment) *Daemon {
@@ -1696,10 +1696,11 @@ func (d *Daemon) setupAPIRoutes(
 		AllowCredentials: false,
 	}))
 
+	// Only the internal API and the IncusOS API are served while starting, the cluster members need them to bring up the database.
 	authenticatorMiddleware := d.authenticator.Middleware(
 		authn.WithIsAuthenticationRequired(isAuthenticationRequired),
-		authn.WithIsAuthenticationReported(isAuthenticationReported),
 		authn.WithIsContentTypeCheckExempt(isContentTypeCheckExempt),
+		authn.WithRefuseWhileStarting(),
 	)
 
 	api10PreInit := router.SubGroup("/1.0")
@@ -1797,10 +1798,6 @@ func isAuthenticationRequired(r *http.Request) bool {
 	}
 
 	return true
-}
-
-func isAuthenticationReported(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == "/1.0"
 }
 
 // Variables instead of constants, so tests can shorten the delays.
