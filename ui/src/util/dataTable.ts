@@ -90,8 +90,20 @@ export const loadColumnOverrides = (id?: string): ColumnOverrides => {
   }
 
   try {
-    const stored = localStorage.getItem(storageKey(id));
-    return stored ? JSON.parse(stored) : {};
+    const stored: unknown = JSON.parse(
+      localStorage.getItem(storageKey(id)) ?? "{}",
+    );
+    if (
+      typeof stored !== "object" ||
+      stored === null ||
+      Array.isArray(stored)
+    ) {
+      return {};
+    }
+
+    return Object.fromEntries(
+      Object.entries(stored).filter(([, value]) => typeof value === "boolean"),
+    );
   } catch {
     return {};
   }
@@ -105,10 +117,14 @@ export const saveColumnOverrides = (
     return;
   }
 
-  if (Object.keys(overrides).length == 0) {
-    localStorage.removeItem(storageKey(id));
-    return;
-  }
+  try {
+    if (Object.keys(overrides).length == 0) {
+      localStorage.removeItem(storageKey(id));
+      return;
+    }
 
-  localStorage.setItem(storageKey(id), JSON.stringify(overrides));
+    localStorage.setItem(storageKey(id), JSON.stringify(overrides));
+  } catch {
+    // Storage is unavailable or full. The choice still applies until the table unmounts.
+  }
 };

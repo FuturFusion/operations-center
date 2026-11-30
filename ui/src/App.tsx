@@ -44,6 +44,8 @@ function App() {
         <Container
           fluid
           style={{
+            // Allow shrinking below the content width, so wide tables scroll.
+            minWidth: 0,
             paddingLeft: "30px",
             paddingTop: "30px",
             transition: "padding-left 0.3s",
