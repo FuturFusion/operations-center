@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -8,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/response"
 )
 
 // oidcResponseHeaderPrefix is the canonical prefix of the OIDC trust tuple headers.
@@ -40,6 +43,35 @@ func newSanitizingProxy(transport http.RoundTripper, scheme string, host string)
 			stripClientCredentials(r)
 		},
 		ModifyResponse: sanitizeResponse,
+		ErrorHandler:   proxyErrorHandler(host),
+	}
+}
+
+// proxyErrorHandler replaces the default error handler of
+// httputil.ReverseProxy. The default always writes 502, also if the client
+// canceled the request.
+//
+// The host is an argument, because httputil.ReverseProxy passes the incoming
+// request for a failed protocol upgrade. Its URL does not hold the target host.
+func proxyErrorHandler(host string) func(w http.ResponseWriter, r *http.Request, err error) {
+	return func(w http.ResponseWriter, r *http.Request, err error) {
+		if errors.Is(r.Context().Err(), context.Canceled) {
+			slog.DebugContext(r.Context(), "Client canceled proxied request",
+				slog.String("host", host),
+				logger.Err(err),
+			)
+
+			w.WriteHeader(response.StatusClientClosedRequest)
+			return
+		}
+
+		slog.WarnContext(r.Context(), "Proxied request failed",
+			slog.String("host", host),
+			slog.String("path", r.URL.Path),
+			logger.Err(err),
+		)
+
+		w.WriteHeader(http.StatusBadGateway)
 	}
 }
 
