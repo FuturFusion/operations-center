@@ -542,6 +542,7 @@ func replaceOperationsCenterExecutable(t *testing.T, owner *testing.T, tmpDir st
 	defer stop()
 
 	stageLocalOperationsCenterExecutable(t, "OperationsCenter")
+	resetOperationsCenterSettings(t)
 
 	if testing.CoverMode() != "" {
 		err := os.WriteFile(filepath.Join(tmpDir, "environment"), []byte(`GOCOVERDIR=/tmp/coverdata
@@ -560,6 +561,16 @@ func replaceOperationsCenterExecutable(t *testing.T, owner *testing.T, tmpDir st
 	}
 
 	startLocalOperationsCenterExecutable(t, "OperationsCenter")
+}
+
+// resetOperationsCenterSettings removes the settings persisted by the previous
+// daemon, so the local build applies its own defaults. The daemon must be
+// stopped. Keep the other sections. IncusOS sets the network and security
+// configuration only once.
+func resetOperationsCenterSettings(t *testing.T) {
+	t.Helper()
+
+	mustRun(t, `incus exec OperationsCenter -- sed -i '/^settings:/,/^[^ ]/{/^settings:/d;/^ /d}' /var/lib/operations-center/config.yml`)
 }
 
 // stageLocalOperationsCenterExecutable stops the daemon in the VM name and

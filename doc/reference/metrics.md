@@ -94,6 +94,11 @@ See [system settings](settings.md) for details.
 | `runtime` | Go runtime, process, build information and the metrics handler        | yes                |
 | `api`     | Count, server errors, aborted responses and duration of HTTP requests | yes                |
 
+The defaults apply to new installations. Operations Center saves the list of
+enabled components in its configuration file. An upgrade keeps the saved list.
+It does not enable new components. To enable a new component after an upgrade,
+add it to `metrics_components` in the system settings.
+
 ## Metrics of the `runtime` component
 
 | Metric                             | Type  | Description                                                                |
