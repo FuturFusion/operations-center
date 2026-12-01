@@ -5,7 +5,7 @@ import { formatDate } from "util/date";
 import { displaySecrets, redactURLPassword } from "util/util";
 
 const ImageSourceOverview = () => {
-  const { name } = useParams();
+  const { source: name } = useParams();
 
   const {
     data: source = null,
