@@ -45,7 +45,7 @@ func TestImageSourceHandler_imageSourceRefreshPost_parallelRefresh(t *testing.T)
 
 	sourceRepo := &imageRepoMock.IncusImageSourceRepoMock{
 		GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
-			return &image.IncusImageSource{Name: name}, nil
+			return &image.IncusImageSource{Name: name, URL: "https://images.example.com"}, nil
 		},
 	}
 
@@ -57,7 +57,7 @@ func TestImageSourceHandler_imageSourceRefreshPost_parallelRefresh(t *testing.T)
 	router := newRouter(serveMux).AddMiddlewares(authenticator.Middleware())
 
 	var authorizer authz.Authorizer = noopAuthorizer{}
-	registerImageSourceHandler(router, &authorizer, sourceService)
+	registerIncusImageSourcesAndImagesHandler(router, newRouter(http.NewServeMux()), &authorizer, sourceService, nil, forwarder{})
 
 	refresh := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/source/:refresh", nil)

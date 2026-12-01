@@ -62,21 +62,15 @@ func (i incusImage) getAllWithFilter(ctx context.Context, filter *image.IncusIma
 	})
 }
 
-func (i incusImage) GetAllNames(ctx context.Context) ([]string, error) {
-	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]string, error) {
-		return entities.GetIncusImageNames(ctx, transaction.GetDBTX(ctx, i.db))
-	})
-}
-
-func (i incusImage) ExistsByName(ctx context.Context, name string) (bool, error) {
+func (i incusImage) ExistsByName(ctx context.Context, source string, name string) (bool, error) {
 	return transaction.DoAndReturn(ctx, func(ctx context.Context) (bool, error) {
-		return entities.IncusImageExists(ctx, transaction.GetDBTX(ctx, i.db), name)
+		return entities.IncusImageExists(ctx, transaction.GetDBTX(ctx, i.db), source, name)
 	})
 }
 
-func (i incusImage) GetByName(ctx context.Context, name string) (*image.IncusImage, error) {
+func (i incusImage) GetByName(ctx context.Context, source string, name string) (*image.IncusImage, error) {
 	return transaction.DoAndReturn(ctx, func(ctx context.Context) (*image.IncusImage, error) {
-		incusImage, err := entities.GetIncusImage(ctx, transaction.GetDBTX(ctx, i.db), name)
+		incusImage, err := entities.GetIncusImage(ctx, transaction.GetDBTX(ctx, i.db), source, name)
 		if err != nil {
 			return nil, err
 		}
@@ -87,14 +81,14 @@ func (i incusImage) GetByName(ctx context.Context, name string) (*image.IncusIma
 
 func (i incusImage) Update(ctx context.Context, in image.IncusImage) error {
 	return transaction.ForceTx(ctx, transaction.GetDBTX(ctx, i.db), func(ctx context.Context, tx transaction.TX) error {
-		return entities.UpdateIncusImage(ctx, tx, in.Name, in)
+		return entities.UpdateIncusImage(ctx, tx, in.Source, in.Name, in)
 	})
 }
 
 // Upsert creates the image or updates it, keeping the member storing its files.
 func (i incusImage) Upsert(ctx context.Context, in image.IncusImage) error {
 	return transaction.ForceTx(ctx, transaction.GetDBTX(ctx, i.db), func(ctx context.Context, tx transaction.TX) error {
-		_, err := entities.GetIncusImage(ctx, tx, in.Name)
+		_, err := entities.GetIncusImage(ctx, tx, in.Source, in.Name)
 		if errors.Is(err, domain.ErrNotFound) {
 			_, err = entities.CreateIncusImage(ctx, tx, in)
 			return err
@@ -104,13 +98,13 @@ func (i incusImage) Upsert(ctx context.Context, in image.IncusImage) error {
 			return err
 		}
 
-		return entities.UpdateIncusImage(ctx, tx, in.Name, in)
+		return entities.UpdateIncusImage(ctx, tx, in.Source, in.Name, in)
 	})
 }
 
-func (i incusImage) DeleteByName(ctx context.Context, name string) error {
+func (i incusImage) DeleteByName(ctx context.Context, source string, name string) error {
 	return transaction.Do(ctx, func(ctx context.Context) error {
-		return entities.DeleteIncusImage(ctx, transaction.GetDBTX(ctx, i.db), name)
+		return entities.DeleteIncusImage(ctx, transaction.GetDBTX(ctx, i.db), source, name)
 	})
 }
 
@@ -119,11 +113,15 @@ func (i incusImage) GetUnitsByTarget(ctx context.Context, memberID int64) ([]mem
 	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
 		var units []memberfiles.Unit
 
-		err := query.Scan(ctx, transaction.GetDBTX(ctx, i.db), `SELECT id, operating_system, release, architecture, variant FROM incus_images WHERE member_id = ?`, func(scan func(dest ...any) error) error {
+		err := query.Scan(ctx, transaction.GetDBTX(ctx, i.db), `
+SELECT incus_images.id, incus_image_sources.name, operating_system, release, architecture, variant
+  FROM incus_images
+  JOIN incus_image_sources ON incus_images.incus_image_source_id = incus_image_sources.id
+  WHERE member_id = ?`, func(scan func(dest ...any) error) error {
 			var unit memberfiles.Unit
 			var img image.IncusImage
 
-			err := scan(&unit.ID, &img.OperatingSystem, &img.Release, &img.Architecture, &img.Variant)
+			err := scan(&unit.ID, &img.Source, &img.OperatingSystem, &img.Release, &img.Architecture, &img.Variant)
 			if err != nil {
 				return err
 			}

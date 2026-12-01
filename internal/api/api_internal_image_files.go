@@ -59,7 +59,8 @@ func (h *internalImageFilesHandler) syncPost(r *http.Request) response.Response 
 			return
 		}
 
-		h.warnings.report(ctx, "image", img.Name, err)
+		// Images of different sources can have the same name.
+		h.warnings.report(ctx, "image", source.Name+":"+img.Name, err)
 	})
 	if !started {
 		return response.SmartError(errShuttingDown)

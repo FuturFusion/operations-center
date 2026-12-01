@@ -45,9 +45,9 @@ func (_d ImageIncusServiceWithMetrics) AddVersion(ctx context.Context, mr *multi
 }
 
 // DeleteByName implements image.ImageIncusService.
-func (_d ImageIncusServiceWithMetrics) DeleteByName(ctx context.Context, name string) (err error) {
+func (_d ImageIncusServiceWithMetrics) DeleteByName(ctx context.Context, source string, name string) (err error) {
 	if !metricsComponentImageIncusService.Enabled() {
-		return _d.base.DeleteByName(ctx, name)
+		return _d.base.DeleteByName(ctx, source, name)
 	}
 
 	_since := time.Now()
@@ -55,7 +55,7 @@ func (_d ImageIncusServiceWithMetrics) DeleteByName(ctx context.Context, name st
 		metrics.ObserveCall(metricsComponentImageIncusService, "DeleteByName", _since, err)
 	}()
 
-	return _d.base.DeleteByName(ctx, name)
+	return _d.base.DeleteByName(ctx, source, name)
 }
 
 // DeleteBySource implements image.ImageIncusService.
@@ -73,9 +73,9 @@ func (_d ImageIncusServiceWithMetrics) DeleteBySource(ctx context.Context, sourc
 }
 
 // DeleteVersionByName implements image.ImageIncusService.
-func (_d ImageIncusServiceWithMetrics) DeleteVersionByName(ctx context.Context, name string, version string) (err error) {
+func (_d ImageIncusServiceWithMetrics) DeleteVersionByName(ctx context.Context, source string, name string, version string) (err error) {
 	if !metricsComponentImageIncusService.Enabled() {
-		return _d.base.DeleteVersionByName(ctx, name, version)
+		return _d.base.DeleteVersionByName(ctx, source, name, version)
 	}
 
 	_since := time.Now()
@@ -83,7 +83,7 @@ func (_d ImageIncusServiceWithMetrics) DeleteVersionByName(ctx context.Context, 
 		metrics.ObserveCall(metricsComponentImageIncusService, "DeleteVersionByName", _since, err)
 	}()
 
-	return _d.base.DeleteVersionByName(ctx, name, version)
+	return _d.base.DeleteVersionByName(ctx, source, name, version)
 }
 
 // GetAll implements image.ImageIncusService.
@@ -100,24 +100,24 @@ func (_d ImageIncusServiceWithMetrics) GetAll(ctx context.Context) (incusImages 
 	return _d.base.GetAll(ctx)
 }
 
-// GetAllNames implements image.ImageIncusService.
-func (_d ImageIncusServiceWithMetrics) GetAllNames(ctx context.Context) (strings []string, err error) {
+// GetAllBySource implements image.ImageIncusService.
+func (_d ImageIncusServiceWithMetrics) GetAllBySource(ctx context.Context, source string) (incusImages image.IncusImages, err error) {
 	if !metricsComponentImageIncusService.Enabled() {
-		return _d.base.GetAllNames(ctx)
+		return _d.base.GetAllBySource(ctx, source)
 	}
 
 	_since := time.Now()
 	defer func() {
-		metrics.ObserveCall(metricsComponentImageIncusService, "GetAllNames", _since, err)
+		metrics.ObserveCall(metricsComponentImageIncusService, "GetAllBySource", _since, err)
 	}()
 
-	return _d.base.GetAllNames(ctx)
+	return _d.base.GetAllBySource(ctx, source)
 }
 
 // GetByName implements image.ImageIncusService.
-func (_d ImageIncusServiceWithMetrics) GetByName(ctx context.Context, name string) (incusImage *image.IncusImage, err error) {
+func (_d ImageIncusServiceWithMetrics) GetByName(ctx context.Context, source string, name string) (incusImage *image.IncusImage, err error) {
 	if !metricsComponentImageIncusService.Enabled() {
-		return _d.base.GetByName(ctx, name)
+		return _d.base.GetByName(ctx, source, name)
 	}
 
 	_since := time.Now()
@@ -125,13 +125,13 @@ func (_d ImageIncusServiceWithMetrics) GetByName(ctx context.Context, name strin
 		metrics.ObserveCall(metricsComponentImageIncusService, "GetByName", _since, err)
 	}()
 
-	return _d.base.GetByName(ctx, name)
+	return _d.base.GetByName(ctx, source, name)
 }
 
 // GetVersionFileByName implements image.ImageIncusService.
-func (_d ImageIncusServiceWithMetrics) GetVersionFileByName(ctx context.Context, name string, version string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+func (_d ImageIncusServiceWithMetrics) GetVersionFileByName(ctx context.Context, source string, name string, version string, filename string) (readCloser io.ReadCloser, size int64, err error) {
 	if !metricsComponentImageIncusService.Enabled() {
-		return _d.base.GetVersionFileByName(ctx, name, version, filename)
+		return _d.base.GetVersionFileByName(ctx, source, name, version, filename)
 	}
 
 	_since := time.Now()
@@ -139,7 +139,7 @@ func (_d ImageIncusServiceWithMetrics) GetVersionFileByName(ctx context.Context,
 		metrics.ObserveCall(metricsComponentImageIncusService, "GetVersionFileByName", _since, err)
 	}()
 
-	return _d.base.GetVersionFileByName(ctx, name, version, filename)
+	return _d.base.GetVersionFileByName(ctx, source, name, version, filename)
 }
 
 // RefreshFromSource implements image.ImageIncusService.
