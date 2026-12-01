@@ -398,6 +398,32 @@ func TestImageIncusService_AddVersion(t *testing.T) {
 			assertErr: errassert.ValidationErrorContains(`Invalid metadata: Invalid incus image, ".." is not a valid file name`),
 		},
 		{
+			name: "error - architecture not supported",
+			multipartReaderArg: validMultipartReaderWithRequestJSON(t, `{
+  "os": "almalinux",
+  "release": "10",
+  "arch": "s390x",
+  "variant": "cloud",
+  "version": "20260515"
+}
+`),
+
+			assertErr: errassert.ValidationErrorContains(`Invalid metadata: Invalid incus image, architecture is not supported`),
+		},
+		{
+			name: "error - release with colon",
+			multipartReaderArg: validMultipartReaderWithRequestJSON(t, `{
+  "os": "almalinux",
+  "release": "10:beta",
+  "arch": "amd64",
+  "variant": "cloud",
+  "version": "20260515"
+}
+`),
+
+			assertErr: errassert.ValidationErrorContains(`Invalid metadata: Invalid incus image name, expect name in the format "os:release:architecture:variant"`),
+		},
+		{
 			name:               "error - repo.GetByName",
 			multipartReaderArg: validMultipartReaderWithIncusTarXZ(t),
 			repoGetByName: []queue.Item[*image.IncusImage]{
@@ -1210,6 +1236,58 @@ func multipartReaderWithInvalid2ndPart(t *testing.T) *multipart.Reader {
 	require.NoError(t, err)
 
 	return multipart.NewReader(&body, writer.Boundary())
+}
+
+func TestImageIncusService_UploadImageName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		requestJSON string
+
+		wantName string
+	}{
+		{
+			name:        "success - name in lower case, same as the stored name",
+			requestJSON: `{"os":"Alpine","release":"Edge","arch":"x86_64","variant":"Cloud","version":"20260101"}`,
+
+			wantName: "alpine:edge:amd64:cloud",
+		},
+		{
+			name:        "success - default release and variant",
+			requestJSON: `{"os":"alpine","arch":"amd64","version":"20260101"}`,
+
+			wantName: "alpine:current:amd64:default",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			body := &bytes.Buffer{}
+			w := multipart.NewWriter(body)
+			part, err := w.CreatePart(textproto.MIMEHeader{
+				"Content-Disposition": []string{`form-data; name="request_json"`},
+				"Content-Type":        []string{"application/json"},
+			})
+			require.NoError(t, err)
+			_, err = part.Write([]byte(tc.requestJSON))
+			require.NoError(t, err)
+			err = w.Close()
+			require.NoError(t, err)
+
+			imageSvc := image.NewIncusImage(nil, nil, nil)
+
+			// Run test
+			name, err := imageSvc.UploadImageName(t.Context(), multipart.NewReader(body, w.Boundary()))
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, tc.wantName, name)
+		})
+	}
 }
 
 func TestImageIncusService_GetAll(t *testing.T) {
