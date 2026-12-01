@@ -829,9 +829,14 @@ func (d *Daemon) initGlobalDB(ctx context.Context, isClustered bool, membership 
 		return nil, err
 	}
 
+	memberID, err := membership.LocalMemberID()
+	if err != nil {
+		return nil, err
+	}
+
 	// Apply all patches that need to be run before daemon security infrastructure
 	// like certificates, authenticators and authorizers are initialized.
-	err = patches.Apply(ctx, dbtx, localDB, d.varRoot, patches.PreSecurityInfrastructure)
+	err = patches.Apply(ctx, dbtx, localDB, memberID, d.varRoot, patches.PreSecurityInfrastructure)
 	if err != nil {
 		return nil, err
 	}
@@ -1625,9 +1630,9 @@ func (d *Daemon) setupAPIRoutes(
 	}
 
 	isContentTypeCheckExempt := func(r *http.Request) bool {
-		// POST /1.0/images/incus requires multipart/form-data. It relies on the
-		// cross-origin check only.
-		if r.Method == http.MethodPost && r.URL.Path == "/1.0/images/incus" {
+		// Uploads to the image source "local" require multipart/form-data. They
+		// rely on the cross-origin check only.
+		if r.Method == http.MethodPost && r.URL.Path == "/1.0/images/incus/"+api.IncusImageSourceLocal+"/images" {
 			return true
 		}
 
@@ -1675,13 +1680,8 @@ func (d *Daemon) setupAPIRoutes(
 
 	api10router := api10PreInitAuth.AddMiddlewares(requireDatabase, requireLeader(forward))
 
-	imageRouter := api10router.SubGroup("/images")
-	imageSourceRouter := imageRouter.SubGroup("/sources")
-	registerImageSourceHandler(imageSourceRouter, d.authorizer, imageSourceSvc)
-	imageIncusRouter := imageRouter.SubGroup("/incus")
-	registerImageIncusHandler(imageIncusRouter, simplestreamsRouter, d.authorizer, incusImageSvc, forward)
-	imageIncusSourceRouter := imageIncusRouter.SubGroup("/sources")
-	registerImageSourceHandler(imageIncusSourceRouter, d.authorizer, imageSourceSvc)
+	imageIncusRouter := api10router.SubGroup("/images/incus")
+	registerIncusImageSourcesAndImagesHandler(imageIncusRouter, simplestreamsRouter, d.authorizer, imageSourceSvc, incusImageSvc, forward)
 
 	metricsRouter := api10router.SubGroup("/metrics")
 	registerMetricsHandler(metricsRouter, d.authorizer, metrics.Gatherer())

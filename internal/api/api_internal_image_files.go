@@ -49,7 +49,8 @@ func (h *internalImageFilesHandler) syncPost(r *http.Request) response.Response 
 	// The synchronization outlives the request, the next refresh of the leader picks up any failure.
 	ctx := context.WithoutCancel(r.Context())
 	go func() {
-		h.warnings.report(ctx, "image", img.Name, h.service.SyncLocalImage(ctx, *source, img))
+		// Images of different sources can have the same name.
+		h.warnings.report(ctx, "image", source.Name+":"+img.Name, h.service.SyncLocalImage(ctx, *source, img))
 	}()
 
 	return response.EmptySyncResponse

@@ -40,7 +40,7 @@ func TestApply_clusterPatchOnce(t *testing.T) {
 	running := make(chan struct{})
 	release := make(chan struct{})
 
-	setPatches(t, []patch{{name: "cluster", stage: PreSecurityInfrastructure, scope: scopeCluster, run: func(ctx context.Context, name string, _ *os.Root) error {
+	setPatches(t, []patch{{name: "cluster", stage: PreSecurityInfrastructure, scope: scopeCluster, run: func(ctx context.Context, name string, _ dbdriver.DBTX, _ int64, _ *os.Root) error {
 		if runs.Add(1) == 1 {
 			close(running)
 			<-release
@@ -54,12 +54,12 @@ func TestApply_clusterPatchOnce(t *testing.T) {
 
 	first := make(chan error)
 	go func() {
-		first <- Apply(t.Context(), global, firstLocal, nil, PreSecurityInfrastructure)
+		first <- Apply(t.Context(), global, firstLocal, 1, nil, PreSecurityInfrastructure)
 	}()
 
 	// The second member starts while the first one still runs the patch.
 	<-running
-	require.NoError(t, Apply(t.Context(), global, openPatchesDB(t), nil, PreSecurityInfrastructure))
+	require.NoError(t, Apply(t.Context(), global, openPatchesDB(t), 1, nil, PreSecurityInfrastructure))
 
 	close(release)
 	require.NoError(t, <-first)
@@ -68,7 +68,7 @@ func TestApply_clusterPatchOnce(t *testing.T) {
 
 func TestApply_memberPatchOnEveryMember(t *testing.T) {
 	var runs atomic.Int32
-	setPatches(t, []patch{{name: "member", stage: PreSecurityInfrastructure, scope: scopeMember, run: func(ctx context.Context, name string, _ *os.Root) error {
+	setPatches(t, []patch{{name: "member", stage: PreSecurityInfrastructure, scope: scopeMember, run: func(ctx context.Context, name string, _ dbdriver.DBTX, _ int64, _ *os.Root) error {
 		runs.Add(1)
 		return nil
 	}}})
@@ -76,11 +76,11 @@ func TestApply_memberPatchOnEveryMember(t *testing.T) {
 	global := openPatchesDB(t)
 	local := openPatchesDB(t)
 
-	require.NoError(t, Apply(t.Context(), global, local, nil, PreSecurityInfrastructure))
-	require.NoError(t, Apply(t.Context(), global, openPatchesDB(t), nil, PreSecurityInfrastructure))
+	require.NoError(t, Apply(t.Context(), global, local, 1, nil, PreSecurityInfrastructure))
+	require.NoError(t, Apply(t.Context(), global, openPatchesDB(t), 1, nil, PreSecurityInfrastructure))
 
 	// A restart of the first member doesn't run it again.
-	require.NoError(t, Apply(t.Context(), global, local, nil, PreSecurityInfrastructure))
+	require.NoError(t, Apply(t.Context(), global, local, 1, nil, PreSecurityInfrastructure))
 
 	require.Equal(t, int32(2), runs.Load(), "a member patch runs once on every member")
 }
@@ -90,7 +90,7 @@ func TestApply_failedClusterPatchRunsAgain(t *testing.T) {
 	fail := true
 
 	var runs atomic.Int32
-	setPatches(t, []patch{{name: "cluster", stage: PreSecurityInfrastructure, scope: scopeCluster, run: func(ctx context.Context, name string, _ *os.Root) error {
+	setPatches(t, []patch{{name: "cluster", stage: PreSecurityInfrastructure, scope: scopeCluster, run: func(ctx context.Context, name string, _ dbdriver.DBTX, _ int64, _ *os.Root) error {
 		runs.Add(1)
 		if fail {
 			return boom
@@ -101,10 +101,10 @@ func TestApply_failedClusterPatchRunsAgain(t *testing.T) {
 
 	global := openPatchesDB(t)
 
-	err := Apply(t.Context(), global, openPatchesDB(t), nil, PreSecurityInfrastructure)
+	err := Apply(t.Context(), global, openPatchesDB(t), 1, nil, PreSecurityInfrastructure)
 	require.ErrorIs(t, err, boom)
 
 	fail = false
-	require.NoError(t, Apply(t.Context(), global, openPatchesDB(t), nil, PreSecurityInfrastructure))
+	require.NoError(t, Apply(t.Context(), global, openPatchesDB(t), 1, nil, PreSecurityInfrastructure))
 	require.Equal(t, int32(2), runs.Load(), "a failed cluster patch runs again on the next start")
 }

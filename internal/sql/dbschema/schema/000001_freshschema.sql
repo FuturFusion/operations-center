@@ -398,9 +398,9 @@ CREATE TABLE incus_images (
   versions TEXT NOT NULL,
   last_updated DATETIME NOT NULL,
   aliases TEXT NOT NULL DEFAULT '',
-  incus_image_source_id INTEGER,
+  incus_image_source_id INTEGER NOT NULL,
   member_id INTEGER NOT NULL,
-  UNIQUE (operating_system, release, variant, architecture),
+  UNIQUE (incus_image_source_id, name),
   FOREIGN KEY (incus_image_source_id) REFERENCES incus_image_sources(id),
   FOREIGN KEY (member_id) REFERENCES cluster_members (id) ON DELETE CASCADE,
   CHECK (name <> '')
@@ -518,4 +518,6 @@ CREATE VIEW resources AS
     LEFT JOIN servers ON storage_volumes.server_id = servers.id
 ;
 
-INSERT INTO schema (version, updated_at) VALUES (45, strftime("%s"));
+INSERT INTO incus_image_sources (name, url, filter_expression, last_updated) VALUES ('local', '', '', strftime('%Y-%m-%d %H:%M:%f+00:00'));
+
+INSERT INTO schema (version, updated_at) VALUES (46, strftime("%s"));

@@ -79,7 +79,26 @@ func Test_memberRefresh_warnings(t *testing.T) {
 			requestBody: `{"name": "debian:13:amd64:default"}`,
 			refreshErr:  boom,
 
-			wantScope: api.WarningScope{Scope: "member_refresh", EntityType: "image", Entity: "debian:13:amd64:default"},
+			wantScope: api.WarningScope{Scope: "member_refresh", EntityType: "image", Entity: "images:debian:13:amd64:default"},
+		},
+		{
+			name: "image refresh of another source with the same image name succeeds",
+			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, refreshErr error) {
+				registerInternalImageFilesHandler(router, authorizer, &imageMock.ImageIncusServiceMock{
+					SyncLocalImageFunc: func(ctx context.Context, source image.IncusImageSource, img image.IncusImage) error {
+						return refreshErr
+					},
+				}, &imageMock.IncusImageSourceServiceMock{
+					GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
+						return &image.IncusImageSource{Name: name}, nil
+					},
+				}, warnings)
+			},
+			target:      "/debian:13:amd64:default/:refresh?source=other",
+			requestBody: `{"source": "images", "name": "debian:13:amd64:default"}`,
+			refreshErr:  nil,
+
+			wantScope: api.WarningScope{Scope: "member_refresh", EntityType: "image", Entity: "other:debian:13:amd64:default"},
 		},
 	}
 

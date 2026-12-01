@@ -11,12 +11,14 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -375,6 +377,18 @@ func (c *testCluster) leader(t *testing.T) *member {
 func uploadImage(t *testing.T, m *member, osName string, version string) (filePath string, apiPath string) {
 	t.Helper()
 
+	const imagesPath = "/1.0/images/incus/local/images"
+
+	postImage(t, m, imagesPath, osName, version)
+
+	return fmt.Sprintf("images/local/%s/1/amd64/default/%s/incus.tar.xz", osName, version),
+		fmt.Sprintf("%s/%s:1:amd64:default/%s/incus.tar.xz", imagesPath, osName, version)
+}
+
+// postImage adds an image through m with a request to imagesPath.
+func postImage(t *testing.T, m *member, imagesPath string, osName string, version string) {
+	t.Helper()
+
 	body := &bytes.Buffer{}
 	w := multipart.NewWriter(body)
 
@@ -388,11 +402,48 @@ func uploadImage(t *testing.T, m *member, osName string, version string) (filePa
 	require.NoError(t, err)
 	require.NoError(t, w.Close())
 
-	status, content := m.request(t, http.MethodPost, "/1.0/images/incus", body, w.FormDataContentType())
+	status, content := m.request(t, http.MethodPost, imagesPath, body, w.FormDataContentType())
 	require.Equal(t, http.StatusCreated, status, string(content))
+}
 
-	return fmt.Sprintf("images/%s/1/amd64/default/%s/incus.tar.xz", osName, version),
-		fmt.Sprintf("/1.0/images/incus/%s:1:amd64:default/%s/incus.tar.xz", osName, version)
+// imageSource is an image source with one image, which has a single version.
+type imageSource struct {
+	*httptest.Server
+
+	version atomic.Value
+}
+
+// setVersion replaces the version of the image.
+func (s *imageSource) setVersion(version string) {
+	s.version.Store(version)
+}
+
+// newImageSource starts an image source with an image of osName. The content of its file is the version.
+func newImageSource(t *testing.T, osName string, version string) *imageSource {
+	t.Helper()
+
+	source := &imageSource{}
+	source.setVersion(version)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /streams/v1/index.json", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"format":"index:1.0","index":{"images":{"datatype":"image-downloads","path":"streams/v1/images.json","format":"products:1.0"}}}`)
+	})
+	mux.HandleFunc("GET /streams/v1/images.json", func(w http.ResponseWriter, r *http.Request) {
+		current := fmt.Sprint(source.version.Load())
+		sum := sha256.Sum256([]byte(current))
+
+		_, _ = fmt.Fprintf(w, `{"format":"products:1.0","products":{"product":{"aliases":"%[1]s","os":%[1]q,"release":"1","arch":"amd64","variant":"default","versions":{%[2]q:{"items":{"incus.tar.xz":{"ftype":"incus.tar.xz","path":"files/%[2]s","size":%[3]d,"sha256":%[4]q}}}}}}}`,
+			osName, current, len(current), hex.EncodeToString(sum[:]))
+	})
+	mux.HandleFunc("GET /files/{version}", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, r.PathValue("version"))
+	})
+
+	source.Server = httptest.NewServer(mux)
+	t.Cleanup(source.Close)
+
+	return source
 }
 
 func TestCluster(t *testing.T) {
@@ -573,14 +624,14 @@ func TestCluster(t *testing.T) {
 		fileTarget.stop()
 		c.waitForDatabase(t, other)
 
-		resp := other.api(t, http.MethodDelete, "/1.0/images/incus/two:1:amd64:default", nil)
+		resp := other.api(t, http.MethodDelete, "/1.0/images/incus/local/images/two:1:amd64:default", nil)
 		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Error)
 		require.Contains(t, resp.Error, strconv.Quote(fileTarget.name))
 
 		fileTarget.start(t)
 		c.waitForOnline(t, fileTarget)
 
-		other.mustAPI(t, http.MethodDelete, "/1.0/images/incus/two:1:amd64:default", nil)
+		other.mustAPI(t, http.MethodDelete, "/1.0/images/incus/local/images/two:1:amd64:default", nil)
 		require.False(t, fileTarget.hasFile(filePath))
 
 		status, _ := other.request(t, http.MethodGet, apiPath, nil, "")
@@ -896,7 +947,7 @@ func TestCluster(t *testing.T) {
 		require.True(t, holder.hasFile(filePath))
 
 		// The marker of a request forwarded to a member, set by the client.
-		status, _ := client.jsonRequest(t, http.MethodDelete, "/1.0/images/incus/marked:1:amd64:default", nil, map[string]string{"X-OperationsCenter-forwarded-to-member": "1"})
+		status, _ := client.jsonRequest(t, http.MethodDelete, "/1.0/images/incus/local/images/marked:1:amd64:default", nil, map[string]string{"X-OperationsCenter-forwarded-to-member": "1"})
 		require.Equal(t, http.StatusOK, status)
 		require.False(t, holder.hasFile(filePath), "the member storing the files deletes them")
 	})
@@ -1320,6 +1371,62 @@ func TestCluster(t *testing.T) {
 		// The address of a member is part of the cluster.
 		resp = leader.api(t, http.MethodPut, "/1.0/provisioning/servers/"+target.name+"/system/network", map[string]any{})
 		require.Contains(t, resp.Error, "can not be changed")
+	})
+
+	t.Run("the member storing an image of a source refreshes its files", func(t *testing.T) {
+		server := newImageSource(t, "shared", "20260601")
+
+		leader := c.leader(t)
+		other := c.others(leader)[0]
+		target := c.others(leader)[1]
+
+		localFilePath, localAPIPath := uploadImage(t, other, "shared", "20260601")
+
+		filePath := func(version string) string {
+			return "images/shared/shared/1/amd64/default/" + version + "/incus.tar.xz"
+		}
+
+		apiPath := func(version string) string {
+			return "/1.0/images/incus/shared/images/shared:1:amd64:default/" + version + "/incus.tar.xz"
+		}
+
+		other.mustAPI(t, http.MethodPost, "/1.0/images/incus", map[string]string{"name": "shared", "url": server.URL, "filter_expression": "true"})
+		other.mustAPI(t, http.MethodPost, "/1.0/images/incus/shared/:refresh", nil)
+		c.waitFor(t, "the leader to download the image", func() bool {
+			return leader.hasFile(filePath("20260601"))
+		})
+
+		c.waitFor(t, "the leader to store the image", func() bool {
+			resp, err := other.tryAPI(http.MethodGet, "/1.0/images/incus/shared/images/shared:1:amd64:default", nil)
+			return err == nil && resp.Code == 0
+		})
+
+		leader.mustAPI(t, http.MethodPost, "/1.0/membership/members/"+leader.name+"/:move-files", map[string]string{"target": target.name})
+		require.Equal(t, target, c.fileTarget(t, filePath("20260601")))
+
+		// The leader lets the member with the files download the new version.
+		server.setVersion("20260602")
+		other.mustAPI(t, http.MethodPost, "/1.0/images/incus/shared/:refresh", nil)
+
+		for _, m := range c.members {
+			c.waitFor(t, m.name+" to serve the new version", func() bool {
+				status, content := m.request(t, http.MethodGet, apiPath("20260602"), nil, "")
+				return status == http.StatusOK && string(content) == "20260602"
+			})
+
+			status, _ := m.request(t, http.MethodGet, localAPIPath, nil, "")
+			require.Equal(t, http.StatusOK, status, "%s serves the image of the source local with the same name", m.name)
+		}
+
+		require.Equal(t, target, c.fileTarget(t, filePath("20260602")))
+		require.False(t, target.hasFile(filePath("20260601")), "the source no longer provides the old version")
+
+		// The images and their files are removed with the source, on the member storing them.
+		other.mustAPI(t, http.MethodDelete, "/1.0/images/incus/shared", nil)
+		require.False(t, target.hasFile(filePath("20260602")))
+		c.fileTarget(t, localFilePath)
+
+		other.mustAPI(t, http.MethodDelete, "/1.0/images/incus/local/images/shared:1:amd64:default", nil)
 	})
 
 	t.Run("a file target is only removed after moving its files", func(t *testing.T) {
