@@ -139,13 +139,13 @@ clean_operations_center() {
   done
 
   step "Remove image sources"
-  for name in $(list "$oc" image incus source list -f json | jq -r '.[].name'); do
-    ignore_missing "$oc" image incus source remove "$name"
+  for name in $(list "$oc" image incus list -f json | jq -r '.[] | select(.name != "local") | .name'); do
+    ignore_missing "$oc" image incus remove "$name"
   done
 
   step "Remove images"
-  for name in $(list "$oc" image incus list -f json | jq -r '.[].name'); do
-    ignore_missing "$oc" image incus remove "$name"
+  for name in $(list "$oc" image incus image list local -f json | jq -r '.[].name'); do
+    ignore_missing "$oc" image incus image remove local "$name"
   done
 
   # Reset the OIDC part and the OpenFGA part of the security config in a single update.
