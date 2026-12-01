@@ -125,6 +125,6 @@ affecting the aggregated update state or recommended action.
 
 For undefined states, the aggregated update state is `undefined` and the recommended action is `-` (none).
 
-Actions "evacuate" and "restore" are only available, if the server has type "Incus".
+Actions "evacuate" and "restore" are only available if the server has type "Incus" and is a cluster member.
 
 More detailed information about the server status transitions can be found in [/development/server-status].

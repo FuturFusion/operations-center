@@ -115,6 +115,11 @@ func TestE2E_StableServers(t *testing.T) {
 			run:     clusterRollingReboot,
 		},
 		{
+			name:    "manual_evacuate_and_restore",
+			cluster: names,
+			run:     manualEvacuateAndRestore,
+		},
+		{
 			name:              "oc_rolling_reboot_through_members",
 			cluster:           names,
 			requiresOCCluster: true,
