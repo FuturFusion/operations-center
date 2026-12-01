@@ -285,7 +285,7 @@ func (c *cmdIncusImageAdd) Command() *cobra.Command {
 
 	cmd.Flags().StringVar(&c.flagOS, "os", "", "Operating system of the image. Required without a metadata tarball")
 	cmd.Flags().StringVar(&c.flagRelease, "release", "current", "Release of the image")
-	cmd.Flags().StringVar(&c.flagArchitecture, "arch", "", "Architecture of the image (amd64|arm64|armhf|riscv64). Required without a metadata tarball")
+	cmd.Flags().StringVar(&c.flagArchitecture, "arch", "", "Architecture of the image (amd64|arm64|armhf|loong64|riscv64). Required without a metadata tarball")
 	cmd.Flags().StringVar(&c.flagVariant, "variant", "default", "Variant of the image")
 	cmd.Flags().StringVar(&c.flagVersion, "image-version", "", "Version of the image, starting with a date in the form yyyymmdd. Required without a metadata tarball")
 

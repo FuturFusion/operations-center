@@ -15,17 +15,17 @@ lists the images on the Incus clusters, see [inventory](inventory.md).
 
 An Incus image has these fields:
 
-| Field          | Description                                          |
-| :---           | :---                                                 |
-| `name`         | Name in the format `os:release:architecture:variant` |
-| `os`           | Operating system, for example `ubuntu`               |
-| `release`      | Release, for example `24.04`                         |
-| `arch`         | Architecture: `amd64`, `arm64`, `armhf` or `riscv64` |
-| `variant`      | Variant, for example `default` or `cloud`            |
-| `versions`     | The versions of the image and their files            |
-| `aliases`      | Aliases that Incus users can use instead of the name |
-| `description`  | Description of the image                             |
-| `last_updated` | Time of the last change                              |
+| Field          | Description                                                     |
+| :---           | :---                                                            |
+| `name`         | Name in the format `os:release:architecture:variant`            |
+| `os`           | Operating system, for example `ubuntu`                          |
+| `release`      | Release, for example `24.04`                                    |
+| `arch`         | Architecture: `amd64`, `arm64`, `armhf`, `loong64` or `riscv64` |
+| `variant`      | Variant, for example `default` or `cloud`                       |
+| `versions`     | The versions of the image and their files                       |
+| `aliases`      | Aliases that Incus users can use instead of the name            |
+| `description`  | Description of the image                                        |
+| `last_updated` | Time of the last change                                         |
 
 A version has a name that starts with a date in the format `yyyymmdd`, for
 example `20261215_0712`. A version contains these files:
