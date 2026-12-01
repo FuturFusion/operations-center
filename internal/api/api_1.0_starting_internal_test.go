@@ -24,7 +24,7 @@ func Test_api10Get_starting(t *testing.T) {
 	}
 
 	loadedAuthenticator := func(trustedFingerprint string) authn.Authenticator {
-		return authn.New([]authn.Auther{authnunixsocket.UnixSocket{}, authntls.New([]string{trustedFingerprint})})
+		return authn.New([]authn.Auther{authnunixsocket.UnixSocket{}, authntls.New(func() []string { return []string{trustedFingerprint} })})
 	}
 
 	withClientCertificate := func(cert *incustls.CertInfo) []client.Option {
@@ -49,8 +49,8 @@ func Test_api10Get_starting(t *testing.T) {
 			clientOptions:    withClientCertificate,
 
 			assertErr: func(tt require.TestingT, err error, _ ...any) {
-				require.ErrorContains(tt, err, "Operations Center is still starting", "expect a retryable error instead of untrusted")
-				require.True(tt, api.StatusErrorCheck(err, http.StatusTooEarly), "expect 425 Too Early")
+				require.ErrorContains(tt, err, "Operations Center is starting up", "expect a retryable error instead of untrusted")
+				require.True(tt, api.StatusErrorCheck(err, http.StatusServiceUnavailable), "expect 503 Service Unavailable")
 			},
 			wantAuth: "",
 		},
@@ -59,8 +59,11 @@ func Test_api10Get_starting(t *testing.T) {
 			newAuthenticator: startingAuthenticator,
 			clientOptions:    withoutClientCertificate,
 
-			assertErr: require.NoError,
-			wantAuth:  api.AuthenticationUntrusted,
+			assertErr: func(tt require.TestingT, err error, _ ...any) {
+				require.ErrorContains(tt, err, "Operations Center is starting up", "expect a retryable error for all clients")
+				require.True(tt, api.StatusErrorCheck(err, http.StatusServiceUnavailable), "expect 503 Service Unavailable")
+			},
+			wantAuth: "",
 		},
 		{
 			name:             "loaded - trusted client certificate",
@@ -109,12 +112,12 @@ func Test_api10Get_startingRetry(t *testing.T) {
 
 	// Run test
 	_, errStarting := ocClient.GetAPIServerInfo(t.Context())
-	authenticator.Replace(authn.New([]authn.Auther{authntls.New([]string{cert.Fingerprint()})}))
+	authenticator.Replace(authn.New([]authn.Auther{authntls.New(func() []string { return []string{cert.Fingerprint()} })}))
 	serverInfo, errLoaded := ocClient.GetAPIServerInfo(t.Context())
 
 	// Assert
-	require.ErrorContains(t, errStarting, "Operations Center is still starting", "expect a retryable error before the security configuration is loaded")
-	require.True(t, api.StatusErrorCheck(errStarting, http.StatusTooEarly), "expect 425 Too Early before the security configuration is loaded")
+	require.ErrorContains(t, errStarting, "Operations Center is starting up", "expect a retryable error before the security configuration is loaded")
+	require.True(t, api.StatusErrorCheck(errStarting, http.StatusServiceUnavailable), "expect 503 Service Unavailable before the security configuration is loaded")
 	require.NoError(t, errLoaded, "expect the retry to succeed after the security configuration is loaded")
 	require.Equal(t, api.AuthenticationMethodTLS, serverInfo.Auth, "expect the client to be trusted after the security configuration is loaded")
 }
@@ -138,7 +141,7 @@ func newAPI10TestServer(t *testing.T, authenticator authn.Authenticator, opts ..
 	serveMux := http.NewServeMux()
 	router := newRouter(serveMux).SubGroup("/1.0").AddMiddlewares(authenticator.Middleware(
 		authn.WithIsAuthenticationRequired(isAuthenticationRequired),
-		authn.WithIsAuthenticationReported(isAuthenticationReported),
+		authn.WithRefuseWhileStarting(),
 	))
 	registerAPI10Handler(router)
 
