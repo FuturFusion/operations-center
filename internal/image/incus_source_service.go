@@ -126,6 +126,8 @@ func (s *incusSourceService) RefreshAll(ctx context.Context) ([]string, error) {
 	}
 
 	var skippedSources []string
+	// A failing source must not block the refresh of the other sources.
+	var errs []error
 	for _, source := range sources {
 		err = s.incusImageSource.RefreshFromSource(ctx, source)
 		if errors.Is(err, ErrRefreshRunning) {
@@ -135,9 +137,9 @@ func (s *incusSourceService) RefreshAll(ctx context.Context) ([]string, error) {
 		}
 
 		if err != nil {
-			return skippedSources, fmt.Errorf("Sync source %q failed: %w", source.Name, err)
+			errs = append(errs, fmt.Errorf("Sync source %q failed: %w", source.Name, err))
 		}
 	}
 
-	return skippedSources, nil
+	return skippedSources, errors.Join(errs...)
 }

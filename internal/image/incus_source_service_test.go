@@ -525,8 +525,11 @@ func TestSourceService_RefreshAll(t *testing.T) {
 				"two": boom.Error,
 			},
 
-			assertErr:     boom.ErrorIs,
-			wantRefreshed: []string{"one", "two"},
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				boom.ErrorIs(tt, err, a...)
+				require.ErrorContains(tt, err, `Sync source "two" failed`, a...)
+			},
+			wantRefreshed: []string{"one", "two", "three"},
 			wantSkipped:   []string{"one"},
 		},
 	}
