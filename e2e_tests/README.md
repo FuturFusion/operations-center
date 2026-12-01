@@ -128,6 +128,7 @@ servers, so the seed of all the servers contains them.
 | `bmc_power_off_and_on`                  | IncusOS01              |                                 | Power off and on through the BMC, see [Fake BMC](#fake-bmc)               |
 | `create_cluster`                        | IncusOS01 to IncusOS03 |                                 | Creates the cluster and asserts it                                        |
 | `cluster_rolling_reboot`                |                        | IncusOS01 to IncusOS03          | Rolling reboot with workload                                              |
+| `manual_evacuate_and_restore`           |                        | IncusOS01 to IncusOS03          | Evacuates and restores IncusOS02 with workload                            |
 | `oc_rolling_reboot_through_members`     |                        | IncusOS01 to IncusOS03          | Rolling reboot through two members, which are not the leader, see below   |
 | `oc_leader_handover_managed_cluster`    |                        | IncusOS01 to IncusOS03          | Leader handover of the Operations Center cluster, see below               |
 | `oc_address_points_to_other_member`     |                        | IncusOS01 to IncusOS03          | Points the address of Operations Center at another member, see below      |
