@@ -624,4 +624,175 @@ control loop and runs on `ServerDeploymentControlLoopInterval`.
   and on `BMCVirtualMediaSignal`, so attaching and detaching the installation
   media resolves promptly.
 
+## Recording the BMC traffic of a deployment
+
+Operations Center can record every HTTP exchange with the BMC of a server during
+a deployment. A recording is evidence of how a firmware behaves. It is the base
+for the profiles of
+[`incus-redfish-proxy`](https://github.com/FuturFusion/incus-redfish-proxy), and it
+shows the behavior of a firmware before an update. Recording is a development
+feature. It is not part of the documented API.
+
+### Starting a recording
+
+Pass the hidden flag `--record-bmc` to `provisioning server deploy`, or add
+`record_bmc=true` to the query of `POST /1.0/provisioning/servers/{name}/:deploy`.
+Only the BMC calls of the deployment steps are recorded. The refresh of the BMC
+data before the deployment starts, the background resync of the BMC data and the
+manual BMC commands are not recorded.
+
+### Storage
+
+A recording is stored in `<var dir>/bmc-recordings/<server>/<id>/`. The ID is
+the start of the deployment in UTC, for example `20261027T081500Z`. The
+directory holds two files:
+
+* `manifest.json` describes the deployment and the outcome.
+* `exchanges.jsonl` holds one exchange per line, in the order in which the
+  exchanges were completed. The start of a request is in `timestamp`.
+
+Operations Center keeps the five newest recordings per server. It removes the
+older ones when a new one is started. Deleting a server or a factory reset
+removes its recordings. A failure to remove them is only logged. A renamed server
+keeps its recordings under the old name. The commands cannot reach them under the
+new name. A new server with the old name can access them, and deleting it removes
+them. Remove the directory by hand to prevent this.
+
+### Format
+
+The format has a version, `format_version` in the manifest. The fields of an
+exchange:
+
+| Field                                  | Content                                                  |
+|----------------------------------------|----------------------------------------------------------|
+| `sequence`                             | Position of the exchange in the recording, starting at 1 |
+| `timestamp`, `duration`                | Start and duration of the attempt                        |
+| `deployment_state`, `step_retries`     | Deployment step that issued the request                  |
+| `attempt`                              | Attempt within the retries of a single request           |
+| `method`, `url`                        | The request                                              |
+| `request_headers`, `request_body`      | Headers and body of the request                          |
+| `status`, `response_headers`           | Status code and headers of the response                  |
+| `response_body`                        | Body of the response                                     |
+| `*_body_encoding`                      | `base64` for a body that is not valid `UTF-8`            |
+| `*_size`, `*_truncated`                | Size of a body and if the recorded body is incomplete    |
+| `request_error`, `response_error`      | Error of reading the body                                |
+| `transport_error`                      | Error of a request that got no response                  |
+
+A body is incomplete if it exceeds the limit, if the caller closed it before the
+end, or if reading it failed. For a response that was not read to the end, the
+size counts only the bytes that were read.
+
+The fields of the manifest:
+
+| Field                                     | Content                                         |
+|-------------------------------------------|-------------------------------------------------|
+| `server`, `recording_id`                  | Identity of the recording                       |
+| `operations_center_version`               | Version that made the recording                 |
+| `started_at`, `finished_at`               | Start and end of the deployment                 |
+| `final_state`, `history`                  | Outcome and steps of the deployment             |
+| `request`                                 | Deployment request                              |
+| `bmc_data`, `bmc_endpoint`, `media_urls`  | BMC data at the start, BMC and media addresses  |
+| `exchanges`, `bytes`, `truncated_exchanges` | Counts of the recording, set on finalize      |
+
+Known credentials are redacted when an exchange is recorded. This covers the
+`Authorization`, `X-Auth-Token`, `Cookie` and `Set-Cookie` headers. It also
+covers the string values of every key of a JSON body that contains `password` or
+`token`, for example `SetupPassword`. This includes the strings directly in an
+array. Numbers and other values stay.
+
+A body that is not valid JSON, for example a truncated one, is redacted as a
+whole if it contains `password` or `token`, or if it ends inside an escape. This
+can also remove a large body without credentials, for example a BIOS attribute
+registry.
+
+Redaction does not cover every credential. The manifest, the URLs and the bodies
+can contain the token UUID. It grants access to the installation media. Do not
+publish a raw recording.
+
+### Commands
+
+The `admin bmc-recording` commands manage the recordings:
+
+```sh
+operations-center admin bmc-recording list server01
+operations-center admin bmc-recording show server01 20261027T081500Z
+operations-center admin bmc-recording download server01 20261027T081500Z --anonymize
+operations-center admin bmc-recording delete server01 20261027T081500Z
+```
+
+`download` writes a zip with the two files. With `--anonymize`, Operations
+Center replaces the identifying values with placeholders:
+
+* The known values: the server name, the host names of the BMC, the server and
+  Operations Center, the BMC username and password, the token UUID, the serial
+  number, the SKU, the asset tag, the service tag, the system UUID and the MAC
+  addresses. The BMC username is only replaced as the value of a key like
+  `UserName`, since a name like `Administrator` is also a common word.
+* The learned values: the values of keys like `SerialNumber`, `SKU`,
+  `AssetTag`, `ServiceTag`, `HostName`, `FQDN` and `MACAddress` at any depth of
+  a body. The serial number of a certificate stays, since the certificate
+  itself stays. `TimeZoneName` becomes `Etc/UTC`, `DateTimeLocalOffset`
+  becomes `+00:00` and a `LicenseKey` is masked with `X`. The host of a
+  `Uri(...)` node in a UEFI device path is also learned.
+* The IDs in the media URLs of Operations Center: the deployment ID, the seed
+  image ID and the secure boot media ID. They become `DEPLOYMENT01`,
+  `SEEDIMAGE001` and `SBMEDIA00001`, also in a file name like `ImageName`.
+* A generic pass: the remaining MAC addresses, also without separators in a
+  UEFI device path like `MAC(AABBCC001010,0x1)`, EUI-64 values, world wide
+  names in `Fibre(...)`, UUIDs, IPv4 and IPv6 addresses and license keys
+  like `XXXXX-XXXXX-XXXXX-XXXXX-Z9Y8W`. It converts every timestamp with a
+  time zone offset to UTC. It keeps the loopback, unspecified and multicast
+  addresses, masks and values of a key that contains `Version`, `Firmware`,
+  `Revision` or `Microcode`, unless the key names an address. A hex sequence
+  longer than an EUI-64 only stays as the value of a key like `Fingerprint`.
+
+A value is also found if it is JSON escaped or in a `base64` body. The same
+value always gets the same placeholder within one archive. Check the archive
+before it is published.
+
+The commands use these internal routes. They can change at any time:
+
+| Route                                                    | Purpose                                         |
+|----------------------------------------------------------|-------------------------------------------------|
+| `GET /internal/bmc-recordings/{server}`                  | List of the manifests                           |
+| `GET /internal/bmc-recordings/{server}/{id}`             | Manifest, the zip with `archive=zip`            |
+| `GET /internal/bmc-recordings/{server}/{id}/{filename}`  | One of the two files                            |
+| `DELETE /internal/bmc-recordings/{server}/{id}`          | Delete the recording                            |
+
+The archive takes `anonymize=true`. All of the routes require the admin
+permission.
+
+### Caveats
+
+* A body is kept up to 1 MiB. A longer body is truncated and the exchange is
+  marked.
+* A restart of the daemon appends to the open recording. An incomplete last line
+  is removed when the recording is opened again.
+* A failure of the recorder is only logged. It never fails a deployment. Access
+  to the files and the database can delay a deployment step.
+* The manifest gets the counts, the end and the outcome when the recording is
+  finalized. Until then, `list` and `show` report zero exchanges. If the daemon
+  stops or a database read fails right after the deployment has ended, the
+  recording can stay without its outcome.
+* If a server is renamed during a deployment step, its recording is closed without
+  the outcome. The end is the time of closing. If the deployment continues, the
+  next step starts a second part under the new name. A rename between two steps
+  leaves the first part open.
+* If a server is deleted during a deployment step, the step can create files
+  again. These files stay.
+* A deployment started in the same second as the deployment of an existing
+  recording is not recorded. The ID has a precision of one second.
+* In an Operations Center cluster, the leader stores the recordings. The routes
+  forward to the current leader. The database does not record which member
+  stores a recording. After a leader change, the new leader continues an active
+  recording in its own directory. The earlier files stay on the former leader.
+  The routes cannot reach them until that member is the leader again. Each part
+  has its own sequence. The manifest of the last part has the full history, but
+  only the exchanges of this part. So a part can look like a complete recording.
+* In a cluster, deleting a server or a recording and a factory reset only remove
+  the files on the current leader. Files on other members stay. A new server with
+  the same name can access them when their member is the leader. Joining a
+  cluster removes all recordings on the member. Removing a member also removes
+  them, if the member can be reached and the removal is not forced.
+
 see also [Status values](/reference/server)
