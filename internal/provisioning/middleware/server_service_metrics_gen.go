@@ -5,6 +5,7 @@ package middleware
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
@@ -298,6 +299,20 @@ func (_d ServerServiceWithMetrics) CancelDeploymentByName(ctx context.Context, n
 	return _d.base.CancelDeploymentByName(ctx, name, skipCleanup)
 }
 
+// DeleteBMCRecording implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) DeleteBMCRecording(ctx context.Context, name string, id string) (err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.DeleteBMCRecording(ctx, name, id)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "DeleteBMCRecording", _since, err)
+	}()
+
+	return _d.base.DeleteBMCRecording(ctx, name, id)
+}
+
 // DeleteByName implements provisioning.ServerService.
 func (_d ServerServiceWithMetrics) DeleteByName(ctx context.Context, name string) (err error) {
 	if !metricsComponentServerService.Enabled() {
@@ -464,6 +479,62 @@ func (_d ServerServiceWithMetrics) GetAllWithFilter(ctx context.Context, filter 
 	}()
 
 	return _d.base.GetAllWithFilter(ctx, filter)
+}
+
+// GetBMCRecording implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetBMCRecording(ctx context.Context, name string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetBMCRecording(ctx, name, id)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecording", _since, err)
+	}()
+
+	return _d.base.GetBMCRecording(ctx, name, id)
+}
+
+// GetBMCRecordingArchive implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (readCloser io.ReadCloser, size int, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetBMCRecordingArchive(ctx, name, id, anonymize)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecordingArchive", _since, err)
+	}()
+
+	return _d.base.GetBMCRecordingArchive(ctx, name, id, anonymize)
+}
+
+// GetBMCRecordingFile implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetBMCRecordingFile(ctx context.Context, name string, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetBMCRecordingFile(ctx, name, id, filename)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecordingFile", _since, err)
+	}()
+
+	return _d.base.GetBMCRecordingFile(ctx, name, id, filename)
+}
+
+// GetBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetBMCRecordings(ctx context.Context, name string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetBMCRecordings(ctx, name)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecordings", _since, err)
+	}()
+
+	return _d.base.GetBMCRecordings(ctx, name)
 }
 
 // GetByName implements provisioning.ServerService.
