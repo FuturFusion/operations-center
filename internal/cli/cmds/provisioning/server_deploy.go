@@ -107,6 +107,13 @@ func (c *cmdServerDeploy) Command() *cobra.Command {
 	return cmd
 }
 
+const bmcRecordingNote = `Note: The BMC recording is stored on one cluster member only. In a cluster, a
+leader change or a restart of the leader makes it incomplete. The deployment
+continues. To get a complete recording, deploy the server again with
+--record-bmc. Use "admin bmc-recording list" to check the status. Recordings
+are removed automatically: incomplete ones 1 day and complete ones 7 days after
+their start.`
+
 func (c *cmdServerDeploy) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
 	exit, err := validate.Args(cmd, args, 3, 3)
@@ -157,6 +164,10 @@ func (c *cmdServerDeploy) run(cmd *cobra.Command, args []string) error {
 	}, opts...)
 	if err != nil {
 		return err
+	}
+
+	if c.flagRecordBMC {
+		cmd.PrintErrln(bmcRecordingNote)
 	}
 
 	if !c.flagWait {
