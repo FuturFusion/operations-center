@@ -384,24 +384,69 @@ func TestTokenService_DeleteByUUID(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name                string
-		idArg               uuid.UUID
-		repoDeleteByUUIDErr error
+		name                         string
+		idArg                        uuid.UUID
+		repoGetTokenSeedAllNames     []string
+		repoGetTokenSeedAllNamesErr  error
+		repoDeleteByUUIDErr          error
+		flasherRemoveSeededImagesErr error
 
-		assertErr require.ErrorAssertionFunc
+		assertErr                 require.ErrorAssertionFunc
+		wantRepoDeleteCalls       int
+		wantRemovedRecordPrefixes []string
+		wantRemovedCachePrefixes  []string
 	}{
 		{
-			name:  "success",
-			idArg: uuidA,
+			name:                     "success",
+			idArg:                    uuidA,
+			repoGetTokenSeedAllNames: []string{"one", "two"},
 
-			assertErr: require.NoError,
+			assertErr:                 require.NoError,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: []string{provisioning.SeedImageCachePrefix(uuidA, "one"), provisioning.SeedImageCachePrefix(uuidA, "two")},
+			wantRemovedCachePrefixes:  []string{provisioning.SeedImageCachePrefix(uuidA, "one"), provisioning.SeedImageCachePrefix(uuidA, "two")},
 		},
 		{
-			name:                "error - repo",
-			idArg:               uuidA,
-			repoDeleteByUUIDErr: boom.Error,
+			name:                     "success - no token seeds",
+			idArg:                    uuidA,
+			repoGetTokenSeedAllNames: []string{},
 
-			assertErr: boom.ErrorIs,
+			assertErr:                 require.NoError,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: nil,
+			wantRemovedCachePrefixes:  nil,
+		},
+		{
+			name:                        "error - repo.GetTokenSeedAllNames",
+			idArg:                       uuidA,
+			repoGetTokenSeedAllNamesErr: boom.Error,
+
+			assertErr:                 boom.ErrorIs,
+			wantRepoDeleteCalls:       0,
+			wantRemovedRecordPrefixes: nil,
+			wantRemovedCachePrefixes:  nil,
+		},
+		{
+			name:                     "error - repo.DeleteByUUID",
+			idArg:                    uuidA,
+			repoGetTokenSeedAllNames: []string{"one"},
+			repoDeleteByUUIDErr:      boom.Error,
+
+			assertErr:                 boom.ErrorIs,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: nil,
+			wantRemovedCachePrefixes:  nil,
+		},
+		{
+			name:                         "error - flasher.RemoveSeededImages",
+			idArg:                        uuidA,
+			repoGetTokenSeedAllNames:     []string{"one"},
+			flasherRemoveSeededImagesErr: boom.Error,
+
+			assertErr:                 boom.ErrorIs,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: []string{provisioning.SeedImageCachePrefix(uuidA, "one")},
+			wantRemovedCachePrefixes:  []string{provisioning.SeedImageCachePrefix(uuidA, "one")},
 		},
 	}
 
@@ -411,18 +456,39 @@ func TestTokenService_DeleteByUUID(t *testing.T) {
 
 			// Setup
 			repo := &mock.TokenRepoMock{
+				GetTokenSeedAllNamesFunc: func(ctx context.Context, id uuid.UUID) ([]string, error) {
+					return tc.repoGetTokenSeedAllNames, tc.repoGetTokenSeedAllNamesErr
+				},
 				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
 					return tc.repoDeleteByUUIDErr
 				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, nil, nil)
+			var removedRecordPrefixes, removedCachePrefixes []string
+
+			flasher := &adapterMock.FlasherPortMock{
+				RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
+					removedRecordPrefixes = append(removedRecordPrefixes, cachePrefix)
+
+					return nil
+				},
+				RemoveSeededImagesFunc: func(ctx context.Context, cachePrefix string) error {
+					removedCachePrefixes = append(removedCachePrefixes, cachePrefix)
+
+					return tc.flasherRemoveSeededImagesErr
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil)
 
 			// Run test
 			err := tokenSvc.DeleteByUUID(context.Background(), tc.idArg)
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Len(t, repo.DeleteByUUIDCalls(), tc.wantRepoDeleteCalls, "The token is deleted after its token seeds are known.")
+			require.Equal(t, tc.wantRemovedRecordPrefixes, removedRecordPrefixes, "The records of the images of every token seed are removed with the token.")
+			require.Equal(t, tc.wantRemovedCachePrefixes, removedCachePrefixes, "The cached images of every token seed are removed after the token is deleted.")
 		})
 	}
 }
@@ -441,9 +507,10 @@ func TestTokenService_Consume(t *testing.T) {
 		repoUpdateErr       error
 		repoDeleteByUUIDErr error
 
-		assertErr       require.ErrorAssertionFunc
-		wantUsesRemaing int
-		wantChannel     string
+		assertErr                require.ErrorAssertionFunc
+		wantUsesRemaing          int
+		wantChannel              string
+		wantRemovedCachePrefixes []string
 	}{
 		{
 			name:     "success",
@@ -457,9 +524,10 @@ func TestTokenService_Consume(t *testing.T) {
 				Channel:       "testing",
 			},
 
-			assertErr:       require.NoError,
-			wantUsesRemaing: 9,
-			wantChannel:     "testing",
+			assertErr:                require.NoError,
+			wantUsesRemaing:          9,
+			wantChannel:              "testing",
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "success - auto remove",
@@ -474,8 +542,9 @@ func TestTokenService_Consume(t *testing.T) {
 				AutoRemove:    true,
 			},
 
-			assertErr:   require.NoError,
-			wantChannel: "testing",
+			assertErr:                require.NoError,
+			wantChannel:              "testing",
+			wantRemovedCachePrefixes: []string{provisioning.SeedImageCachePrefix(token, "seed")},
 		},
 		{
 			name:     "error - GetByUUID",
@@ -483,7 +552,8 @@ func TestTokenService_Consume(t *testing.T) {
 
 			repoGetByUUIDErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:                boom.ErrorIs,
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - GetByUUID - NotFound",
@@ -494,6 +564,7 @@ func TestTokenService_Consume(t *testing.T) {
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(t, err, domain.ErrNotAuthorized)
 			},
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - token exhausted",
@@ -511,6 +582,7 @@ func TestTokenService_Consume(t *testing.T) {
 				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted)
 				require.ErrorContains(tt, err, "no uses remaining")
 			},
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - token exhausted",
@@ -528,6 +600,7 @@ func TestTokenService_Consume(t *testing.T) {
 				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted)
 				require.ErrorContains(tt, err, "expired at")
 			},
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - repo.Update",
@@ -542,8 +615,9 @@ func TestTokenService_Consume(t *testing.T) {
 			},
 			repoUpdateErr: boom.Error,
 
-			assertErr:       boom.ErrorIs,
-			wantUsesRemaing: 9,
+			assertErr:                boom.ErrorIs,
+			wantUsesRemaing:          9,
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - repo.DeleteByUUID",
@@ -559,7 +633,8 @@ func TestTokenService_Consume(t *testing.T) {
 			},
 			repoDeleteByUUIDErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:                boom.ErrorIs,
+			wantRemovedCachePrefixes: nil,
 		},
 	}
 
@@ -580,9 +655,25 @@ func TestTokenService_Consume(t *testing.T) {
 				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
 					return tc.repoDeleteByUUIDErr
 				},
+				GetTokenSeedAllNamesFunc: func(ctx context.Context, id uuid.UUID) ([]string, error) {
+					return []string{"seed"}, nil
+				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, nil, nil)
+			var removedCachePrefixes []string
+
+			flasher := &adapterMock.FlasherPortMock{
+				RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
+					return nil
+				},
+				RemoveSeededImagesFunc: func(ctx context.Context, cachePrefix string) error {
+					removedCachePrefixes = append(removedCachePrefixes, cachePrefix)
+
+					return nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil)
 
 			// Run test
 			channel, err := tokenSvc.Consume(context.Background(), tc.tokenArg)
@@ -590,6 +681,7 @@ func TestTokenService_Consume(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			require.Equal(t, tc.wantChannel, channel)
+			require.Equal(t, tc.wantRemovedCachePrefixes, removedCachePrefixes, "The images of the token seeds are removed, if the last use removes the token.")
 		})
 	}
 }

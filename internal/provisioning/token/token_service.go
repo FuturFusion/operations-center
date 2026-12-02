@@ -18,6 +18,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -108,7 +109,33 @@ func (s *tokenService) Update(ctx context.Context, newToken provisioning.Token) 
 }
 
 func (s *tokenService) DeleteByUUID(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteByUUID(ctx, id)
+	return transaction.Do(ctx, func(ctx context.Context) error {
+		return s.deleteToken(ctx, id)
+	})
+}
+
+// deleteToken deletes the token together with its token seeds and removes
+// the images of the token seeds. It must run in a transaction.
+func (s *tokenService) deleteToken(ctx context.Context, id uuid.UUID) error {
+	// The token seeds are gone after the token is deleted.
+	names, err := s.repo.GetTokenSeedAllNames(ctx, id)
+	if err != nil {
+		return fmt.Errorf("Failed to get the token seeds of token %q: %w", id.String(), err)
+	}
+
+	err = s.repo.DeleteByUUID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		err = s.removeSeededImagesAfterCommit(ctx, id, name)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (s *tokenService) Consume(ctx context.Context, id uuid.UUID) (channel string, _ error) {
@@ -141,7 +168,7 @@ func (s *tokenService) Consume(ctx context.Context, id uuid.UUID) (channel strin
 		token.UsesRemaining--
 
 		if token.AutoRemove && token.UsesRemaining == 0 {
-			err = s.repo.DeleteByUUID(ctx, id)
+			err = s.deleteToken(ctx, id)
 		} else {
 			err = s.repo.Update(ctx, *token)
 		}
@@ -423,7 +450,8 @@ func (s *tokenService) removeSeededImagesAfterCommit(ctx context.Context, id uui
 	}
 
 	return transaction.AfterCommit(ctx, func(ctx context.Context) error {
-		err := s.flasher.RemoveSeededImages(ctx, provisioning.SeedImageCachePrefix(id, name))
+		// The removal must not stop, if the request ends.
+		err := s.flasher.RemoveSeededImages(logger.DetachedContext(ctx), provisioning.SeedImageCachePrefix(id, name))
 		if err != nil {
 			return fmt.Errorf("Failed to remove cached images of token seed %q: %w", name, err)
 		}

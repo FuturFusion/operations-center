@@ -169,7 +169,7 @@ func TestTokenService_preparedSeedImageAccess(t *testing.T) {
 
 			assertErr:       errassert.NotFoundError,
 			wantGenerations: 0,
-			wantRecords:     1, // The token deletion does not remove the records yet.
+			wantRecords:     0,
 		},
 		{
 			name:          "case 5b: the token is removed automatically after its last use",
@@ -183,7 +183,7 @@ func TestTokenService_preparedSeedImageAccess(t *testing.T) {
 
 			assertErr:       errassert.NotFoundError,
 			wantGenerations: 0,
-			wantRecords:     1, // The token deletion does not remove the records yet.
+			wantRecords:     0,
 		},
 		{
 			name:          "renamed to another name and back",
