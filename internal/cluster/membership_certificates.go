@@ -14,7 +14,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/security/acme"
-	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/warning"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -27,7 +26,7 @@ func (m *membership) prepareServerCertificate(ctx context.Context, requestACMECl
 
 	if requestACMEClusterCertificate {
 		// If ACME is not configured or fails, the cluster certificate is self-signed until the next renewal.
-		newCert, err := acme.UpdateCertificate(ctx, m.env, config.GetSecurity().ACME, nil, true)
+		newCert, err := acme.UpdateCertificate(ctx, m.openACMERoot, config.GetSecurity().ACME, nil, true)
 		if err != nil {
 			// The warning stays until the ACME renewal succeeds.
 			m.warnings.Emit(ctx, warning.NewWarningFromError(api.WarningTypeACMECertificateUpdateFailed, warning.ScopeACMECertificateUpdate, err, "Failed to get an ACME cluster certificate, using a self-signed one"))
@@ -111,7 +110,7 @@ func (m *membership) applyClientKeypair(ctx context.Context, certificatePEM stri
 		return domain.NewValidationErrf("Failed to validate client keypair: %v", err)
 	}
 
-	err = securitytls.WriteClientKeypair(m.varRoot, certificatePEM, keyPEM)
+	err = writeClientKeypair(m.varRoot, certificatePEM, keyPEM)
 	if err != nil {
 		return err
 	}
@@ -121,7 +120,7 @@ func (m *membership) applyClientKeypair(ctx context.Context, certificatePEM stri
 
 // generateClientKeypair replaces the client keypair with a newly generated one.
 func (m *membership) generateClientKeypair(ctx context.Context) error {
-	certificatePEM, keyPEM, err := securitytls.GenerateClientKeypair(m.varRoot)
+	certificatePEM, keyPEM, err := generateClientKeypair(m.varRoot)
 	if err != nil {
 		return err
 	}

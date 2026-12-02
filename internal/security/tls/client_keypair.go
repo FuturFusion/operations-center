@@ -1,13 +1,9 @@
 package tls
 
 import (
-	"fmt"
-	"os"
 	"sync/atomic"
 
 	incustls "github.com/lxc/incus/v7/shared/tls"
-
-	"github.com/FuturFusion/operations-center/internal/util/file"
 )
 
 const (
@@ -57,49 +53,4 @@ func (h *ClientKeypairHolder) Set(certificatePEM string, keyPEM string) {
 		Key:         keyPEM,
 		Fingerprint: fingerprint,
 	})
-}
-
-// LoadClientKeypair reads the client keypair from varRoot.
-func LoadClientKeypair(varRoot *os.Root) (certificatePEM string, keyPEM string, _ error) {
-	certificate, err := varRoot.ReadFile(ClientCertificateFilename)
-	if err != nil {
-		return "", "", fmt.Errorf("Failed to read client certificate: %w", err)
-	}
-
-	key, err := varRoot.ReadFile(ClientKeyFilename)
-	if err != nil {
-		return "", "", fmt.Errorf("Failed to read client key: %w", err)
-	}
-
-	return string(certificate), string(key), nil
-}
-
-// WriteClientKeypair replaces the client keypair in varRoot.
-func WriteClientKeypair(varRoot *os.Root, certificatePEM string, keyPEM string) error {
-	err := file.WriteFileAtomicIn(varRoot, ClientKeyFilename, []byte(keyPEM), 0o600)
-	if err != nil {
-		return fmt.Errorf("Failed to write client key: %w", err)
-	}
-
-	err = file.WriteFileAtomicIn(varRoot, ClientCertificateFilename, []byte(certificatePEM), 0o600)
-	if err != nil {
-		return fmt.Errorf("Failed to write client certificate: %w", err)
-	}
-
-	return nil
-}
-
-// GenerateClientKeypair replaces the client keypair in varRoot with a newly generated one.
-func GenerateClientKeypair(varRoot *os.Root) (certificatePEM string, keyPEM string, _ error) {
-	certificate, key, err := incustls.GenerateMemCert(true, false)
-	if err != nil {
-		return "", "", fmt.Errorf("Failed to generate client certificate: %w", err)
-	}
-
-	err = WriteClientKeypair(varRoot, string(certificate), string(key))
-	if err != nil {
-		return "", "", err
-	}
-
-	return string(certificate), string(key), nil
 }

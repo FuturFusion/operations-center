@@ -14,7 +14,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cluster"
 	clusterRepo "github.com/FuturFusion/operations-center/internal/cluster/repo/sqlite"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
-	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/sql/dbschema"
 	"github.com/FuturFusion/operations-center/internal/sql/dbschema/seed"
 	"github.com/FuturFusion/operations-center/internal/util/file"
@@ -111,9 +110,8 @@ PRAGMA temp_store = MEMORY;
 	cert, err := cluster.FindOrGenCertInfo(varRoot, config.ServerCertificateFilename, config.ServerKeyFilename)
 	die(err)
 
-	env := environment.New(config.ApplicationName, config.ApplicationEnvPrefix)
 	localRepo := clusterRepo.NewRaftRepo(localDB, filepath.Join(varRoot.Name(), "database"), standaloneSystem{})
-	membership, err := cluster.NewClusterMembershipService(ctx, env, varRoot, standaloneSystem{}, &listener.ListenerSet{}, localRepo, cert, cert, nil, nil)
+	membership, err := cluster.NewClusterMembershipService(ctx, nil, varRoot, standaloneSystem{}, &listener.ListenerSet{}, localRepo, cert, cert, nil, nil)
 	die(err)
 
 	globalDB, err := cluster.OpenGlobalDB(ctx, membership, false, "")

@@ -5,7 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 
-	"github.com/FuturFusion/operations-center/internal/util/file"
+	"github.com/FuturFusion/operations-center/internal/domain"
 )
 
 type ImageIncusService interface {
@@ -62,7 +62,7 @@ type ImageIncusFileRepo interface {
 	Delete(ctx context.Context, img *IncusImage) error
 	DeleteVersion(ctx context.Context, img *IncusImage, versionIdentifier string) error
 	DeleteVersionFile(ctx context.Context, img *IncusImage, versionIdentifier string, filename string) error
-	UsageInformation(ctx context.Context) (file.UsageInformation, error)
+	UsageInformation(ctx context.Context) (domain.UsageInformation, error)
 }
 
 type SimplestreamsPort interface {

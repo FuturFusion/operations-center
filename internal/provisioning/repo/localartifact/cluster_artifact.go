@@ -27,7 +27,9 @@ import (
 	"github.com/FuturFusion/operations-center/internal/sql/sqlite/query"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/util/file"
+	"github.com/FuturFusion/operations-center/internal/util/iox"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/pathutil"
 )
 
 // clusterArtifact stores the artifact files of a cluster in a directory named by the cluster UUID.
@@ -59,7 +61,7 @@ func New(db sqlite.DBTX, root *os.Root, targets memberfiles.Targets) *clusterArt
 // must be a single file name, so the path cannot leave the root.
 func artifactPath(elements ...string) (string, error) {
 	for _, element := range elements {
-		if !file.IsPathElement(element) {
+		if !pathutil.IsPathElement(element) {
 			return "", domain.NewValidationErrf("Invalid cluster artifact, %q is not a valid file name", element)
 		}
 	}
@@ -295,7 +297,7 @@ func copyFile(srcRoot *os.Root, src string, dstRoot *os.Root, dst string) (_ int
 		err = errors.Join(err, destination.Close())
 	}()
 
-	nBytes, err := file.SafeCopy(destination, source)
+	nBytes, err := iox.SafeCopy(destination, source)
 	return nBytes, err
 }
 
@@ -409,7 +411,7 @@ func copyToArchive(w io.Writer, f provisioning.ClusterArtifactFile) error {
 
 	defer sourceFile.Close()
 
-	_, err = file.SafeCopy(w, sourceFile)
+	_, err = iox.SafeCopy(w, sourceFile)
 	if err != nil {
 		return fmt.Errorf("Failed to copy content from source file %q to zip archive: %w", f.Name, err)
 	}
@@ -473,7 +475,7 @@ func (c clusterArtifact) MigrateNameLayout(ctx context.Context) error {
 
 	for name, clusterUUID := range clusterUUIDs {
 		// A cluster name that is not a single file name has never been used as directory.
-		if !file.IsPathElement(name) {
+		if !pathutil.IsPathElement(name) {
 			continue
 		}
 

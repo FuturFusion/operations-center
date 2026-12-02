@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -39,8 +40,8 @@ func TestMembership_prepareServerCertificate_acmeFailure(t *testing.T) {
 
 	var emitted []warning.Warning
 	m := &membership{
-		env:     env,
-		varRoot: fsroot.Open(t, dir),
+		openACMERoot: func() (*os.Root, error) { return os.OpenRoot(t.TempDir()) },
+		varRoot:      fsroot.Open(t, dir),
 		warnings: &warningMock.WarningServiceMock{
 			EmitFunc: func(ctx context.Context, w warning.Warning) {
 				emitted = append(emitted, w)
