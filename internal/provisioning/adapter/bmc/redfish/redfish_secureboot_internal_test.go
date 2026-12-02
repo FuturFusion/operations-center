@@ -3,13 +3,18 @@ package redfish
 import (
 	"encoding/pem"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
+	"github.com/stmcginnis/gofish"
 	"github.com/stmcginnis/gofish/schemas"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/securebootcerts"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
@@ -530,4 +535,75 @@ func testSecureBootAllowList(t *testing.T, pemCertificates []string, signatures 
 	}
 
 	return allowList
+}
+
+func TestSecureBootDatabasesOfSystem_retryable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name              string
+		secureBootHandler http.HandlerFunc
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name: "timeout",
+			secureBootHandler: func(_ http.ResponseWriter, r *http.Request) {
+				<-r.Context().Done()
+			},
+
+			assertErr: errassert.RetryableErrorContains("Failed to get secure boot information"),
+		},
+		{
+			name: "not found",
+			secureBootHandler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNotFound)
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, "Failed to get secure boot information", a...)
+				require.False(tt, domain.IsRetryableError(err), a...)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/redfish/v1/":
+					_, _ = w.Write([]byte(`{"@odata.id": "/redfish/v1/", "Systems": {"@odata.id": "/redfish/v1/Systems"}}`))
+
+				case "/redfish/v1/Systems":
+					_, _ = w.Write([]byte(`{"@odata.id": "/redfish/v1/Systems", "Members": [{"@odata.id": "/redfish/v1/Systems/1"}]}`))
+
+				case "/redfish/v1/Systems/1":
+					_, _ = w.Write([]byte(`{"@odata.id": "/redfish/v1/Systems/1", "Id": "1", "SecureBoot": {"@odata.id": "/redfish/v1/Systems/1/SecureBoot"}}`))
+
+				case "/redfish/v1/Systems/1/SecureBoot":
+					tc.secureBootHandler(w, r)
+
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer svr.Close()
+
+			client, err := gofish.ConnectContext(t.Context(), gofish.ClientConfig{
+				Endpoint:   svr.URL,
+				HTTPClient: &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 100 * time.Millisecond}},
+				BasicAuth:  true,
+			})
+			require.NoError(t, err)
+
+			// Run test
+			_, err = secureBootDatabasesOfSystem(client, "Applying")
+
+			// Assert
+			tc.assertErr(t, err, "only a read that timed out is retryable")
+		})
+	}
 }
