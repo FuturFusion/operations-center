@@ -800,7 +800,7 @@ func TestVerifier_retryGetAccessTokenVerifier(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				// Setup
-				verifier := &Verifier{issuer: iss.URL, state: &verifierState{accessTokenVerifier: tc.initial}}
+				verifier := &Verifier{issuer: iss.URL, state: &verifierState{accessTokenVerifier: tc.initial}, retryInterval: defaultRetryInterval}
 				ctx, cancel := context.WithCancel(t.Context())
 				done := make(chan struct{})
 
