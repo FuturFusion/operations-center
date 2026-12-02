@@ -82,6 +82,12 @@ func fingerprintID(t *testing.T, flasher *Flasher, fingerprint string) string {
 	return id
 }
 
+func sourceOf(rc io.ReadCloser) provisioning.SeedImageSource {
+	return func(context.Context) (io.ReadCloser, error) {
+		return rc, nil
+	}
+}
+
 func requireNoLeftovers(t *testing.T, flasher *Flasher, public bool) {
 	t.Helper()
 
@@ -97,7 +103,7 @@ func requireNoLeftovers(t *testing.T, flasher *Flasher, public bool) {
 func generate(t *testing.T, flasher *Flasher, fingerprint string, content string) {
 	t.Helper()
 
-	image, _, err := flasher.GenerateSeededImage(context.Background(), testCacheID, 0, fingerprint, uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, gzipSource(t, content))
+	image, _, err := flasher.GenerateSeededImage(context.Background(), testCacheID, 0, fingerprint, uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(gzipSource(t, content)))
 	require.NoError(t, err)
 	require.NoError(t, image.Close())
 }
@@ -135,7 +141,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		image, info, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		image, info, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.NoError(t, err)
 
 		body, err := io.ReadAll(image)
@@ -149,10 +155,10 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		require.FileExists(t, absImageFilename(flasher.cache, true, testCacheID, fingerprintID(t, flasher, "fingerprint")))
 
-		// A second request is served from the file, the source is not consumed.
+		// A second request is served from the file, the source is not opened.
 		secondSource := &countingReadCloser{ReadCloser: gzipSource(t, "not used")}
 
-		image, secondInfo, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, secondSource)
+		image, secondInfo, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(secondSource))
 		require.NoError(t, err)
 
 		body, err = io.ReadAll(image)
@@ -161,7 +167,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		require.Equal(t, content, string(body))
 		require.Equal(t, int64(len(content)), secondInfo.Size)
-		require.Equal(t, int64(1), secondSource.closed.Load())
+		require.Equal(t, int64(0), secondSource.closed.Load())
 
 		require.Equal(t, info.ModTime, secondInfo.ModTime)
 	})
@@ -171,7 +177,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		flasher := testFlasher(t)
 
-		image, info, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, gzipSource(t, content))
+		image, info, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(gzipSource(t, content)))
 		require.NoError(t, err)
 
 		defer func() { _ = image.Close() }()
@@ -257,7 +263,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 				go func() {
 					defer wg.Done()
 
-					image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sources[i])
+					image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(sources[i]))
 					if err != nil {
 						errs[i] = err
 
@@ -307,7 +313,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		image, info, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		image, info, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.NoError(t, err)
 
 		body, err := io.ReadAll(image)
@@ -317,10 +323,9 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 		require.Equal(t, content, string(body))
 		require.Equal(t, int64(len(content)), info.Size)
 
-		// The image is served from the file, the source is not consumed, but
-		// still closed.
+		// The image is served from the file, the source is not opened.
 		require.Equal(t, int64(0), source.reads.Load())
-		require.Equal(t, int64(1), source.closed.Load())
+		require.Equal(t, int64(0), source.closed.Load())
 	})
 
 	t.Run("refuses to generate the image, if the space does not suffice", func(t *testing.T) {
@@ -336,7 +341,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		_, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		_, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.Error(t, err)
 
 		errassert.DomainError(domain.ErrConstraintViolation, api.ErrorReasonInsufficientStorage)(t, err)
@@ -357,7 +362,7 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		_, _, err := flasher.GenerateSeededImage(cancelledCtx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		_, _, err := flasher.GenerateSeededImage(cancelledCtx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.ErrorIs(t, err, context.Canceled)
 		require.Equal(t, int64(1), source.closed.Load())
 
@@ -371,9 +376,9 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		_, _, err := flasher.GenerateSeededImage(ctx, "../../etc/passwd", 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		_, _, err := flasher.GenerateSeededImage(ctx, "../../etc/passwd", 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.Error(t, err)
-		require.Equal(t, int64(1), source.closed.Load())
+		require.Equal(t, int64(0), source.closed.Load())
 	})
 
 	t.Run("reports the cache as unavailable, if it is not configured", func(t *testing.T) {
@@ -383,9 +388,9 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		_, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		_, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.Error(t, err)
-		require.Equal(t, int64(1), source.closed.Load())
+		require.Equal(t, int64(0), source.closed.Load())
 	})
 }
 
@@ -420,7 +425,7 @@ func TestFlasher_OpenSeededImage(t *testing.T) {
 
 		flasher := testFlasher(t)
 
-		image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, false, gzipSource(t, content))
+		image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, false, sourceOf(gzipSource(t, content)))
 		require.NoError(t, err)
 		require.NoError(t, image.Close())
 
@@ -467,7 +472,7 @@ func TestFlasher_OpenSeededImage(t *testing.T) {
 			}
 
 			go func() {
-				image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+				image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 				if err == nil {
 					_ = image.Close()
 				}
@@ -559,7 +564,7 @@ func TestFlasher_PruneCache(t *testing.T) {
 
 		flasher := testFlasher(t)
 
-		image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, false, gzipSource(t, content))
+		image, _, err := flasher.GenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, false, sourceOf(gzipSource(t, content)))
 		require.NoError(t, err)
 		require.NoError(t, image.Close())
 
@@ -626,7 +631,7 @@ func TestFlasher_RemoveSeededImages(t *testing.T) {
 	generateImage := func(t *testing.T, flasher *Flasher, cacheID string, public bool) string {
 		t.Helper()
 
-		image, _, err := flasher.GenerateSeededImage(ctx, cacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, public, gzipSource(t, content))
+		image, _, err := flasher.GenerateSeededImage(ctx, cacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, public, sourceOf(gzipSource(t, content)))
 		require.NoError(t, err)
 		require.NoError(t, image.Close())
 
@@ -673,7 +678,7 @@ func TestFlasher_RemoveSeededImages(t *testing.T) {
 			generated := make(chan error, 1)
 
 			go func() {
-				image, _, err := flasher.GenerateSeededImage(ctx, cacheID, generation, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, false, source)
+				image, _, err := flasher.GenerateSeededImage(ctx, cacheID, generation, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, false, sourceOf(source))
 				if err == nil {
 					err = image.Close()
 				}
@@ -704,7 +709,7 @@ func TestFlasher_RemoveSeededImages(t *testing.T) {
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		_, _, err = flasher.GenerateSeededImage(ctx, cacheID, generation, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		_, _, err = flasher.GenerateSeededImage(ctx, cacheID, generation, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.ErrorIs(t, err, domain.ErrOperationNotPermitted)
 		require.Zero(t, source.reads.Load(), "Nothing is generated for a stale request.")
 		require.NoFileExists(t, absImageFilename(flasher.cache, true, cacheID, fingerprintID(t, flasher, "fingerprint")))
@@ -719,7 +724,7 @@ func TestFlasher_RemoveSeededImages(t *testing.T) {
 		generation := flasher.SeedImageCacheGeneration(ctx, cachePrefix)
 		require.NotEqual(t, flasher.SeedImageCacheGeneration(ctx, "012345abcdef"), generation, "The generation of another token seed is not affected.")
 
-		image, _, err := flasher.GenerateSeededImage(ctx, cacheID, generation, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, gzipSource(t, content))
+		image, _, err := flasher.GenerateSeededImage(ctx, cacheID, generation, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(gzipSource(t, content)))
 		require.NoError(t, err)
 		require.NoError(t, image.Close())
 		require.FileExists(t, absImageFilename(flasher.cache, true, cacheID, fingerprintID(t, flasher, "fingerprint")))

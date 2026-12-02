@@ -704,12 +704,20 @@ func (s *tokenService) generateSeedImage(ctx context.Context, cacheID string, ge
 		return nil, provisioning.SeedImageInfo{}, err
 	}
 
-	filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, updateUUID, filename)
-	if err != nil {
-		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to get file %q form latest update %q: %w", filename, updateUUID.String(), err)
-	}
+	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seeds, tokenSeed.Public, s.seedImageSource(updateUUID, filename))
+}
 
-	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seeds, tokenSeed.Public, filereader)
+// seedImageSource returns the file of the update as the source of an image. The
+// file might be streamed from another cluster member.
+func (s *tokenService) seedImageSource(updateUUID uuid.UUID, filename string) provisioning.SeedImageSource {
+	return func(ctx context.Context) (io.ReadCloser, error) {
+		filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, updateUUID, filename)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to get file %q from latest update %q: %w", filename, updateUUID.String(), err)
+		}
+
+		return filereader, nil
+	}
 }
 
 func (s *tokenService) getPreSeedImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (_ io.ReadCloser, err error) {
