@@ -14,11 +14,14 @@ const (
 	StoreUpdates   = "updates"
 	StoreImages    = "images"
 	StoreArtifacts = "artifacts"
+
+	// StoreBMCRecordings is not accessible for the other members.
+	StoreBMCRecordings = "bmc-recordings"
 )
 
 // DeleteStores removes all files of all stores in varRoot, e.g. when the database is replaced.
 func DeleteStores(varRoot *os.Root) error {
-	stores := []string{StoreUpdates, StoreImages, StoreArtifacts}
+	stores := []string{StoreUpdates, StoreImages, StoreArtifacts, StoreBMCRecordings}
 
 	errs := make([]error, 0, len(stores))
 	for _, store := range stores {
