@@ -2,12 +2,16 @@ package provisioning
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/lxc/incus/v7/shared/units"
@@ -22,6 +26,14 @@ import (
 // deployStatusPollInterval is how often the deployment status is queried while
 // waiting for a deployment to finish.
 var deployStatusPollInterval = 5 * time.Second
+
+// deployStatusRetryTimeout limits how long the wait for a deployment retries
+// connection errors.
+var deployStatusRetryTimeout = 2 * time.Minute
+
+// deployStatusRequestTimeout limits a single status request while waiting for a
+// deployment. Without it, a hanging request blocks the retries.
+var deployStatusRequestTimeout = 30 * time.Second
 
 // Deploy IncusOS on a server.
 type cmdServerDeploy struct {
@@ -221,14 +233,43 @@ func parseBIOSProfiles(content []byte) ([]api.BIOSProfile, error) {
 // waitForDeployment polls the deployment of the given server until it reaches a
 // terminal state and returns the deployment in that state. Every state, that is
 // entered, is reported to the given writer, a nil writer silencing the report.
+// Temporary connection errors do not end the wait, since the deployment
+// continues on the server.
 func waitForDeployment(cmd *cobra.Command, ocClient *client.OperationsCenterClient, name string, progress io.Writer) (api.ServerDeploymentStatus, error) {
 	var reportedUpTo time.Time
+	var failingSince time.Time
 
 	for {
-		deployment, err := getServerDeployment(cmd, ocClient, name)
+		requestStart := time.Now()
+
+		ctx, cancel := context.WithTimeout(cmd.Context(), deployStatusRequestTimeout)
+		deployment, err := getServerDeployment(ctx, ocClient, name)
+		cancel()
+
 		if err != nil {
-			return api.ServerDeploymentStatus{}, err
+			if cmd.Context().Err() != nil || !isTemporaryConnectionError(err) {
+				return api.ServerDeploymentStatus{}, err
+			}
+
+			if failingSince.IsZero() {
+				failingSince = requestStart
+
+				cmd.PrintErrf("Failed to get the deployment status, retrying for up to %s: %v\n", deployStatusRetryTimeout, err)
+			}
+
+			if time.Since(failingSince) >= deployStatusRetryTimeout {
+				return api.ServerDeploymentStatus{}, err
+			}
+
+			err = waitForNextDeploymentPoll(cmd)
+			if err != nil {
+				return api.ServerDeploymentStatus{}, err
+			}
+
+			continue
 		}
+
+		failingSince = time.Time{}
 
 		var lines []string
 
@@ -244,13 +285,36 @@ func waitForDeployment(cmd *cobra.Command, ocClient *client.OperationsCenterClie
 			return deployment, nil
 		}
 
-		select {
-		case <-cmd.Context().Done():
-			return api.ServerDeploymentStatus{}, cmd.Context().Err()
-
-		case <-time.After(deployStatusPollInterval):
+		err = waitForNextDeploymentPoll(cmd)
+		if err != nil {
+			return api.ServerDeploymentStatus{}, err
 		}
 	}
+}
+
+func waitForNextDeploymentPoll(cmd *cobra.Command) error {
+	select {
+	case <-cmd.Context().Done():
+		return cmd.Context().Err()
+
+	case <-time.After(deployStatusPollInterval):
+		return nil
+	}
+}
+
+// isTemporaryConnectionError reports, whether the request failed on a timeout
+// or a lost connection. Errors reported by the API and certificate errors are
+// not temporary.
+func isTemporaryConnectionError(err error) bool {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+
+	return errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // deploymentResultError reports the outcome of a finished deployment as an error,
@@ -375,7 +439,7 @@ func (c *cmdServerDeployStatus) run(cmd *cobra.Command, args []string) error {
 
 		deployment, err = waitForDeployment(cmd, c.ocClient, name, progress)
 	} else {
-		deployment, err = getServerDeployment(cmd, c.ocClient, name)
+		deployment, err = getServerDeployment(cmd.Context(), c.ocClient, name)
 	}
 
 	if err != nil {
@@ -532,8 +596,8 @@ func (c *cmdServerDeployCancel) run(cmd *cobra.Command, args []string) error {
 	return c.ocClient.CancelServerDeployment(cmd.Context(), args[0], c.flagSkipCleanup)
 }
 
-func getServerDeployment(cmd *cobra.Command, ocClient *client.OperationsCenterClient, name string) (api.ServerDeploymentStatus, error) {
-	server, err := ocClient.GetServer(cmd.Context(), name)
+func getServerDeployment(ctx context.Context, ocClient *client.OperationsCenterClient, name string) (api.ServerDeploymentStatus, error) {
+	server, err := ocClient.GetServer(ctx, name)
 	if err != nil {
 		return api.ServerDeploymentStatus{}, err
 	}
