@@ -217,7 +217,7 @@ func serverDeployment(name string, profile redfishProfile) func(ctx context.Cont
 		require.NoError(t, fmtRunErr(resp), "expect the deployment of the server to complete")
 
 		// Assertions
-		assertServerDeployed(t, name, profile)
+		assertServerDeployed(ctx, t, name, profile)
 		assertBMCRecording(t, name, profile, endpoint, tmpDir)
 		assertVirtualMediaRandomRead(t, name)
 
@@ -281,7 +281,7 @@ func assertServerPreRegistered(t *testing.T, name string, endpoint string, virtu
 // BIOS profile handed in that it took the code paths expected for the
 // profile of the Redfish proxy and that it left the instance in the expected
 // state.
-func assertServerDeployed(t *testing.T, name string, profile redfishProfile) {
+func assertServerDeployed(ctx context.Context, t *testing.T, name string, profile redfishProfile) {
 	t.Helper()
 
 	stop := timeTrack(t)
@@ -334,6 +334,9 @@ func assertServerDeployed(t *testing.T, name string, profile redfishProfile) {
 	require.NotContains(t, resp.Output(), "boot-media", "expect the installation media to be detached")
 
 	// The installed server has taken over the pre-registered one. Other
-	// deployments run at the same time, so only this server is counted.
-	mustRun(t, `../bin/operations-center.linux.%s provisioning server list -f json | jq -r -e '[ .[] | select(.server_type == "incus" and .name == "%s") ] | length == 1'`, cpuArch, name)
+	// deployments run at the same time, so only this server is counted. The type
+	// is only known after the first poll, which follows the registration.
+	ok, err := waitForSuccessWithTimeout(ctx, t, "server type of "+name, `../bin/operations-center.linux.%s provisioning server list -f json | jq -r -e '[ .[] | select(.server_type == "incus" and .name == "%s") ] | length == 1'`, time.Minute, cpuArch, name)
+	require.NoError(t, err)
+	require.True(t, ok, "expect the server to be of type incus")
 }
