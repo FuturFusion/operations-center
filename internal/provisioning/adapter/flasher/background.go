@@ -8,8 +8,15 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 )
 
-var errStopping = domain.NewRetryableErr(
-	domain.NewErrorf(domain.ErrUnavailable, "", "The seed image is not generated, Operations Center is shutting down"),
+var (
+	errStopping = domain.NewRetryableErr(
+		domain.NewErrorf(domain.ErrUnavailable, "", "The seed image is not generated, Operations Center is shutting down"),
+	)
+
+	errNotLeader = domain.NewRetryableErr(
+		domain.NewErrorf(domain.ErrUnavailable, "", "The seed image is not generated, this member does not run the seed image generation of the cluster leader").
+			WithHintf("Try again after the change of the cluster leader completed."),
+	)
 )
 
 type background struct {

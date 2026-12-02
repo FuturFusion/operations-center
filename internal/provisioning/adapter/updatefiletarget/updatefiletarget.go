@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"path"
 
 	"github.com/google/uuid"
@@ -45,10 +46,24 @@ func (u updateFileTarget) GetFile(ctx context.Context, update provisioning.Updat
 
 	rc, size, err := c.GetMemberFile(ctx, memberfiles.StoreUpdates, path.Join(update.UUID.String(), filename))
 	if err != nil {
-		return nil, 0, memberfiles.Unavailable(member, err)
+		return nil, 0, retryableIfServerFailed(memberfiles.Unavailable(member, err))
 	}
 
 	return rc, int(size), nil
+}
+
+func retryableIfServerFailed(err error) error {
+	var serverErr *client.ServerError
+	if !errors.As(err, &serverErr) {
+		return err
+	}
+
+	switch serverErr.StatusCode {
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout:
+		return domain.NewRetryableErr(err)
+	}
+
+	return err
 }
 
 func (u updateFileTarget) RefreshFiles(ctx context.Context, update provisioning.Update) error {

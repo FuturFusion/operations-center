@@ -229,6 +229,10 @@ other members stopped it, or after 30 seconds at most.
   `leaderContext` function they get when they are registered. The work must
   call the returned function when it is done.
   This ties the work to the term of the leader, so a new leader waits for it.
+* The leader task `seed_image_generation` owns the generation of prepared seed
+  images. The task also runs if the background tasks are disabled. Without it,
+  attaching installation media fails. During a change of the leader, the
+  preparation returns a retryable "unavailable" error.
 * Goroutines started by a request must stop on shutdown. Do not use a plain
   `go` statement. Track them, as `runInBackground` of the server service does.
 * A task must stop when its context is canceled. Listeners that a task adds

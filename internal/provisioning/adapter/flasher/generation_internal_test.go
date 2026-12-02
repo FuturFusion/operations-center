@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord"
+	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord/mediarecordtest"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 )
@@ -37,6 +40,34 @@ func TestFlasher_GenerateSeededImage_slowSource(t *testing.T) {
 		require.NoError(t, err, "expect the timeout to apply to each read")
 		require.Equal(t, testContent, body)
 		require.Greater(t, time.Since(start), sourceStallTimeout)
+	})
+}
+
+func TestSourceReader_pauseBetweenReads(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		// Setup
+		source, err := openSource(t.Context(), t.Context(), func(ctx context.Context) (io.ReadCloser, error) {
+			return &slowReadCloser{ReadCloser: io.NopCloser(strings.NewReader("ab")), ctx: ctx, delay: time.Second}, nil
+		}, sourceStallTimeout)
+		require.NoError(t, err)
+
+		first, second := make([]byte, 1), make([]byte, 1)
+
+		// Run test
+		_, firstErr := source.Read(first)
+
+		time.Sleep(2 * sourceStallTimeout)
+
+		_, secondErr := source.Read(second)
+		closeErr := source.Close()
+
+		// Assert
+		require.NoError(t, firstErr)
+		require.NoError(t, secondErr, "expect the timeout not to apply between two reads")
+		require.NoError(t, closeErr)
+		require.Equal(t, "ab", string(first)+string(second))
 	})
 }
 
@@ -187,6 +218,114 @@ func TestFlasher_GenerateSeededImage_failedRequest(t *testing.T) {
 	}
 }
 
+func TestFlasher_PrepareSeededImage_alreadyPreparing(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		// Setup
+		flasher := testFlasher(t)
+		leader := newLeaderTerm(flasher)
+		release := make(chan struct{})
+
+		prepare := func(source provisioning.SeedImageSource) (string, error) {
+			return flasher.PrepareSeededImage(context.Background(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		}
+
+		secondOpened := 0
+
+		// Run test
+		firstID, firstErr := prepare(sourceOf(&gatedReadCloser{ReadCloser: gzipSource(t, testContent), release: release, err: nil}))
+
+		leader.isLeader = false
+
+		secondID, secondErr := prepare(func(context.Context) (io.ReadCloser, error) {
+			secondOpened++
+
+			return nil, boom.Error
+		})
+
+		close(release)
+		synctest.Wait()
+
+		// Assert
+		require.NoError(t, firstErr)
+		require.NoError(t, secondErr, "expect a preparation in progress not to need the leader")
+		require.Equal(t, firstID, secondID)
+		require.Zero(t, secondOpened, "expect the second call not to open its source")
+	})
+}
+
+func TestFlasher_PrepareSeededImage_fasterCallerBeforeFollow(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		// Setup
+		flasher := testFlasher(t)
+		release := make(chan struct{})
+
+		prepare := func(source provisioning.SeedImageSource) (string, error) {
+			return flasher.PrepareSeededImage(context.Background(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+		}
+
+		var (
+			fasterID  string
+			fasterErr error
+		)
+
+		slowerOpened := 0
+
+		// The faster call starts after the slower one found no preparation.
+		startedSlower := false
+		flasher.cache.leaderContext = func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+			if !startedSlower {
+				startedSlower = true
+
+				fasterID, fasterErr = prepare(sourceOf(&gatedReadCloser{ReadCloser: gzipSource(t, testContent), release: release, err: nil}))
+			}
+
+			return ctx, func() {}, true
+		}
+
+		// Run test
+		slowerID, slowerErr := prepare(func(context.Context) (io.ReadCloser, error) {
+			slowerOpened++
+
+			return nil, boom.Error
+		})
+
+		close(release)
+		synctest.Wait()
+
+		// Assert
+		require.NoError(t, fasterErr)
+		require.NoError(t, slowerErr)
+		require.Equal(t, fasterID, slowerID)
+		require.Zero(t, slowerOpened, "expect the slower call not to open its source")
+	})
+}
+
+func TestFlasher_PrepareSeededImage_canceledRecordLookup(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	flasher := testFlasher(t)
+	generate(t, flasher, "fingerprint", testContent)
+
+	targets := memberfiles.NewTargets(func() memberfiles.Cluster { return nil })
+	records := mediarecord.New(&failingRepo{Repo: mediarecordtest.NewRepo()}, targets, provisioning.MediaTypeSeedImage, time.Hour, mediarecord.WithCacheTTL(0))
+	flasher.cache.records = &records
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Run test
+	id, err := flasher.PrepareSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(gzipSource(t, testContent)))
+
+	// Assert
+	errassert.RetryableBoomError(t, err)
+	require.Empty(t, id)
+}
+
 func TestImageCache_moveIntoPlace_canceled(t *testing.T) {
 	t.Parallel()
 
@@ -206,6 +345,14 @@ func TestImageCache_moveIntoPlace_canceled(t *testing.T) {
 	// Assert
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoFileExists(t, absImageFilename(cache, true, testCacheID, "fingerprint"))
+}
+
+type failingRepo struct {
+	*mediarecordtest.Repo
+}
+
+func (*failingRepo) GetByTypeAndName(context.Context, provisioning.MediaType, string) (*provisioning.Media, error) {
+	return nil, boom.Error
 }
 
 type slowReadCloser struct {
