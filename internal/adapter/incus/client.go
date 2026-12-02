@@ -29,6 +29,7 @@ type Client struct {
 	clientCA      string
 	env           Environment
 	skipGetServer bool
+	httpClient    *http.Client
 
 	// isClusterMember determines if the endpoint is for a cluster member of this Operations Center.
 	isClusterMember func(certificatePEM string) bool
@@ -73,6 +74,13 @@ func WithOperationsCenterCluster(isClusterMember func(certificatePEM string) boo
 	}
 }
 
+// WithHTTPClient sets the HTTP client used to connect to public connection URLs.
+func WithHTTPClient(httpClient *http.Client) Option {
+	return func(c *Client) {
+		c.httpClient = httpClient
+	}
+}
+
 type transportWrapper struct {
 	transport *http.Transport
 }
@@ -87,7 +95,8 @@ func (t *transportWrapper) RoundTrip(req *http.Request) (*http.Response, error) 
 
 func New(keypair *securitytls.ClientKeypairHolder, opts ...Option) Client {
 	c := Client{
-		keypair: keypair,
+		keypair:    keypair,
+		httpClient: &http.Client{},
 	}
 
 	for _, opt := range opts {
