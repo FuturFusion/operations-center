@@ -1659,7 +1659,9 @@ func (d *Daemon) setupAPIRoutes(
 	internalRouter := router.SubGroup("/internal").AddMiddlewares(
 		d.authenticator.Middleware(),
 	)
-	registerInternalHandler(internalRouter.SubGroup("").AddMiddlewares(requireDatabase), d.authorizer, db)
+
+	internalDBRouter := internalRouter.SubGroup("").AddMiddlewares(requireDatabase)
+	registerInternalHandler(internalDBRouter, d.authorizer, db)
 
 	debugRouter := internalRouter.SubGroup("/debug")
 	registerDebugHandler(debugRouter, d.authorizer)
@@ -1725,6 +1727,8 @@ func (d *Daemon) setupAPIRoutes(
 	}
 
 	d.forward.Store(&forward)
+
+	registerInternalBMCRecordingHandler(internalDBRouter, d.authorizer, serverSvc, forward)
 
 	simplestreamsRouter := router.SubGroup("/incus-images")
 	simplestreamsRouter.AddMiddlewares(cors.Handler(cors.CORSConfig{
