@@ -49,6 +49,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/image/adapter/imagefiletarget"
 	imageAdapterMiddleware "github.com/FuturFusion/operations-center/internal/image/adapter/middleware"
 	"github.com/FuturFusion/operations-center/internal/image/adapter/simplestreams"
+	imageXZ "github.com/FuturFusion/operations-center/internal/image/adapter/xz"
 	imageServiceMiddleware "github.com/FuturFusion/operations-center/internal/image/middleware"
 	imageLocalfs "github.com/FuturFusion/operations-center/internal/image/repo/localfs"
 	imageRepoMiddleware "github.com/FuturFusion/operations-center/internal/image/repo/middleware"
@@ -1095,6 +1096,9 @@ func (d *Daemon) setupIncusImageService(db dbdriver.DBTX) (image.ImageIncusServi
 				imageFilesRepo,
 			),
 			simplestreams.New(),
+			imageAdapterMiddleware.NewXZPortWithSlog(
+				imageXZ.New(),
+			),
 			image.WithFileTargets(
 				imageAdapterMiddleware.NewImageFileTargetPortWithSlog(
 					imagefiletarget.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
