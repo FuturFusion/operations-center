@@ -239,12 +239,12 @@ func TestBMCRecording_Reopen(t *testing.T) {
 			setup: func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string) {
 				t.Helper()
 
-				require.NoError(t, session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued))
+				require.NoError(t, session.Interrupt(t.Context(), provisioning.BMCRecordingReasonLeaderChange))
 			},
 
 			assertErr:            require.Error,
 			wantStatus:           api.BMCRecordingStatusIncomplete,
-			wantIncompleteReason: provisioning.BMCRecordingReasonNotContinued,
+			wantIncompleteReason: provisioning.BMCRecordingReasonLeaderChange,
 			wantLines:            3,
 		},
 		{
@@ -353,7 +353,7 @@ func TestBMCRecording_Interrupt(t *testing.T) {
 
 	// Run test
 	interruptedBefore := session.Interrupted()
-	errFirst := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued)
+	errFirst := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonLeaderChange)
 	errSecond := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonServerDeleted)
 	session.Record(t.Context(), api.BMCRecordingExchange{Method: "PATCH"})
 	errFinalize := session.Finalize(t.Context(), testDeployment(startedAt))
@@ -368,7 +368,7 @@ func TestBMCRecording_Interrupt(t *testing.T) {
 	manifest, err := repo.GetByID(t.Context(), serverID, recordingID)
 	require.NoError(t, err)
 	require.Equal(t, api.BMCRecordingStatusIncomplete, manifest.Status, "a late finalize does not complete the recording")
-	require.Equal(t, provisioning.BMCRecordingReasonNotContinued, manifest.IncompleteReason, "the first reason is kept")
+	require.Equal(t, provisioning.BMCRecordingReasonLeaderChange, manifest.IncompleteReason, "the first reason is kept")
 	require.Equal(t, int64(1), manifest.Exchanges, "a late exchange is dropped")
 	require.Zero(t, manifest.FinishedAt)
 	require.Empty(t, manifest.FinalState)
@@ -385,7 +385,7 @@ func TestBMCRecording_InterruptAfterFinalize(t *testing.T) {
 	require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
 
 	// Run test
-	err = session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued)
+	err = session.Interrupt(t.Context(), provisioning.BMCRecordingReasonLeaderChange)
 
 	// Assert
 	require.NoError(t, err)
@@ -414,13 +414,74 @@ func TestBMCRecording_InterruptRetriesManifest(t *testing.T) {
 
 	require.NoError(t, os.Rename(moved, dir))
 
-	errSecond := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued)
+	errSecond := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonLeaderChange)
 
 	// Assert
 	require.Error(t, errFirst)
 	require.NoError(t, errSecond)
 	require.True(t, session.Interrupted())
 	require.Equal(t, provisioning.BMCRecordingReasonWriteFailed, readManifestFile(t, filepath.Join(dir, "manifest.json")).IncompleteReason)
+}
+
+func TestBMCRecording_InterruptAll(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo, storageDir := newTestRepo(t)
+
+	complete, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
+	require.NoError(t, err)
+	require.NoError(t, complete.Finalize(t.Context(), testDeployment(startedAt)))
+
+	unfinished, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt.Add(time.Hour)))
+	require.NoError(t, err)
+	unfinished.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
+	appendFile(t, filepath.Join(storageDir, serverDir, "20261027T091500Z", "exchanges.jsonl"), `{"sequence":2`)
+
+	other := testServer()
+	other.ID = serverID + 1
+	_, err = repo.Open(t.Context(), other, testDeployment(startedAt))
+	require.NoError(t, err)
+
+	// Run test
+	err = repo.InterruptAll(t.Context(), provisioning.BMCRecordingReasonRestart)
+
+	// Assert
+	require.NoError(t, err)
+
+	manifests, err := repo.GetAll(t.Context(), serverID)
+	require.NoError(t, err)
+	require.Len(t, manifests, 2)
+	require.Equal(t, api.BMCRecordingStatusIncomplete, manifests[0].Status)
+	require.Equal(t, provisioning.BMCRecordingReasonRestart, manifests[0].IncompleteReason)
+	require.Equal(t, int64(1), manifests[0].Exchanges, "the counts are added")
+	require.Equal(t, api.BMCRecordingStatusComplete, manifests[1].Status, "a complete recording stays complete")
+	require.Empty(t, manifests[1].IncompleteReason)
+
+	manifests, err = repo.GetAll(t.Context(), other.ID)
+	require.NoError(t, err)
+	require.Len(t, manifests, 1)
+	require.Equal(t, api.BMCRecordingStatusIncomplete, manifests[0].Status, "the recordings of all servers are marked")
+}
+
+func TestBMCRecording_GetServerIDs(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo, storageDir := newTestRepo(t)
+
+	for _, name := range []string{"7", "12", "0", "-1", "007", "server01"} {
+		require.NoError(t, os.Mkdir(filepath.Join(storageDir, name), 0o700))
+	}
+
+	require.NoError(t, os.WriteFile(filepath.Join(storageDir, "13"), nil, 0o600))
+
+	// Run test
+	serverIDs, err := repo.GetServerIDs(t.Context())
+
+	// Assert
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int64{7, 12}, serverIDs, "other names are ignored")
 }
 
 func appendFile(t *testing.T, path string, content string) {
@@ -971,7 +1032,7 @@ func TestBMCRecording_GetArchiveAnonymized(t *testing.T) {
 			finalize: func(t *testing.T, session provisioning.BMCRecordingSession) {
 				t.Helper()
 
-				require.NoError(t, session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued))
+				require.NoError(t, session.Interrupt(t.Context(), provisioning.BMCRecordingReasonLeaderChange))
 			},
 		},
 	}

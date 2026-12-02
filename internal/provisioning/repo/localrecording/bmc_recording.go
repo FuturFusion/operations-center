@@ -260,6 +260,49 @@ func interruptedManifest(manifest api.BMCRecordingManifest, stats provisioning.B
 	return manifest
 }
 
+// InterruptAll continues after an error, since a recording that can not be
+// marked must not keep the others from being marked.
+func (r bmcRecording) InterruptAll(ctx context.Context, reason string) error {
+	serverIDs, err := r.GetServerIDs(ctx)
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+	for _, serverID := range serverIDs {
+		manifests, err := r.GetAll(ctx, serverID)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		for _, manifest := range manifests {
+			if manifest.Status != api.BMCRecordingStatusRecording {
+				continue
+			}
+
+			errs = append(errs, r.interrupt(ctx, serverID, manifest, reason))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func (r bmcRecording) interrupt(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, reason string) error {
+	dir, err := recordingDir(serverID, manifest.RecordingID)
+	if err != nil {
+		return err
+	}
+
+	// The reason is more important than the counts.
+	stats, _, err := recoverExchanges(ctx, r.root, filepath.Join(dir, exchangesFilename))
+	if err != nil {
+		slog.WarnContext(ctx, "Failed to count the exchanges of BMC recording", slog.String("dir", dir), logger.Err(err))
+	}
+
+	return writeManifest(r.root, dir, interruptedManifest(manifest, stats, reason))
+}
+
 // prune removes the oldest recordings of the server beyond the limit. The
 // recording just opened is kept in any case.
 func (r bmcRecording) prune(ctx context.Context, serverID int64, keepID string) {
@@ -286,6 +329,30 @@ func (r bmcRecording) prune(ctx context.Context, serverID int64, keepID string) 
 
 		excess--
 	}
+}
+
+func (r bmcRecording) GetServerIDs(ctx context.Context) ([]int64, error) {
+	entries, err := fs.ReadDir(r.root.FS(), ".")
+	if err != nil {
+		return nil, fmt.Errorf("Failed to read BMC recordings: %w", err)
+	}
+
+	serverIDs := make([]int64, 0, len(entries))
+	for _, entry := range entries {
+		serverID, err := strconv.ParseInt(entry.Name(), 10, 64)
+		if err != nil || !entry.IsDir() {
+			continue
+		}
+
+		dir, err := serverDir(serverID)
+		if err != nil || dir != entry.Name() {
+			continue
+		}
+
+		serverIDs = append(serverIDs, serverID)
+	}
+
+	return serverIDs, nil
 }
 
 // recordingIDs returns the IDs of the recordings of the server, oldest first.

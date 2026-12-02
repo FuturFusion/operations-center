@@ -1402,6 +1402,23 @@ func (_d ServerServiceWithSlog) GetSystemUpdate(ctx context.Context, name string
 	return _d._base.GetSystemUpdate(ctx, name)
 }
 
+// InterruptBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithSlog) InterruptBMCRecordings(ctx context.Context) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+		)
+	}
+	log.DebugContext(ctx, "=> calling InterruptBMCRecordings")
+	defer func() {
+		log := slog.With()
+		log.DebugContext(ctx, "<= method InterruptBMCRecordings finished")
+	}()
+	_d._base.InterruptBMCRecordings(ctx)
+}
+
 // PollServer implements provisioning.ServerService.
 func (_d ServerServiceWithSlog) PollServer(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

@@ -515,6 +515,15 @@ func (d *Daemon) Start(ctx context.Context) error {
 
 	d.membershipSvc = membershipSvc
 
+	// Another member can have continued the deployments. Mark the recordings
+	// before this member can start new ones.
+	if isClustered {
+		err = bmcRecording.InterruptAll(ctx, provisioning.BMCRecordingReasonRestart)
+		if err != nil {
+			slog.WarnContext(ctx, "Failed to mark BMC recordings as incomplete", logger.Err(err))
+		}
+	}
+
 	serveMux, inventorySyncers, err := d.setupAPIRoutes(
 		ctx,
 		updateSvc,
@@ -2006,6 +2015,19 @@ func (d *Daemon) leaderTask(component logger.Component, f task.Func, schedule ta
 	return clusteringSvc.LeaderTask{Name: name, Start: task.New(d.leaderOnly(name, f), schedule, stopDeadline)}
 }
 
+// afterStop returns start with f run after the task is stopped, even if stopping it fails.
+func afterStop(start task.TaskFunc, f func(ctx context.Context)) task.TaskFunc {
+	return func(ctx context.Context) func(context.Context) error {
+		stop := start(ctx)
+
+		return func(ctx context.Context) error {
+			defer f(ctx)
+
+			return stop(ctx)
+		}
+	}
+}
+
 // taskName returns the name of the leader task logging as component.
 func taskName(component logger.Component) string {
 	return strings.TrimPrefix(string(component), "daemon.task.")
@@ -2613,6 +2635,9 @@ func (d *Daemon) backgroundTasks(
 		slog.InfoContext(ctx, "Certificates validity check completed")
 	})
 
+	serverDeploymentTask := d.leaderTask(componentTaskServerDeployment, serverDeploymentControlLoopTask, task.Every(config.ServerDeploymentControlLoopInterval), 5*time.Second)
+	serverDeploymentTask.Start = afterStop(serverDeploymentTask.Start, serverSvc.InterruptBMCRecordings)
+
 	refreshUpdatesTask := d.leaderTask(componentTaskRefreshUpdates, refreshUpdatesFromSourcesTask, task.Every(config.UpdatesSourcePollInterval, updateSourceOptions...), 60*time.Second)
 	refreshUpdatesTask.BeforeStart = pruneUpdates
 
@@ -2620,7 +2645,7 @@ func (d *Daemon) backgroundTasks(
 		refreshUpdatesTask,
 		d.leaderTask(componentTaskRefreshImageSources, refreshImageSourcesTask, task.Every(config.ImageSourcePollInterval), 60*time.Second),
 		d.leaderTask(componentTaskClusterUpdate, clusterUpdateControlLoop, task.Every(config.PendingServerPollInterval), 5*time.Second),
-		d.leaderTask(componentTaskServerDeployment, serverDeploymentControlLoopTask, task.Every(config.ServerDeploymentControlLoopInterval), 5*time.Second),
+		serverDeploymentTask,
 		d.leaderTask(componentTaskPollReadyServers, pollReadyServersTask, task.Every(config.ConnectivityCheckInterval), 1*time.Second),
 		d.leaderTask(componentTaskRefreshInventory, refreshInventoryTask, task.Every(config.InventoryUpdateInterval), 10*time.Second),
 		d.leaderTask(componentTaskRefreshBMCData, refreshBMCDataTask, task.Every(config.BMCDataResyncInterval), 10*time.Second),

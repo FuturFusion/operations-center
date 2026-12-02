@@ -86,6 +86,7 @@ type ServerService interface {
 	GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (_ io.ReadCloser, size int, _ error)
 	GetBMCRecordingFile(ctx context.Context, name string, id string, filename string) (_ io.ReadCloser, size int64, _ error)
 	DeleteBMCRecording(ctx context.Context, name string, id string) error
+	InterruptBMCRecordings(ctx context.Context)
 }
 
 type ServerRepo interface {

@@ -1085,6 +1085,9 @@ type deploymentWorldConfig struct {
 
 	bmcRecording provisioning.BMCRecordingRepo
 
+	// clustered makes the services members of a cluster.
+	clustered func() bool
+
 	// wrapBMCClient adjusts the fake BMC client before the services use it.
 	wrapBMCClient func(client *adapterMock.BMCServerClientPortMock)
 
@@ -1207,6 +1210,7 @@ func setupDeploymentWorld(t *testing.T, ctx context.Context, cfg deploymentWorld
 			provisioningServer.WithNow(clock.Now),
 			provisioningServer.WithBIOSProfilePort(biosProfile),
 			provisioningServer.AddBMCServerClient(api.BMCAPITypeRedfishV1Generic, bmcClient),
+			provisioningServer.WithClustered(cfg.clustered),
 		}
 
 		if cfg.trackMedia {

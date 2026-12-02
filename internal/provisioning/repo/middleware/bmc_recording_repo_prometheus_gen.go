@@ -124,6 +124,34 @@ func (_d BMCRecordingRepoWithPrometheus) GetFile(ctx context.Context, serverID i
 	return _d.base.GetFile(ctx, serverID, manifest, filename)
 }
 
+// GetServerIDs implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithPrometheus) GetServerIDs(ctx context.Context) (int64s []int64, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetServerIDs", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.GetServerIDs(ctx)
+}
+
+// InterruptAll implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithPrometheus) InterruptAll(ctx context.Context, reason string) (err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "InterruptAll", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.InterruptAll(ctx, reason)
+}
+
 // Open implements provisioning.BMCRecordingRepo.
 func (_d BMCRecordingRepoWithPrometheus) Open(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (bMCRecordingSession provisioning.BMCRecordingSession, err error) {
 	_since := time.Now()

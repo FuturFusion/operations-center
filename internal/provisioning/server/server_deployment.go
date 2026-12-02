@@ -1301,6 +1301,30 @@ func deploymentRequiresBMCData(server provisioning.Server, parts ...api.BMCDataP
 	)
 }
 
+// checkServerDeployable reports why a deployment of the server can not be started.
+func checkServerDeployable(server provisioning.Server) error {
+	if server.Status != api.ServerStatusUnregistered {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is in status %q, only an unregistered server can be deployed", server.Name, server.Status).
+			WithDetail("server", server.Name).
+			WithDetail("status", string(server.Status))
+	}
+
+	if !server.BMCConfig.HasBMC() {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q has no BMC configured", server.Name).
+			WithHintf("Configure the BMC of the server first, a deployment is driven through it.").
+			WithDetail("server", server.Name)
+	}
+
+	if server.StatusInternal.Deployment.IsActive() {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is already being deployed (%s)", server.Name, server.StatusInternal.Deployment.State).
+			WithHintf("Wait for the deployment to finish or cancel it first.").
+			WithDetail("server", server.Name).
+			WithDetail("deployment_state", string(server.StatusInternal.Deployment.State))
+	}
+
+	return nil
+}
+
 // DeployByName triggers the automated deployment of IncusOS on a server.
 func (s *serverService) DeployByName(ctx context.Context, name string, request provisioning.ServerDeploymentRequest) error {
 	if name == "" {
@@ -1338,6 +1362,23 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 		return fmt.Errorf("Failed to collect the BMC data of server %q: %w", name, err)
 	}
 
+	// Open the recording before the first step, which must not run without it.
+	unlock := func() {}
+	if request.RecordBMC {
+		// A running step holds the lock, so reject a running deployment first.
+		err = checkServerDeployable(*server)
+		if err != nil {
+			return err
+		}
+
+		unlock, err = s.lockDeploymentRun(ctx, name)
+		if err != nil {
+			return err
+		}
+
+		defer unlock()
+	}
+
 	var deployedServer provisioning.Server
 
 	err = transaction.Do(ctx, func(ctx context.Context) error {
@@ -1346,23 +1387,9 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
 		}
 
-		if server.Status != api.ServerStatusUnregistered {
-			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is in status %q, only an unregistered server can be deployed", name, server.Status).
-				WithDetail("server", name).
-				WithDetail("status", string(server.Status))
-		}
-
-		if !server.BMCConfig.HasBMC() {
-			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q has no BMC configured", name).
-				WithHintf("Configure the BMC of the server first, a deployment is driven through it.").
-				WithDetail("server", name)
-		}
-
-		if server.StatusInternal.Deployment.IsActive() {
-			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is already being deployed (%s)", name, server.StatusInternal.Deployment.State).
-				WithHintf("Wait for the deployment to finish or cancel it first.").
-				WithDetail("server", name).
-				WithDetail("deployment_state", string(server.StatusInternal.Deployment.State))
+		err = checkServerDeployable(*server)
+		if err != nil {
+			return err
 		}
 
 		token, err := s.tokenSvc.GetByUUID(ctx, request.TokenUUID)
@@ -1560,6 +1587,11 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 	if err != nil {
 		return err
 	}
+
+	s.startBMCRecording(context.WithoutCancel(ctx), deployedServer)
+
+	// The signal can trigger the first step.
+	unlock()
 
 	deployedServer.SignalLifecycleEvent()
 

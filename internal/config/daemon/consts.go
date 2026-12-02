@@ -162,6 +162,13 @@ const (
 	// ends the attempt instead of parking the control loop.
 	ServerDeploymentStepCallTimeout = 2 * time.Minute
 
+	// Time a request waits for the deployment lock of a server. A deployment step
+	// can hold the lock for minutes, so the request does not wait for its end.
+	ServerDeploymentLockTimeout = 5 * time.Second
+
+	// Interval in which such a request tries to get the lock.
+	ServerDeploymentLockRetryInterval = 50 * time.Millisecond
+
 	// Time granted to attach the installation media, which a BMC, that uploads
 	// the media instead of streaming it, only answers once it has read all of it.
 	ServerDeploymentAttachMediaCallTimeout = 20 * time.Minute

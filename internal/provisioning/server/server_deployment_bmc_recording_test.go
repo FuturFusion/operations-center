@@ -27,6 +27,9 @@ type fakeBMCRecordingRepo struct {
 	opens    int
 	sessions []*fakeBMCRecordingSession
 	deleted  []int64
+
+	// onOpen runs while the recording is opened.
+	onOpen func()
 }
 
 func (r *fakeBMCRecordingRepo) DeleteAll(ctx context.Context, serverID int64) error {
@@ -46,6 +49,10 @@ func (r *fakeBMCRecordingRepo) deletedServers() []int64 {
 }
 
 func (r *fakeBMCRecordingRepo) Open(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error) {
+	if r.onOpen != nil {
+		r.onOpen()
+	}
+
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -255,6 +262,20 @@ func TestServerService_DeploymentControlLoopRecordsBMC(t *testing.T) {
 			wantUnscoped: []string{"GetData"},
 		},
 		{
+			name:     "success - opening the recording is retried for the first step",
+			openErrs: queue.Errs{boom.Error},
+
+			wantState:     api.ServerDeploymentStateCompleted,
+			wantOpens:     2,
+			wantFinalized: []api.ServerDeploymentState{api.ServerDeploymentStateCompleted},
+			wantScopedStates: []api.ServerDeploymentState{
+				api.ServerDeploymentStateRefreshBMCData,
+				api.ServerDeploymentStateApplyBIOS,
+				api.ServerDeploymentStateAttachMedia,
+			},
+			wantUnscoped: []string{"GetData"},
+		},
+		{
 			name: "success - a failed deployment is finalized",
 			worldOptions: []func(*bmcWorld){
 				func(world *bmcWorld) {
@@ -426,6 +447,148 @@ func TestServerService_DeploymentControlLoopKeepsBMCRecordingsOnRename(t *testin
 	require.Empty(t, recordings.deletedServers(), "a rename does not delete the recordings")
 }
 
+func TestServerService_DeploymentControlLoopBMCRecordingInterrupted(t *testing.T) {
+	clustered := func() bool { return true }
+	standalone := func() bool { return false }
+
+	loop := func(t *testing.T, ctx context.Context, svc provisioning.ServerService) {
+		t.Helper()
+
+		require.NoError(t, svc.DeploymentControlLoop(ctx, nil))
+	}
+
+	tests := []struct {
+		name      string
+		clustered func() bool
+		openErrs  queue.Errs
+		// run gets two members that share the database.
+		run func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService)
+
+		wantOpens     int
+		wantFinalized []api.ServerDeploymentState
+		wantReasons   []string
+		wantRecording require.ValueAssertionFunc
+	}{
+		{
+			name:      "leader changes to b and back without being noticed by a",
+			clustered: clustered,
+			run: func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService) {
+				t.Helper()
+
+				loop(t, ctx, a)
+				loop(t, ctx, b)
+			},
+
+			wantOpens:     1,
+			wantFinalized: nil,
+			wantReasons:   []string{provisioning.BMCRecordingReasonNotContinued},
+			wantRecording: require.Nil,
+		},
+		{
+			name:      "recording is opened after the leadership was lost and b runs the first step",
+			clustered: clustered,
+			run: func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService) {
+				t.Helper()
+
+				loop(t, ctx, b)
+			},
+
+			wantOpens:     1,
+			wantFinalized: nil,
+			wantReasons:   []string{provisioning.BMCRecordingReasonNotContinued},
+			wantRecording: require.Nil,
+		},
+		{
+			name:      "leadership loss is noticed",
+			clustered: clustered,
+			run: func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService) {
+				t.Helper()
+
+				loop(t, ctx, a)
+				a.InterruptBMCRecordings(ctx)
+			},
+
+			wantOpens:     1,
+			wantFinalized: nil,
+			wantReasons:   []string{provisioning.BMCRecordingReasonLeaderChange},
+			wantRecording: require.Nil,
+		},
+		{
+			name:      "opening fails in a cluster",
+			clustered: clustered,
+			openErrs:  queue.Errs{boom.Error},
+			run: func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService) {
+				t.Helper()
+			},
+
+			wantOpens:     1,
+			wantFinalized: nil,
+			wantReasons:   nil,
+			wantRecording: require.Nil,
+		},
+		{
+			name:      "opening fails twice in standalone mode",
+			clustered: standalone,
+			openErrs:  queue.Errs{boom.Error, boom.Error},
+			run: func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService) {
+				t.Helper()
+			},
+
+			wantOpens:     2,
+			wantFinalized: nil,
+			wantReasons:   nil,
+			wantRecording: require.Nil,
+		},
+		{
+			name:      "stopped task does not interrupt the recording in standalone mode",
+			clustered: standalone,
+			run: func(t *testing.T, ctx context.Context, a provisioning.ServerService, b provisioning.ServerService) {
+				t.Helper()
+
+				loop(t, ctx, a)
+				a.InterruptBMCRecordings(ctx)
+			},
+
+			wantOpens:     1,
+			wantFinalized: []api.ServerDeploymentState{api.ServerDeploymentStateCompleted},
+			wantReasons:   nil,
+			wantRecording: require.NotNil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+
+			// Setup
+			recordings := &fakeBMCRecordingRepo{t: t, openErrs: tc.openErrs}
+
+			w := setupDeploymentWorld(t, ctx, deploymentWorldConfig{
+				forceReboot:  true,
+				resolution:   deploymentTestResolution(),
+				bmcRecording: recordings,
+				clustered:    tc.clustered,
+			})
+
+			request := deploymentTestRequest(w.tokenUUID)
+			request.RecordBMC = true
+
+			require.NoError(t, w.service.DeployByName(ctx, worldServerName, request))
+
+			// Run test
+			tc.run(t, ctx, w.service, w.newService())
+			server := driveDeployment(t, ctx, w, false)
+
+			// Assert
+			require.Equal(t, api.ServerDeploymentStateCompleted, server.StatusInternal.Deployment.State, "the deployment never fails because of the recording")
+			require.Equal(t, tc.wantOpens, recordings.openCount(), "no other recording is started for the deployment")
+			require.Equal(t, tc.wantFinalized, recordings.finalized(), "an interrupted recording is never finalized")
+			require.Equal(t, tc.wantReasons, recordings.reasons())
+			tc.wantRecording(t, server.StatusInternal.Deployment.BMCRecording)
+		})
+	}
+}
+
 func TestServerService_DeploymentControlLoopBMCRecordingStandaloneRestart(t *testing.T) {
 	ctx := t.Context()
 
@@ -454,6 +617,49 @@ func TestServerService_DeploymentControlLoopBMCRecordingStandaloneRestart(t *tes
 	require.Empty(t, recordings.reasons())
 	require.Greater(t, recordings.openCount(), 2, "every restart opens the recording again")
 	require.Equal(t, []string{"GetData"}, calls.unscopedCalls(), "all steps are recorded")
+}
+
+func TestServerService_DeployByNameOpensBMCRecordingBeforeFirstStep(t *testing.T) {
+	ctx := t.Context()
+
+	// Setup
+	calls := &bmcRecordingCalls{scoped: map[api.ServerDeploymentState]int{}}
+	recordings := &fakeBMCRecordingRepo{t: t}
+
+	w := setupDeploymentWorld(t, ctx, deploymentWorldConfig{
+		forceReboot:   true,
+		resolution:    deploymentTestResolution(),
+		bmcRecording:  recordings,
+		clustered:     func() bool { return true },
+		wrapBMCClient: emulateBMCRecording(t, calls),
+	})
+
+	var (
+		errLoop        error
+		recordingAfter *provisioning.ServerDeploymentBMCRecording
+	)
+
+	// The deployment is stored already, so the control loop finds it.
+	recordings.onOpen = func() {
+		errLoop = w.service.DeploymentControlLoop(ctx, nil)
+
+		server, err := w.repo.GetByName(ctx, worldServerName)
+		require.NoError(t, err)
+
+		recordingAfter = server.StatusInternal.Deployment.BMCRecording
+	}
+
+	request := deploymentTestRequest(w.tokenUUID)
+	request.RecordBMC = true
+
+	// Run test
+	err := w.service.DeployByName(ctx, worldServerName, request)
+
+	// Assert
+	require.NoError(t, err)
+	require.NoError(t, errLoop)
+	require.NotNil(t, recordingAfter, "no step runs before the recording is open")
+	require.Equal(t, []string{"GetData"}, calls.unscopedCalls(), "only the refresh before the deployment is not recorded")
 }
 
 func TestServerService_DeployByNameRecordBMCWithoutRepo(t *testing.T) {

@@ -21,6 +21,8 @@ const bmcRecordingIDLayout = "20060102T150405Z"
 // Reasons for an incomplete recording. They are part of an anonymized archive,
 // so they must not hold any details.
 const (
+	BMCRecordingReasonLeaderChange  = "The cluster leader changed or restarted its background tasks"
+	BMCRecordingReasonRestart       = "Operations Center was restarted while it was clustered"
 	BMCRecordingReasonWriteFailed   = "An exchange could not be stored"
 	BMCRecordingReasonDamaged       = "The stored exchanges were damaged"
 	BMCRecordingReasonNotContinued  = "The deployment was continued without the recording"

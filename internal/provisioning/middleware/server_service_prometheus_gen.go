@@ -630,6 +630,16 @@ func (_d ServerServiceWithPrometheus) GetSystemUpdate(ctx context.Context, name 
 	return _d.base.GetSystemUpdate(ctx, name)
 }
 
+// InterruptBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithPrometheus) InterruptBMCRecordings(ctx context.Context) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "InterruptBMCRecordings", result).Observe(time.Since(_since).Seconds())
+	}()
+	_d.base.InterruptBMCRecordings(ctx)
+}
+
 // PollServer implements provisioning.ServerService.
 func (_d ServerServiceWithPrometheus) PollServer(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) (err error) {
 	_since := time.Now()
