@@ -145,6 +145,7 @@ func (t terraform) Init(ctx context.Context, name string, config provisioning.Cl
 		"splitConfig":  splitConfig(config.NodeSpecificConfigKeys),
 		"maxKeyLength": maxKeyLength,
 		"tfString":     tfString,
+		"isNil":        isNil,
 	})
 	tmpl, err = tmpl.ParseFS(templatesFS, "templates/*")
 	if err != nil {

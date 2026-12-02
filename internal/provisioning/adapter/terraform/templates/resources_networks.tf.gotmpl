@@ -9,18 +9,18 @@
 resource "incus_network" "{{ $projectPrefix }}{{ .Name }}_per_node" {
   for_each = local.members
 
-  name   = "{{ .Name }}"
+  name   = "{{ tfString .Name }}"
   target = each.key
-  type   = "{{ .Type }}"
+  type   = "{{ tfString .Type }}"
 {{- if ne .Project "" }}
 
-  project = "{{ .Project }}"
+  project = "{{ tfString .Project }}"
 {{- end }}
 
   config = {
     {{- range $key, $value := $splitConfigs.Specific }}
       {{- $indent := repeat (int (sub (maxKeyLength $splitConfigs.Specific) (len $key))) " " }}
-    "{{ $key }}"{{ $indent }} = "{{ tfString $value }}"
+    "{{ tfString $key }}"{{ $indent }} = "{{ tfString $value }}"
     {{- end }}
   }
 
@@ -30,17 +30,17 @@ resource "incus_network" "{{ $projectPrefix }}{{ .Name }}_per_node" {
 }
 
 resource "incus_network" "{{ $projectPrefix }}{{ .Name }}" {
-  name        = "{{ .Name }}"
-  description = "{{ .Description }}"
+  name        = "{{ tfString .Name }}"
+  description = "{{ tfString .Description }}"
 {{- if ne .Project "" }}
 
-  project = "{{ .Project }}"
+  project = "{{ tfString .Project }}"
 {{- end }}
 
   config = {
     {{- range $key, $value := $splitConfigs.Global }}
       {{- $indent := repeat (int (sub (maxKeyLength $splitConfigs.Global) (len $key))) " " }}
-    "{{ $key }}"{{ $indent }} = "{{ tfString $value }}"
+    "{{ tfString $key }}"{{ $indent }} = "{{ tfString $value }}"
     {{- end }}
   }
 
@@ -60,7 +60,7 @@ locals {
 
   meshTunnelLocalAddresses = {
     {{- range $serverName, $localAddress := .MeshTunnelLocalAddresses }}
-    "{{ tfString $serverName }}" = "{{ $localAddress }}"
+    "{{ tfString $serverName }}" = "{{ tfString $localAddress }}"
     {{- end }}
   }
 }

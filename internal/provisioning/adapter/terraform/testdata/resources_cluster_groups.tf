@@ -12,12 +12,12 @@ resource "incus_cluster_group" "cluster_group1" {
 
 resource "incus_cluster_group_member" "cluster_group1_server1" {
   cluster_group = incus_cluster_group.cluster_group1.name
-  member        = server1
+  member        = "server1"
 }
 
 resource "incus_cluster_group_member" "cluster_group1_server2" {
   cluster_group = incus_cluster_group.cluster_group1.name
-  member        = server2
+  member        = "server2"
 }
 
 resource "null_resource" "post_cluster_groups" {
