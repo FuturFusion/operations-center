@@ -11,3 +11,20 @@ jobs:
   e2e:
     name: E2E
     uses: ./.github/workflows/e2e.yml
+
+  # Up to 4 profiles are deployed in parallel. Every such round takes 20 to 30
+  # minutes, so only the daily run covers all 8 profiles of
+  # redfishProfileDefinitions in e2e_tests/redfish_profiles.go. The profile
+  # metal3 of the Redfish proxy is not part of this list and is not covered.
+  # Both jobs use the self-hosted runner. A concurrency group keeps at most one
+  # pending job and cancels an older one. So "needs" orders the jobs, and
+  # "always()" runs this job even if the first one fails.
+  e2e-redfish-profiles:
+    name: E2E Redfish profiles
+    needs: e2e
+    if: ${{ always() }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      go-test-run: ^TestE2E_WithTokenSeed_DeployServer$
+      redfish-profiles: generic,deferred-bios,no-secure-boot-write,oem-media,stream-media,hpe-ilo5,dell-idrac9,lenovo-xcc
+      artifact-suffix: redfish-profiles

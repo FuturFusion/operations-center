@@ -1,6 +1,19 @@
 name: End-to-End Tests
 on:
   workflow_call:
+    inputs:
+      go-test-run:
+        description: Regular expression for "go test -run", empty runs every test.
+        type: string
+        default: ""
+      redfish-profiles:
+        description: Comma separated profiles of the Redfish proxy for TestE2E_WithTokenSeed_DeployServer.
+        type: string
+        default: generic,hpe-ilo5,dell-idrac9,lenovo-xcc
+      artifact-suffix:
+        description: Suffix of the artifact name, so two calls in the same run do not collide.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -180,9 +193,11 @@ jobs:
           OPERATIONS_CENTER_E2E_TEST: "true"
           OPERATIONS_CENTER_E2E_TEST_CONCURRENT_SETUP: "true"
           OPERATIONS_CENTER_E2E_TEST_TMP_DIR: "${{ github.workspace }}/tmp-e2e"
+          OPERATIONS_CENTER_E2E_TEST_REDFISH_PROFILES: ${{ inputs.redfish-profiles }}
+          GO_TEST_RUN: ${{ inputs.go-test-run }}
         run: |
           set -o pipefail
-          go test -v ./e2e_tests -timeout 180m | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests.out"
+          go test -v ./e2e_tests -timeout 180m -run "${GO_TEST_RUN}" | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests.out"
 
       - name: Summarize the failed tests with a standalone Operations Center
         if: ${{ !cancelled() && steps.standalone.outcome == 'failure' }}
@@ -203,9 +218,11 @@ jobs:
           OPERATIONS_CENTER_E2E_TEST_CONCURRENT_SETUP: "true"
           OPERATIONS_CENTER_E2E_TEST_OC_CLUSTER: "true"
           OPERATIONS_CENTER_E2E_TEST_TMP_DIR: "${{ github.workspace }}/tmp-e2e"
+          OPERATIONS_CENTER_E2E_TEST_REDFISH_PROFILES: ${{ inputs.redfish-profiles }}
+          GO_TEST_RUN: ${{ inputs.go-test-run }}
         run: |
           set -o pipefail
-          go test -v ./e2e_tests -timeout 180m | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests_cluster.out"
+          go test -v ./e2e_tests -timeout 180m -run "${GO_TEST_RUN}" | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests_cluster.out"
 
       - name: Summarize the failed tests with a clustered Operations Center
         if: ${{ !cancelled() && steps.cluster.outcome == 'failure' }}
@@ -249,8 +266,10 @@ jobs:
       - name: Compute artifact name
         id: artifact
         if: always()
+        env:
+          ARTIFACT_SUFFIX: ${{ inputs.artifact-suffix }}
         run: |
-          echo "name=operations-center-e2e-logs-$(date -u +%Y-%m-%d)-run-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
+          echo "name=operations-center-e2e-logs-$(date -u +%Y-%m-%d)-run-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}${ARTIFACT_SUFFIX:+-${ARTIFACT_SUFFIX}}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload logs
         if: always()

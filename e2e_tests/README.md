@@ -894,7 +894,10 @@ below `redfish-proxy-media/<instance>` in
 instead.
 
 The CI workflow runs the default profiles. The daily workflow runs the
-deployment test a second time with all the profiles.
+deployment test a second time with all 8 profiles of
+`redfishProfileDefinitions`. The proxy also ships the profile `metal3`. This
+profile is not part of the test matrix of Operations Center, so no test covers
+it.
 
 #### Comparing the recordings with the real servers
 
