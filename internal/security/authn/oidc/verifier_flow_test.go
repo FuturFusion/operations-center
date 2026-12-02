@@ -295,7 +295,7 @@ func TestVerifierCallback_issuerNotReachable(t *testing.T) {
 	verifier.Callback(w, httptest.NewRequest(http.MethodGet, "/oidc/callback", nil))
 
 	// Assert
-	require.Equal(t, http.StatusOK, w.Code, "Callback must not write a response")
+	require.Equal(t, http.StatusBadGateway, w.Code, "Callback must report the unreachable issuer")
 	require.Empty(t, w.Result().Cookies(), "Callback must not set cookies")
 }
 
