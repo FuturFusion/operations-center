@@ -26,6 +26,9 @@ const customLabels: Record<string, string> = {
   "/ui/provisioning/updates-view": "Images",
   "/ui/provisioning/updates-view/images": "Images",
   "/ui/provisioning/updates-view/channels": "Channels",
+  "/ui/oc-cluster": "OC cluster",
+  "/ui/oc-cluster/members": "OC cluster",
+  "/ui/oc-cluster/configuration": "OC cluster",
 };
 
 const Breadcrumbs = () => {

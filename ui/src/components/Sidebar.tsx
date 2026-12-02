@@ -8,6 +8,7 @@ import {
   MdLogin,
   MdLogout,
   MdOutlineDesktopWindows,
+  MdOutlineHub,
   MdOutlineImage,
   MdOutlineInventory2,
   MdOutlineSettings,
@@ -182,6 +183,11 @@ const Sidebar = () => {
     os: {
       id: "os",
       to: "/ui/os",
+      menu: ["", ""],
+    },
+    oc_cluster: {
+      id: "oc_cluster",
+      to: "/ui/oc-cluster",
       menu: ["", ""],
     },
     settings: {
@@ -431,6 +437,12 @@ const Sidebar = () => {
                 </NavItemLink>
               )}
               <NotificationHistory />
+              <NavItemLink
+                item={menuItems["oc_cluster"]}
+                isActive={isItemActive("oc_cluster")}
+              >
+                <MdOutlineHub /> OC cluster
+              </NavItemLink>
               <NavItemLink
                 item={menuItems["settings"]}
                 isActive={isItemActive("settings")}

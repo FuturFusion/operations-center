@@ -2,6 +2,7 @@ import Home from "pages/Home";
 import Image from "pages/Image";
 import Instance from "pages/Instance";
 import Network from "pages/Network";
+import OCCluster from "pages/OCCluster";
 import NetworkACL from "pages/NetworkACL";
 import NetworkForward from "pages/NetworkForward";
 import NetworkIntegration from "pages/NetworkIntegration";
@@ -106,6 +107,9 @@ export const routes = [
     path: "/ui/provisioning/servers/:name/:activeTab",
     component: ServerDetail,
   },
+
+  { path: "/ui/oc-cluster", component: OCCluster },
+  { path: "/ui/oc-cluster/:activeTab", component: OCCluster },
 
   { path: "/ui/settings", component: Settings },
   { path: "/ui/settings/:activeTab", component: Settings },
