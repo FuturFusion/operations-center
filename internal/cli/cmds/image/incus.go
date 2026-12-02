@@ -17,8 +17,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
-	"github.com/FuturFusion/operations-center/internal/environment"
-	"github.com/FuturFusion/operations-center/internal/util/archive"
+	"github.com/FuturFusion/operations-center/internal/environment/osenv"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/internal/util/file"
 	"github.com/FuturFusion/operations-center/internal/util/iox"
@@ -341,7 +340,7 @@ func (c *cmdIncusImageAdd) assertMetadataTarball(filename string) error {
 
 	defer f.Close()
 
-	extension, _, err := archive.DetectType(f)
+	extension, _, err := iox.DetectType(f)
 	if err != nil {
 		return fmt.Errorf("Failed to read %q: %w", filename, err)
 	}
@@ -444,7 +443,7 @@ func (c *cmdIncusImageEdit) run(cmd *cobra.Command, args []string) error {
 	name := args[0]
 
 	// If stdin isn't a terminal, read text from it.
-	if !termios.IsTerminal(environment.GetStdinFd()) {
+	if !termios.IsTerminal(osenv.GetStdinFd()) {
 		contents, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			return err

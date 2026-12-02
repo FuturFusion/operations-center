@@ -16,6 +16,7 @@ import (
 	clusterRepo "github.com/FuturFusion/operations-center/internal/cluster/repo/sqlite"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
+	systemAdapterMock "github.com/FuturFusion/operations-center/internal/system/adapter/mock"
 	systemMock "github.com/FuturFusion/operations-center/internal/system/mock"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	warningMock "github.com/FuturFusion/operations-center/internal/warning/mock"
@@ -35,8 +36,6 @@ func newMembershipService(t *testing.T) cluster.MembershipService {
 
 	t.Cleanup(func() { _ = root.Close() })
 
-	openACMERoot := func() (*os.Root, error) { return os.OpenRoot(t.TempDir()) }
-
 	localDB, err := cluster.OpenLocalDB(t.Context(), root)
 	require.NoError(t, err)
 
@@ -55,7 +54,7 @@ func newMembershipService(t *testing.T) cluster.MembershipService {
 	localRepo := clusterRepo.NewRaftRepo(localDB, filepath.Join(root.Name(), "database"), systemSvc)
 
 	gatewayCreateMu.Lock()
-	svc, err := cluster.NewClusterMembershipService(t.Context(), openACMERoot, root, systemSvc, nil, localRepo, cert, cert, nil, &warningMock.WarningServiceMock{})
+	svc, err := cluster.NewClusterMembershipService(t.Context(), &systemAdapterMock.ACMEPortMock{}, root, systemSvc, nil, localRepo, cert, cert, nil, &warningMock.WarningServiceMock{})
 	gatewayCreateMu.Unlock()
 	require.NoError(t, err)
 

@@ -27,8 +27,6 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
-	"github.com/FuturFusion/operations-center/internal/util/archive"
-	"github.com/FuturFusion/operations-center/internal/util/archive/xz"
 	"github.com/FuturFusion/operations-center/internal/util/expropts"
 	"github.com/FuturFusion/operations-center/internal/util/iox"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
@@ -42,6 +40,7 @@ type imageIncusService struct {
 	repo          ImageIncusRepo
 	filesRepo     ImageIncusFileRepo
 	simplestreams SimplestreamsPort
+	xz            XZPort
 	fileTargets   ImageFileTargetPort
 
 	// syncing holds the images whose files this member synchronizes.
@@ -60,11 +59,12 @@ func WithFileTargets(fileTargets ImageFileTargetPort) IncusImageOption {
 	}
 }
 
-func NewIncusImage(repo ImageIncusRepo, filesRepo ImageIncusFileRepo, simplestreams SimplestreamsPort, opts ...IncusImageOption) *imageIncusService {
+func NewIncusImage(repo ImageIncusRepo, filesRepo ImageIncusFileRepo, simplestreams SimplestreamsPort, xz XZPort, opts ...IncusImageOption) *imageIncusService {
 	service := &imageIncusService{
 		repo:          repo,
 		filesRepo:     filesRepo,
 		simplestreams: simplestreams,
+		xz:            xz,
 		syncing:       &sync.Map{},
 	}
 
@@ -77,7 +77,7 @@ func NewIncusImage(repo ImageIncusRepo, filesRepo ImageIncusFileRepo, simplestre
 
 // UploadImageName returns the name of the image the upload in mr adds a version to, reading only the first part.
 func (s *imageIncusService) UploadImageName(ctx context.Context, mr *multipart.Reader) (string, error) {
-	imageMetadata, _, err := readUploadMetadata(ctx, mr)
+	imageMetadata, _, err := s.readUploadMetadata(ctx, mr)
 	if err != nil {
 		return "", err
 	}
@@ -88,7 +88,7 @@ func (s *imageIncusService) UploadImageName(ctx context.Context, mr *multipart.R
 }
 
 // readUploadMetadata reads the metadata of an upload from its first part.
-func readUploadMetadata(ctx context.Context, mr *multipart.Reader) (imageMetadata incusapi.ImageMetadata, incusTarXZ []byte, err error) {
+func (s *imageIncusService) readUploadMetadata(ctx context.Context, mr *multipart.Reader) (imageMetadata incusapi.ImageMetadata, incusTarXZ []byte, err error) {
 	part, err := mr.NextPart()
 	if errors.Is(err, io.EOF) {
 		return incusapi.ImageMetadata{}, nil, domain.NewValidationErrf("The multipart request has no parts, the metadata tarball is required")
@@ -100,12 +100,12 @@ func readUploadMetadata(ctx context.Context, mr *multipart.Reader) (imageMetadat
 
 	switch part.FormName() {
 	case "request_json":
-		imageMetadata, incusTarXZ, err = metadataFromRequestJSON(ctx, part)
+		imageMetadata, incusTarXZ, err = s.metadataFromRequestJSON(ctx, part)
 
 	default:
 		// Any other first part is required to be the metadata tarball, which is
 		// recognized by its content, not by its name.
-		imageMetadata, incusTarXZ, err = metadataFromIncusTarXZ(ctx, part)
+		imageMetadata, incusTarXZ, err = s.metadataFromIncusTarXZ(ctx, part)
 	}
 
 	if err != nil {
@@ -134,7 +134,7 @@ func uploadImageIdentity(imageMetadata incusapi.ImageMetadata) (os string, relea
 }
 
 func (s *imageIncusService) AddVersion(ctx context.Context, mr *multipart.Reader) (_ string, err error) {
-	imageMetadata, incusTarXZ, err := readUploadMetadata(ctx, mr)
+	imageMetadata, incusTarXZ, err := s.readUploadMetadata(ctx, mr)
 	if err != nil {
 		return "", err
 	}
@@ -332,7 +332,7 @@ func (s *imageIncusService) AddVersion(ctx context.Context, mr *multipart.Reader
 	return name, nil
 }
 
-func metadataFromRequestJSON(ctx context.Context, part *multipart.Part) (_ incusapi.ImageMetadata, incusTarXZ []byte, err error) {
+func (s *imageIncusService) metadataFromRequestJSON(ctx context.Context, part *multipart.Part) (_ incusapi.ImageMetadata, incusTarXZ []byte, err error) {
 	var requestMetadata api.IncusImagePost
 
 	err = json.NewDecoder(part).Decode(&requestMetadata)
@@ -359,7 +359,7 @@ func metadataFromRequestJSON(ctx context.Context, part *multipart.Part) (_ incus
 		return incusapi.ImageMetadata{}, nil, fmt.Errorf(`Failed to yaml encode "metadata.yaml": %w`, err)
 	}
 
-	incusTarXZWriter, err := xz.NewWriter(ctx, buf)
+	incusTarXZWriter, err := s.xz.NewWriter(ctx, buf)
 	if err != nil {
 		return incusapi.ImageMetadata{}, nil, fmt.Errorf("Failed to create XZ writer: %w", err)
 	}
@@ -410,7 +410,7 @@ func metadataFromRequestJSON(ctx context.Context, part *multipart.Part) (_ incus
 // metadataFromIncusTarXZ reads the metadata of an image from the metadata
 // tarball in the given part. The metadata tarball is identified by its content,
 // the name it has been uploaded with is only used for error reporting.
-func metadataFromIncusTarXZ(ctx context.Context, part *multipart.Part) (_ incusapi.ImageMetadata, incusTarXZ []byte, err error) {
+func (s *imageIncusService) metadataFromIncusTarXZ(ctx context.Context, part *multipart.Part) (_ incusapi.ImageMetadata, incusTarXZ []byte, err error) {
 	const incusTarXZSizeLimit = 64 * 1024
 
 	name := part.FileName()
@@ -430,7 +430,7 @@ func metadataFromIncusTarXZ(ctx context.Context, part *multipart.Part) (_ incusa
 		return incusapi.ImageMetadata{}, nil, domain.NewValidationErrf("The first part of the multipart request %q is not a valid metadata tarball, it exceeds the size limit of %d bytes", name, incusTarXZSizeLimit)
 	}
 
-	xzReader, err := xz.NewReader(ctx, bytes.NewReader(incusTarXZ))
+	xzReader, err := s.xz.NewReader(ctx, bytes.NewReader(incusTarXZ))
 	if err != nil {
 		return incusapi.ImageMetadata{}, nil, fmt.Errorf("Failed to create xz reader for the metadata tarball %q: %w", name, err)
 	}
@@ -469,7 +469,7 @@ func metadataFromIncusTarXZ(ctx context.Context, part *multipart.Part) (_ incusa
 // versionItemFromPart determines the canonical file name and the simplestreams
 // file type of an image version item from the content of the given part.
 func versionItemFromPart(part *multipart.Part) (filename string, fileType string, _ io.ReadCloser, err error) {
-	extension, content, err := archive.DetectType(part)
+	extension, content, err := iox.DetectType(part)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("Failed to read content: %w", err)
 	}
