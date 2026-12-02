@@ -6155,6 +6155,23 @@ definitions:
         title: ServerDeploymentStep is a single state an automated deployment has gone through.
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ServerEnvironment:
+        properties:
+            server_clustered:
+                description: Whether the server is a member of an Operations Center cluster
+                example: true
+                readOnly: true
+                type: boolean
+                x-go-name: ServerClustered
+            server_name:
+                description: Name of the cluster member answering the request, "operations-center" if not clustered
+                example: oc01
+                readOnly: true
+                type: string
+                x-go-name: ServerName
+        title: ServerEnvironment represents the read-only environment of the server answering the request.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
     ServerPost:
         properties:
             bmc_config:
@@ -6259,6 +6276,57 @@ definitions:
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     ServerSelfUpdateCause:
         type: string
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ServerTrusted:
+        description: ServerTrusted represents a server configuration for a trusted client
+        properties:
+            api_status:
+                description: Support status of the current API (one of "devel", "stable" or "deprecated")
+                example: stable
+                readOnly: true
+                type: string
+                x-go-name: APIStatus
+            api_version:
+                description: API version number
+                example: "1.0"
+                readOnly: true
+                type: string
+                x-go-name: APIVersion
+            auth:
+                description: |-
+                    Authentication protocol of a trusted client (one of "tls", "oidc" or "unix"), "untrusted" otherwise.
+                    A metrics only certificate also reports "tls", even though it can only read the metrics.
+                example: untrusted
+                readOnly: true
+                type: string
+                x-go-name: Auth
+            auth_methods:
+                description: |-
+                    List of supported authentication methods
+
+                    API extension: macaroon_authentication
+                example:
+                    - tls
+                items:
+                    type: string
+                readOnly: true
+                type: array
+                x-go-name: AuthMethods
+            auth_user_name:
+                description: The current API user identifier
+                example: user@example.com
+                readOnly: true
+                type: string
+                x-go-name: AuthUserName
+            environment:
+                $ref: '#/definitions/ServerEnvironment'
+            server_version:
+                description: Server version number
+                example: 1.0.0
+                readOnly: true
+                type: string
+                x-go-name: ServerVersion
+        type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     ServerUntrusted:
         description: ServerUntrusted represents a server configuration for an untrusted client
@@ -9091,12 +9159,13 @@ paths:
             description: |-
                 Shows a small subset of the server environment and configuration
                 which is required by untrusted clients to reach a server.
+                Trusted clients get the environment of the server in addition.
             operationId: server_get_untrusted
             produces:
                 - application/json
             responses:
                 "200":
-                    $ref: '#/responses/ServerUntrustedResponse'
+                    $ref: '#/responses/ServerTrustedResponse'
                 "500":
                     $ref: '#/responses/InternalServerError'
             summary: Get the server environment
@@ -16216,12 +16285,12 @@ responses:
                     type: string
                     x-go-name: Type
             type: object
-    ServerUntrustedResponse:
+    ServerTrustedResponse:
         description: Server environment and configuration
         schema:
             properties:
                 metadata:
-                    $ref: '#/definitions/ServerUntrusted'
+                    $ref: '#/definitions/ServerTrusted'
                 status:
                     example: Success
                     type: string
