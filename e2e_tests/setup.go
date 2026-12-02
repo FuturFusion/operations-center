@@ -128,9 +128,11 @@ func cleanupIncusOSISOs(t *testing.T, tmpDir string, incusOSPreseededISOFilename
 func removeIncusOSISOWithContext(ctx context.Context, t *testing.T, tmpDir string, incusOSPreseededISOFilename string) error {
 	t.Helper()
 
-	err := os.Remove(filepath.Join(tmpDir, incusOSPreseededISOFilename))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, filename := range []string{incusOSISOFingerprintName(incusOSPreseededISOFilename), incusOSPreseededISOFilename} {
+		err := os.Remove(filepath.Join(tmpDir, filename))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 
 	resp := runWithContext(ctx, t, `incus storage volume list default -f json | jq -r -e '[ .[] | select(.name == "%s") ] | length == 1'`, incusOSPreseededISOFilename)
@@ -902,8 +904,11 @@ func createIncusOSPreseededISO(t *testing.T, tmpDir string, token string) string
 	t.Helper()
 
 	incusOSPreseededISOFilename := incusOSPreseededISOName(token)
-	if !isFile(filepath.Join(tmpDir, incusOSPreseededISOFilename)) {
+	fingerprint := mustServedOperationsCenterCertificateFingerprint(t.Context(), t)
+
+	if !mustReuseIncusOSISO(t, tmpDir, incusOSPreseededISOFilename, fingerprint) {
 		generateIncusOSPreseededISO(t, tmpDir, token, incusOSPreseededISOFilename)
+		writeIncusOSISOFingerprint(t, tmpDir, incusOSPreseededISOFilename, fingerprint)
 	}
 
 	return incusOSPreseededISOFilename
@@ -931,7 +936,9 @@ func createIncusOSPreseededISOFromTokenSeed(t *testing.T, tmpDir string, token s
 	const tokenSeedName = "incus-os-cluster"
 
 	incusOSPreseededISOFilename := incusOSPreseededISOFromTokenSeedName(token)
-	if !isFile(filepath.Join(tmpDir, incusOSPreseededISOFilename)) {
+	fingerprint := mustServedOperationsCenterCertificateFingerprint(t.Context(), t)
+
+	if !mustReuseIncusOSISO(t, tmpDir, incusOSPreseededISOFilename, fingerprint) {
 		stop := timeTrack(t)
 		defer stop()
 
@@ -945,6 +952,7 @@ func createIncusOSPreseededISOFromTokenSeed(t *testing.T, tmpDir string, token s
 
 		createTokenSeed(t, token, tokenSeedName, seedFilename)
 		mustRunWithTimeout(t, `../bin/operations-center.linux.%s provisioning token seed get-image %s %s %s/%s`, 10*time.Minute, cpuArch, token, tokenSeedName, tmpDir, incusOSPreseededISOFilename)
+		writeIncusOSISOFingerprint(t, tmpDir, incusOSPreseededISOFilename, fingerprint)
 	}
 
 	return incusOSPreseededISOFilename
@@ -952,6 +960,40 @@ func createIncusOSPreseededISOFromTokenSeed(t *testing.T, tmpDir string, token s
 
 func incusOSPreseededISOFromTokenSeedName(token string) string {
 	return fmt.Sprintf("IncusOS-preseeded-from-token-seed-%s.iso", token[:8])
+}
+
+// incusOSISOFingerprintName returns the name of the file, which holds the
+// fingerprint of the certificate of Operations Center pinned by the seed of
+// the ISO.
+func incusOSISOFingerprintName(incusOSPreseededISOFilename string) string {
+	return incusOSPreseededISOFilename + ".fingerprint"
+}
+
+// mustReuseIncusOSISO reports, whether the cached ISO pins the certificate
+// with fingerprint. The seed pins the certificate, which Operations Center
+// serves during the generation. The certificate changes, e.g. if Operations
+// Center becomes clustered. A server installed from an ISO with another
+// certificate can not register. Such an ISO and its storage volume are
+// removed.
+func mustReuseIncusOSISO(t *testing.T, tmpDir string, incusOSPreseededISOFilename string, fingerprint string) bool {
+	t.Helper()
+
+	cachedFingerprint, err := os.ReadFile(filepath.Join(tmpDir, incusOSISOFingerprintName(incusOSPreseededISOFilename)))
+	if err == nil && string(cachedFingerprint) == fingerprint && isFile(filepath.Join(tmpDir, incusOSPreseededISOFilename)) {
+		return true
+	}
+
+	err = removeIncusOSISOWithContext(t.Context(), t, tmpDir, incusOSPreseededISOFilename)
+	require.NoError(t, err, "Failed to remove the cached ISO %q, which pins another certificate", incusOSPreseededISOFilename)
+
+	return false
+}
+
+func writeIncusOSISOFingerprint(t *testing.T, tmpDir string, incusOSPreseededISOFilename string, fingerprint string) {
+	t.Helper()
+
+	err := os.WriteFile(filepath.Join(tmpDir, incusOSISOFingerprintName(incusOSPreseededISOFilename)), []byte(fingerprint), 0o600)
+	require.NoError(t, err)
 }
 
 func importIncusOSISOStorageVolume(t *testing.T, tmpDir string, incusOSPreseededISOFilename string) {

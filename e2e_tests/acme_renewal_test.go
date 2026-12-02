@@ -2,9 +2,7 @@ package e2e
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/pem"
 	"fmt"
 	"net"
@@ -364,15 +362,6 @@ func resetSystemSecurityACMEWithContext(ctx context.Context, t *testing.T, tmpDi
 	return applySystemSecurityWithContext(ctx, t, securityPutFilename)
 }
 
-func mustServedOperationsCenterCertificateFingerprint(ctx context.Context, t *testing.T) string {
-	t.Helper()
-
-	chain, err := servedOperationsCenterCertificate(ctx, t)
-	require.NoError(t, err, "Failed to get the certificate of Operations Center")
-
-	return certificateFingerprint(chain[0].Raw)
-}
-
 // mustWaitOperationsCenterMembersCertificate waits until every selected
 // Operations Center VM presents the certificate with fingerprint. In a
 // cluster, the members receive a renewed certificate from the leader.
@@ -478,10 +467,4 @@ func mustWaitServerCertificatePinned(ctx context.Context, t *testing.T, name str
 		case <-time.After(5 * time.Second):
 		}
 	}
-}
-
-func certificateFingerprint(der []byte) string {
-	sum := sha256.Sum256(der)
-
-	return hex.EncodeToString(sum[:])
 }
