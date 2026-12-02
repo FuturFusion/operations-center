@@ -114,10 +114,10 @@ func ocClusterRemoveAndRejoinMember(ctx context.Context, t *testing.T, tmpDir st
 
 	t.Logf("Remove the image through %s, which does not store it", removed.name)
 
-	mustRun(t, `%s image incus remove %s`, removed.oc, imageName)
+	mustRun(t, `%s image incus image remove local %s`, removed.oc, imageName)
 
 	for _, member := range members {
-		mustRun(t, `%s image incus list -f json | jq -e '[ .[] | select(.name == "%s") ] | length == 0'`, member.oc, imageName)
+		mustRun(t, `%s image incus image list local -f json | jq -e '[ .[] | select(.name == "%s") ] | length == 0'`, member.oc, imageName)
 	}
 
 	require.Empty(t, mustOperationsCenterVMsWithFile(t, imageFile), "expect the image file to be deleted on %s", imageStoredBy[0])
@@ -183,7 +183,7 @@ func membershipImageName() string {
 // membershipImageFile returns the path of the root file system of the image
 // in the member, which stores it.
 func membershipImageFile() string {
-	return fmt.Sprintf("%s/images/%s/%s/%s/%s/%s/root.squashfs", ocDataDir, membershipImageOS, membershipImageRelease, cpuArch, membershipImageVariant, membershipImageVersion)
+	return fmt.Sprintf("%s/images/local/%s/%s/%s/%s/%s/root.squashfs", ocDataDir, membershipImageOS, membershipImageRelease, cpuArch, membershipImageVariant, membershipImageVersion)
 }
 
 // mustUploadMembershipImage uploads an image through member. It returns the
@@ -193,7 +193,7 @@ func mustUploadMembershipImage(t *testing.T, tmpDir string, member operationsCen
 
 	name = membershipImageName()
 
-	t.Cleanup(leftoverCleanup(t, "image "+name, `../bin/operations-center.linux.%s image incus remove %s`, cpuArch, name))
+	t.Cleanup(leftoverCleanup(t, "image "+name, `../bin/operations-center.linux.%s image incus image remove local %s`, cpuArch, name))
 
 	imageDir := filepath.Join(tmpDir, "oc-cluster-membership", "upload")
 	require.NoError(t, os.RemoveAll(imageDir))
@@ -202,7 +202,7 @@ func mustUploadMembershipImage(t *testing.T, tmpDir string, member operationsCen
 	payload := filepath.Join(imageDir, "rootfs.squashfs")
 	sha = mustWriteFileWithContent(t, payload, squashfsMagic, membershipImageSize)
 
-	mustRunWithTimeout(t, `%s image incus add %s --os %s --release %s --arch %s --variant %s --image-version %s`, time.Minute, member.oc, payload, membershipImageOS, membershipImageRelease, cpuArch, membershipImageVariant, membershipImageVersion)
+	mustRunWithTimeout(t, `%s image incus image add %s --os %s --release %s --arch %s --variant %s --image-version %s`, time.Minute, member.oc, payload, membershipImageOS, membershipImageRelease, cpuArch, membershipImageVariant, membershipImageVersion)
 
 	return name, sha
 }
@@ -219,7 +219,7 @@ func assertImageServedByMembers(t *testing.T, tmpDir string, members []operation
 		require.NoError(t, os.MkdirAll(downloadDir, 0o700))
 
 		downloaded := filepath.Join(downloadDir, "root.squashfs")
-		mustRunWithTimeout(t, `%s image incus file %s %s root.squashfs %s`, time.Minute, member.oc, name, membershipImageVersion, downloaded)
+		mustRunWithTimeout(t, `%s image incus image file local %s %s root.squashfs %s`, time.Minute, member.oc, name, membershipImageVersion, downloaded)
 		require.Equal(t, sha, mustSHA256(t, downloaded), "expect %s to serve the uploaded file", member.name)
 	}
 }

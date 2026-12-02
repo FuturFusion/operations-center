@@ -47,7 +47,7 @@ type IncusImagePost struct {
 	Version string `json:"version" yaml:"version"`
 }
 
-var incusImageArchitectures = []string{"amd64", "arm64", "armhf", "riscv64"}
+var incusImageArchitectures = []string{"amd64", "arm64", "armhf", "loong64", "riscv64"}
 
 // ValidateIncusImageArchitecture checks that incus images support the
 // architecture.
@@ -86,7 +86,13 @@ type IncusImage struct {
 
 	IncusImagePut `yaml:",inline"`
 
-	// Name of the incus image in the format "os:release:architecture:variant".
+	// Source is the name of the image source of the incus image. Manually
+	// uploaded images have the source "local".
+	// Example: local
+	Source string `json:"source" yaml:"source"`
+
+	// Name of the incus image in the format "os:release:architecture:variant" in lower case.
+	// The name is unique per source.
 	// Example: almalinux:10:amd64:cloud
 	Name string `json:"name" yaml:"name"`
 
@@ -120,7 +126,7 @@ func (i *IncusImageAlias) UnmarshalJSON(data []byte) error {
 	var aliasList []string
 	err := json.Unmarshal(data, &aliasList)
 	if err == nil {
-		*i = aliasList
+		*i = NormalizeIncusImageAliases(aliasList)
 		return nil
 	}
 
@@ -132,16 +138,31 @@ func (i *IncusImageAlias) UnmarshalJSON(data []byte) error {
 			return nil
 		}
 
-		aliases := strings.Split(aliasCSV, ",")
-		for i := range aliases {
-			aliases[i] = strings.TrimSpace(aliases[i])
-		}
-
-		*i = aliases
+		*i = NormalizeIncusImageAliases([]string{aliasCSV})
 		return nil
 	}
 
 	return fmt.Errorf("IncusImageAlias: expected string or []string")
+}
+
+// NormalizeIncusImageAliases splits the aliases at commas, like Incus does. It
+// trims spaces and removes empty aliases.
+func NormalizeIncusImageAliases(aliases []string) []string {
+	if aliases == nil {
+		return nil
+	}
+
+	normalized := make([]string, 0, len(aliases))
+	for _, entry := range aliases {
+		for alias := range strings.SplitSeq(entry, ",") {
+			alias = strings.TrimSpace(alias)
+			if alias != "" {
+				normalized = append(normalized, alias)
+			}
+		}
+	}
+
+	return normalized
 }
 
 type IncusImageVersion struct {

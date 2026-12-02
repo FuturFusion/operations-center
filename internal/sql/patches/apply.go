@@ -11,7 +11,8 @@ import (
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 )
 
-type patchRun func(ctx context.Context, name string, varRoot *os.Root) error
+// patchRun gets the global database, the ID of this member and its var dir.
+type patchRun func(ctx context.Context, name string, db dbdriver.DBTX, memberID int64, varRoot *os.Root) error
 
 type patch struct {
 	name  string
@@ -21,15 +22,15 @@ type patch struct {
 }
 
 // apply runs a member patch and records it in the local database of this member.
-func (p *patch) apply(ctx context.Context, db dbdriver.DBTX, varRoot *os.Root) error {
+func (p *patch) apply(ctx context.Context, db dbdriver.DBTX, localDB dbdriver.DBTX, memberID int64, varRoot *os.Root) error {
 	slog.InfoContext(ctx, "Applying patch", slog.String("name", p.name))
 
-	err := p.run(ctx, p.name, varRoot)
+	err := p.run(ctx, p.name, db, memberID, varRoot)
 	if err != nil {
 		return fmt.Errorf("Failed applying patch %q: %w", p.name, err)
 	}
 
-	err = MarkApplied(ctx, db, p.name)
+	err = MarkApplied(ctx, localDB, p.name)
 	if err != nil {
 		return fmt.Errorf("Failed marking patch applied %q: %w", p.name, err)
 	}
@@ -38,7 +39,7 @@ func (p *patch) apply(ctx context.Context, db dbdriver.DBTX, varRoot *os.Root) e
 }
 
 // applyOnce runs a cluster patch, unless another cluster member claimed it in the global database first.
-func (p *patch) applyOnce(ctx context.Context, db dbdriver.DBTX, varRoot *os.Root) error {
+func (p *patch) applyOnce(ctx context.Context, db dbdriver.DBTX, memberID int64, varRoot *os.Root) error {
 	result, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO patches (name, applied_at) VALUES (?, strftime("%s"))`, p.name)
 	if err != nil {
 		return fmt.Errorf("Failed claiming patch %q: %w", p.name, err)
@@ -55,7 +56,7 @@ func (p *patch) applyOnce(ctx context.Context, db dbdriver.DBTX, varRoot *os.Roo
 
 	slog.InfoContext(ctx, "Applying patch", slog.String("name", p.name))
 
-	err = p.run(ctx, p.name, varRoot)
+	err = p.run(ctx, p.name, db, memberID, varRoot)
 	if err != nil {
 		// The next start runs the patch again.
 		_, releaseErr := db.ExecContext(ctx, `DELETE FROM patches WHERE name = ?`, p.name)
@@ -102,8 +103,8 @@ func MarkApplied(ctx context.Context, db dbdriver.DBTX, name string) error {
 	return err
 }
 
-// Apply applies the patches for the respective stage, which access the var dir through varRoot. Cluster patches are recorded in the global database db, member patches in the local database localDB.
-func Apply(ctx context.Context, db dbdriver.DBTX, localDB dbdriver.DBTX, varRoot *os.Root, stage patchStage) error {
+// Apply applies the patches for the respective stage on the member memberID, which access the var dir through varRoot. Cluster patches are recorded in the global database db, member patches in the local database localDB.
+func Apply(ctx context.Context, db dbdriver.DBTX, localDB dbdriver.DBTX, memberID int64, varRoot *os.Root, stage patchStage) error {
 	appliedPatches, err := getAppliedPatches(ctx, db)
 	if err != nil {
 		return err
@@ -128,7 +129,7 @@ func Apply(ctx context.Context, db dbdriver.DBTX, localDB dbdriver.DBTX, varRoot
 				continue
 			}
 
-			err := patch.apply(ctx, localDB, varRoot)
+			err := patch.apply(ctx, db, localDB, memberID, varRoot)
 			if err != nil {
 				return err
 			}
@@ -140,7 +141,7 @@ func Apply(ctx context.Context, db dbdriver.DBTX, localDB dbdriver.DBTX, varRoot
 			continue
 		}
 
-		err := patch.applyOnce(ctx, db, varRoot)
+		err := patch.applyOnce(ctx, db, memberID, varRoot)
 		if err != nil {
 			return err
 		}

@@ -30,6 +30,7 @@ futurfusion
 FuturFusion
 gapped
 getter
+GiB
 github
 GitHub
 goroutine
