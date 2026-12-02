@@ -327,6 +327,7 @@ CREATE TABLE tokens_seeds (
   public BOOLEAN NOT NULL,
   seeds TEXT NOT NULL,
   last_updated DATETIME NOT NULL,
+  image_revision TEXT NOT NULL DEFAULT '',
   UNIQUE (token_id, name),
   FOREIGN KEY (token_id) REFERENCES tokens(id) ON DELETE CASCADE,
   CHECK (name <> '')
@@ -518,4 +519,4 @@ CREATE VIEW resources AS
     LEFT JOIN servers ON storage_volumes.server_id = servers.id
 ;
 
-INSERT INTO schema (version, updated_at) VALUES (45, strftime("%s"));
+INSERT INTO schema (version, updated_at) VALUES (46, strftime("%s"));

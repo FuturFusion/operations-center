@@ -231,6 +231,37 @@ INSERT INTO incus_images (name, description, operating_system, release, architec
 	require.Equal(t, int64(1), memberID, "existing images are stored by the standalone member")
 }
 
+func TestSchemaEnsure_tokenSeedsImageRevision(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	db, err := sqlite.Open(tmpDir)
+	require.NoError(t, err)
+
+	err = dbschema.SetupVersion(db.DB, 45)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`
+INSERT INTO tokens (id, uuid, uses_remaining, expire_at, description, channel_id) VALUES
+  (1, 'b32d0079-c48b-4957-b1cb-bef54125c861', 1, '2099-01-01 00:00:00+00:00', '', 1);
+INSERT INTO tokens_seeds (id, token_id, name, description, public, seeds, last_updated) VALUES
+  (1, 1, 'one', '', 1, '{}', '2025-03-12 10:57:43+00:00'),
+  (2, 1, 'two', '', 0, '{}', '2025-03-12 10:57:43+00:00');
+`)
+	require.NoError(t, err)
+
+	_, err = dbschema.EnsureLocal(context.Background(), db.DB, tmpDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	var one, two string
+	err = db.QueryRow(`SELECT (SELECT image_revision FROM tokens_seeds WHERE id = 1), (SELECT image_revision FROM tokens_seeds WHERE id = 2)`).Scan(&one, &two)
+	require.NoError(t, err)
+
+	require.NoError(t, uuid.Validate(one), "an existing token seed gets a random image revision, so no image stored before the update matches")
+	require.NoError(t, uuid.Validate(two), "an existing token seed gets a random image revision, so no image stored before the update matches")
+	require.NotEqual(t, one, two, "each existing token seed gets its own image revision")
+}
+
 func TestSchemaEnsure_patchFile(t *testing.T) {
 	t.Parallel()
 

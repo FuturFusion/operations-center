@@ -180,7 +180,7 @@ func (_d TokenRepoWithPrometheus) GetTokenSeedByName(ctx context.Context, id uui
 }
 
 // RenameTokenSeed implements provisioning.TokenRepo.
-func (_d TokenRepoWithPrometheus) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string) (err error) {
+func (_d TokenRepoWithPrometheus) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -190,7 +190,7 @@ func (_d TokenRepoWithPrometheus) RenameTokenSeed(ctx context.Context, id uuid.U
 
 		tokenRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "RenameTokenSeed", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.RenameTokenSeed(ctx, id, oldName, newName)
+	return _d.base.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
 }
 
 // Update implements provisioning.TokenRepo.

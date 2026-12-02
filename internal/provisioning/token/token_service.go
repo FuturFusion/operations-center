@@ -264,6 +264,12 @@ func (s *tokenService) CreateTokenSeed(ctx context.Context, tokenSeed provisioni
 		return provisioning.TokenSeed{}, fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	// A token seed with the name of a deleted one must not reach its images.
+	tokenSeed.ImageRevision, err = s.newImageRevision()
+	if err != nil {
+		return provisioning.TokenSeed{}, err
+	}
+
 	tokenSeed.ID, err = s.repo.CreateTokenSeed(ctx, tokenSeed)
 	if err != nil {
 		return provisioning.TokenSeed{}, fmt.Errorf("Failed to create token seed %q for token %q: %w", tokenSeed.Name, tokenSeed.Token, err)
@@ -300,6 +306,12 @@ func (s *tokenService) UpdateTokenSeed(ctx context.Context, tokenSeed provisioni
 		return fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	// Each retry of the transaction uses the same revision.
+	revokedImageRevision, err := s.newImageRevision()
+	if err != nil {
+		return err
+	}
+
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		currentTokenSeed, err := s.repo.GetTokenSeedByName(ctx, tokenSeed.Token, tokenSeed.Name)
 		if err != nil {
@@ -319,13 +331,20 @@ func (s *tokenService) UpdateTokenSeed(ctx context.Context, tokenSeed provisioni
 			}
 		}
 
+		// The images of a public token seed are served without authorization.
+		revoked := currentTokenSeed.Public && !tokenSeed.Public
+
+		tokenSeed.ImageRevision = currentTokenSeed.ImageRevision
+		if revoked {
+			tokenSeed.ImageRevision = revokedImageRevision
+		}
+
 		err = s.repo.UpdateTokenSeed(ctx, tokenSeed)
 		if err != nil {
 			return err
 		}
 
-		// The images of a public token seed are served without authorization.
-		if currentTokenSeed.Public && !tokenSeed.Public {
+		if revoked {
 			return s.removeSeededImagesAfterCommit(ctx, tokenSeed.Token, tokenSeed.Name)
 		}
 
@@ -347,6 +366,12 @@ func (s *tokenService) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldNam
 		return fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	// Renamed back, the token seed must not reach its old images.
+	imageRevision, err := s.newImageRevision()
+	if err != nil {
+		return err
+	}
+
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		// The name is part of the URL of the image.
 		err := s.checkNoActiveDeployment(ctx, id, oldName, force)
@@ -354,7 +379,7 @@ func (s *tokenService) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldNam
 			return err
 		}
 
-		err = s.repo.RenameTokenSeed(ctx, id, oldName, newName)
+		err = s.repo.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
 		if err != nil {
 			return fmt.Errorf("Failed to rename token seed %q for token %q: %w", oldName, id.String(), err)
 		}
@@ -377,6 +402,16 @@ func (s *tokenService) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, 
 
 		return s.removeSeededImagesAfterCommit(ctx, id, name)
 	})
+}
+
+// newImageRevision returns a new random image revision for a token seed.
+func (s *tokenService) newImageRevision() (string, error) {
+	revision, err := s.randomUUID()
+	if err != nil {
+		return "", fmt.Errorf("Failed to generate image revision: %w", err)
+	}
+
+	return revision.String(), nil
 }
 
 // removeSeededImagesAfterCommit removes the records of the images of a token

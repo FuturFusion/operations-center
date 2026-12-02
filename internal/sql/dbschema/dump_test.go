@@ -50,7 +50,7 @@ VALUES (1, 'seed', '', 0, '{}', '2026-01-01 00:00:00+00:00')`)
 				require.NoError(t, err, "inserting the token seed should succeed")
 			},
 
-			wantContains: `INSERT INTO "tokens_seeds" VALUES(1,1,'seed','',0,'{}','2026-01-01 00:00:00+00:00');`,
+			wantContains: `INSERT INTO "tokens_seeds" VALUES(1,1,'seed','',0,'{}','2026-01-01 00:00:00+00:00','');`,
 		},
 		{
 			name: "real",

@@ -38,10 +38,11 @@ func TestTokenDatabaseActions(t *testing.T) {
 	}
 
 	tokenBSeed1 := provisioning.TokenSeed{
-		Token:       tokenB.UUID,
-		Name:        "config 1",
-		Description: "seed config 1",
-		Public:      true,
+		Token:         tokenB.UUID,
+		Name:          "config 1",
+		Description:   "seed config 1",
+		Public:        true,
+		ImageRevision: "rev-1",
 		Seeds: provisioning.TokenImageSeedConfigs{
 			Applications: api.SeedApplications{
 				Version: "1",
@@ -56,10 +57,11 @@ func TestTokenDatabaseActions(t *testing.T) {
 	}
 
 	tokenBSeed2 := provisioning.TokenSeed{
-		Token:       tokenB.UUID,
-		Name:        "config 2",
-		Description: "seed config B2",
-		Public:      true,
+		Token:         tokenB.UUID,
+		Name:          "config 2",
+		Description:   "seed config B2",
+		Public:        false,
+		ImageRevision: "rev-2",
 		Seeds: provisioning.TokenImageSeedConfigs{
 			Applications: api.SeedApplications{
 				Version: "1",
@@ -181,21 +183,22 @@ func TestTokenDatabaseActions(t *testing.T) {
 	require.Equal(t, tokenB, *dbTokenB)
 
 	// Can't rename a token seed to a name that already exists.
-	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, tokenBSeed1.Name, tokenBSeed2.Name)
+	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, tokenBSeed1.Name, tokenBSeed2.Name, "rev-3")
 	require.ErrorIs(t, err, domain.ErrConstraintViolation)
 
 	// Can't rename a token seed that doesn't exist.
-	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, "missing", "config-new")
+	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, "missing", "config-new", "rev-3")
 	require.ErrorIs(t, err, domain.ErrNotFound)
 
 	// Test renaming a token seed.
-	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, tokenBSeed1.Name, "config-new")
+	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, tokenBSeed1.Name, "config-new", "rev-3")
 	require.NoError(t, err)
 	_, err = token.GetTokenSeedByName(ctx, tokenBSeed1.Token, tokenBSeed1.Name)
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	dbTokenBSeed1, err = token.GetTokenSeedByName(ctx, tokenBSeed1.Token, "config-new")
 	require.NoError(t, err)
 	tokenBSeed1.Name = "config-new"
+	tokenBSeed1.ImageRevision = "rev-3"
 	tokenBSeed1.LastUpdated = dbTokenBSeed1.LastUpdated
 	require.Equal(t, tokenBSeed1, *dbTokenBSeed1)
 

@@ -145,6 +145,10 @@ type TokenSeed struct {
 	Public      bool
 	Seeds       TokenImageSeedConfigs
 	LastUpdated time.Time `db:"update_timestamp"`
+
+	// ImageRevision is part of the cache ID of the images of the token seed.
+	// A new value makes all stored images of the token seed unreachable.
+	ImageRevision string
 }
 
 func (t TokenSeed) Validate() error {

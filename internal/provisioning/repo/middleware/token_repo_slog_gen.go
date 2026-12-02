@@ -367,7 +367,7 @@ func (_d TokenRepoWithSlog) GetTokenSeedByName(ctx context.Context, id uuid.UUID
 }
 
 // RenameTokenSeed implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string) (err error) {
+func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
@@ -376,6 +376,7 @@ func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, o
 			slog.Any("id", id),
 			slog.String("oldName", oldName),
 			slog.String("newName", newName),
+			slog.String("imageRevision", imageRevision),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RenameTokenSeed")
@@ -396,7 +397,7 @@ func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, o
 			log.DebugContext(ctx, "<= method RenameTokenSeed finished")
 		}
 	}()
-	return _d._base.RenameTokenSeed(ctx, id, oldName, newName)
+	return _d._base.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
 }
 
 // Update implements provisioning.TokenRepo.
