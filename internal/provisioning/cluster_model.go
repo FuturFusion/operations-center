@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -123,6 +125,24 @@ func (c Cluster) ValidateCreate() error {
 	err = ValidatePreseedIdentifiers(preseed)
 	if err != nil {
 		return fmt.Errorf("Invalid cluster definition, application seed config is not valid: %w", err)
+	}
+
+	err = validateProfileDevices(preseed.Profiles)
+	if err != nil {
+		return fmt.Errorf("Invalid cluster definition, application seed config is not valid: %w", err)
+	}
+
+	return nil
+}
+
+func validateProfileDevices(profiles []incusapi.InitProfileProjectPost) error {
+	for _, profile := range profiles {
+		// Sort the names to always return the same error.
+		for _, name := range slices.Sorted(maps.Keys(profile.Devices)) {
+			if profile.Devices[name]["type"] == "" {
+				return domain.NewValidationErrf("Invalid device %q in profile %q, type can not be empty", name, profile.Name)
+			}
+		}
 	}
 
 	return nil
