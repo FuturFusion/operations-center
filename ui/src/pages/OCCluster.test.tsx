@@ -58,14 +58,14 @@ test("lists the members and marks the leader and the member serving the page", a
   expect(screen.getAllByText("this member")).toHaveLength(1);
 });
 
-test("shows a standalone server as not clustered", async () => {
+test("points a standalone server to the settings", async () => {
   const fetches = mockFetch({});
 
   renderOCCluster(false);
 
   expect(
-    await screen.findByText("This Operations Center is not clustered."),
-  ).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Settings, Network" }),
+  ).toHaveAttribute("href", "/ui/settings/network");
   expect(fetches.calls(getMembers)).toHaveLength(0);
 });
 

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { fetchSettings } from "api/server";
 import Breadcrumbs from "components/Breadcrumbs";
 import SystemClusterConfiguration from "components/SystemClusterConfiguration";
@@ -24,7 +24,12 @@ const OCCluster = () => {
   const environment = settings?.environment;
 
   if (!environment?.server_clustered) {
-    return <div className="p-3">This Operations Center is not clustered.</div>;
+    return (
+      <div className="p-3">
+        This Operations Center is not clustered. Clustering is enabled in{" "}
+        <Link to="/ui/settings/network">Settings, Network</Link>.
+      </div>
+    );
   }
 
   const tabs = [

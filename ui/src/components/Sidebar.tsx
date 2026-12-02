@@ -437,12 +437,14 @@ const Sidebar = () => {
                 </NavItemLink>
               )}
               <NotificationHistory />
-              <NavItemLink
-                item={menuItems["oc_cluster"]}
-                isActive={isItemActive("oc_cluster")}
-              >
-                <MdOutlineHub /> OC cluster
-              </NavItemLink>
+              {memberName && (
+                <NavItemLink
+                  item={menuItems["oc_cluster"]}
+                  isActive={isItemActive("oc_cluster")}
+                >
+                  <MdOutlineHub /> OC cluster
+                </NavItemLink>
+              )}
               <NavItemLink
                 item={menuItems["settings"]}
                 isActive={isItemActive("settings")}

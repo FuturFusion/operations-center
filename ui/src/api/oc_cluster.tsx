@@ -87,3 +87,14 @@ export const deleteOCClusterToken = (
     `/1.0/membership/tokens/${encodeURIComponent(serverName)}`,
   );
 };
+
+// enableOCCluster makes this server the first member of a cluster, the daemon restarts afterwards.
+export const enableOCCluster = (
+  serverName: string,
+  clusterAddress: string,
+): Promise<APIResponse<null>> => {
+  return send("POST", `/1.0/membership/:enable`, {
+    server_name: serverName,
+    cluster_address: clusterAddress,
+  });
+};
