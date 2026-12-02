@@ -20,6 +20,11 @@ type BMCRecordingRepo interface {
 	GetArchive(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error)
 	// GetFile returns a file of the recording, the given manifest for the manifest file.
 	GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (_ io.ReadCloser, size int64, _ error)
+	// GetServerIDs returns the IDs of the servers with stored recordings.
+	GetServerIDs(ctx context.Context) ([]int64, error)
+	// InterruptAll marks all recordings that have not ended as incomplete. No
+	// recording must be open.
+	InterruptAll(ctx context.Context, reason string) error
 	DeleteByID(ctx context.Context, serverID int64, id string) error
 	DeleteAll(ctx context.Context, serverID int64) error
 }

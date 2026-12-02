@@ -681,7 +681,42 @@ A recording never fails a deployment. If the recording is interrupted, the
 deployment continues without it. The missing exchanges cannot be recorded later.
 **Deploy the server again with `--record-bmc` to get a complete recording.** Also
 do this if no recording is listed. This can happen if the recording cannot be
-opened.
+opened, or if the daemon stops right after the deployment has started.
+
+### Recordings in a cluster
+
+A recording is stored on one member only. This is the leader at the start of the
+deployment. It is not replicated and not moved to another member. These events
+make a running recording incomplete:
+
+* The leader changes or the leader is restarted.
+* The background tasks of the leader are restarted, even if the leader stays the
+  same.
+* Clustering is enabled, since this restarts the daemon.
+
+A standalone Operations Center continues the recording after a restart.
+
+The commands only reach the recordings on the current leader.
+
+Recordings do not prevent the removal of a member. Download them first. A normal
+removal deletes the files if the member can be reached. After a forced removal,
+or if the member cannot be reached, the files stay on its disk. They can contain
+sensitive data. Remove them by hand. Joining a cluster also removes them.
+
+Operations Center detects a missed part of a recording as follows:
+
+* Only the request that starts the deployment creates the recording. It locks
+  the deployment until the recording is open. So the first step cannot run
+  without it. The request fails with `503` if it does not get the lock within 5
+  seconds.
+* The member closes its open recordings as incomplete when it stops the
+  deployment task. After a restart in a cluster, it marks the unfinished
+  recordings as incomplete before it serves requests.
+* A member can miss that it was not the leader for some time. So a step without
+  an open recording removes `BMCRecording` from the deployment in the database
+  before it contacts the BMC. A former leader that becomes the leader again then
+  closes its recording as incomplete. In standalone mode, this happens if the
+  recording cannot be opened again.
 
 ### Format
 
@@ -793,15 +828,17 @@ permission.
 
 * A body is kept up to 1 MiB. A longer body is truncated and the exchange is
   marked.
-* A restart of the daemon appends to the open recording. An exchange that was in
-  progress during a crash can be missing without being detected. If the crash
-  left a partial line, the recording is incomplete.
+* In standalone mode, a restart of the daemon appends to the open recording. An
+  exchange that was in progress during a crash can be missing without being
+  detected. If the crash left a partial line, the recording is incomplete.
 * A failed write makes the recording incomplete. No more exchanges are recorded.
 * A failure of the recorder is only logged. It never fails a deployment. Access
   to the files and the database can delay a deployment step.
 * A gap can stay undetected if Operations Center cannot remove `BMCRecording`
-  from the deployment, for example after a failed write that is followed by a
-  crash.
+  from the deployment. This needs two failures. For example, a former leader
+  misses the leader change, and every attempt of the new leader to update the
+  database fails. Another example is a failed write in standalone mode, followed
+  by a crash before the gap is stored.
 * The manifest gets the end and the outcome when the recording is finalized.
   Until a recording is closed, `list` and `show` report zero exchanges.
 * If the daemon stops or a database read fails right after the deployment has
@@ -809,16 +846,5 @@ permission.
 * A rename of the server does not interrupt the recording.
 * A deployment started in the same second as the deployment of an existing
   recording is not recorded. The ID has a precision of one second.
-* In an Operations Center cluster, the leader stores the recordings. The routes
-  forward to the current leader. The database does not record which member
-  stores a recording. After a leader change, the new leader continues an active
-  recording in its own directory. The earlier files stay on the former leader.
-  The routes cannot reach them until that member is the leader again. Each part
-  has its own sequence. The manifest of the last part has the full history, but
-  only the exchanges of this part. So a part can look like a complete recording.
-* In a cluster, deleting a server or a recording and a factory reset only remove
-  the files on the current leader. Files on other members stay. Joining a
-  cluster removes all recordings on the member. Removing a member also removes
-  them, if the member can be reached and the removal is not forced.
 
 see also [Status values](/reference/server)

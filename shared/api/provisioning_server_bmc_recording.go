@@ -144,7 +144,7 @@ type BMCRecordingManifest struct {
 	Status BMCRecordingStatus `json:"status" yaml:"status"`
 
 	// IncompleteReason tells why the recording is incomplete.
-	// Example: An exchange could not be stored
+	// Example: The cluster leader changed or restarted its background tasks
 	IncompleteReason string `json:"incomplete_reason,omitempty" yaml:"incomplete_reason,omitempty"`
 
 	// OperationsCenterVersion is the version of Operations Center that made

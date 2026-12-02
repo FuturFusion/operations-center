@@ -41,6 +41,12 @@ var _ provisioning.BMCRecordingRepo = &BMCRecordingRepoMock{}
 //			GetFileFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error) {
 //				panic("mock out the GetFile method")
 //			},
+//			GetServerIDsFunc: func(ctx context.Context) ([]int64, error) {
+//				panic("mock out the GetServerIDs method")
+//			},
+//			InterruptAllFunc: func(ctx context.Context, reason string) error {
+//				panic("mock out the InterruptAll method")
+//			},
 //			OpenFunc: func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error) {
 //				panic("mock out the Open method")
 //			},
@@ -68,6 +74,12 @@ type BMCRecordingRepoMock struct {
 
 	// GetFileFunc mocks the GetFile method.
 	GetFileFunc func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error)
+
+	// GetServerIDsFunc mocks the GetServerIDs method.
+	GetServerIDsFunc func(ctx context.Context) ([]int64, error)
+
+	// InterruptAllFunc mocks the InterruptAll method.
+	InterruptAllFunc func(ctx context.Context, reason string) error
 
 	// OpenFunc mocks the Open method.
 	OpenFunc func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error)
@@ -128,6 +140,18 @@ type BMCRecordingRepoMock struct {
 			// Filename is the filename argument value.
 			Filename string
 		}
+		// GetServerIDs holds details about calls to the GetServerIDs method.
+		GetServerIDs []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
+		// InterruptAll holds details about calls to the InterruptAll method.
+		InterruptAll []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Reason is the reason argument value.
+			Reason string
+		}
 		// Open holds details about calls to the Open method.
 		Open []struct {
 			// Ctx is the ctx argument value.
@@ -138,13 +162,15 @@ type BMCRecordingRepoMock struct {
 			Deployment provisioning.ServerDeployment
 		}
 	}
-	lockDeleteAll  sync.RWMutex
-	lockDeleteByID sync.RWMutex
-	lockGetAll     sync.RWMutex
-	lockGetArchive sync.RWMutex
-	lockGetByID    sync.RWMutex
-	lockGetFile    sync.RWMutex
-	lockOpen       sync.RWMutex
+	lockDeleteAll    sync.RWMutex
+	lockDeleteByID   sync.RWMutex
+	lockGetAll       sync.RWMutex
+	lockGetArchive   sync.RWMutex
+	lockGetByID      sync.RWMutex
+	lockGetFile      sync.RWMutex
+	lockGetServerIDs sync.RWMutex
+	lockInterruptAll sync.RWMutex
+	lockOpen         sync.RWMutex
 }
 
 // DeleteAll calls DeleteAllFunc.
@@ -384,6 +410,74 @@ func (mock *BMCRecordingRepoMock) GetFileCalls() []struct {
 	mock.lockGetFile.RLock()
 	calls = mock.calls.GetFile
 	mock.lockGetFile.RUnlock()
+	return calls
+}
+
+// GetServerIDs calls GetServerIDsFunc.
+func (mock *BMCRecordingRepoMock) GetServerIDs(ctx context.Context) ([]int64, error) {
+	if mock.GetServerIDsFunc == nil {
+		panic("BMCRecordingRepoMock.GetServerIDsFunc: method is nil but BMCRecordingRepo.GetServerIDs was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockGetServerIDs.Lock()
+	mock.calls.GetServerIDs = append(mock.calls.GetServerIDs, callInfo)
+	mock.lockGetServerIDs.Unlock()
+	return mock.GetServerIDsFunc(ctx)
+}
+
+// GetServerIDsCalls gets all the calls that were made to GetServerIDs.
+// Check the length with:
+//
+//	len(mockedBMCRecordingRepo.GetServerIDsCalls())
+func (mock *BMCRecordingRepoMock) GetServerIDsCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockGetServerIDs.RLock()
+	calls = mock.calls.GetServerIDs
+	mock.lockGetServerIDs.RUnlock()
+	return calls
+}
+
+// InterruptAll calls InterruptAllFunc.
+func (mock *BMCRecordingRepoMock) InterruptAll(ctx context.Context, reason string) error {
+	if mock.InterruptAllFunc == nil {
+		panic("BMCRecordingRepoMock.InterruptAllFunc: method is nil but BMCRecordingRepo.InterruptAll was just called")
+	}
+	callInfo := struct {
+		Ctx    context.Context
+		Reason string
+	}{
+		Ctx:    ctx,
+		Reason: reason,
+	}
+	mock.lockInterruptAll.Lock()
+	mock.calls.InterruptAll = append(mock.calls.InterruptAll, callInfo)
+	mock.lockInterruptAll.Unlock()
+	return mock.InterruptAllFunc(ctx, reason)
+}
+
+// InterruptAllCalls gets all the calls that were made to InterruptAll.
+// Check the length with:
+//
+//	len(mockedBMCRecordingRepo.InterruptAllCalls())
+func (mock *BMCRecordingRepoMock) InterruptAllCalls() []struct {
+	Ctx    context.Context
+	Reason string
+} {
+	var calls []struct {
+		Ctx    context.Context
+		Reason string
+	}
+	mock.lockInterruptAll.RLock()
+	calls = mock.calls.InterruptAll
+	mock.lockInterruptAll.RUnlock()
 	return calls
 }
 

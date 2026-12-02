@@ -246,6 +246,68 @@ func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverID int64, 
 	return _d._base.GetFile(ctx, serverID, manifest, filename)
 }
 
+// GetServerIDs implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithSlog) GetServerIDs(ctx context.Context) (int64s []int64, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetServerIDs")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("int64s", int64s),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetServerIDs returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetServerIDs finished")
+		}
+	}()
+	return _d._base.GetServerIDs(ctx)
+}
+
+// InterruptAll implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithSlog) InterruptAll(ctx context.Context, reason string) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("reason", reason),
+		)
+	}
+	log.DebugContext(ctx, "=> calling InterruptAll")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method InterruptAll returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method InterruptAll finished")
+		}
+	}()
+	return _d._base.InterruptAll(ctx, reason)
+}
+
 // Open implements provisioning.BMCRecordingRepo.
 func (_d BMCRecordingRepoWithSlog) Open(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (bMCRecordingSession provisioning.BMCRecordingSession, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

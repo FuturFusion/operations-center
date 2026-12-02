@@ -130,19 +130,30 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 			wantReasons:    nil,
 		},
 		{
-			name:      "standalone - open and removing the recording from the deployment fail",
+			name:      "clustered - never opens a recording",
+			clustered: true,
 			recording: current,
 			sessions:  noSessions,
-			openErr:   boom.Error,
-			updateErr: boom.Error,
 
-			wantOpens:      1,
+			wantOpens:      0,
 			wantUpdates:    1,
 			wantSessionIDs: map[int64]string{},
 			wantReasons:    nil,
 		},
 		{
-			name:      "clustered - the recording is no longer part of the deployment",
+			name:      "clustered - removing the recording from the deployment fails",
+			clustered: true,
+			recording: current,
+			sessions:  noSessions,
+			updateErr: boom.Error,
+
+			wantOpens:      0,
+			wantUpdates:    1,
+			wantSessionIDs: map[int64]string{},
+			wantReasons:    nil,
+		},
+		{
+			name:      "clustered - another member removed the recording",
 			clustered: true,
 			recording: nil,
 			sessions:  sessions(currentID),
@@ -647,10 +658,10 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 		},
 		{
 			name:   "stored reason is kept",
-			stored: api.BMCRecordingManifest{Status: api.BMCRecordingStatusIncomplete, IncompleteReason: provisioning.BMCRecordingReasonDamaged},
+			stored: api.BMCRecordingManifest{Status: api.BMCRecordingStatusIncomplete, IncompleteReason: provisioning.BMCRecordingReasonRestart},
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
-			wantReason: provisioning.BMCRecordingReasonDamaged,
+			wantReason: provisioning.BMCRecordingReasonRestart,
 		},
 		{
 			name:   "manifest without status",

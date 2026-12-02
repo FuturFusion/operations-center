@@ -621,6 +621,22 @@ func (_d ServerServiceWithMetrics) GetSystemUpdate(ctx context.Context, name str
 	return _d.base.GetSystemUpdate(ctx, name)
 }
 
+// InterruptBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) InterruptBMCRecordings(ctx context.Context) {
+	if !metricsComponentServerService.Enabled() {
+		_d.base.InterruptBMCRecordings(ctx)
+
+		return
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "InterruptBMCRecordings", _since, nil)
+	}()
+
+	_d.base.InterruptBMCRecordings(ctx)
+}
+
 // PollServer implements provisioning.ServerService.
 func (_d ServerServiceWithMetrics) PollServer(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) (err error) {
 	if !metricsComponentServerService.Enabled() {
