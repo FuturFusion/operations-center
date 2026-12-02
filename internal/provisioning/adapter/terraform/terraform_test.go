@@ -37,9 +37,9 @@ func TestTerraform_Init(t *testing.T) {
 		serverInterfaces map[string]incusosapi.SystemNetworkInterfaceState
 		terraformInitErr error
 
-		assertErr            require.ErrorAssertionFunc
-		wantTemporaryPath    string
-		wantNoRenderedConfig bool
+		assertErr         require.ErrorAssertionFunc
+		wantTemporaryPath string
+		assertFiles       func(t *testing.T, tmpDir string, clusterName string)
 	}{
 		{
 			name:        "success",
@@ -47,6 +47,7 @@ func TestTerraform_Init(t *testing.T) {
 
 			assertErr:         require.NoError,
 			wantTemporaryPath: "foobar",
+			assertFiles:       assertRenderedConfig,
 		},
 		{
 			name:        "error - no network interface for the internal mesh network",
@@ -58,14 +59,22 @@ func TestTerraform_Init(t *testing.T) {
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorContains(tt, err, `Server "server-1": The server does not have a network interface with the role "cluster" or "management"`)
 			},
-			wantNoRenderedConfig: true,
+			wantTemporaryPath: "",
+			assertFiles: func(t *testing.T, tmpDir string, clusterName string) {
+				t.Helper()
+
+				require.NoFileExists(t, filepath.Join(tmpDir, "servercerts", clusterName+".crt"), "Init must check the input before it seeds the server certificate")
+				require.NoFileExists(t, filepath.Join(tmpDir, "cluster-configs", clusterName, "data_cluster.tf"))
+			},
 		},
 		{
 			name:             "error - terraform init",
 			clusterName:      "foobar",
 			terraformInitErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:         boom.ErrorIs,
+			wantTemporaryPath: "",
+			assertFiles:       assertRenderedConfig,
 		},
 	}
 
@@ -274,27 +283,32 @@ cluster_groups:
 				require.Contains(t, temporaryPath, tc.wantTemporaryPath)
 			}
 
-			fileContains(t, filepath.Join(tmpDir, "servercerts", tc.clusterName+".crt"), "cluster certificate")
-
-			clusterConfigsDir := filepath.Join(tmpDir, "cluster-configs")
-
-			if tc.wantNoRenderedConfig {
-				require.NoFileExists(t, filepath.Join(clusterConfigsDir, tc.clusterName, "data_cluster.tf"))
-				return
-			}
-
-			require.FileExists(t, filepath.Join(clusterConfigsDir, tc.clusterName, "data_cluster.tf"))
-
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "providers.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_certificates.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_cluster_groups.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_networks.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_profiles.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_projects.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_server.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_storage_pools.tf")
-			fileMatch(t, filepath.Join(clusterConfigsDir, tc.clusterName), "resources_storage_volumes.tf")
+			tc.assertFiles(t, tmpDir, tc.clusterName)
 		})
+	}
+}
+
+func assertRenderedConfig(t *testing.T, tmpDir string, clusterName string) {
+	t.Helper()
+
+	clusterConfigsDir := filepath.Join(tmpDir, "cluster-configs", clusterName)
+
+	fileContains(t, filepath.Join(tmpDir, "servercerts", clusterName+".crt"), "cluster certificate")
+
+	require.FileExists(t, filepath.Join(clusterConfigsDir, "data_cluster.tf"))
+
+	for _, name := range []string{
+		"providers.tf",
+		"resources_certificates.tf",
+		"resources_cluster_groups.tf",
+		"resources_networks.tf",
+		"resources_profiles.tf",
+		"resources_projects.tf",
+		"resources_server.tf",
+		"resources_storage_pools.tf",
+		"resources_storage_volumes.tf",
+	} {
+		fileMatch(t, clusterConfigsDir, name)
 	}
 }
 
@@ -741,7 +755,7 @@ func TestTerraform_invalidClusterName(t *testing.T) {
 				return err
 			},
 
-			assertErr: errassert.ValidationErrorContains(`Invalid cluster name "../../escape" for the server certificate`),
+			assertErr: errassert.ValidationErrorContains(`Invalid cluster name "../../escape" for the Terraform configuration`),
 		},
 		{
 			name: "SeedCertificate - cluster name with path separator",
