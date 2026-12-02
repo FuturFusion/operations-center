@@ -48,7 +48,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	authtls "github.com/FuturFusion/operations-center/internal/security/authn/tls"
-	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/system"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/task"
@@ -626,7 +625,7 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 		go m.gateway.Heartbeat(heartbeatCtx, cowsqlheartbeat.HeartbeatImmediate)
 	}
 
-	clientCertificate, clientKey, err := securitytls.LoadClientKeypair(m.varRoot)
+	clientCertificate, clientKey, err := loadClientKeypair(m.varRoot)
 	if err != nil {
 		return nil, err
 	}

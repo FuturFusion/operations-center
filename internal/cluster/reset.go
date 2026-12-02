@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
-	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 )
 
 // resetPendingFilename marks a member reset to a standalone server, whose database is still to be removed.
@@ -39,7 +38,7 @@ func CompletePendingReset(ctx context.Context, varRoot *os.Root) (bool, error) {
 	}
 
 	// The client keypair of the cluster is replaced, even if the reset got that far already.
-	_, _, err = securitytls.GenerateClientKeypair(varRoot)
+	_, _, err = generateClientKeypair(varRoot)
 	errs = append(errs, err)
 
 	err = errors.Join(errs...)

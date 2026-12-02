@@ -14,7 +14,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/security/acme"
-	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/warning"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -111,7 +110,7 @@ func (m *membership) applyClientKeypair(ctx context.Context, certificatePEM stri
 		return domain.NewValidationErrf("Failed to validate client keypair: %v", err)
 	}
 
-	err = securitytls.WriteClientKeypair(m.varRoot, certificatePEM, keyPEM)
+	err = writeClientKeypair(m.varRoot, certificatePEM, keyPEM)
 	if err != nil {
 		return err
 	}
@@ -121,7 +120,7 @@ func (m *membership) applyClientKeypair(ctx context.Context, certificatePEM stri
 
 // generateClientKeypair replaces the client keypair with a newly generated one.
 func (m *membership) generateClientKeypair(ctx context.Context) error {
-	certificatePEM, keyPEM, err := securitytls.GenerateClientKeypair(m.varRoot)
+	certificatePEM, keyPEM, err := generateClientKeypair(m.varRoot)
 	if err != nil {
 		return err
 	}
