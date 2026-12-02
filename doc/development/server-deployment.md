@@ -653,10 +653,22 @@ The directory holds two files:
 * `exchanges.jsonl` holds one exchange per line, in the order in which the
   exchanges were completed. The start of a request is in `timestamp`.
 
-Operations Center keeps the five newest recordings per server and member. It
-removes the older ones when a new one is started. Incomplete recordings also
-count. Deleting a server or a factory reset removes its recordings on the current
-leader. A failure to remove them is only logged. Files on other members stay.
+Operations Center removes recordings automatically:
+
+* A complete recording is removed 7 days after the start of its deployment.
+* An incomplete recording is removed 1 day after the start of its deployment.
+* A recording without a readable manifest is removed after 7 days, since it can
+  be complete.
+* Each member keeps the five newest recordings per server. It removes the older
+  ones when a new one is started. Incomplete recordings also count.
+* Deleting a server or a factory reset removes its recordings. A failure to
+  remove them is only logged. The next cleanup tries again.
+
+The cleanup runs on every member at startup and then every hour. It only removes
+files on its own member. So a file can stay longer if the member is offline. The
+cleanup needs the database. It removes nothing if it cannot read the servers. It
+never removes the recording of a running deployment. It skips a server while a
+deployment step runs.
 
 ### Status
 
@@ -841,8 +853,9 @@ permission.
   by a crash before the gap is stored.
 * The manifest gets the end and the outcome when the recording is finalized.
   Until a recording is closed, `list` and `show` report zero exchanges.
-* If the daemon stops or a database read fails right after the deployment has
-  ended, the recording can be incomplete, even if it has all exchanges.
+* If the daemon stops right after the deployment has ended, the recording can be
+  incomplete, even if it has all exchanges. If only a database read fails, the
+  next cleanup finalizes the recording.
 * A rename of the server does not interrupt the recording.
 * A deployment started in the same second as the deployment of an existing
   recording is not recorded. The ID has a precision of one second.

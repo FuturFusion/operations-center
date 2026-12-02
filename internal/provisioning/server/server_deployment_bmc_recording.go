@@ -186,7 +186,7 @@ func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger
 	server, err := s.repo.GetByName(ctx, name)
 	if errors.Is(err, domain.ErrNotFound) || (err == nil && server.ID != serverID) {
 		// The server was renamed or deleted during the step. The next step of a
-		// renamed server continues the session.
+		// renamed server continues the session. The pruning closes it otherwise.
 		return
 	}
 
@@ -286,7 +286,8 @@ func (s *serverService) InterruptBMCRecordings(ctx context.Context) {
 }
 
 // deleteBMCRecordings removes the recordings of a deleted server on this
-// member. A failure is only logged, since the server is gone already.
+// member. The pruning removes them on the other members. A failure is only
+// logged, since the server is gone already.
 func (s *serverService) deleteBMCRecordings(ctx context.Context, server provisioning.Server) {
 	if s.bmcRecording == nil {
 		return

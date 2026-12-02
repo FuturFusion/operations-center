@@ -41,6 +41,9 @@ var _ provisioning.BMCRecordingRepo = &BMCRecordingRepoMock{}
 //			GetFileFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error) {
 //				panic("mock out the GetFile method")
 //			},
+//			GetIDsFunc: func(ctx context.Context, serverID int64) ([]string, error) {
+//				panic("mock out the GetIDs method")
+//			},
 //			GetServerIDsFunc: func(ctx context.Context) ([]int64, error) {
 //				panic("mock out the GetServerIDs method")
 //			},
@@ -74,6 +77,9 @@ type BMCRecordingRepoMock struct {
 
 	// GetFileFunc mocks the GetFile method.
 	GetFileFunc func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error)
+
+	// GetIDsFunc mocks the GetIDs method.
+	GetIDsFunc func(ctx context.Context, serverID int64) ([]string, error)
 
 	// GetServerIDsFunc mocks the GetServerIDs method.
 	GetServerIDsFunc func(ctx context.Context) ([]int64, error)
@@ -140,6 +146,13 @@ type BMCRecordingRepoMock struct {
 			// Filename is the filename argument value.
 			Filename string
 		}
+		// GetIDs holds details about calls to the GetIDs method.
+		GetIDs []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// ServerID is the serverID argument value.
+			ServerID int64
+		}
 		// GetServerIDs holds details about calls to the GetServerIDs method.
 		GetServerIDs []struct {
 			// Ctx is the ctx argument value.
@@ -168,6 +181,7 @@ type BMCRecordingRepoMock struct {
 	lockGetArchive   sync.RWMutex
 	lockGetByID      sync.RWMutex
 	lockGetFile      sync.RWMutex
+	lockGetIDs       sync.RWMutex
 	lockGetServerIDs sync.RWMutex
 	lockInterruptAll sync.RWMutex
 	lockOpen         sync.RWMutex
@@ -410,6 +424,42 @@ func (mock *BMCRecordingRepoMock) GetFileCalls() []struct {
 	mock.lockGetFile.RLock()
 	calls = mock.calls.GetFile
 	mock.lockGetFile.RUnlock()
+	return calls
+}
+
+// GetIDs calls GetIDsFunc.
+func (mock *BMCRecordingRepoMock) GetIDs(ctx context.Context, serverID int64) ([]string, error) {
+	if mock.GetIDsFunc == nil {
+		panic("BMCRecordingRepoMock.GetIDsFunc: method is nil but BMCRecordingRepo.GetIDs was just called")
+	}
+	callInfo := struct {
+		Ctx      context.Context
+		ServerID int64
+	}{
+		Ctx:      ctx,
+		ServerID: serverID,
+	}
+	mock.lockGetIDs.Lock()
+	mock.calls.GetIDs = append(mock.calls.GetIDs, callInfo)
+	mock.lockGetIDs.Unlock()
+	return mock.GetIDsFunc(ctx, serverID)
+}
+
+// GetIDsCalls gets all the calls that were made to GetIDs.
+// Check the length with:
+//
+//	len(mockedBMCRecordingRepo.GetIDsCalls())
+func (mock *BMCRecordingRepoMock) GetIDsCalls() []struct {
+	Ctx      context.Context
+	ServerID int64
+} {
+	var calls []struct {
+		Ctx      context.Context
+		ServerID int64
+	}
+	mock.lockGetIDs.RLock()
+	calls = mock.calls.GetIDs
+	mock.lockGetIDs.RUnlock()
 	return calls
 }
 

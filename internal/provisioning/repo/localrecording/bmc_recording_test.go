@@ -475,13 +475,17 @@ func TestBMCRecording_GetServerIDs(t *testing.T) {
 	}
 
 	require.NoError(t, os.WriteFile(filepath.Join(storageDir, "13"), nil, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, "7", recordingID), 0o700))
 
 	// Run test
-	serverIDs, err := repo.GetServerIDs(t.Context())
+	serverIDs, errServerIDs := repo.GetServerIDs(t.Context())
+	ids, errIDs := repo.GetIDs(t.Context(), serverID)
 
 	// Assert
-	require.NoError(t, err)
+	require.NoError(t, errServerIDs)
 	require.ElementsMatch(t, []int64{7, 12}, serverIDs, "other names are ignored")
+	require.NoError(t, errIDs)
+	require.Equal(t, []string{recordingID}, ids, "a recording without a manifest is included")
 }
 
 func appendFile(t *testing.T, path string, content string) {

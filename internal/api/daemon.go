@@ -2137,7 +2137,7 @@ func clusterHeartbeatTask(ctx context.Context, membershipSvc clusteringSvc.Membe
 	return clusterTaskStop
 }
 
-// memberTasks returns the background tasks every cluster member runs for its own caches.
+// memberTasks returns the background tasks every cluster member runs for its own caches and BMC recordings.
 func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher *flasher.Flasher, secureBootMedia provisioning.SecureBootMediaPort) []task.TaskFunc {
 	if config.IsBackgroundTasksDisabled() {
 		return []task.TaskFunc{}
@@ -2181,7 +2181,22 @@ func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher 
 		slog.InfoContext(ctx, "Secure boot enrollment media prune completed")
 	}
 
+	// Start background task to prune the BMC recordings stored on this member.
+	pruneBMCRecordingsTask := componentTask(componentTaskPruneBMCRecordings, func(ctx context.Context) {
+		slog.InfoContext(ctx, "BMC recordings prune triggered")
+
+		err := serverSvc.PruneBMCRecordings(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "BMC recordings prune failed", logger.Err(err))
+
+			return
+		}
+
+		slog.InfoContext(ctx, "BMC recordings prune completed")
+	})
+
 	return []task.TaskFunc{
+		task.New(pruneBMCRecordingsTask, task.Every(config.BMCRecordingPruneInterval), 10*time.Second),
 		task.New(pruneSeedImageCacheTask, task.Every(config.SeedImageCachePruneInterval), 10*time.Second),
 		task.New(pruneSecureBootMediaTask, task.Every(config.SecureBootMediaPruneInterval), 10*time.Second),
 	}

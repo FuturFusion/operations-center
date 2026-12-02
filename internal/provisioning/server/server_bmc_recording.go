@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"slices"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
@@ -68,6 +71,117 @@ func (s *serverService) DeleteBMCRecording(ctx context.Context, name string, id 
 	}
 
 	return s.bmcRecording.DeleteByID(ctx, server.ID, id)
+}
+
+// PruneBMCRecordings removes the expired recordings and the recordings of
+// deleted servers on this member. It also closes the sessions that are no
+// longer used, for example on a former leader.
+func (s *serverService) PruneBMCRecordings(ctx context.Context) error {
+	if s.bmcRecording == nil {
+		return nil
+	}
+
+	// Get the servers last. A recording is only created after its server.
+	serverIDs, err := s.bmcRecording.GetServerIDs(ctx)
+	if err != nil {
+		return err
+	}
+
+	serverIDs = append(serverIDs, s.bmcRecordingSessionServerIDs()...)
+	slices.Sort(serverIDs)
+	serverIDs = slices.Compact(serverIDs)
+
+	if len(serverIDs) == 0 {
+		return nil
+	}
+
+	servers, err := s.repo.GetAll(ctx)
+	if err != nil {
+		return fmt.Errorf("Failed to get servers to prune the BMC recordings: %w", err)
+	}
+
+	names := make(map[int64]string, len(servers))
+	for _, server := range servers {
+		names[server.ID] = server.Name
+	}
+
+	var errs []error
+	for _, serverID := range serverIDs {
+		name, ok := names[serverID]
+		if !ok {
+			s.interruptBMCRecordingSession(ctx, serverID, provisioning.BMCRecordingReasonServerDeleted)
+
+			errs = append(errs, s.bmcRecording.DeleteAll(ctx, serverID))
+
+			continue
+		}
+
+		errs = append(errs, s.pruneBMCRecordingsOfServer(ctx, serverID, name))
+	}
+
+	return errors.Join(errs...)
+}
+
+// pruneBMCRecordingsOfServer skips a server that is being deployed right now.
+// The next run prunes its recordings.
+func (s *serverService) pruneBMCRecordingsOfServer(ctx context.Context, serverID int64, name string) error {
+	run := s.acquireDeploymentRun(name)
+	defer s.releaseDeploymentRun(name, run)
+
+	if !run.mu.TryLock() {
+		return nil
+	}
+
+	defer run.mu.Unlock()
+
+	server, err := s.repo.GetByName(ctx, name)
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && server.ID != serverID) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("Failed to get server %q to prune the BMC recordings: %w", name, err)
+	}
+
+	// Retry settlement if an earlier server read or recording removal failed.
+	entry, ok := s.lookupBMCRecordingSession(serverID)
+	if ok && (!server.StatusInternal.Deployment.IsActive() || !s.isActiveBMCRecording(*server, entry.id)) {
+		s.settleBMCRecording(ctx, slog.With(slog.String("name", name)), serverID, name)
+	}
+
+	ids, err := s.bmcRecording.GetIDs(ctx, serverID)
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+	for _, id := range ids {
+		startedAt, err := provisioning.BMCRecordingStartedAt(id)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		if s.isActiveBMCRecording(*server, id) {
+			continue
+		}
+
+		// A recording with an unreadable manifest can be complete.
+		ttl := config.BMCRecordingCompleteTTL
+
+		manifest, err := s.bmcRecording.GetByID(ctx, serverID, id)
+		if err == nil && manifest.Status != api.BMCRecordingStatusComplete {
+			ttl = config.BMCRecordingIncompleteTTL
+		}
+
+		if s.now().Sub(startedAt) < ttl {
+			continue
+		}
+
+		errs = append(errs, s.bmcRecording.DeleteByID(ctx, serverID, id))
+	}
+
+	return errors.Join(errs...)
 }
 
 // isActiveBMCRecording reports if the deployment of the server is recorded

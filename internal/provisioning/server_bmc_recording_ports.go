@@ -22,6 +22,9 @@ type BMCRecordingRepo interface {
 	GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (_ io.ReadCloser, size int64, _ error)
 	// GetServerIDs returns the IDs of the servers with stored recordings.
 	GetServerIDs(ctx context.Context) ([]int64, error)
+	// GetIDs returns the IDs of the recordings, including the ones without a
+	// readable manifest, the oldest first.
+	GetIDs(ctx context.Context, serverID int64) ([]string, error)
 	// InterruptAll marks all recordings that have not ended as incomplete. No
 	// recording must be open.
 	InterruptAll(ctx context.Context, reason string) error

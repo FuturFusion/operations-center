@@ -124,6 +124,20 @@ func (_d BMCRecordingRepoWithPrometheus) GetFile(ctx context.Context, serverID i
 	return _d.base.GetFile(ctx, serverID, manifest, filename)
 }
 
+// GetIDs implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithPrometheus) GetIDs(ctx context.Context, serverID int64) (strings []string, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetIDs", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.GetIDs(ctx, serverID)
+}
+
 // GetServerIDs implements provisioning.BMCRecordingRepo.
 func (_d BMCRecordingRepoWithPrometheus) GetServerIDs(ctx context.Context) (int64s []int64, err error) {
 	_since := time.Now()

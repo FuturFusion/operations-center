@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -578,6 +579,238 @@ func TestServerService_deleteBMCRecordings(t *testing.T) {
 			require.Empty(t, svc.bmcRecordingSessions, "the session is dropped")
 			require.Len(t, repo.DeleteAllCalls(), 1, "the recordings are deleted")
 			require.Equal(t, int64(7), repo.DeleteAllCalls()[0].ServerID)
+		})
+	}
+}
+
+func TestServerService_PruneBMCRecordings(t *testing.T) {
+	t.Parallel()
+
+	const (
+		day    = 24 * time.Hour
+		active = "20261120T080000Z"
+	)
+
+	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	id := func(age time.Duration) string { return provisioning.BMCRecordingID(now.Add(-age)) }
+
+	deployment := func(state api.ServerDeploymentState, recording *provisioning.ServerDeploymentBMCRecording) *provisioning.ServerDeployment {
+		return &provisioning.ServerDeployment{State: state, BMCRecording: recording}
+	}
+
+	noLock := func(*serverService) func() { return func() {} }
+
+	tests := []struct {
+		name       string
+		clustered  bool
+		servers    provisioning.Servers
+		getAllErr  error
+		deployment *provisioning.ServerDeployment
+		lock       func(svc *serverService) func()
+		sessionID  string
+		// manifests holds the stored status by recording ID. A missing status
+		// makes the manifest unreadable.
+		manifests map[string]api.BMCRecordingStatus
+
+		assertErr      require.ErrorAssertionFunc
+		wantDeleted    []string
+		wantDeletedAll []int64
+		wantReasons    []string
+		wantFinalized  int
+	}{
+		{
+			name:    "success - expired recordings are removed",
+			servers: provisioning.Servers{{ID: 7, Name: "one"}},
+			lock:    noLock,
+			manifests: map[string]api.BMCRecordingStatus{
+				id(day - time.Second):     api.BMCRecordingStatusIncomplete,
+				id(day):                   api.BMCRecordingStatusIncomplete,
+				id(day + time.Second):     api.BMCRecordingStatusRecording,
+				id(7*day - time.Second):   api.BMCRecordingStatusComplete,
+				id(7 * day):               api.BMCRecordingStatusComplete,
+				id(7*day - 2*time.Second): "",
+				id(7*day + time.Second):   "",
+			},
+
+			assertErr:      require.NoError,
+			wantDeleted:    []string{id(day), id(day + time.Second), id(7 * day), id(7*day + time.Second)},
+			wantDeletedAll: nil,
+			wantReasons:    nil,
+			wantFinalized:  0,
+		},
+		{
+			name:       "success - active recording is kept",
+			clustered:  true,
+			servers:    provisioning.Servers{{ID: 7, Name: "one"}},
+			deployment: deployment(api.ServerDeploymentStateWaitInstall, &provisioning.ServerDeploymentBMCRecording{ID: active}),
+			lock:       noLock,
+			sessionID:  active,
+			manifests:  map[string]api.BMCRecordingStatus{active: api.BMCRecordingStatusRecording},
+
+			assertErr:      require.NoError,
+			wantDeleted:    nil,
+			wantDeletedAll: nil,
+			wantReasons:    nil,
+			wantFinalized:  0,
+		},
+		{
+			name:       "success - standalone recording is kept before it is opened again",
+			servers:    provisioning.Servers{{ID: 7, Name: "one"}},
+			deployment: deployment(api.ServerDeploymentStateWaitInstall, &provisioning.ServerDeploymentBMCRecording{ID: active}),
+			lock:       noLock,
+			manifests:  map[string]api.BMCRecordingStatus{active: api.BMCRecordingStatusRecording},
+
+			assertErr:      require.NoError,
+			wantDeleted:    nil,
+			wantDeletedAll: nil,
+			wantReasons:    nil,
+			wantFinalized:  0,
+		},
+		{
+			name:       "success - session of a former leader is closed",
+			clustered:  true,
+			servers:    provisioning.Servers{{ID: 7, Name: "one"}},
+			deployment: deployment(api.ServerDeploymentStateWaitInstall, nil),
+			lock:       noLock,
+			sessionID:  active,
+			manifests:  map[string]api.BMCRecordingStatus{active: api.BMCRecordingStatusRecording},
+
+			assertErr:      require.NoError,
+			wantDeleted:    []string{active},
+			wantDeletedAll: nil,
+			wantReasons:    []string{provisioning.BMCRecordingReasonNotContinued},
+			wantFinalized:  0,
+		},
+		{
+			name:       "success - missed finalize is done",
+			clustered:  true,
+			servers:    provisioning.Servers{{ID: 7, Name: "one"}},
+			deployment: deployment(api.ServerDeploymentStateCompleted, &provisioning.ServerDeploymentBMCRecording{ID: active}),
+			lock:       noLock,
+			sessionID:  active,
+			manifests:  map[string]api.BMCRecordingStatus{},
+
+			assertErr:      require.NoError,
+			wantDeleted:    nil,
+			wantDeletedAll: nil,
+			wantReasons:    nil,
+			wantFinalized:  1,
+		},
+		{
+			name:    "success - server that is being deployed is skipped",
+			servers: provisioning.Servers{{ID: 7, Name: "one"}},
+			lock: func(svc *serverService) func() {
+				run := svc.acquireDeploymentRun("one")
+				run.mu.Lock()
+
+				return run.mu.Unlock
+			},
+			manifests: map[string]api.BMCRecordingStatus{id(8 * day): api.BMCRecordingStatusComplete},
+
+			assertErr:      require.NoError,
+			wantDeleted:    nil,
+			wantDeletedAll: nil,
+			wantReasons:    nil,
+			wantFinalized:  0,
+		},
+		{
+			name:      "success - recordings of a deleted server are removed",
+			servers:   provisioning.Servers{{ID: 8, Name: "one"}},
+			lock:      noLock,
+			sessionID: active,
+			manifests: map[string]api.BMCRecordingStatus{active: api.BMCRecordingStatusRecording},
+
+			assertErr:      require.NoError,
+			wantDeleted:    nil,
+			wantDeletedAll: []int64{7},
+			wantReasons:    []string{provisioning.BMCRecordingReasonServerDeleted},
+			wantFinalized:  0,
+		},
+		{
+			name:      "error - nothing is removed if the database is not available",
+			getAllErr: boom.Error,
+			lock:      noLock,
+			manifests: map[string]api.BMCRecordingStatus{id(8 * day): api.BMCRecordingStatusComplete},
+
+			assertErr:      boom.ErrorIs,
+			wantDeleted:    nil,
+			wantDeletedAll: nil,
+			wantReasons:    nil,
+			wantFinalized:  0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			serverRepo := &repoMock.ServerRepoMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+					return tc.servers, tc.getAllErr
+				},
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &provisioning.Server{ID: 7, Name: name, StatusInternal: provisioning.ServerStatusInternal{Deployment: tc.deployment}}, nil
+				},
+			}
+
+			repo := &repoMock.BMCRecordingRepoMock{
+				GetServerIDsFunc: func(ctx context.Context) ([]int64, error) {
+					return []int64{7}, nil
+				},
+				GetIDsFunc: func(ctx context.Context, serverID int64) ([]string, error) {
+					return slices.Collect(maps.Keys(tc.manifests)), nil
+				},
+				GetByIDFunc: func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
+					if tc.manifests[id] == "" {
+						return nil, boom.Error
+					}
+
+					return &api.BMCRecordingManifest{RecordingID: id, Status: tc.manifests[id]}, nil
+				},
+				DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
+					return nil
+				},
+				DeleteAllFunc: func(ctx context.Context, serverID int64) error {
+					return nil
+				},
+			}
+
+			session := &testBMCRecordingSession{}
+
+			svc := New(serverRepo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
+				WithBMCRecordingRepo(repo),
+				WithClustered(func() bool { return tc.clustered }),
+				WithNow(func() time.Time { return now }),
+			)
+
+			if tc.sessionID != "" {
+				svc.bmcRecordingSessions[7] = bmcRecordingSession{id: tc.sessionID, session: session}
+			}
+
+			unlock := tc.lock(svc)
+			defer unlock()
+
+			// Run test
+			err := svc.PruneBMCRecordings(t.Context())
+
+			// Assert
+			tc.assertErr(t, err)
+
+			var deleted []string
+			for _, call := range repo.DeleteByIDCalls() {
+				deleted = append(deleted, call.ID)
+			}
+
+			var deletedAll []int64
+			for _, call := range repo.DeleteAllCalls() {
+				deletedAll = append(deletedAll, call.ServerID)
+			}
+
+			require.ElementsMatch(t, tc.wantDeleted, deleted)
+			require.Equal(t, tc.wantDeletedAll, deletedAll)
+			require.Equal(t, tc.wantReasons, session.reasons)
+			require.Len(t, session.finalized, tc.wantFinalized)
 		})
 	}
 }

@@ -710,6 +710,20 @@ func (_d ServerServiceWithPrometheus) PreRegister(ctx context.Context, server pr
 	return _d.base.PreRegister(ctx, server)
 }
 
+// PruneBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithPrometheus) PruneBMCRecordings(ctx context.Context) (err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "PruneBMCRecordings", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.PruneBMCRecordings(ctx)
+}
+
 // RebootSystemByName implements provisioning.ServerService.
 func (_d ServerServiceWithPrometheus) RebootSystemByName(ctx context.Context, name string, force bool) (err error) {
 	_since := time.Now()

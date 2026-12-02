@@ -246,6 +246,38 @@ func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverID int64, 
 	return _d._base.GetFile(ctx, serverID, manifest, filename)
 }
 
+// GetIDs implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithSlog) GetIDs(ctx context.Context, serverID int64) (strings []string, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Int64("serverID", serverID),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetIDs")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("strings", strings),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetIDs returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetIDs finished")
+		}
+	}()
+	return _d._base.GetIDs(ctx, serverID)
+}
+
 // GetServerIDs implements provisioning.BMCRecordingRepo.
 func (_d BMCRecordingRepoWithSlog) GetServerIDs(ctx context.Context) (int64s []int64, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

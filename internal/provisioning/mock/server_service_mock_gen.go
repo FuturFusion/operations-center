@@ -170,6 +170,9 @@ var _ provisioning.ServerService = &ServerServiceMock{}
 //			PreRegisterFunc: func(ctx context.Context, server provisioning.Server) (provisioning.Server, error) {
 //				panic("mock out the PreRegister method")
 //			},
+//			PruneBMCRecordingsFunc: func(ctx context.Context) error {
+//				panic("mock out the PruneBMCRecordings method")
+//			},
 //			RebootSystemByNameFunc: func(ctx context.Context, name string, force bool) error {
 //				panic("mock out the RebootSystemByName method")
 //			},
@@ -383,6 +386,9 @@ type ServerServiceMock struct {
 
 	// PreRegisterFunc mocks the PreRegister method.
 	PreRegisterFunc func(ctx context.Context, server provisioning.Server) (provisioning.Server, error)
+
+	// PruneBMCRecordingsFunc mocks the PruneBMCRecordings method.
+	PruneBMCRecordingsFunc func(ctx context.Context) error
 
 	// RebootSystemByNameFunc mocks the RebootSystemByName method.
 	RebootSystemByNameFunc func(ctx context.Context, name string, force bool) error
@@ -841,6 +847,11 @@ type ServerServiceMock struct {
 			// Server is the server argument value.
 			Server provisioning.Server
 		}
+		// PruneBMCRecordings holds details about calls to the PruneBMCRecordings method.
+		PruneBMCRecordings []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
 		// RebootSystemByName holds details about calls to the RebootSystemByName method.
 		RebootSystemByName []struct {
 			// Ctx is the ctx argument value.
@@ -1069,6 +1080,7 @@ type ServerServiceMock struct {
 	lockPostRestoreSystemDoneByName                sync.RWMutex
 	lockPoweroffSystemByName                       sync.RWMutex
 	lockPreRegister                                sync.RWMutex
+	lockPruneBMCRecordings                         sync.RWMutex
 	lockRebootSystemByName                         sync.RWMutex
 	lockReconcileMeshTunnelLocalAddress            sync.RWMutex
 	lockRegister                                   sync.RWMutex
@@ -2929,6 +2941,38 @@ func (mock *ServerServiceMock) PreRegisterCalls() []struct {
 	mock.lockPreRegister.RLock()
 	calls = mock.calls.PreRegister
 	mock.lockPreRegister.RUnlock()
+	return calls
+}
+
+// PruneBMCRecordings calls PruneBMCRecordingsFunc.
+func (mock *ServerServiceMock) PruneBMCRecordings(ctx context.Context) error {
+	if mock.PruneBMCRecordingsFunc == nil {
+		panic("ServerServiceMock.PruneBMCRecordingsFunc: method is nil but ServerService.PruneBMCRecordings was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockPruneBMCRecordings.Lock()
+	mock.calls.PruneBMCRecordings = append(mock.calls.PruneBMCRecordings, callInfo)
+	mock.lockPruneBMCRecordings.Unlock()
+	return mock.PruneBMCRecordingsFunc(ctx)
+}
+
+// PruneBMCRecordingsCalls gets all the calls that were made to PruneBMCRecordings.
+// Check the length with:
+//
+//	len(mockedServerService.PruneBMCRecordingsCalls())
+func (mock *ServerServiceMock) PruneBMCRecordingsCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockPruneBMCRecordings.RLock()
+	calls = mock.calls.PruneBMCRecordings
+	mock.lockPruneBMCRecordings.RUnlock()
 	return calls
 }
 

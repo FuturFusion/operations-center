@@ -1578,6 +1578,36 @@ func (_d ServerServiceWithSlog) PreRegister(ctx context.Context, server provisio
 	return _d._base.PreRegister(ctx, server)
 }
 
+// PruneBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithSlog) PruneBMCRecordings(ctx context.Context) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+		)
+	}
+	log.DebugContext(ctx, "=> calling PruneBMCRecordings")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method PruneBMCRecordings returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method PruneBMCRecordings finished")
+		}
+	}()
+	return _d._base.PruneBMCRecordings(ctx)
+}
+
 // RebootSystemByName implements provisioning.ServerService.
 func (_d ServerServiceWithSlog) RebootSystemByName(ctx context.Context, name string, force bool) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
