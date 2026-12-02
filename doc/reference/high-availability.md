@@ -46,6 +46,9 @@ it is already set. It can be changed, but not removed, while clustered.
 The load balancer has to pass TLS through, since the members present the
 cluster certificate and the managed servers pin it.
 
+To see which member answered, a trusted client reads `environment.server_name`
+of `GET /1.0`. The web UI shows it below its title.
+
 ## Configuration
 
 Most of the configuration is shared by all members: the address of Operations
