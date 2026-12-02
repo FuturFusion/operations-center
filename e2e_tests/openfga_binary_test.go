@@ -26,7 +26,7 @@ import (
 const (
 	// openFGAVersion must match the version of the github.com/openfga/openfga
 	// module in go.mod.
-	openFGAVersion = "1.22.1"
+	openFGAVersion = "1.23.0"
 
 	openFGABinaryName = "openfga"
 
@@ -39,8 +39,8 @@ const (
 // openFGAVersion. The sums are from the checksums.txt file of the release.
 // Update the sums together with openFGAVersion.
 var openFGATarballSHA256 = map[string]string{
-	"linux_amd64": "80d2d4b582762c02dc86b1246f7f6f54d6854259727b36e5b5c43ba90792814a",
-	"linux_arm64": "57678dc8697a224cc867081993d3a3676e005ce19d787463c913c73aed75cf5c",
+	"linux_amd64": "06a02dc0034188eb35004aed0a010f41d332e31a6b4db4c75e1d89de05fc1441",
+	"linux_arm64": "313187ab37b3d816ee64d564ea77846ba4040bfba551abb0cee1c8a1ba5851c5",
 }
 
 // ensureOpenFGABinary returns the path of the OpenFGA binary below tmpDir. It
