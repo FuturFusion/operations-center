@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,7 +51,7 @@ func registerInternalClusterMembershipHandler(
 				return
 			}
 
-			address, err := service.Gateway().LeaderAddress()
+			address, err := leaderAddress(r.Context(), service)
 			if err != nil {
 				_ = response.SmartError(err).Render(w)
 				return
@@ -118,7 +119,7 @@ func registerInternalClusterMembershipHandler(
 				return
 			}
 
-			address, err := service.Gateway().LeaderAddress()
+			address, err := leaderAddress(r.Context(), service)
 			if err != nil {
 				_ = response.SmartError(err).Render(w)
 				return
@@ -357,4 +358,16 @@ func (m *membershipHandler) acceptPost(r *http.Request) response.Response {
 	}
 
 	return response.SyncResponse(true, resp)
+}
+
+func leaderAddress(ctx context.Context, service clusterSvc.MembershipService) (string, error) {
+	address, err := service.LeaderAddress(ctx)
+	if err != nil {
+		// Report lookup failures as unavailable so clients can retry during elections.
+		return "", domain.NewErrorf(domain.ErrUnavailable, "", "The cluster leader is not known").
+			WithHintf("Retry the request once the cluster has elected a leader.").
+			WithCause(err)
+	}
+
+	return address, nil
 }

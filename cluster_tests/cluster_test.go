@@ -941,6 +941,12 @@ func TestCluster(t *testing.T) {
 
 		leader.kill()
 
+		// Restart the leader even if the test fails, since the following tests need all members.
+		t.Cleanup(func() {
+			leader.start(t)
+			c.waitForAllOnline(t)
+		})
+
 		var answered []int
 		var messages []string
 		var membershipMessages []string
@@ -982,9 +988,6 @@ func TestCluster(t *testing.T) {
 		resp, err := other.tryAPI(http.MethodPut, "/1.0/provisioning/channels/stable", channel)
 		require.NoError(t, err)
 		require.Zero(t, resp.Code, "the new leader takes the change: %s", resp.Error)
-
-		leader.start(t)
-		c.waitForAllOnline(t)
 	})
 
 	t.Run("a join token is only consumed with its secret", func(t *testing.T) {
