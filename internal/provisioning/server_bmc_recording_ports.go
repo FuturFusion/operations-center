@@ -8,16 +8,17 @@ import (
 )
 
 // BMCRecordingRepo stores the recordings of the BMC exchanges of deployments.
+// The database ID of the server is the key, so a rename keeps the recordings.
 type BMCRecordingRepo interface {
 	// Open creates the recording or reopens it for appending after a restart.
 	Open(ctx context.Context, server Server, deployment ServerDeployment) (BMCRecordingSession, error)
-	GetAll(ctx context.Context, serverName string) ([]api.BMCRecordingManifest, error)
-	GetByID(ctx context.Context, serverName string, id string) (*api.BMCRecordingManifest, error)
+	GetAll(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error)
+	GetByID(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error)
 	// GetArchive returns a zip of the recording. A nil rewrite returns it as recorded.
-	GetArchive(ctx context.Context, serverName string, id string, rewrite *BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error)
-	GetFile(ctx context.Context, serverName string, id string, filename string) (_ io.ReadCloser, size int64, _ error)
-	DeleteByID(ctx context.Context, serverName string, id string) error
-	DeleteAll(ctx context.Context, serverName string) error
+	GetArchive(ctx context.Context, serverID int64, id string, rewrite *BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error)
+	GetFile(ctx context.Context, serverID int64, id string, filename string) (_ io.ReadCloser, size int64, _ error)
+	DeleteByID(ctx context.Context, serverID int64, id string) error
+	DeleteAll(ctx context.Context, serverID int64) error
 }
 
 // BMCRecordingSession is an open recording.

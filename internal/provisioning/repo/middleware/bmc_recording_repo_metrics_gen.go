@@ -31,9 +31,9 @@ func NewBMCRecordingRepoWithMetrics(base provisioning.BMCRecordingRepo) BMCRecor
 }
 
 // DeleteAll implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) DeleteAll(ctx context.Context, serverName string) (err error) {
+func (_d BMCRecordingRepoWithMetrics) DeleteAll(ctx context.Context, serverID int64) (err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.DeleteAll(ctx, serverName)
+		return _d.base.DeleteAll(ctx, serverID)
 	}
 
 	_since := time.Now()
@@ -41,13 +41,13 @@ func (_d BMCRecordingRepoWithMetrics) DeleteAll(ctx context.Context, serverName 
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "DeleteAll", _since, err)
 	}()
 
-	return _d.base.DeleteAll(ctx, serverName)
+	return _d.base.DeleteAll(ctx, serverID)
 }
 
 // DeleteByID implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) DeleteByID(ctx context.Context, serverName string, id string) (err error) {
+func (_d BMCRecordingRepoWithMetrics) DeleteByID(ctx context.Context, serverID int64, id string) (err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.DeleteByID(ctx, serverName, id)
+		return _d.base.DeleteByID(ctx, serverID, id)
 	}
 
 	_since := time.Now()
@@ -55,13 +55,13 @@ func (_d BMCRecordingRepoWithMetrics) DeleteByID(ctx context.Context, serverName
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "DeleteByID", _since, err)
 	}()
 
-	return _d.base.DeleteByID(ctx, serverName, id)
+	return _d.base.DeleteByID(ctx, serverID, id)
 }
 
 // GetAll implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) GetAll(ctx context.Context, serverName string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
+func (_d BMCRecordingRepoWithMetrics) GetAll(ctx context.Context, serverID int64) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.GetAll(ctx, serverName)
+		return _d.base.GetAll(ctx, serverID)
 	}
 
 	_since := time.Now()
@@ -69,13 +69,13 @@ func (_d BMCRecordingRepoWithMetrics) GetAll(ctx context.Context, serverName str
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetAll", _since, err)
 	}()
 
-	return _d.base.GetAll(ctx, serverName)
+	return _d.base.GetAll(ctx, serverID)
 }
 
 // GetArchive implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) GetArchive(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
+func (_d BMCRecordingRepoWithMetrics) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.GetArchive(ctx, serverName, id, rewrite)
+		return _d.base.GetArchive(ctx, serverID, id, rewrite)
 	}
 
 	_since := time.Now()
@@ -83,13 +83,13 @@ func (_d BMCRecordingRepoWithMetrics) GetArchive(ctx context.Context, serverName
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetArchive", _since, err)
 	}()
 
-	return _d.base.GetArchive(ctx, serverName, id, rewrite)
+	return _d.base.GetArchive(ctx, serverID, id, rewrite)
 }
 
 // GetByID implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) GetByID(ctx context.Context, serverName string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
+func (_d BMCRecordingRepoWithMetrics) GetByID(ctx context.Context, serverID int64, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.GetByID(ctx, serverName, id)
+		return _d.base.GetByID(ctx, serverID, id)
 	}
 
 	_since := time.Now()
@@ -97,13 +97,13 @@ func (_d BMCRecordingRepoWithMetrics) GetByID(ctx context.Context, serverName st
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetByID", _since, err)
 	}()
 
-	return _d.base.GetByID(ctx, serverName, id)
+	return _d.base.GetByID(ctx, serverID, id)
 }
 
 // GetFile implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverName string, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverID int64, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.GetFile(ctx, serverName, id, filename)
+		return _d.base.GetFile(ctx, serverID, id, filename)
 	}
 
 	_since := time.Now()
@@ -111,7 +111,7 @@ func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverName st
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetFile", _since, err)
 	}()
 
-	return _d.base.GetFile(ctx, serverName, id, filename)
+	return _d.base.GetFile(ctx, serverID, id, filename)
 }
 
 // Open implements provisioning.BMCRecordingRepo.

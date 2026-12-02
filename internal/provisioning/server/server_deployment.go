@@ -1254,13 +1254,14 @@ func (s *serverService) lookupDeploymentRun(name string) *deploymentRun {
 // The caller holds the run of the server, so it can not vanish meanwhile.
 // The BMC exchanges of the attempt are recorded if the deployment has an open
 // recording.
-func (s *serverService) deploymentStepContext(ctx context.Context, name string, deployment *provisioning.ServerDeployment, timeout time.Duration) (context.Context, context.CancelFunc) {
-	run := s.lookupDeploymentRun(name)
+func (s *serverService) deploymentStepContext(ctx context.Context, server provisioning.Server, timeout time.Duration) (context.Context, context.CancelFunc) {
+	deployment := server.StatusInternal.Deployment
+	run := s.lookupDeploymentRun(server.Name)
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 
 	// An open session can belong to an earlier deployment.
-	entry, ok := s.lookupBMCRecordingSession(name)
+	entry, ok := s.lookupBMCRecordingSession(server.ID)
 	if ok && deployment != nil && deployment.BMCRecording != nil && deployment.BMCRecording.ID == entry.id {
 		ctx = provisioning.ContextWithBMCRecordingScope(ctx, provisioning.BMCRecordingScope{
 			Recorder: entry.session,
@@ -1801,7 +1802,7 @@ func (s *serverService) deploymentStep(ctx context.Context, name string) (bool, 
 		s.ensureBMCRecordingSession(ctx, log, *server)
 
 		// The deployment may end within this step, on any of the paths below.
-		defer s.settleBMCRecording(context.WithoutCancel(ctx), log, name)
+		defer s.settleBMCRecording(context.WithoutCancel(ctx), log, server.ID, name)
 	}
 
 	// An unknown state yields the zero definition, which is not a cancel phase and
@@ -2056,7 +2057,7 @@ func (s *serverService) runBoundedDeploymentAction(ctx context.Context, log *slo
 		return nil, fmt.Errorf("Deployment state %q is not an action", server.StatusInternal.Deployment.State)
 	}
 
-	callCtx, cancel := s.deploymentStepContext(ctx, server.Name, server.StatusInternal.Deployment, definition.callTimeoutOrDefault())
+	callCtx, cancel := s.deploymentStepContext(ctx, server, definition.callTimeoutOrDefault())
 	defer cancel()
 
 	return definition.action(s, callCtx, log, server, definition)
@@ -2070,7 +2071,7 @@ func (s *serverService) checkBoundedDeploymentWait(ctx context.Context, log *slo
 		return deploymentWaitPending, nil, deploymentFatalError{err: fmt.Errorf("Deployment state %q is not a wait", server.StatusInternal.Deployment.State)}
 	}
 
-	callCtx, cancel := s.deploymentStepContext(ctx, server.Name, server.StatusInternal.Deployment, definition.callTimeoutOrDefault())
+	callCtx, cancel := s.deploymentStepContext(ctx, server, definition.callTimeoutOrDefault())
 	defer cancel()
 
 	return definition.wait(s, callCtx, log, server, definition)

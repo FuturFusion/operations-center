@@ -44,24 +44,24 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 	currentID := provisioning.BMCRecordingID(startedAt)
 	earlierID := provisioning.BMCRecordingID(startedAt.Add(-time.Hour))
 
-	noSessions := func(*testBMCRecordingSession) map[string]bmcRecordingSession {
-		return map[string]bmcRecordingSession{}
+	noSessions := func(*testBMCRecordingSession) map[int64]bmcRecordingSession {
+		return map[int64]bmcRecordingSession{}
 	}
 
-	sessionWithID := func(id string) func(*testBMCRecordingSession) map[string]bmcRecordingSession {
-		return func(session *testBMCRecordingSession) map[string]bmcRecordingSession {
-			return map[string]bmcRecordingSession{"one": {id: id, session: session}}
+	sessionWithID := func(id string) func(*testBMCRecordingSession) map[int64]bmcRecordingSession {
+		return func(session *testBMCRecordingSession) map[int64]bmcRecordingSession {
+			return map[int64]bmcRecordingSession{7: {id: id, session: session}}
 		}
 	}
 
 	tests := []struct {
 		name        string
-		sessions    func(session *testBMCRecordingSession) map[string]bmcRecordingSession
+		sessions    func(session *testBMCRecordingSession) map[int64]bmcRecordingSession
 		finalizeErr error
 		openErr     error
 
 		wantOpens      int
-		wantSessionIDs map[string]string
+		wantSessionIDs map[int64]string
 		wantFinalized  []provisioning.ServerDeployment
 	}{
 		{
@@ -69,14 +69,14 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 			sessions: noSessions,
 
 			wantOpens:      1,
-			wantSessionIDs: map[string]string{"one": currentID},
+			wantSessionIDs: map[int64]string{7: currentID},
 		},
 		{
 			name:     "success - keeps the open recording",
 			sessions: sessionWithID(currentID),
 
 			wantOpens:      0,
-			wantSessionIDs: map[string]string{"one": currentID},
+			wantSessionIDs: map[int64]string{7: currentID},
 		},
 		{
 			name:        "success - replaces the recording of an earlier deployment",
@@ -84,7 +84,7 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 			finalizeErr: boom.Error,
 
 			wantOpens:      1,
-			wantSessionIDs: map[string]string{"one": currentID},
+			wantSessionIDs: map[int64]string{7: currentID},
 			wantFinalized:  []provisioning.ServerDeployment{{}},
 		},
 		{
@@ -93,7 +93,7 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 			openErr:  boom.Error,
 
 			wantOpens:      1,
-			wantSessionIDs: map[string]string{},
+			wantSessionIDs: map[int64]string{},
 		},
 	}
 
@@ -114,6 +114,7 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 			svc.bmcRecordingSessions = tc.sessions(existing)
 
 			server := provisioning.Server{
+				ID:   7,
 				Name: "one",
 				StatusInternal: provisioning.ServerStatusInternal{
 					Deployment: &provisioning.ServerDeployment{
@@ -130,9 +131,9 @@ func TestServerService_ensureBMCRecordingSession(t *testing.T) {
 			// Assert
 			require.Len(t, repo.OpenCalls(), tc.wantOpens, "the recording is only opened, if it is not open yet")
 
-			ids := map[string]string{}
-			for name, session := range svc.bmcRecordingSessions {
-				ids[name] = session.id
+			ids := map[int64]string{}
+			for serverID, session := range svc.bmcRecordingSessions {
+				ids[serverID] = session.id
 			}
 
 			require.Equal(t, tc.wantSessionIDs, ids, "the open recordings")
@@ -184,10 +185,14 @@ func TestServerService_deploymentStepContext_bmcRecording(t *testing.T) {
 
 			// Setup
 			svc := New(nil, nil, nil, nil, nil, nil, nil, tls.Certificate{})
-			svc.bmcRecordingSessions["one"] = bmcRecordingSession{id: id, session: &testBMCRecordingSession{}}
+			svc.bmcRecordingSessions[7] = bmcRecordingSession{id: id, session: &testBMCRecordingSession{}}
 
 			// Run test
-			ctx, cancel := svc.deploymentStepContext(t.Context(), "one", tc.deployment, time.Minute)
+			ctx, cancel := svc.deploymentStepContext(t.Context(), provisioning.Server{
+				ID:             7,
+				Name:           "one",
+				StatusInternal: provisioning.ServerStatusInternal{Deployment: tc.deployment},
+			}, time.Minute)
 			defer cancel()
 
 			// Assert
@@ -207,6 +212,7 @@ func TestServerService_settleBMCRecording(t *testing.T) {
 
 	deployment := func(state api.ServerDeploymentState, recording *provisioning.ServerDeploymentBMCRecording) *provisioning.Server {
 		return &provisioning.Server{
+			ID:   7,
 			Name: "one",
 			StatusInternal: provisioning.ServerStatusInternal{
 				Deployment: &provisioning.ServerDeployment{
@@ -253,15 +259,21 @@ func TestServerService_settleBMCRecording(t *testing.T) {
 		},
 		{
 			name:   "success - session without deployment is closed",
-			server: &provisioning.Server{Name: "one"},
+			server: &provisioning.Server{ID: 7, Name: "one"},
 
 			wantFinalized: []provisioning.ServerDeployment{{}},
 		},
 		{
-			name:   "success - missing server closes the session and keeps the recordings",
+			name:   "success - renamed or deleted server keeps the session",
 			getErr: domain.ErrNotFound,
 
-			wantFinalized: []provisioning.ServerDeployment{{}},
+			wantSessions: 1,
+		},
+		{
+			name:   "success - new server with the old name keeps the session",
+			server: &provisioning.Server{ID: 8, Name: "one"},
+
+			wantSessions: 1,
 		},
 		{
 			name:   "error - get server fails",
@@ -286,7 +298,7 @@ func TestServerService_settleBMCRecording(t *testing.T) {
 			}
 
 			recordingRepo := &repoMock.BMCRecordingRepoMock{
-				DeleteAllFunc: func(ctx context.Context, serverName string) error {
+				DeleteAllFunc: func(ctx context.Context, serverID int64) error {
 					return nil
 				},
 			}
@@ -294,10 +306,10 @@ func TestServerService_settleBMCRecording(t *testing.T) {
 			session := &testBMCRecordingSession{stats: stats}
 
 			svc := New(serverRepo, nil, nil, nil, nil, nil, nil, tls.Certificate{}, WithBMCRecordingRepo(recordingRepo))
-			svc.bmcRecordingSessions["one"] = bmcRecordingSession{id: id, session: session}
+			svc.bmcRecordingSessions[7] = bmcRecordingSession{id: id, session: session}
 
 			// Run test
-			svc.settleBMCRecording(t.Context(), slog.Default(), "one")
+			svc.settleBMCRecording(t.Context(), slog.Default(), 7, "one")
 
 			// Assert
 			require.Len(t, serverRepo.UpdateCalls(), tc.wantUpdates, "the counts are only written when they change")
@@ -357,6 +369,7 @@ func TestServerService_settleBMCRecording_newDeployment(t *testing.T) {
 					reads++
 
 					return &provisioning.Server{
+						ID:   7,
 						Name: name,
 						StatusInternal: provisioning.ServerStatusInternal{
 							Deployment: &provisioning.ServerDeployment{
@@ -376,10 +389,10 @@ func TestServerService_settleBMCRecording_newDeployment(t *testing.T) {
 			session := &testBMCRecordingSession{stats: provisioning.BMCRecordingStats{Exchanges: 3}}
 
 			svc := New(repo, nil, nil, nil, nil, nil, nil, tls.Certificate{}, WithBMCRecordingRepo(&repoMock.BMCRecordingRepoMock{}))
-			svc.bmcRecordingSessions["one"] = bmcRecordingSession{id: id, session: session}
+			svc.bmcRecordingSessions[7] = bmcRecordingSession{id: id, session: session}
 
 			// Run test
-			svc.settleBMCRecording(t.Context(), slog.Default(), "one")
+			svc.settleBMCRecording(t.Context(), slog.Default(), 7, "one")
 
 			// Assert
 			require.Equal(t, tc.wantUpdates, updates, "a new deployment keeps its own recording")
@@ -427,16 +440,20 @@ func TestServerService_deleteBMCRecordings(t *testing.T) {
 
 			// Setup
 			repo := &repoMock.BMCRecordingRepoMock{
-				DeleteAllFunc: func(ctx context.Context, serverName string) error {
+				DeleteAllFunc: func(ctx context.Context, serverID int64) error {
 					return tc.deleteAllErr
 				},
 			}
 
 			svc := New(nil, nil, nil, nil, nil, nil, nil, tls.Certificate{}, WithBMCRecordingRepo(repo))
-			svc.bmcRecordingSessions["one"] = bmcRecordingSession{id: "20261027T081500Z", session: tc.session}
+			svc.bmcRecordingSessions[7] = bmcRecordingSession{id: "20261027T081500Z", session: tc.session}
 
 			// Run test
-			svc.deleteBMCRecordings(t.Context(), "one", tc.deployment)
+			svc.deleteBMCRecordings(t.Context(), provisioning.Server{
+				ID:             7,
+				Name:           "one",
+				StatusInternal: provisioning.ServerStatusInternal{Deployment: tc.deployment},
+			})
 
 			// Assert
 			require.Equal(t, tc.wantFinalized, tc.session.finalized, "the open recording is closed before it is deleted")
