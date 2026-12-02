@@ -155,12 +155,12 @@ func (r redfish) secureBootDatabases(ctx context.Context, server provisioning.Se
 func secureBootDatabasesOfSystem(client *gofish.APIClient, operation string) (map[string]*schemas.SecureBootDatabase, error) {
 	system, err := getFirstSystem(client)
 	if err != nil {
-		return nil, fmt.Errorf("Failed get BMC system: %w", err)
+		return nil, retryableReadError(fmt.Errorf("Failed get BMC system: %w", err))
 	}
 
 	systemSecureBoot, err := system.SecureBoot()
 	if err != nil {
-		return nil, fmt.Errorf("Failed to get secure boot information: %w", wrapRedfishError(err))
+		return nil, retryableReadError(fmt.Errorf("Failed to get secure boot information: %w", wrapRedfishError(err)))
 	}
 
 	if systemSecureBoot == nil {
@@ -170,7 +170,7 @@ func secureBootDatabasesOfSystem(client *gofish.APIClient, operation string) (ma
 
 	secureBootDatabases, err := systemSecureBoot.SecureBootDatabases()
 	if err != nil {
-		return nil, fmt.Errorf("Failed to get secure boot databases: %w", wrapRedfishError(err))
+		return nil, retryableReadError(fmt.Errorf("Failed to get secure boot databases: %w", wrapRedfishError(err)))
 	}
 
 	databases := secureBootDatabasesByName(secureBootDatabases)
@@ -180,6 +180,16 @@ func secureBootDatabasesOfSystem(client *gofish.APIClient, operation string) (ma
 	}
 
 	return databases, nil
+}
+
+// retryableReadError marks a read that timed out or lost its connection as
+// retryable. Unlike a write, a read can be repeated without knowing its outcome.
+func retryableReadError(err error) error {
+	if !isTransientTransportError(err) {
+		return err
+	}
+
+	return domain.NewRetryableErr(err)
 }
 
 // secureBootResetKeysTypes are the resets, that put a server into the secure
