@@ -1,5 +1,5 @@
 {{- range $item := .IncusPreseed.Projects -}}
-resource "incus_project" "{{ tfString .Name }}" {
+resource "incus_project" "{{ .Name }}" {
   name        = "{{ tfString .Name }}"
   description = "{{ tfString .Description }}"
 

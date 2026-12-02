@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"testing"
 
+	incusapi "github.com/lxc/incus/v7/shared/api"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
@@ -229,6 +230,21 @@ func TestCluster_ValidateCreate(t *testing.T) {
 			},
 
 			assertErr: require.Error,
+		},
+		{
+			name: "error - application seed config invalid identifier",
+			cluster: provisioning.Cluster{
+				Name:          "one",
+				ServerNames:   []string{"server1", "server2"},
+				ConnectionURL: "http://one/",
+				ServerType:    api.ServerTypeIncus,
+				Channel:       "stable",
+				ApplicationSeedConfig: map[string]any{
+					"projects": []any{map[string]any{"name": `a"b`}},
+				},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid project name "a\"b"`),
 		},
 	}
 
@@ -507,6 +523,280 @@ func TestClusterArtifactFiles_Scan(t *testing.T) {
 
 			tc.assertErr(t, err)
 			require.Equal(t, tc.want, clusterArtifactFiles)
+		})
+	}
+}
+
+func TestValidatePreseedIdentifiers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		preseed incusapi.InitLocalPreseed
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name: "success - all valid",
+			preseed: incusapi.InitLocalPreseed{
+				Projects:       []incusapi.ProjectsPost{{Name: "internal"}},
+				Networks:       []incusapi.InitNetworksProjectPost{{NetworksPost: incusapi.NetworksPost{Name: "incusbr0"}, Project: "internal"}},
+				StoragePools:   []incusapi.StoragePoolsPost{{Name: "local"}},
+				StorageVolumes: []incusapi.InitStorageVolumesProjectPost{{StorageVolumesPost: incusapi.StorageVolumesPost{Name: "backups"}}},
+				Profiles:       []incusapi.InitProfileProjectPost{{ProfilesPost: incusapi.ProfilesPost{Name: "default"}}},
+				ClusterGroups:  []incusapi.ClusterGroupsPost{{Name: "_group-1", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"server-1"}}}},
+				Certificates:   []incusapi.CertificatesPost{{CertificatePut: incusapi.CertificatePut{Name: "oc-trusted-abc"}}},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "success - unicode letters",
+			preseed: incusapi.InitLocalPreseed{
+				Projects: []incusapi.ProjectsPost{{Name: "projekt_größe"}},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "success - prefixed names start with digit",
+			preseed: incusapi.InitLocalPreseed{
+				Networks:       []incusapi.InitNetworksProjectPost{{NetworksPost: incusapi.NetworksPost{Name: "10gbe"}, Project: "internal"}},
+				StorageVolumes: []incusapi.InitStorageVolumesProjectPost{{StorageVolumesPost: incusapi.StorageVolumesPost{Name: "1volume"}, Project: "internal"}},
+				Profiles:       []incusapi.InitProfileProjectPost{{ProfilesPost: incusapi.ProfilesPost{Name: "10gbe"}, Project: "internal"}},
+				ClusterGroups:  []incusapi.ClusterGroupsPost{{Name: "group", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"4c4c4544-0042-3510-8051-b4c04f4d3132"}}}},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "error - profile name without project starts with digit",
+			preseed: incusapi.InitLocalPreseed{
+				Profiles: []incusapi.InitProfileProjectPost{{ProfilesPost: incusapi.ProfilesPost{Name: "10gbe"}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid profile name "10gbe"`),
+		},
+		{
+			name: "error - profile name with project empty",
+			preseed: incusapi.InitLocalPreseed{
+				Profiles: []incusapi.InitProfileProjectPost{{ProfilesPost: incusapi.ProfilesPost{Name: ""}, Project: "internal"}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid profile name ""`),
+		},
+		{
+			name: "error - network name with project and quote",
+			preseed: incusapi.InitLocalPreseed{
+				Networks: []incusapi.InitNetworksProjectPost{{NetworksPost: incusapi.NetworksPost{Name: `a"b`}, Project: "internal"}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid network name "a\"b"`),
+		},
+		{
+			name: "error - cluster group member empty",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{{Name: "group", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{""}}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid cluster group member name ""`),
+		},
+		{
+			name: "success - cluster group member with dot",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{{Name: "group", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"node1.example.com"}}}},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "error - project name with quote",
+			preseed: incusapi.InitLocalPreseed{
+				Projects: []incusapi.ProjectsPost{{Name: `a"b`}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid project name "a\"b"`),
+		},
+		{
+			name: "error - network name with dot",
+			preseed: incusapi.InitLocalPreseed{
+				Networks: []incusapi.InitNetworksProjectPost{{NetworksPost: incusapi.NetworksPost{Name: "a.b"}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid network name "a.b"`),
+		},
+		{
+			name: "error - network project with space",
+			preseed: incusapi.InitLocalPreseed{
+				Networks: []incusapi.InitNetworksProjectPost{{NetworksPost: incusapi.NetworksPost{Name: "net"}, Project: "a b"}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid network project name "a b"`),
+		},
+		{
+			name: "error - storage pool name starts with digit",
+			preseed: incusapi.InitLocalPreseed{
+				StoragePools: []incusapi.StoragePoolsPost{{Name: "1pool"}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid storage pool name "1pool"`),
+		},
+		{
+			name: "error - storage volume name with newline",
+			preseed: incusapi.InitLocalPreseed{
+				StorageVolumes: []incusapi.InitStorageVolumesProjectPost{{StorageVolumesPost: incusapi.StorageVolumesPost{Name: "a\nb"}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid storage volume name "a\nb"`),
+		},
+		{
+			name: "error - storage volume project with brace",
+			preseed: incusapi.InitLocalPreseed{
+				StorageVolumes: []incusapi.InitStorageVolumesProjectPost{{StorageVolumesPost: incusapi.StorageVolumesPost{Name: "volume"}, Project: "a{"}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid storage volume project name "a{"`),
+		},
+		{
+			name: "error - profile name with interpolation",
+			preseed: incusapi.InitLocalPreseed{
+				Profiles: []incusapi.InitProfileProjectPost{{ProfilesPost: incusapi.ProfilesPost{Name: "${x}"}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid profile name "${x}"`),
+		},
+		{
+			name: "error - profile project with slash",
+			preseed: incusapi.InitLocalPreseed{
+				Profiles: []incusapi.InitProfileProjectPost{{ProfilesPost: incusapi.ProfilesPost{Name: "default"}, Project: "a/b"}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid profile project name "a/b"`),
+		},
+		{
+			name: "error - cluster group name empty",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{{Name: ""}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid cluster group name ""`),
+		},
+		{
+			name: "error - cluster group members with same label",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{{Name: "group", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"a.b", "a_b"}}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid cluster group member "a.b" in cluster group "group" and member "a_b" in cluster group "group"`),
+		},
+		{
+			name: "error - cluster group member listed twice",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{{Name: "group", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"server1", "server1"}}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Member "server1" is listed more than once in cluster group "group"`),
+		},
+		{
+			name: "error - cluster group members in different groups with same label after sanitize",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{
+					{Name: "a", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"b.c"}}},
+					{Name: "a_b", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"c"}}},
+				},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid cluster group member "b.c" in cluster group "a" and member "c" in cluster group "a_b", they map to the same resource label "a_b_c"`),
+		},
+		{
+			name: "error - cluster group members in different groups with same label",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{
+					{Name: "a", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"b_c"}}},
+					{Name: "a_b", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"c"}}},
+				},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid cluster group member "b_c" in cluster group "a" and member "c" in cluster group "a_b", they map to the same resource label "a_b_c"`),
+		},
+		{
+			name: "success - same member in different cluster groups",
+			preseed: incusapi.InitLocalPreseed{
+				ClusterGroups: []incusapi.ClusterGroupsPost{
+					{Name: "a", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"server1"}}},
+					{Name: "b", ClusterGroupPut: incusapi.ClusterGroupPut{Members: []string{"server1"}}},
+				},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "error - certificate name with colon",
+			preseed: incusapi.InitLocalPreseed{
+				Certificates: []incusapi.CertificatesPost{{CertificatePut: incusapi.CertificatePut{Name: "a:b"}}},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid certificate name "a:b"`),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			err := provisioning.ValidatePreseedIdentifiers(tc.preseed)
+
+			// Assert
+			tc.assertErr(t, err)
+		})
+	}
+}
+
+func TestClusterGroupMemberLabel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		member string
+
+		want string
+	}{
+		{
+			name:   "valid identifier unchanged",
+			member: "4c4c4544-0042_a",
+
+			want: "group_4c4c4544-0042_a",
+		},
+		{
+			name:   "host name",
+			member: "node1.example.com",
+
+			want: "group_node1_example_com",
+		},
+		{
+			name:   "injection payload",
+			member: `f("x") {}`,
+
+			want: "group_f__x_____",
+		},
+		{
+			name:   "non ASCII letter",
+			member: "n\u00f6de",
+
+			want: "group_n_de",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := provisioning.ClusterGroupMemberLabel("group", tc.member)
+
+			// Assert
+			require.Equal(t, tc.want, got, "member %q", tc.member)
 		})
 	}
 }

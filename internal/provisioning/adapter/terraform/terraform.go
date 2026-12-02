@@ -125,6 +125,11 @@ func (t terraform) Init(ctx context.Context, name string, config provisioning.Cl
 		return "", nil, fmt.Errorf("Application seed config is not valid: %w", err)
 	}
 
+	err = validateIdentifiers(incusPreseed, knownTrustedCertificates)
+	if err != nil {
+		return "", nil, fmt.Errorf("Application seed config is not valid: %w", err)
+	}
+
 	err = t.SeedCertificate(ctx, name, config.ClusterEndpoint.GetCertificate())
 	if err != nil {
 		return "", nil, fmt.Errorf("Failed to seed server certificates: %w", err)
@@ -142,10 +147,11 @@ func (t terraform) Init(ctx context.Context, name string, config provisioning.Cl
 
 	tmpl := template.New("").Funcs(sprig.FuncMap())
 	tmpl = tmpl.Funcs(template.FuncMap{
-		"splitConfig":  splitConfig(config.NodeSpecificConfigKeys),
-		"maxKeyLength": maxKeyLength,
-		"tfString":     tfString,
-		"isNil":        isNil,
+		"splitConfig":             splitConfig(config.NodeSpecificConfigKeys),
+		"maxKeyLength":            maxKeyLength,
+		"tfString":                tfString,
+		"isNil":                   isNil,
+		"clusterGroupMemberLabel": provisioning.ClusterGroupMemberLabel,
 	})
 	tmpl, err = tmpl.ParseFS(templatesFS, "templates/*")
 	if err != nil {
