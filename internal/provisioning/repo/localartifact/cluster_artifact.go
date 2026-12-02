@@ -27,6 +27,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/sql/sqlite/query"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/util/file"
+	"github.com/FuturFusion/operations-center/internal/util/iox"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/pathutil"
 )
@@ -296,7 +297,7 @@ func copyFile(srcRoot *os.Root, src string, dstRoot *os.Root, dst string) (_ int
 		err = errors.Join(err, destination.Close())
 	}()
 
-	nBytes, err := file.SafeCopy(destination, source)
+	nBytes, err := iox.SafeCopy(destination, source)
 	return nBytes, err
 }
 
@@ -410,7 +411,7 @@ func copyToArchive(w io.Writer, f provisioning.ClusterArtifactFile) error {
 
 	defer sourceFile.Close()
 
-	_, err = file.SafeCopy(w, sourceFile)
+	_, err = iox.SafeCopy(w, sourceFile)
 	if err != nil {
 		return fmt.Errorf("Failed to copy content from source file %q to zip archive: %w", f.Name, err)
 	}

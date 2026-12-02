@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
-	"github.com/FuturFusion/operations-center/internal/util/file"
+	"github.com/FuturFusion/operations-center/internal/util/iox"
 )
 
 // WriteArchive writes the regular files of the directory name in store to w as a tar archive.
@@ -66,7 +66,7 @@ func (l Local) WriteArchive(w io.Writer, store string, name string) error {
 
 		defer func() { _ = f.Close() }()
 
-		_, err = file.SafeCopy(tw, f)
+		_, err = iox.SafeCopy(tw, f)
 		return err
 	})
 	if err != nil {
@@ -147,7 +147,7 @@ func (l Local) extractFile(r io.Reader, filename string) error {
 		return err
 	}
 
-	_, err = file.SafeCopy(f, r)
+	_, err = iox.SafeCopy(f, r)
 	if err != nil {
 		_ = f.Close()
 		return fmt.Errorf("Failed to write %q: %w", filename, err)
