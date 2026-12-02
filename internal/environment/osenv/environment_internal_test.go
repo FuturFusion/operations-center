@@ -1,4 +1,4 @@
-package environment
+package osenv
 
 import (
 	"fmt"
@@ -86,7 +86,7 @@ func TestEnvironment_GetSecureBootPlatformKeyUpdate(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, tc.content, 0o600))
 			}
 
-			env := environment{
+			env := osEnvironment{
 				platformKeyUpdatePath: path,
 				isIncusOS:             func() bool { return tc.isIncusOS },
 			}
@@ -209,7 +209,7 @@ func TestEnvironment_GetToken(t *testing.T) {
 
 			// Setup
 			gotRequest := ""
-			env := environment{
+			env := osEnvironment{
 				isIncusOS: func() bool { return tc.isIncusOS },
 				httpClient: httpClientFunc(func(r *http.Request) (*http.Response, error) {
 					gotRequest = r.Method + " " + r.URL.String()
@@ -338,7 +338,7 @@ func TestEnvironment_GetSecureBootCertificates(t *testing.T) {
 
 			// Setup
 			gotRequest := ""
-			env := environment{
+			env := osEnvironment{
 				isIncusOS: func() bool { return tc.isIncusOS },
 				httpClient: httpClientFunc(func(r *http.Request) (*http.Response, error) {
 					gotRequest = r.Method + " " + r.URL.String()
@@ -425,7 +425,7 @@ func TestEnvironment_UserConfigDir(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", tc.xdgConfigHome)
 			t.Setenv("HOME", tc.home)
 
-			env := environment{applicationName: "app", applicationEnvPrefix: "APP"}
+			env := osEnvironment{applicationName: "app", applicationEnvPrefix: "APP"}
 
 			// Run test
 			got, err := env.UserConfigDir()
