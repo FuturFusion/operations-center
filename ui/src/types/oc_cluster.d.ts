@@ -8,3 +8,9 @@ export interface OCClusterMember {
   offline: boolean;
   file_sets: number;
 }
+
+export interface OCClusterJoinToken {
+  server_name: string;
+  cluster_addresses: string[];
+  expiration_date: string;
+}
