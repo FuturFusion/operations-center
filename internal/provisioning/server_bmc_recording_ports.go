@@ -7,16 +7,19 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
-// BMCRecordingRepo stores the recordings of the BMC exchanges of deployments.
+// BMCRecordingRepo stores the recordings of the BMC exchanges of deployments on this member.
 // The database ID of the server is the key, so a rename keeps the recordings.
 type BMCRecordingRepo interface {
-	// Open creates the recording or reopens it for appending after a restart.
+	// Open creates the recording or reopens it for appending. It fails for a
+	// recording that has ended or has a gap.
 	Open(ctx context.Context, server Server, deployment ServerDeployment) (BMCRecordingSession, error)
 	GetAll(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error)
 	GetByID(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error)
-	// GetArchive returns a zip of the recording. A nil rewrite returns it as recorded.
-	GetArchive(ctx context.Context, serverID int64, id string, rewrite *BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error)
-	GetFile(ctx context.Context, serverID int64, id string, filename string) (_ io.ReadCloser, size int64, _ error)
+	// GetArchive returns a zip of the recording with the given manifest. A nil
+	// rewrite returns the exchanges as recorded.
+	GetArchive(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error)
+	// GetFile returns a file of the recording, the given manifest for the manifest file.
+	GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (_ io.ReadCloser, size int64, _ error)
 	DeleteByID(ctx context.Context, serverID int64, id string) error
 	DeleteAll(ctx context.Context, serverID int64) error
 }
@@ -25,7 +28,16 @@ type BMCRecordingRepo interface {
 type BMCRecordingSession interface {
 	BMCRecorder
 
-	// Finalize writes the manifest with the outcome and closes the recording.
-	// A zero deployment keeps the stored outcome and only adds the counts.
+	// Finalize closes the recording as complete, with the outcome of the
+	// deployment. It has no effect on a recording that is already closed.
 	Finalize(ctx context.Context, deployment ServerDeployment) error
+
+	// Interrupt closes the recording as incomplete. The first reason is kept. A
+	// further call tries to store the reason again. It has no effect on a
+	// finalized recording.
+	Interrupt(ctx context.Context, reason string) error
+
+	// Interrupted reports if the recording is closed as incomplete. A failed
+	// write also interrupts it.
+	Interrupted() bool
 }

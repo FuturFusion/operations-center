@@ -18,6 +18,16 @@ import (
 
 const bmcRecordingIDLayout = "20060102T150405Z"
 
+// Reasons for an incomplete recording. They are part of an anonymized archive,
+// so they must not hold any details.
+const (
+	BMCRecordingReasonWriteFailed   = "An exchange could not be stored"
+	BMCRecordingReasonDamaged       = "The stored exchanges were damaged"
+	BMCRecordingReasonNotContinued  = "The deployment was continued without the recording"
+	BMCRecordingReasonServerDeleted = "The server was deleted"
+	BMCRecordingReasonNotFinished   = "The recording ended before the end of the deployment was stored"
+)
+
 // BMCRecorder receives the HTTP exchanges with a BMC.
 type BMCRecorder interface {
 	// Record stores one exchange. The recorder assigns the sequence number.

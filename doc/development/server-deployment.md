@@ -653,9 +653,35 @@ The directory holds two files:
 * `exchanges.jsonl` holds one exchange per line, in the order in which the
   exchanges were completed. The start of a request is in `timestamp`.
 
-Operations Center keeps the five newest recordings per server. It removes the
-older ones when a new one is started. Deleting a server or a factory reset
-removes its recordings. A failure to remove them is only logged.
+Operations Center keeps the five newest recordings per server and member. It
+removes the older ones when a new one is started. Incomplete recordings also
+count. Deleting a server or a factory reset removes its recordings on the current
+leader. A failure to remove them is only logged. Files on other members stay.
+
+### Status
+
+The `status` of a recording is one of:
+
+| Status       | Meaning                                                         |
+|--------------|-----------------------------------------------------------------|
+| `recording`  | The deployment is recorded, or the recording is being finalized |
+| `complete`   | The recording covers the deployment up to its end               |
+| `incomplete` | Exchanges are missing, or the recording might not be complete   |
+
+A failed or canceled deployment can have a complete recording. For an incomplete
+recording, `incomplete_reason` has the reason.
+
+The manifest on the disk only becomes `complete` when the recording is finalized.
+A crashed member cannot update its manifest. So `list`, `show` and the downloads
+check the stored status against the deployment. A recording is incomplete if
+nothing proves that it is active or complete. A manifest without a status is also
+incomplete.
+
+A recording never fails a deployment. If the recording is interrupted, the
+deployment continues without it. The missing exchanges cannot be recorded later.
+**Deploy the server again with `--record-bmc` to get a complete recording.** Also
+do this if no recording is listed. This can happen if the recording cannot be
+opened.
 
 ### Format
 
@@ -686,12 +712,14 @@ The fields of the manifest:
 | Field                                     | Content                                         |
 |-------------------------------------------|-------------------------------------------------|
 | `server`, `recording_id`                  | Identity of the recording                       |
+| `status`, `incomplete_reason`             | Status and the reason if it is incomplete       |
 | `operations_center_version`               | Version that made the recording                 |
-| `started_at`, `finished_at`               | Start and end of the deployment                 |
-| `final_state`, `history`                  | Outcome and steps of the deployment             |
+| `started_at`                              | Start of the deployment                         |
+| `finished_at`, `final_state`, `history`   | End of the deployment, only if complete         |
 | `request`                                 | Deployment request                              |
 | `bmc_data`, `bmc_endpoint`, `media_urls`  | BMC data at the start, BMC and media addresses  |
-| `exchanges`, `bytes`, `truncated_exchanges` | Counts of the recording, set on finalize      |
+| `operations_center_address`               | Address of Operations Center at the start       |
+| `exchanges`, `bytes`, `truncated_exchanges` | Counts, set when the recording is closed      |
 
 Known credentials are redacted when an exchange is recorded. This covers the
 `Authorization`, `X-Auth-Token`, `Cookie` and `Set-Cookie` headers. It also
@@ -765,17 +793,20 @@ permission.
 
 * A body is kept up to 1 MiB. A longer body is truncated and the exchange is
   marked.
-* A restart of the daemon appends to the open recording. An incomplete last line
-  is removed when the recording is opened again.
+* A restart of the daemon appends to the open recording. An exchange that was in
+  progress during a crash can be missing without being detected. If the crash
+  left a partial line, the recording is incomplete.
+* A failed write makes the recording incomplete. No more exchanges are recorded.
 * A failure of the recorder is only logged. It never fails a deployment. Access
   to the files and the database can delay a deployment step.
-* The manifest gets the counts, the end and the outcome when the recording is
-  finalized. Until then, `list` and `show` report zero exchanges. If the daemon
-  stops or a database read fails right after the deployment has ended, the
-  recording can stay without its outcome.
+* A gap can stay undetected if Operations Center cannot remove `BMCRecording`
+  from the deployment, for example after a failed write that is followed by a
+  crash.
+* The manifest gets the end and the outcome when the recording is finalized.
+  Until a recording is closed, `list` and `show` report zero exchanges.
+* If the daemon stops or a database read fails right after the deployment has
+  ended, the recording can be incomplete, even if it has all exchanges.
 * A rename of the server does not interrupt the recording.
-* If a server is deleted during a deployment step, the step can create files
-  again. These files stay.
 * A deployment started in the same second as the deployment of an existing
   recording is not recorded. The ID has a precision of one second.
 * In an Operations Center cluster, the leader stores the recordings. The routes

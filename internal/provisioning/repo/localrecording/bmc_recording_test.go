@@ -134,6 +134,7 @@ func TestBMCRecording_Open(t *testing.T) {
 		FormatVersion:           api.BMCRecordingFormatVersion,
 		Server:                  "server01",
 		RecordingID:             recordingID,
+		Status:                  api.BMCRecordingStatusRecording,
 		OperationsCenterVersion: version.Version,
 		StartedAt:               startedAt,
 		Request:                 testDeployment(startedAt).Request.ToAPI(),
@@ -186,6 +187,8 @@ func TestBMCRecording_RecordAndFinalize(t *testing.T) {
 	require.NoError(t, errAgain, "a second finalize is harmless")
 
 	manifest := readManifestFile(t, filepath.Join(dir, "manifest.json"))
+	require.Equal(t, api.BMCRecordingStatusComplete, manifest.Status)
+	require.Empty(t, manifest.IncompleteReason)
 	require.Equal(t, now, manifest.FinishedAt, "without a finish time of the deployment the clock is used")
 	require.Equal(t, api.ServerDeploymentStateCompleted, manifest.FinalState)
 	require.Equal(t, deployment.History, manifest.History)
@@ -199,31 +202,76 @@ func TestBMCRecording_Reopen(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		corrupt func(t *testing.T, path string)
+		name  string
+		setup func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string)
 
-		wantStats provisioning.BMCRecordingStats
+		assertErr            require.ErrorAssertionFunc
+		wantStatus           api.BMCRecordingStatus
+		wantIncompleteReason string
+		wantLines            int
 	}{
 		{
-			name:    "continues after a clean finalize",
-			corrupt: func(*testing.T, string) {},
-
-			wantStats: provisioning.BMCRecordingStats{Exchanges: 3, TruncatedExchanges: 1},
-		},
-		{
-			name: "drops a partial last line",
-			corrupt: func(t *testing.T, path string) {
+			name: "success - continues after a restart",
+			setup: func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string) {
 				t.Helper()
-
-				f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
-				require.NoError(t, err)
-
-				_, err = f.WriteString(`{"sequence":4,"method":"GE`)
-				require.NoError(t, err)
-				require.NoError(t, f.Close())
 			},
 
-			wantStats: provisioning.BMCRecordingStats{Exchanges: 3, TruncatedExchanges: 1},
+			assertErr:            require.NoError,
+			wantStatus:           api.BMCRecordingStatusRecording,
+			wantIncompleteReason: "",
+			wantLines:            3,
+		},
+		{
+			name: "error - complete recording",
+			setup: func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string) {
+				t.Helper()
+
+				require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
+			},
+
+			assertErr:            require.Error,
+			wantStatus:           api.BMCRecordingStatusComplete,
+			wantIncompleteReason: "",
+			wantLines:            3,
+		},
+		{
+			name: "error - interrupted recording",
+			setup: func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string) {
+				t.Helper()
+
+				require.NoError(t, session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued))
+			},
+
+			assertErr:            require.Error,
+			wantStatus:           api.BMCRecordingStatusIncomplete,
+			wantIncompleteReason: provisioning.BMCRecordingReasonNotContinued,
+			wantLines:            3,
+		},
+		{
+			name: "error - partial last line",
+			setup: func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string) {
+				t.Helper()
+
+				appendFile(t, path, `{"sequence":4,"method":"GE`)
+			},
+
+			assertErr:            require.Error,
+			wantStatus:           api.BMCRecordingStatusIncomplete,
+			wantIncompleteReason: provisioning.BMCRecordingReasonDamaged,
+			wantLines:            3,
+		},
+		{
+			name: "error - invalid line between exchanges",
+			setup: func(t *testing.T, repo provisioning.BMCRecordingRepo, session provisioning.BMCRecordingSession, path string) {
+				t.Helper()
+
+				appendFile(t, path, `{"sequence":4,"meth`+"\n"+`{"sequence":5}`+"\n")
+			},
+
+			assertErr:            require.Error,
+			wantStatus:           api.BMCRecordingStatusIncomplete,
+			wantIncompleteReason: provisioning.BMCRecordingReasonDamaged,
+			wantLines:            5,
 		},
 	}
 
@@ -233,40 +281,157 @@ func TestBMCRecording_Reopen(t *testing.T) {
 
 			// Setup
 			repo, storageDir := newTestRepo(t)
-			path := filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl")
+			dir := filepath.Join(storageDir, serverDir, recordingID)
+			path := filepath.Join(dir, "exchanges.jsonl")
 
 			first, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
 			require.NoError(t, err)
 
-			first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
-			first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET", RequestTruncated: true})
-			first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
-			require.NoError(t, first.Finalize(t.Context(), testDeployment(startedAt)))
+			for range 3 {
+				first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
+			}
 
-			info, err := os.Stat(path)
-			require.NoError(t, err)
-
-			tc.corrupt(t, path)
+			tc.setup(t, repo, first, path)
 
 			// Run test
-			second, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
-			require.NoError(t, err)
-
-			statsOnReopen := second.Stats()
-			second.Record(t.Context(), api.BMCRecordingExchange{Method: "PATCH"})
-			require.NoError(t, second.Finalize(t.Context(), testDeployment(startedAt)))
+			_, err = repo.Open(t.Context(), testServer(), testDeployment(startedAt))
 
 			// Assert
-			wantStats := tc.wantStats
-			wantStats.Bytes = info.Size()
-			require.Equal(t, wantStats, statsOnReopen, "the second session continues the counts")
+			tc.assertErr(t, err)
 
-			exchanges := readLines(t, path)
-			require.Len(t, exchanges, 4)
-			require.Equal(t, int64(4), exchanges[3].Sequence)
-			require.Equal(t, "PATCH", exchanges[3].Method)
+			manifest := readManifestFile(t, filepath.Join(dir, "manifest.json"))
+			require.Equal(t, tc.wantStatus, manifest.Status)
+			require.Equal(t, tc.wantIncompleteReason, manifest.IncompleteReason)
+
+			content, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantLines, strings.Count(string(content), "\n"), "only a partial last line is cut")
 		})
 	}
+}
+
+func TestBMCRecording_ReopenContinuesCounts(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo, storageDir := newTestRepo(t)
+	path := filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl")
+
+	first, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
+	require.NoError(t, err)
+
+	first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
+	first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET", RequestTruncated: true})
+
+	// Run test
+	second, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
+	require.NoError(t, err)
+
+	stats := second.Stats()
+	second.Record(t.Context(), api.BMCRecordingExchange{Method: "PATCH"})
+	require.NoError(t, second.Finalize(t.Context(), testDeployment(startedAt)))
+
+	// Assert
+	require.Equal(t, first.Stats(), stats, "the second session continues the counts")
+
+	exchanges := readLines(t, path)
+	require.Len(t, exchanges, 3)
+	require.Equal(t, int64(3), exchanges[2].Sequence)
+	require.Equal(t, "PATCH", exchanges[2].Method)
+}
+
+func TestBMCRecording_Interrupt(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo, _ := newTestRepo(t)
+
+	session, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
+	require.NoError(t, err)
+
+	session.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
+
+	// Run test
+	interruptedBefore := session.Interrupted()
+	errFirst := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued)
+	errSecond := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonServerDeleted)
+	session.Record(t.Context(), api.BMCRecordingExchange{Method: "PATCH"})
+	errFinalize := session.Finalize(t.Context(), testDeployment(startedAt))
+
+	// Assert
+	require.False(t, interruptedBefore)
+	require.NoError(t, errFirst)
+	require.NoError(t, errSecond)
+	require.NoError(t, errFinalize)
+	require.True(t, session.Interrupted())
+
+	manifest, err := repo.GetByID(t.Context(), serverID, recordingID)
+	require.NoError(t, err)
+	require.Equal(t, api.BMCRecordingStatusIncomplete, manifest.Status, "a late finalize does not complete the recording")
+	require.Equal(t, provisioning.BMCRecordingReasonNotContinued, manifest.IncompleteReason, "the first reason is kept")
+	require.Equal(t, int64(1), manifest.Exchanges, "a late exchange is dropped")
+	require.Zero(t, manifest.FinishedAt)
+	require.Empty(t, manifest.FinalState)
+}
+
+func TestBMCRecording_InterruptAfterFinalize(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo, _ := newTestRepo(t)
+
+	session, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
+	require.NoError(t, err)
+	require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
+
+	// Run test
+	err = session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued)
+
+	// Assert
+	require.NoError(t, err)
+	require.False(t, session.Interrupted())
+
+	manifest, err := repo.GetByID(t.Context(), serverID, recordingID)
+	require.NoError(t, err)
+	require.Equal(t, api.BMCRecordingStatusComplete, manifest.Status, "a complete recording stays complete")
+}
+
+func TestBMCRecording_InterruptRetriesManifest(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo, storageDir := newTestRepo(t)
+	dir := filepath.Join(storageDir, serverDir, recordingID)
+
+	session, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
+	require.NoError(t, err)
+
+	moved := dir + ".moved"
+	require.NoError(t, os.Rename(dir, moved))
+
+	// Run test
+	errFirst := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonWriteFailed)
+
+	require.NoError(t, os.Rename(moved, dir))
+
+	errSecond := session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued)
+
+	// Assert
+	require.Error(t, errFirst)
+	require.NoError(t, errSecond)
+	require.True(t, session.Interrupted())
+	require.Equal(t, provisioning.BMCRecordingReasonWriteFailed, readManifestFile(t, filepath.Join(dir, "manifest.json")).IncompleteReason)
+}
+
+func appendFile(t *testing.T, path string, content string) {
+	t.Helper()
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+
+	_, err = f.WriteString(content)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
 }
 
 func TestBMCRecording_OpenSameSecond(t *testing.T) {
@@ -284,45 +449,6 @@ func TestBMCRecording_OpenSameSecond(t *testing.T) {
 
 	// Assert
 	require.ErrorContains(t, err, "belongs to another deployment", "a deployment started in the same second does not reuse the recording")
-}
-
-func TestBMCRecording_ReopenAfterInvalidLine(t *testing.T) {
-	t.Parallel()
-
-	// Setup
-	repo, storageDir := newTestRepo(t)
-	path := filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl")
-
-	first, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
-	require.NoError(t, err)
-
-	first.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
-	require.NoError(t, first.Finalize(t.Context(), testDeployment(startedAt)))
-
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
-	require.NoError(t, err)
-
-	// A partial line that a later exchange was appended to.
-	_, err = f.WriteString(`{"sequence":2,"method":"GE{"sequence":2,"method":"GET"}` + "\n" + `{"sequence":3,"method":"GET","response_truncated":true}` + "\n")
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-
-	// Run test
-	second, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
-	require.NoError(t, err)
-
-	stats := second.Stats()
-	require.NoError(t, second.Finalize(t.Context(), testDeployment(startedAt)))
-
-	// Assert
-	require.Equal(t, provisioning.BMCRecordingStats{Exchanges: 2, Bytes: info.Size(), TruncatedExchanges: 1}, stats, "the invalid line is skipped, the lines after it are kept")
-
-	after, err := os.Stat(path)
-	require.NoError(t, err)
-	require.Equal(t, info.Size(), after.Size(), "no line is cut")
 }
 
 func TestBMCRecording_Prune(t *testing.T) {
@@ -454,8 +580,10 @@ func TestBMCRecording_GetFile(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl"))
 	require.NoError(t, err)
 
+	manifest := api.BMCRecordingManifest{RecordingID: recordingID, Status: api.BMCRecordingStatusIncomplete}
+
 	// Run test
-	rc, size, err := repo.GetFile(t.Context(), serverID, recordingID, "exchanges.jsonl")
+	rc, size, err := repo.GetFile(t.Context(), serverID, manifest, "exchanges.jsonl")
 	require.NoError(t, err)
 
 	defer rc.Close()
@@ -463,12 +591,22 @@ func TestBMCRecording_GetFile(t *testing.T) {
 	got, err := io.ReadAll(rc)
 	require.NoError(t, err)
 
-	_, _, errDisallowed := repo.GetFile(t.Context(), serverID, recordingID, "../manifest.json")
-	_, _, errUnknown := repo.GetFile(t.Context(), serverID, "20261027T091500Z", "manifest.json")
+	manifestFile, manifestSize, err := repo.GetFile(t.Context(), serverID, manifest, "manifest.json")
+	require.NoError(t, err)
+
+	defer manifestFile.Close()
+
+	gotManifest, err := io.ReadAll(manifestFile)
+	require.NoError(t, err)
+
+	_, _, errDisallowed := repo.GetFile(t.Context(), serverID, manifest, "../manifest.json")
+	_, _, errUnknown := repo.GetFile(t.Context(), serverID, api.BMCRecordingManifest{RecordingID: "20261027T091500Z"}, "manifest.json")
 
 	// Assert
 	require.Equal(t, want, got)
 	require.Equal(t, int64(len(want)), size)
+	require.Equal(t, int64(len(gotManifest)), manifestSize)
+	require.Contains(t, string(gotManifest), `"status": "incomplete"`, "the given manifest is returned, not the stored one")
 	require.ErrorAs(t, errDisallowed, new(domain.ErrValidation), "only the recording files are served")
 	require.ErrorIs(t, errUnknown, domain.ErrNotFound)
 }
@@ -517,8 +655,23 @@ func TestBMCRecording_GetArchive(t *testing.T) {
 			session.Record(t.Context(), api.BMCRecordingExchange{Method: "GET", URL: "https://bmc.example.com/redfish/v1/Systems"})
 			require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
 
+			manifest, err := repo.GetByID(t.Context(), serverID, recordingID)
+			require.NoError(t, err)
+
+			manifest.IncompleteReason = "Only in the given manifest"
+			manifestContent, err := json.MarshalIndent(manifest, "", "  ")
+			require.NoError(t, err)
+
+			exchangesContent, err := os.ReadFile(filepath.Join(dir, "exchanges.jsonl"))
+			require.NoError(t, err)
+
+			originals := map[string]string{
+				"manifest.json":   string(manifestContent) + "\n",
+				"exchanges.jsonl": string(exchangesContent),
+			}
+
 			// Run test
-			rc, size, err := repo.GetArchive(t.Context(), serverID, recordingID, tc.rewrite)
+			rc, size, err := repo.GetArchive(t.Context(), serverID, *manifest, tc.rewrite)
 			require.NoError(t, err)
 
 			defer rc.Close()
@@ -534,8 +687,7 @@ func TestBMCRecording_GetArchive(t *testing.T) {
 			require.Len(t, archive.File, 2)
 
 			for _, f := range archive.File {
-				original, err := os.ReadFile(filepath.Join(dir, f.Name))
-				require.NoError(t, err)
+				original := originals[f.Name]
 
 				r, err := f.Open()
 				require.NoError(t, err)
@@ -544,8 +696,8 @@ func TestBMCRecording_GetArchive(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, r.Close())
 
-				require.Contains(t, string(original), "bmc.example.com", "the file %s carries the value to rewrite", f.Name)
-				require.Equal(t, tc.want(string(original)), string(got), "content of %s", f.Name)
+				require.Contains(t, original, "bmc.example.com", "the file %s carries the value to rewrite", f.Name)
+				require.Equal(t, tc.want(original), string(got), "content of %s", f.Name)
 			}
 		})
 	}
@@ -556,7 +708,7 @@ func TestBMCRecording_GetArchiveNotFound(t *testing.T) {
 
 	repo, _ := newTestRepo(t)
 
-	_, _, err := repo.GetArchive(t.Context(), serverID, recordingID, nil)
+	_, _, err := repo.GetArchive(t.Context(), serverID, api.BMCRecordingManifest{RecordingID: recordingID}, nil)
 
 	require.ErrorIs(t, err, domain.ErrNotFound)
 }
@@ -613,7 +765,7 @@ func TestBMCRecording_Validation(t *testing.T) {
 			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error {
 				t.Helper()
 
-				_, _, err := repo.GetFile(t.Context(), serverID, id, "manifest.json")
+				_, _, err := repo.GetFile(t.Context(), serverID, api.BMCRecordingManifest{RecordingID: id}, "manifest.json")
 
 				return err
 			},
@@ -623,7 +775,7 @@ func TestBMCRecording_Validation(t *testing.T) {
 			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error {
 				t.Helper()
 
-				_, _, err := repo.GetArchive(t.Context(), serverID, id, nil)
+				_, _, err := repo.GetArchive(t.Context(), serverID, api.BMCRecordingManifest{RecordingID: id}, nil)
 
 				return err
 			},
@@ -815,11 +967,11 @@ func TestBMCRecording_GetArchiveAnonymized(t *testing.T) {
 			finalize: func(t *testing.T, session provisioning.BMCRecordingSession) { t.Helper() },
 		},
 		{
-			name: "recording closed without its deployment",
+			name: "interrupted recording",
 			finalize: func(t *testing.T, session provisioning.BMCRecordingSession) {
 				t.Helper()
 
-				require.NoError(t, session.Finalize(t.Context(), provisioning.ServerDeployment{}))
+				require.NoError(t, session.Interrupt(t.Context(), provisioning.BMCRecordingReasonNotContinued))
 			},
 		},
 	}
@@ -846,7 +998,7 @@ func TestBMCRecording_GetArchiveAnonymized(t *testing.T) {
 			rewrite := provisioning.NewBMCRecordingRewrite(server, *manifest, operationsCenterAddress)
 
 			// Run test
-			rc, _, err := repo.GetArchive(t.Context(), server.ID, recordingID, rewrite)
+			rc, _, err := repo.GetArchive(t.Context(), server.ID, *manifest, rewrite)
 			require.NoError(t, err)
 
 			defer rc.Close()
