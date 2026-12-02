@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/stretchr/testify/require"
 	"github.com/zclconf/go-cty/cty"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/terraform"
 	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
@@ -435,6 +437,39 @@ func TestTerraform_Init_injectionInIdentifier(t *testing.T) {
 			requireNothingWritten(t, rootDir)
 		})
 	}
+}
+
+func TestTerraform_Init_rejectedConfig(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	rootDir := t.TempDir()
+	var terraformInitCalled bool
+
+	tf, err := terraform.New(
+		fsroot.Open(t, rootDir),
+		securitytls.NewClientKeypairHolder("", ""),
+		terraform.WithTerraformInitFunc(func(ctx context.Context, configDir string) error {
+			terraformInitCalled = true
+			return nil
+		}),
+		terraform.WithTemplates(fstest.MapFS{
+			"a_valid.tf.gotmpl":    {Data: []byte(`resource "null_resource" "a" {}`)},
+			"b_rejected.tf.gotmpl": {Data: []byte(`module "a" {}`)},
+		}),
+	)
+	require.NoError(t, err)
+
+	// Run test
+	_, _, err = tf.Init(t.Context(), "foobar", clusterProvisioningConfig(nil))
+
+	// Assert
+	require.ErrorContains(t, err, `Structure check failed for cluster "foobar": Rendered Terraform configuration "b_rejected.tf"`)
+
+	var validationErr domain.ErrValidation
+	require.NotErrorAs(t, err, &validationErr, "a rejected rendered configuration is an internal error, not invalid user input")
+	require.False(t, terraformInitCalled, "Init must not run terraform init for a rejected configuration")
+	requireNothingWritten(t, rootDir)
 }
 
 func newTerraform(t *testing.T) (provisioning.ClusterProvisioningPort, string) {

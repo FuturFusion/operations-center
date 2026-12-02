@@ -1,11 +1,13 @@
 package terraform
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,23 +25,26 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/util/file"
-	"github.com/FuturFusion/operations-center/internal/util/iox"
 	"github.com/FuturFusion/operations-center/internal/util/pathutil"
 )
 
 var terraformProviders = map[string]struct {
+	source          string
 	pluginDirectory string
 	minVersion      string
 }{
 	"incus": {
+		source:          "lxc/incus",
 		pluginDirectory: "/usr/share/terraform/plugins/registry.opentofu.org/lxc/incus",
 		minVersion:      "1.0.2",
 	},
 	"random": {
+		source:          "hashicorp/random",
 		pluginDirectory: "/usr/share/terraform/plugins/registry.opentofu.org/hashicorp/random",
 		minVersion:      "3.8.0",
 	},
 	"null": {
+		source:          "hashicorp/null",
 		pluginDirectory: "/usr/share/terraform/plugins/registry.opentofu.org/hashicorp/null",
 		minVersion:      "3.2.4",
 	},
@@ -53,8 +58,9 @@ const clusterConfigsDir = "cluster-configs"
 
 type terraform struct {
 	// root is a temporary directory. It is also used as INCUS_CONF.
-	root    *os.Root
-	keypair *securitytls.ClientKeypairHolder
+	root      *os.Root
+	templates fs.FS
+	keypair   *securitytls.ClientKeypairHolder
 
 	terraformInitFunc  func(ctx context.Context, configDir string) error
 	terraformApplyFunc func(ctx context.Context, configDir string) error
@@ -100,9 +106,15 @@ func New(
 		return terraform{}, fmt.Errorf("Failed to create directory for terraform provisioner: %w", err)
 	}
 
+	templates, err := fs.Sub(templatesFS, "templates")
+	if err != nil {
+		return terraform{}, fmt.Errorf("Failed to open terraform templates: %w", err)
+	}
+
 	t := terraform{
-		root:    root,
-		keypair: keypair,
+		root:      root,
+		templates: templates,
+		keypair:   keypair,
 
 		incusProviderVersion:  terraformProviders["incus"].minVersion,
 		randomProviderVersion: terraformProviders["random"].minVersion,
@@ -130,37 +142,9 @@ func (t terraform) Init(ctx context.Context, name string, config provisioning.Cl
 		return "", nil, fmt.Errorf("Application seed config is not valid: %w", err)
 	}
 
-	err = t.SeedCertificate(ctx, name, config.ClusterEndpoint.GetCertificate())
-	if err != nil {
-		return "", nil, fmt.Errorf("Failed to seed server certificates: %w", err)
-	}
-
 	configDir, err := clusterConfigDir(name)
 	if err != nil {
 		return "", nil, err
-	}
-
-	err = t.root.MkdirAll(configDir, 0o700)
-	if err != nil {
-		return "", nil, fmt.Errorf("Failed to create directory target terraform configuration directory for cluster %q: %w", name, err)
-	}
-
-	tmpl := template.New("").Funcs(sprig.FuncMap())
-	tmpl = tmpl.Funcs(template.FuncMap{
-		"splitConfig":             splitConfig(config.NodeSpecificConfigKeys),
-		"maxKeyLength":            maxKeyLength,
-		"tfString":                tfString,
-		"isNil":                   isNil,
-		"clusterGroupMemberLabel": provisioning.ClusterGroupMemberLabel,
-	})
-	tmpl, err = tmpl.ParseFS(templatesFS, "templates/*")
-	if err != nil {
-		return "", nil, fmt.Errorf("Failed to parse terraform configuration templates: %w", err)
-	}
-
-	templateFiles, err := templatesFS.ReadDir("templates")
-	if err != nil {
-		return "", nil, fmt.Errorf("Failed to read templates directory: %w", err)
 	}
 
 	meshTunnelInterfaces := make(map[string]string, len(config.Servers))
@@ -175,58 +159,40 @@ func (t terraform) Init(ctx context.Context, name string, config provisioning.Cl
 		meshTunnelLocalAddresses[server.Name] = provisioning.DetermineMeshTunnelLocalAddress(server.OSData)
 	}
 
-	for _, templateFile := range templateFiles {
-		err = func() (err error) {
-			targetFilename, _ := strings.CutSuffix(filepath.Join(configDir, templateFile.Name()), ".gotmpl")
+	// Render and check all files before any write. A failed check must not
+	// leave a partial configuration on disk.
+	files, err := t.renderConfig(name, map[string]any{
+		"ClusterID":                config.Cluster.ID,
+		"ClusterName":              name,
+		"ClusterAddress":           config.ClusterEndpoint.GetConnectionURL(),
+		"MeshTunnelInterfaces":     meshTunnelInterfaces,
+		"MeshTunnelLocalAddresses": meshTunnelLocalAddresses,
+		"IncusPreseed":             incusPreseed,
 
-			targetFile, err := t.root.Create(targetFilename)
-			if err != nil {
-				return fmt.Errorf("Failed to open terraform target file %q for cluster %q: %w", targetFilename, name, err)
-			}
+		"KnownTrustedCertificates": knownTrustedCertificates,
 
-			defer func() {
-				err = errors.Join(err, targetFile.Close())
-			}()
+		"IncusProviderVersion":  t.incusProviderVersion,
+		"RandomProviderVersion": t.randomProviderVersion,
+		"NullProviderVersion":   t.nullProviderVersion,
+	}, config.NodeSpecificConfigKeys)
+	if err != nil {
+		return "", nil, err
+	}
 
-			switch filepath.Ext(templateFile.Name()) {
-			case ".gotmpl":
-				err = tmpl.ExecuteTemplate(
-					targetFile, templateFile.Name(), map[string]any{
-						"ClusterID":                config.Cluster.ID,
-						"ClusterName":              name,
-						"ClusterAddress":           config.ClusterEndpoint.GetConnectionURL(),
-						"MeshTunnelInterfaces":     meshTunnelInterfaces,
-						"MeshTunnelLocalAddresses": meshTunnelLocalAddresses,
-						"IncusPreseed":             incusPreseed,
+	err = t.SeedCertificate(ctx, name, config.ClusterEndpoint.GetCertificate())
+	if err != nil {
+		return "", nil, fmt.Errorf("Failed to seed server certificates: %w", err)
+	}
 
-						"KnownTrustedCertificates": knownTrustedCertificates,
+	err = t.root.MkdirAll(configDir, 0o700)
+	if err != nil {
+		return "", nil, fmt.Errorf("Failed to create directory target terraform configuration directory for cluster %q: %w", name, err)
+	}
 
-						"IncusProviderVersion":  t.incusProviderVersion,
-						"RandomProviderVersion": t.randomProviderVersion,
-						"NullProviderVersion":   t.nullProviderVersion,
-					},
-				)
-				if err != nil {
-					return fmt.Errorf("Failed to execute template %q for cluster %q: %w", templateFile.Name(), name, err)
-				}
-
-			default:
-				templateFilename := filepath.Join("templates", templateFile.Name())
-				templateFile, err := templatesFS.Open(templateFilename)
-				if err != nil {
-					return fmt.Errorf("Failed to open template file %q: %w", templateFilename, err)
-				}
-
-				_, err = iox.SafeCopy(targetFile, templateFile)
-				if err != nil {
-					return fmt.Errorf("Failed to copy template content to target file %q: %w", targetFilename, err)
-				}
-			}
-
-			return nil
-		}()
+	for _, f := range files {
+		err = t.writeFile(filepath.Join(configDir, f.name), f.content)
 		if err != nil {
-			return "", nil, err
+			return "", nil, fmt.Errorf("Failed to write terraform target file %q for cluster %q: %w", f.name, name, err)
 		}
 	}
 
@@ -238,6 +204,76 @@ func (t terraform) Init(ctx context.Context, name string, config provisioning.Cl
 	}
 
 	return absConfigDir, t.cleanup(configDir), nil
+}
+
+type renderedFile struct {
+	name    string
+	content []byte
+}
+
+func (t terraform) renderConfig(name string, data map[string]any, nodeSpecificConfigKeys map[string]map[string]bool) ([]renderedFile, error) {
+	tmpl := template.New("").Funcs(sprig.FuncMap())
+	tmpl = tmpl.Funcs(template.FuncMap{
+		"splitConfig":             splitConfig(nodeSpecificConfigKeys),
+		"maxKeyLength":            maxKeyLength,
+		"tfString":                tfString,
+		"isNil":                   isNil,
+		"clusterGroupMemberLabel": provisioning.ClusterGroupMemberLabel,
+	})
+
+	tmpl, err := tmpl.ParseFS(t.templates, "*")
+	if err != nil {
+		return nil, fmt.Errorf("Failed to parse terraform configuration templates: %w", err)
+	}
+
+	templateFiles, err := fs.ReadDir(t.templates, ".")
+	if err != nil {
+		return nil, fmt.Errorf("Failed to read templates directory: %w", err)
+	}
+
+	files := make([]renderedFile, 0, len(templateFiles))
+	for _, templateFile := range templateFiles {
+		targetFilename, isTemplate := strings.CutSuffix(templateFile.Name(), ".gotmpl")
+
+		if !isTemplate {
+			content, err := fs.ReadFile(t.templates, templateFile.Name())
+			if err != nil {
+				return nil, fmt.Errorf("Failed to read template file %q: %w", templateFile.Name(), err)
+			}
+
+			files = append(files, renderedFile{name: targetFilename, content: content})
+			continue
+		}
+
+		var rendered bytes.Buffer
+		err = tmpl.ExecuteTemplate(&rendered, templateFile.Name(), data)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to execute template %q for cluster %q: %w", templateFile.Name(), name, err)
+		}
+
+		err = validateConfigStructure(targetFilename, rendered.Bytes())
+		if err != nil {
+			return nil, fmt.Errorf("Structure check failed for cluster %q: %w", name, err)
+		}
+
+		files = append(files, renderedFile{name: targetFilename, content: rendered.Bytes()})
+	}
+
+	return files, nil
+}
+
+func (t terraform) writeFile(filename string, content []byte) (err error) {
+	targetFile, err := t.root.Create(filename)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		err = errors.Join(err, targetFile.Close())
+	}()
+
+	_, err = targetFile.Write(content)
+	return err
 }
 
 // clusterConfigDir returns the directory of the Terraform configuration of the
