@@ -38,3 +38,7 @@ func maxKeyLength(m any) int {
 
 	return maxLen
 }
+
+func isNil(s []string) bool {
+	return s == nil
+}
