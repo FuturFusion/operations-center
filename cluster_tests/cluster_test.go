@@ -21,10 +21,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/lxc/incus-os/incus-osd/api/images"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	membershipapi "github.com/FuturFusion/operations-center/internal/cluster/api"
+	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/shared/api"
 	apisystem "github.com/FuturFusion/operations-center/shared/api/system"
 )
@@ -369,6 +372,33 @@ func (c *testCluster) leader(t *testing.T) *member {
 	t.Fatal("No cluster leader found")
 
 	return nil
+}
+
+// makeLeader stops the leader until m is the leader. The other member is paused
+// meanwhile, so the leader can only hand over to m. A stopped member is started
+// again.
+func (c *testCluster) makeLeader(t *testing.T, m *member) {
+	t.Helper()
+
+	for range 5 {
+		leader := c.leader(t)
+		if leader == m {
+			return
+		}
+
+		for _, other := range c.others(leader) {
+			if other != m {
+				require.NoError(t, other.cmd.Process.Signal(syscall.SIGSTOP))
+				leader.stop()
+				require.NoError(t, other.cmd.Process.Signal(syscall.SIGCONT))
+			}
+		}
+
+		leader.start(t)
+		c.waitForAllOnline(t)
+	}
+
+	t.Fatalf("%s did not become the leader", m.name)
 }
 
 // uploadImage adds an image through m and returns the path of its file below the var dir and in the API.
@@ -1091,6 +1121,83 @@ func TestCluster(t *testing.T) {
 
 		holder.start(t)
 		c.waitForOnline(t, holder)
+	})
+
+	t.Run("prepared seed images are only served while their token seed is public", func(t *testing.T) {
+		leader := c.leader(t)
+		via := c.others(leader)[0]
+		holder := c.others(leader)[1]
+
+		via.mustAPI(t, http.MethodPost, "/1.0/provisioning/tokens", map[string]any{"uses_remaining": 10, "expire_at": time.Now().Add(time.Hour), "description": "prepared seed images"})
+
+		var tokens []api.Token
+		require.NoError(t, via.mustGet(t, "/1.0/provisioning/tokens?recursion=1", &tokens))
+
+		var tokenID uuid.UUID
+		for _, token := range tokens {
+			if token.Description == "prepared seed images" {
+				tokenID = token.UUID
+			}
+		}
+
+		require.NotEqual(t, uuid.Nil, tokenID)
+
+		seedPath := "/1.0/provisioning/tokens/" + tokenID.String() + "/seeds/public"
+		via.mustAPI(t, http.MethodPost, "/1.0/provisioning/tokens/"+tokenID.String()+"/seeds", map[string]any{"name": "public", "public": true, "seeds": map[string]any{}})
+
+		const fingerprintID = "abcdefghijkl"
+
+		imagePath := seedPath + "/architecture/x86_64/channel/stable/type/iso/" + fingerprintID + ".iso"
+
+		rows := leader.queryRows(t, `SELECT tokens_seeds.image_revision FROM tokens_seeds JOIN tokens ON tokens_seeds.token_id = tokens.id WHERE tokens.uuid = '`+tokenID.String()+`' AND tokens_seeds.name = 'public'`)
+		require.Len(t, rows, 1)
+
+		cacheID := provisioning.SeedImageCacheID(tokenID, "public", fmt.Sprint(rows[0][0]), api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable")
+		name := cacheID + "-" + fingerprintID
+
+		// storeImage acts like a generation on holder, which started while the token seed was public.
+		storeImage := func() {
+			holder.writeFile(t, "seed-images/public/"+name+".img", "prepared seed image")
+			c.leader(t).query(t, `INSERT OR REPLACE INTO media (type, name, member_id, config, expires_at) VALUES ('seed-image', '`+name+`', (SELECT id FROM cluster_members WHERE name = '`+holder.name+`'), '{"cache_id":"`+cacheID+`","fingerprint_id":"`+fingerprintID+`"}', datetime('now', '+1 hour'))`)
+		}
+
+		requireStatus := func(want int) {
+			t.Helper()
+
+			for _, m := range c.members {
+				status, body := m.httpsRequest(t, nil, http.MethodGet, imagePath, nil, nil)
+				require.Equal(t, want, status, "%s: %s", m.name, body)
+
+				status, body = m.httpsRequest(t, nil, http.MethodGet, imagePath, nil, map[string]string{"Range": "bytes=9-12"})
+				if want == http.StatusOK {
+					require.Equal(t, http.StatusPartialContent, status, m.name)
+					require.Equal(t, "seed", body, m.name)
+
+					continue
+				}
+
+				require.Equal(t, want, status, "%s: %s", m.name, body)
+			}
+		}
+
+		storeImage()
+		requireStatus(http.StatusOK)
+
+		// A late generation stores and records the image again after the token seed became private.
+		via.mustAPI(t, http.MethodPut, seedPath, map[string]any{"public": false, "seeds": map[string]any{}})
+		storeImage()
+		requireStatus(http.StatusNotFound)
+
+		// The holder keeps the file, but becoming the leader must not restore access.
+		c.makeLeader(t, holder)
+		requireStatus(http.StatusNotFound)
+
+		// The token seed is public again with other content. The old address stays unavailable.
+		via.mustAPI(t, http.MethodPut, seedPath, map[string]any{"public": true, "seeds": map[string]any{"install": map[string]any{"version": "1", "force_reboot": true}}})
+		require.True(t, holder.hasFile("seed-images/public/"+name+".img"), "the file of the old image revision is still stored")
+		requireStatus(http.StatusNotFound)
+
+		via.mustAPI(t, http.MethodDelete, "/1.0/provisioning/tokens/"+tokenID.String(), nil)
 	})
 
 	t.Run("a member, which missed a shared config change, does not overwrite it", func(t *testing.T) {
