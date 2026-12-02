@@ -2904,11 +2904,6 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 				Operation:      lifecycle.BMCVirtualMediaOperationAttach,
 				Server:         "one",
 				VirtualMediaID: "system:1",
-				TokenUUID:      uuid.MustParse(tokenUUID),
-				Seed:           "default",
-				ImageType:      api.ImageTypeISO,
-				Architecture:   images.UpdateFileArchitecture64BitX86,
-				Channel:        "stable",
 			}, awaitMessage(t, messages))
 
 			awaitResync(t, resyncDone)

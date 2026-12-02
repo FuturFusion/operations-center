@@ -4027,11 +4027,6 @@ func (s *serverService) bmcAttachMediaByName(ctx context.Context, name string, m
 		Operation:      lifecycle.BMCVirtualMediaOperationAttach,
 		Server:         server.Name,
 		VirtualMediaID: media.VirtualMediaID,
-		TokenUUID:      tokenUUID,
-		Seed:           media.Seed,
-		ImageType:      imageType,
-		Architecture:   architecture,
-		Channel:        media.Channel,
 	})
 
 	attached := bmcAttachedMedia{
