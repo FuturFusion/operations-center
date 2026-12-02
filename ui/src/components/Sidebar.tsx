@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Nav, Navbar, Collapse } from "react-bootstrap";
 import { useLocation } from "react-router";
 import { AiOutlineCluster } from "react-icons/ai";
@@ -37,7 +37,20 @@ const Sidebar = () => {
   const { data: settings = null } = useQuery({
     queryKey: ["settings"],
     queryFn: fetchSettings,
+    // Behind a load balancer, a new connection can reach another member.
+    refetchInterval: (query) =>
+      query.state.data?.environment?.server_clustered ? 30000 : false,
   });
+
+  const memberName = settings?.environment?.server_clustered
+    ? settings.environment.server_name
+    : "";
+
+  useEffect(() => {
+    document.title = memberName
+      ? `${memberName} · Operations Center`
+      : "Operations Center";
+  }, [memberName]);
 
   const logout = () => {
     fetch("/oidc/logout").then(() => {
@@ -205,6 +218,14 @@ const Sidebar = () => {
         <Navbar.Brand href="/ui/" style={{ margin: "5px 15px" }}>
           Operations Center
         </Navbar.Brand>
+        {memberName && (
+          <Navbar.Text
+            className="mw-100 px-3 pb-2 small text-truncate"
+            title={`Cluster member serving this page: ${memberName}`}
+          >
+            Member: {memberName}
+          </Navbar.Text>
+        )}
 
         <Nav className="flex-column w-100 flex-grow-1 overflow-auto">
           {isAuthenticated && (
