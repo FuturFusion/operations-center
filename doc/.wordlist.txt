@@ -32,6 +32,7 @@ DNS
 downloader
 ETag
 ETags
+EUI
 expr
 fallbacks
 Furo
@@ -70,6 +71,7 @@ lifecycle
 LINSTOR
 linuxcontainers
 LLMs
+loopback
 LTS
 LVM
 MacOS
@@ -77,6 +79,7 @@ macOS
 mainboard
 MiB
 middleware
+multicast
 multipath
 mutex
 namespace
