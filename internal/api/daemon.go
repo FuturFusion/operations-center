@@ -3091,7 +3091,7 @@ func incusOSRequest(ctx context.Context, client *http.Client, method string, url
 
 func validateServerCertificate(server provisioning.Server, acmeCfg apisystem.SecurityACME) (valid bool, _ error) {
 	// ACME renews late in the validity period. A fixed threshold warns before the renewal starts.
-	if server.Type == api.ServerTypeOperationsCenter && acme.IsEnabled(acmeCfg) {
+	if server.Type == api.ServerTypeOperationsCenter && config.IsACMEEnabled(acmeCfg) {
 		return certificate.ValidateLifetime(*server.Certificate, config.ACMECertificateExpiryWarningLifetimeRatio)
 	}
 

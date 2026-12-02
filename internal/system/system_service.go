@@ -18,7 +18,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
-	"github.com/FuturFusion/operations-center/internal/security/acme"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
@@ -368,7 +367,7 @@ func (s *systemService) TriggerCertificateRenew(ctx context.Context, force bool)
 
 	// An ACME certificate comes with a new key, which only reaches the cluster if all members are online.
 	// A certificate renewed for the existing key reaches the offline members when they start, so it needs no check.
-	if s.checkMembersOnline != nil && acme.IsEnabled(cfg) && (force || incustls.CertificateNeedsUpdate(cfg.Domain, current)) {
+	if s.checkMembersOnline != nil && config.IsACMEEnabled(cfg) && (force || incustls.CertificateNeedsUpdate(cfg.Domain, current)) {
 		err = s.checkMembersOnline(ctx)
 		if err != nil {
 			return false, fmt.Errorf("ACME server certificate renewal skipped: %w", err)
@@ -381,7 +380,7 @@ func (s *systemService) TriggerCertificateRenew(ctx context.Context, force bool)
 	}
 
 	if newCert == nil {
-		if !acme.IsEnabled(cfg) {
+		if !config.IsACMEEnabled(cfg) {
 			slog.InfoContext(ctx, "ACME server certificate renewal skipped, ACME is not configured")
 		}
 
