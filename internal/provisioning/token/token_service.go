@@ -481,7 +481,12 @@ func (s *tokenService) GetSeekableTokenImageFromTokenSeed(ctx context.Context, i
 
 	cacheID := provisioning.SeedImageCacheID(id, name, imageType, architecture, channel)
 
-	content, info, err := s.generateSeedImage(ctx, cacheID, generation, id, *tokenSeed, imageType, architecture, channel)
+	fingerprint, updateUUID, filename, seeds, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	if err != nil {
+		return nil, err
+	}
+
+	content, info, err := s.flasher.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seeds, tokenSeed.Public, s.seedImageSource(updateUUID, filename))
 	if err != nil {
 		return nil, err
 	}
@@ -512,25 +517,28 @@ func (s *tokenService) ResolveTokenSeedImageID(ctx context.Context, id uuid.UUID
 	return s.flasher.SeedImageFingerprintID(ctx, fingerprint, id, seeds)
 }
 
-// PrepareTokenSeedImage generates the pre-seeded image for a public token seed
-// and stores it, so that a request naming it can be answered without anything
-// having to be looked up.
-func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) error {
+// PrepareTokenSeedImage returns the ID of the image for a public token seed. It
+// starts the generation in the background, unless the image is stored or already
+// being prepared.
+//
+// A request with this ID waits for the generation. This allows a BMC to request
+// the image before the generation completes.
+func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
 	generation := s.flasher.SeedImageCacheGeneration(ctx, provisioning.SeedImageCachePrefix(id, name))
 
 	tokenSeed, err := s.publicTokenSeedForImage(ctx, id, name, imageType, architecture)
 	if err != nil {
-		return err
+		return "", domain.RetryableIfTemporary(ctx, err)
+	}
+
+	fingerprint, updateUUID, filename, seeds, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	if err != nil {
+		return "", domain.RetryableIfTemporary(ctx, err)
 	}
 
 	cacheID := provisioning.SeedImageCacheID(id, name, imageType, architecture, channel)
 
-	content, _, err := s.generateSeedImage(ctx, cacheID, generation, id, *tokenSeed, imageType, architecture, channel)
-	if err != nil {
-		return err
-	}
-
-	return content.Close()
+	return s.flasher.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seeds, tokenSeed.Public, s.seedImageSource(updateUUID, filename))
 }
 
 // GetPreparedTokenSeedImage returns the pre-seeded image addressed by
@@ -685,22 +693,6 @@ func (s *tokenService) resolveSeedImage(ctx context.Context, imageType api.Image
 	return fingerprint, updateUUID, filename, seeds, nil
 }
 
-// generateSeedImage resolves and generates the pre-seeded image for a token
-// seed, unless it is stored already, and returns it.
-//
-// An image for a token seed, which is not public, is kept where a request
-// naming it cannot reach it.
-func (s *tokenService) generateSeedImage(ctx context.Context, cacheID string, generation uint64, id uuid.UUID, tokenSeed provisioning.TokenSeed, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
-	fingerprint, updateUUID, filename, seeds, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
-	if err != nil {
-		return nil, provisioning.SeedImageInfo{}, err
-	}
-
-	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seeds, tokenSeed.Public, s.seedImageSource(updateUUID, filename))
-}
-
-// seedImageSource returns the file of the update as the source of an image. The
-// file might be streamed from another cluster member.
 func (s *tokenService) seedImageSource(updateUUID uuid.UUID, filename string) provisioning.SeedImageSource {
 	return func(ctx context.Context) (io.ReadCloser, error) {
 		filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, updateUUID, filename)

@@ -129,8 +129,9 @@ func TokenSeedImagePathSegments(imageType ImageType, architecture images.UpdateF
 }
 
 // TokenSeedPreparedImagePathSegments returns the path segments addressing one
-// already generated pre-seeded image of a token seed, e.g.
-// "architecture/x86_64/channel/stable/type/iso/a1B2c3D4e5F6.iso".
+// prepared pre-seeded image of a token seed, e.g.
+// "architecture/x86_64/channel/stable/type/iso/a1B2c3D4e5F6.iso". The image
+// might still be generated.
 //
 // A non empty deploymentID adds a "deployment/<id>" pair, e.g.
 // "architecture/x86_64/deployment/f6E5d4C3b2A1/type/iso/a1B2c3D4e5F6.iso". It

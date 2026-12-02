@@ -281,7 +281,7 @@ func (_d TokenServiceWithPrometheus) PreparePreSeededImage(ctx context.Context, 
 }
 
 // PrepareTokenSeedImage implements provisioning.TokenService.
-func (_d TokenServiceWithPrometheus) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (err error) {
+func (_d TokenServiceWithPrometheus) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (fingerprintID string, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"

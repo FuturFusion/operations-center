@@ -14157,13 +14157,13 @@ paths:
 
                 The filename segment picks one of two ways of asking for an image.
 
-                A filename of twelve characters out of "A-Za-z0-9_-" names one already
-                generated image, e.g. "a1B2c3D4e5F6.iso". Such an image is served exactly
-                as it was generated. It is the form Operations Center puts into the virtual
-                media URL it hands to a BMC. An image, which has not been generated, is
-                reported as "404 Not Found" rather than being generated on demand.
-                Such an image is only reachable while it is cached, and only exists if the
-                token seed was public when it was generated.
+                A filename of twelve characters out of "A-Za-z0-9_-" is the ID of one
+                prepared image, e.g. "a1B2c3D4e5F6.iso". Operations Center uses this form
+                in the virtual media URL it passes to a BMC. If the image is being
+                generated, the request waits for it. If the image is missing, Operations
+                Center generates it again, but only if the token seed is public and still
+                resolves to this ID. If the ID does not match, the response is
+                "404 Not Found".
 
                 Any other filename, "file.iso" among them, asks for whatever image the
                 token seed resolves to right now. That image is looked up, generated if
@@ -14195,7 +14195,7 @@ paths:
                     optionally channel and deployment) followed by a filename segment,
                     e.g. "architecture/x86_64/type/iso/file.iso" for the image the token
                     seed resolves to, or "architecture/x86_64/type/iso/a1B2c3D4e5F6.iso"
-                    for one already generated image. A "deployment" pair names the
+                    for one prepared image. A "deployment" pair names the
                     automated deployment reading the image, which does not change, which
                     image is served, it only tells the readers of one and the same image
                     apart.

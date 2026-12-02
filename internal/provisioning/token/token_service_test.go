@@ -2821,6 +2821,265 @@ func (c closeTrackingReadSeeker) Close() error {
 	return nil
 }
 
+func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
+	t.Parallel()
+
+	const isoGzFilename = "IncusOS_1.iso.gz"
+
+	tokenUUID := uuidgen.FromPattern(t, "1")
+	updateUUID := uuidgen.FromPattern(t, "3")
+
+	type preparedCall struct {
+		cacheID     string
+		generation  uint64
+		fingerprint string
+		id          uuid.UUID
+		seedConfig  provisioning.TokenImageSeedConfigs
+		public      bool
+	}
+
+	type openedFile struct {
+		updateUUID uuid.UUID
+		filename   string
+	}
+
+	seeds := provisioning.TokenImageSeedConfigs{
+		Applications: api.SeedApplications{Version: "1", Applications: []api.SeedApplication{{Name: "migration-manager"}}},
+		Install:      api.SeedInstall{Version: "1", ForceInstall: true},
+	}
+
+	resolvedSeeds := seeds
+	resolvedSeeds.Incus.Version = "1"
+	resolvedSeeds.Security.Version = "1"
+	resolvedSeeds.Update.Version = "1"
+	resolvedSeeds.Update.Channel = "stable"
+	resolvedSeeds.Update.CheckFrequency = "never"
+
+	successCall := preparedCall{
+		cacheID:     provisioning.SeedImageCacheID(tokenUUID, "config", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
+		generation:  7,
+		fingerprint: updateUUID.String() + "\x00" + isoGzFilename,
+		id:          tokenUUID,
+		seedConfig:  resolvedSeeds,
+		public:      true,
+	}
+
+	successFile := openedFile{
+		updateUUID: updateUUID,
+		filename:   isoGzFilename,
+	}
+
+	tests := []struct {
+		name         string
+		imageTypeArg api.ImageType
+
+		repoGetTokenSeedByNamePublic        bool
+		repoGetTokenSeedByNameErr           error
+		updateSvcGetAllWithFilterErr        error
+		updateSvcGetUpdateFileByFilenameErr error
+		flasherFingerprintID                string
+		flasherErr                          error
+
+		assertErr         require.ErrorAssertionFunc
+		wantFingerprintID string
+		wantPreparedCalls []preparedCall
+		wantOpenedFiles   []openedFile
+	}{
+		{
+			name:                         "success",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: true,
+			flasherFingerprintID:         "abcdef012345",
+
+			assertErr:         require.NoError,
+			wantFingerprintID: "abcdef012345",
+			wantPreparedCalls: []preparedCall{successCall},
+			wantOpenedFiles:   []openedFile{successFile},
+		},
+		{
+			name:                         "error - invalid image type",
+			imageTypeArg:                 api.ImageType("exe"),
+			repoGetTokenSeedByNamePublic: true,
+
+			assertErr:         errassert.ValidationError,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{},
+			wantOpenedFiles:   []openedFile{},
+		},
+		{
+			name:                         "error - token seed is not public",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: false,
+
+			assertErr:         errassert.OperationNotPermittedError,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{},
+			wantOpenedFiles:   []openedFile{},
+		},
+		{
+			name:                         "error - repo.GetTokenSeedByName",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: true,
+			repoGetTokenSeedByNameErr:    boom.Error,
+
+			assertErr:         boom.ErrorIs,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{},
+			wantOpenedFiles:   []openedFile{},
+		},
+		{
+			name:                         "error - updateSvc.GetAllWithFilter",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: true,
+			updateSvcGetAllWithFilterErr: boom.Error,
+
+			assertErr:         boom.ErrorIs,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{},
+			wantOpenedFiles:   []openedFile{},
+		},
+		{
+			name:                         "error - repo.GetTokenSeedByName - temporary",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: true,
+			repoGetTokenSeedByNameErr:    errors.New("no available cowsql leader server found"),
+
+			assertErr:         errassert.RetryableError,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{},
+			wantOpenedFiles:   []openedFile{},
+		},
+		{
+			name:                         "error - updateSvc.GetAllWithFilter - temporary",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: true,
+			updateSvcGetAllWithFilterErr: errors.New("no available cowsql leader server found"),
+
+			assertErr:         errassert.RetryableError,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{},
+			wantOpenedFiles:   []openedFile{},
+		},
+		{
+			name:                                "error - updateSvc.GetUpdateFileByFilename",
+			imageTypeArg:                        api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic:        true,
+			updateSvcGetUpdateFileByFilenameErr: boom.Error,
+
+			assertErr:         boom.ErrorIs,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{successCall},
+			wantOpenedFiles:   []openedFile{successFile},
+		},
+		{
+			name:                         "error - flasher.PrepareSeededImage",
+			imageTypeArg:                 api.ImageTypeISO,
+			repoGetTokenSeedByNamePublic: true,
+			flasherErr:                   boom.Error,
+
+			assertErr:         boom.ErrorIs,
+			wantFingerprintID: "",
+			wantPreparedCalls: []preparedCall{successCall},
+			wantOpenedFiles:   []openedFile{successFile},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			generationCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			repo := &mock.TokenRepoMock{
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+					return &provisioning.Token{}, nil
+				},
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{Name: name, Seeds: seeds, Public: tc.repoGetTokenSeedByNamePublic}, tc.repoGetTokenSeedByNameErr
+				},
+			}
+
+			openedFiles := []openedFile{}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{{UUID: updateUUID}}, tc.updateSvcGetAllWithFilterErr
+				},
+				GetUpdateAllFilesFunc: func(ctx context.Context, id uuid.UUID) (provisioning.UpdateFiles, error) {
+					return provisioning.UpdateFiles{
+						{
+							Filename:     isoGzFilename,
+							Type:         images.UpdateFileTypeImageISO,
+							Architecture: images.UpdateFileArchitecture64BitX86,
+						},
+					}, nil
+				},
+				GetUpdateFileByFilenameFunc: func(ctx context.Context, id uuid.UUID, filename string) (io.ReadCloser, int, error) {
+					require.Equal(t, generationCtx, ctx, "expect the update file to be opened with the context of the generation")
+
+					openedFiles = append(openedFiles, openedFile{updateUUID: id, filename: filename})
+
+					return io.NopCloser(strings.NewReader("image")), 5, tc.updateSvcGetUpdateFileByFilenameErr
+				},
+			}
+
+			channelSvc := &svcMock.ChannelServiceMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Channel, error) {
+					return &provisioning.Channel{Name: name}, nil
+				},
+			}
+
+			preparedCalls := []preparedCall{}
+
+			flasherAdapter := &adapterMock.FlasherPortMock{
+				SeedImageCacheGenerationFunc: func(ctx context.Context, cachePrefix string) uint64 {
+					require.Empty(t, repo.GetTokenSeedByNameCalls(), "The generation is read before the token seed.")
+
+					return 7
+				},
+				PrepareSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (string, error) {
+					require.Empty(t, updateSvc.GetUpdateFileByFilenameCalls(), "expect only the flasher to open the update file")
+
+					preparedCalls = append(preparedCalls, preparedCall{
+						cacheID:     cacheID,
+						generation:  generation,
+						fingerprint: fingerprint,
+						id:          id,
+						seedConfig:  seedConfig,
+						public:      public,
+					})
+
+					rc, err := source(generationCtx)
+					if err != nil {
+						return "", err
+					}
+
+					return tc.flasherFingerprintID, errors.Join(tc.flasherErr, rc.Close())
+				},
+			}
+
+			client := &adapterMock.TokenClientPortMock{
+				GetSecurityConfigFunc: func(ctx context.Context, server provisioning.Server) (provisioning.ServerSystemSecurity, error) {
+					return provisioning.ServerSystemSecurity{}, nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client)
+
+			// Run test
+			fingerprintID, err := tokenSvc.PrepareTokenSeedImage(t.Context(), tokenUUID, "config", tc.imageTypeArg, images.UpdateFileArchitecture64BitX86, "stable")
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantFingerprintID, fingerprintID, "expect the ID returned by the flasher")
+			require.Equal(t, tc.wantPreparedCalls, preparedCalls, "expect the flasher to prepare the image of the token seed")
+			require.Equal(t, tc.wantOpenedFiles, openedFiles, "expect the image to be generated from the file of the update")
+		})
+	}
+}
+
 func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 	t.Parallel()
 
