@@ -184,9 +184,6 @@ func (c *imageCache) usageInformation() (domain.UsageInformation, error) {
 
 // SeedImageFingerprintID returns the ID of the image generated from fingerprint
 // and the given seed configuration, without generating anything.
-//
-// It lets a caller name an image before it exists, so that the address an image
-// is served under can be handed out while it is still being generated.
 func (f *Flasher) SeedImageFingerprintID(ctx context.Context, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs) (string, error) {
 	_, tarball, err := f.seedTarball(ctx, id, seedConfig)
 	if err != nil {
