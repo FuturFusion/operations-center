@@ -12,6 +12,7 @@ exclude:
   - internal/*/*/mock/**
 
   # Tooling
+  - cmd/claude-security-baseline
   - cmd/domain-errors
   - cmd/generate-*
   - cmd/populate-db
