@@ -26,6 +26,9 @@ import (
 const (
 	apiVersionPrefix = "/1.0"
 	internalPrefix   = "/internal"
+
+	responseDrainLimit   = 64 * 1024
+	responseDrainTimeout = 50 * time.Millisecond
 )
 
 type httpClient interface {
@@ -336,6 +339,8 @@ func (c OperationsCenterClient) DoInternalRequest(ctx context.Context, method st
 func processResponse(resp *http.Response) (*api.Response, error) {
 	defer resp.Body.Close()
 
+	defer drainBody(resp)
+
 	decoder := json.NewDecoder(resp.Body)
 	response := api.Response{}
 
@@ -363,6 +368,24 @@ func processResponse(resp *http.Response) (*api.Response, error) {
 	}
 
 	return &response, nil
+}
+
+// drainBody reads the rest of the body, otherwise the connection is not
+// reused. The size and the time are limited, since closing the connection is
+// cheaper than reading a large or stalled rest.
+func drainBody(resp *http.Response) {
+	// Close the raw body to stop the read. The gzip reader is not safe for
+	// concurrent use.
+	var rawBody io.Closer = resp.Body
+	gzipBody, ok := resp.Body.(gzipReadCloser)
+	if ok {
+		rawBody = gzipBody.parent
+	}
+
+	timer := time.AfterFunc(responseDrainTimeout, func() { _ = rawBody.Close() })
+	defer timer.Stop()
+
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, responseDrainLimit))
 }
 
 // newServerError converts an error response into a ServerError.
