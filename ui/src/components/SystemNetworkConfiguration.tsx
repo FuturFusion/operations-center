@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchSystemNetwork, updateSystemNetwork } from "api/settings";
+import OCClusterEnable from "components/OCClusterEnable";
 import SystemNetworkForm from "components/SystemNetworkForm";
 import { useNotification } from "context/notificationContext";
 import { SystemNetwork } from "types/settings";
@@ -43,7 +44,12 @@ const SystemNetworkConfiguration = () => {
     return <QueryError error={error} label="the network settings" />;
   }
 
-  return <SystemNetworkForm network={result?.data} onSubmit={onSubmit} />;
+  return (
+    <>
+      <SystemNetworkForm network={result?.data} onSubmit={onSubmit} />
+      <OCClusterEnable />
+    </>
+  );
 };
 
 export default SystemNetworkConfiguration;
