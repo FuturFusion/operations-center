@@ -65,8 +65,9 @@ type clusterService struct {
 
 	clusterUpdatePendingUpdateRecheckInterval time.Duration
 
-	removeServerFactoryResetWaitDelay         time.Duration
-	removeServerDeleteClusterMemberRetryDelay time.Duration
+	removeServerFactoryResetWaitDelay           time.Duration
+	removeServerDeleteClusterMemberRetryDelay   time.Duration
+	removeServerDeleteClusterMemberRetryTimeout time.Duration
 
 	meshTunnelInterfaceDetectionTimeout    time.Duration
 	meshTunnelInterfaceDetectionRetryDelay time.Duration
@@ -123,6 +124,14 @@ func WithRemoveServerDeleteClusterMemberRetryDelay(delay time.Duration) Option {
 	}
 }
 
+// WithRemoveServerDeleteClusterMemberRetryTimeout limits the time to retry
+// the deletion of a removed server from the cluster.
+func WithRemoveServerDeleteClusterMemberRetryTimeout(timeout time.Duration) Option {
+	return func(s *clusterService) {
+		s.removeServerDeleteClusterMemberRetryTimeout = timeout
+	}
+}
+
 func WithMeshTunnelInterfaceDetectionTimeout(timeout time.Duration) Option {
 	return func(s *clusterService) {
 		s.meshTunnelInterfaceDetectionTimeout = timeout
@@ -176,8 +185,9 @@ func New(
 
 		clusterUpdatePendingUpdateRecheckInterval: 60 * time.Second,
 
-		removeServerFactoryResetWaitDelay:         10 * time.Second,
-		removeServerDeleteClusterMemberRetryDelay: 5 * time.Second,
+		removeServerFactoryResetWaitDelay:           10 * time.Second,
+		removeServerDeleteClusterMemberRetryDelay:   5 * time.Second,
+		removeServerDeleteClusterMemberRetryTimeout: 1 * time.Minute,
 
 		meshTunnelInterfaceDetectionTimeout:    2 * time.Minute,
 		meshTunnelInterfaceDetectionRetryDelay: 5 * time.Second,
@@ -478,7 +488,12 @@ func (s *clusterService) Create(ctx context.Context, newCluster provisioning.Clu
 	}
 
 	// Make sure, the cluster certificate is already valid ("not before date" has passed).
-	time.Sleep(s.createClusterCertificateNotBeforeDelay)
+	select {
+	case <-ctx.Done():
+		return newCluster, fmt.Errorf("Wait for cluster certificate to become valid: %w", ctx.Err())
+
+	case <-time.After(s.createClusterCertificateNotBeforeDelay):
+	}
 
 	// Send the join tokens to the remaining servers to join the cluster.
 	for i, server := range servers[1:] {
@@ -1962,14 +1977,18 @@ func (s *clusterService) removeSingleServer(ctx context.Context, name string, re
 			return fmt.Errorf("Failed to trigger factory set on server %q: %w", removedServerName, err)
 		}
 
+		// The factory reset removed the server record. Finish the removal even if
+		// the caller cancels. Otherwise the server stays a member of the cluster.
+		ctx = context.WithoutCancel(ctx)
+
 		// Wait for the factory reset to take place.
-		time.Sleep(s.removeServerFactoryResetWaitDelay)
+		<-time.After(s.removeServerFactoryResetWaitDelay)
 	}
 
 	// Forcefully remove the server from the cluster.
-	err = s.deleteClusterMemberWithRetry(ctx, removedServerName, 1*time.Minute, incusClient)
+	err = s.deleteClusterMemberWithRetry(ctx, removedServerName, s.removeServerDeleteClusterMemberRetryTimeout, incusClient)
 	if err != nil {
-		return fmt.Errorf("Server removal failed after %v: %w", 1*time.Minute, err)
+		return fmt.Errorf("Server removal failed after %v: %w", s.removeServerDeleteClusterMemberRetryTimeout, err)
 	}
 
 	if force {
@@ -2168,7 +2187,7 @@ func (s *clusterService) deleteClusterMemberWithRetry(ctx context.Context, serve
 
 		select {
 		case <-ctx.Done():
-			return errors.Join(ctx.Err(), err)
+			return fmt.Errorf("Wait to retry deletion of cluster member: %w", errors.Join(ctx.Err(), err))
 
 		case <-time.After(s.removeServerDeleteClusterMemberRetryDelay):
 		}
