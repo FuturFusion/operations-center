@@ -119,6 +119,7 @@ runtime:
 
 system:
 
+- `system.acme_port`
 - `system.cache_repo`
 - `system.certificate_repo`
 - `system.system_service`

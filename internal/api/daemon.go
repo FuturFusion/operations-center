@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -88,7 +87,6 @@ import (
 	provisioningServer "github.com/FuturFusion/operations-center/internal/provisioning/server"
 	provisioningToken "github.com/FuturFusion/operations-center/internal/provisioning/token"
 	provisioningUpdate "github.com/FuturFusion/operations-center/internal/provisioning/update"
-	"github.com/FuturFusion/operations-center/internal/security/acme"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	authnmiddleware "github.com/FuturFusion/operations-center/internal/security/authn/middleware"
 	authnoidc "github.com/FuturFusion/operations-center/internal/security/authn/oidc"
@@ -107,6 +105,7 @@ import (
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 	internalTx "github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/system"
+	systemACME "github.com/FuturFusion/operations-center/internal/system/adapter/acme"
 	systemServiceMiddleware "github.com/FuturFusion/operations-center/internal/system/middleware"
 	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
 	systemRepoMiddleware "github.com/FuturFusion/operations-center/internal/system/repo/middleware"
@@ -802,7 +801,7 @@ func (d *Daemon) setupClusterMembershipService(ctx context.Context, localDB *clu
 	}
 
 	// The raft repos aren't wrapped with slog, they run every transaction of the daemon.
-	svc, err := clusteringSvc.NewClusterMembershipService(ctx, d.openACMERoot, d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
+	svc, err := clusteringSvc.NewClusterMembershipService(ctx, systemACME.New(d.openACMERoot), d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1483,14 +1482,8 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system
 			),
 			// Do not wrap with slog. This repo handles the private key of the server.
 			systemLocalfs.NewCertificate(d.varRoot, systemLocalfs.WithClustered(d.env.Clustered)),
-			func(
-				ctx context.Context,
-				cfg apisystem.SecurityACME,
-				current *x509.Certificate,
-				force bool,
-			) (*apisystem.CertificatePost, error) {
-				return acme.UpdateCertificate(ctx, d.openACMERoot, cfg, current, force)
-			},
+			// Do not wrap with slog. The port handles the private key of the server and provider credentials.
+			systemACME.New(d.openACMERoot),
 			system.WithClusterCertificateUpdater(func(ctx context.Context, certificatePEM string, keyPEM string) error {
 				return d.membershipSvc.UpdateClusterCertificate(ctx, certificatePEM, keyPEM)
 			}),
