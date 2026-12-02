@@ -70,8 +70,15 @@ type serverService struct {
 	// clustered reports whether this Operations Center is a cluster member.
 	clustered func() bool
 
+	bmcRecording provisioning.BMCRecordingRepo
+
 	deploymentControlLoopMu   sync.Mutex
 	deploymentControlLoopRuns map[string]*deploymentRun
+
+	// bmcRecordingSessions holds the open recordings by server name. A run only
+	// lives for a tick, so the sessions are kept here. Guarded by
+	// deploymentControlLoopMu.
+	bmcRecordingSessions map[string]bmcRecordingSession
 
 	httpClient *http.Client
 
@@ -240,6 +247,14 @@ func WithSecureBootMediaPort(media provisioning.SecureBootMediaPort, source prov
 	}
 }
 
+// WithBMCRecordingRepo enables the recording of the BMC exchanges of a
+// deployment.
+func WithBMCRecordingRepo(repo provisioning.BMCRecordingRepo) Option {
+	return func(s *serverService) {
+		s.bmcRecording = repo
+	}
+}
+
 func AddBMCServerClient(bmcAPIType api.BMCAPIType, client provisioning.BMCServerClientPort) Option {
 	return func(s *serverService) {
 		s.bmcServerClients[bmcAPIType] = client
@@ -328,6 +343,7 @@ func New(
 		httpClient:       &http.Client{},
 
 		deploymentControlLoopRuns: map[string]*deploymentRun{},
+		bmcRecordingSessions:      map[string]bmcRecordingSession{},
 
 		serverCertificate: serverCertificate,
 
@@ -1520,11 +1536,15 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server name cannot be empty")
 	}
 
+	var deployment *provisioning.ServerDeployment
+
 	err := transaction.Do(ctx, func(ctx context.Context) error {
 		server, err := s.repo.GetByName(ctx, name)
 		if err != nil {
 			return fmt.Errorf("Failed to get server for delete: %w", err)
 		}
+
+		deployment = server.StatusInternal.Deployment
 
 		if server.Cluster != nil {
 			return domain.NewErrorf(domain.ErrOperationNotPermitted, api.ErrorReasonServerIsClusterMember, "Server %q is a member of cluster %q and can not be deleted", name, *server.Cluster).
@@ -1543,6 +1563,8 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 	if err != nil {
 		return fmt.Errorf("Failed to delete server %q: %w", name, err)
 	}
+
+	s.deleteBMCRecordings(ctx, name, deployment)
 
 	return nil
 }
@@ -2285,6 +2307,8 @@ func (s *serverService) FactoryResetByName(ctx context.Context, name string, tok
 	if err != nil {
 		return fmt.Errorf("Factory reset failed to remove server from inventory: %w", err)
 	}
+
+	s.deleteBMCRecordings(ctx, name, server.StatusInternal.Deployment)
 
 	return nil
 }

@@ -2994,7 +2994,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 		repoDeleteByNameErr               error
 		trustedClientCertificates         []string
 
-		assertErr require.ErrorAssertionFunc
+		wantDeletedRecordings []string
+		assertErr             require.ErrorAssertionFunc
 	}{
 		{
 			name:    "success - without tokenID and without tokenSeedName",
@@ -3015,7 +3016,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 
-			assertErr: require.NoError,
+			wantDeletedRecordings: []string{"one"},
+			assertErr:             require.NoError,
 		},
 		{
 			name:             "success - with tokenID and tokenSeedName",
@@ -3029,7 +3031,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			tokenSvcGetTokenSeedByName:     &provisioning.TokenSeed{},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 
-			assertErr: require.NoError,
+			wantDeletedRecordings: []string{"one"},
+			assertErr:             require.NoError,
 		},
 		{
 			name:    "success - with trusted client certificates",
@@ -3048,13 +3051,15 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			trustedClientCertificates:      []string{testcert.ClientCertificate},
 
-			assertErr: require.NoError,
+			wantDeletedRecordings: []string{"one"},
+			assertErr:             require.NoError,
 		},
 		{
 			name:    "error - empty name",
 			argName: "",
 
-			assertErr: errassert.OperationNotPermittedError,
+			wantDeletedRecordings: nil,
+			assertErr:             errassert.OperationNotPermittedError,
 		},
 		{
 			name:    "error - repo.GetByName",
@@ -3065,7 +3070,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			},
 			repoGetByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - operations center",
@@ -3075,7 +3081,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 				Type: api.ServerTypeOperationsCenter,
 			},
 
-			assertErr: errassert.OperationNotPermittedError,
+			wantDeletedRecordings: nil,
+			assertErr:             errassert.OperationNotPermittedError,
 		},
 		{
 			name:    "error - incus clustered",
@@ -3086,6 +3093,7 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 				Type:    api.ServerTypeIncus,
 			},
 
+			wantDeletedRecordings: nil,
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				errassert.DomainError(domain.ErrOperationNotPermitted, api.ErrorReasonServerIsClusterMember)(tt, err, a...)
 				errassert.HintIs("Remove the server from the cluster first. This also factory resets the server.")(tt, err, a...)
@@ -3100,7 +3108,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			},
 			clientPingErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:             "error - tokenSvc.GetTokenSeedByName",
@@ -3113,7 +3122,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			},
 			tokenSvcGetTokenSeedByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - tokenSvc.Create",
@@ -3125,7 +3135,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			tokenSvcCreateErr:              boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - tokenSvc.GetTokenProviderConfig",
@@ -3136,7 +3147,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			},
 			tokenSvcGetTokenProviderConfigErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - client.SystemFactoryReset",
@@ -3148,7 +3160,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			clientSystemFactoryResetErr:    boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - repo.DeleteByName",
@@ -3160,7 +3173,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			repoDeleteByNameErr:            boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 	}
 
@@ -3220,13 +3234,28 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 				},
 			}
 
-			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{})
+			var deletedRecordings []string
+
+			bmcRecording := &repoMock.BMCRecordingRepoMock{
+				DeleteAllFunc: func(ctx context.Context, serverName string) error {
+					require.Len(t, repo.DeleteByNameCalls(), 1, "the server is deleted before its recordings")
+
+					deletedRecordings = append(deletedRecordings, serverName)
+
+					return nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{},
+				provisioningServer.WithBMCRecordingRepo(bmcRecording),
+			)
 
 			// Run test
 			err = serverSvc.FactoryResetByName(t.Context(), tc.argName, tc.argTokenID, tc.argTokenSeedName, false)
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Equal(t, tc.wantDeletedRecordings, deletedRecordings, "the recordings are only deleted with the server")
 		})
 	}
 }
