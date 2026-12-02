@@ -129,6 +129,7 @@ accepts fewer names than Incus:
   are not allowed together. Also, two members of the same cluster group must
   differ in more than special characters,
   for example `node1.example` and `node1_example` are not allowed together.
+- Every profile device must have a `type`.
 
 Operations Center rejects an application configuration that breaks one of these
 rules.

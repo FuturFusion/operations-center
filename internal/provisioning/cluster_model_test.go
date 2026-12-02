@@ -246,6 +246,60 @@ func TestCluster_ValidateCreate(t *testing.T) {
 
 			assertErr: errassert.ValidationErrorContains(`Invalid project name "a\"b"`),
 		},
+		{
+			name: "success - profile device with type",
+			cluster: provisioning.Cluster{
+				Name:          "one",
+				ServerNames:   []string{"server1", "server2"},
+				ConnectionURL: "http://one/",
+				ServerType:    api.ServerTypeIncus,
+				Channel:       "stable",
+				ApplicationSeedConfig: map[string]any{
+					"profiles": []any{map[string]any{
+						"name":    "default",
+						"devices": map[string]any{"root": map[string]any{"type": "disk", "path": "/", "pool": "local"}},
+					}},
+				},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "error - profile device without type",
+			cluster: provisioning.Cluster{
+				Name:          "one",
+				ServerNames:   []string{"server1", "server2"},
+				ConnectionURL: "http://one/",
+				ServerType:    api.ServerTypeIncus,
+				Channel:       "stable",
+				ApplicationSeedConfig: map[string]any{
+					"profiles": []any{map[string]any{
+						"name":    "default",
+						"devices": map[string]any{"root": map[string]any{"path": "/", "pool": "local"}},
+					}},
+				},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid device "root" in profile "default", type can not be empty`),
+		},
+		{
+			name: "error - profile devices with empty type, first device by name",
+			cluster: provisioning.Cluster{
+				Name:          "one",
+				ServerNames:   []string{"server1", "server2"},
+				ConnectionURL: "http://one/",
+				ServerType:    api.ServerTypeIncus,
+				Channel:       "stable",
+				ApplicationSeedConfig: map[string]any{
+					"profiles": []any{map[string]any{
+						"name":    "default",
+						"devices": map[string]any{"root": map[string]any{"type": ""}, "eth0": map[string]any{"type": ""}},
+					}},
+				},
+			},
+
+			assertErr: errassert.ValidationErrorContains(`Invalid device "eth0" in profile "default", type can not be empty`),
+		},
 	}
 
 	for _, tc := range tests {
