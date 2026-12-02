@@ -82,7 +82,7 @@ func TestDeleteUnknownFiles_missingDir(t *testing.T) {
 func TestDeleteStores(t *testing.T) {
 	dir := t.TempDir()
 
-	for _, name := range []string{"updates/a/file", "images/b/file", "artifacts/c/file", "database/global"} {
+	for _, name := range []string{"updates/a/file", "images/b/file", "artifacts/c/file", "bmc-recordings/d/file", "database/global"} {
 		filename := filepath.Join(dir, filepath.FromSlash(name))
 
 		err := os.MkdirAll(filepath.Dir(filename), 0o700)
@@ -98,6 +98,7 @@ func TestDeleteStores(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(dir, "updates", "a"))
 	require.NoDirExists(t, filepath.Join(dir, "images", "b"))
 	require.NoDirExists(t, filepath.Join(dir, "artifacts", "c"))
+	require.NoDirExists(t, filepath.Join(dir, "bmc-recordings", "d"))
 	require.FileExists(t, filepath.Join(dir, "database", "global"))
 }
 
