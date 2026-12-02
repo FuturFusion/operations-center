@@ -1,5 +1,5 @@
 {{- range $item := .IncusPreseed.ClusterGroups -}}
-resource "incus_cluster_group" "{{ tfString .Name }}" {
+resource "incus_cluster_group" "{{ .Name }}" {
   name        = "{{ tfString .Name }}"
   description = "{{ tfString .Description }}"
 
@@ -15,7 +15,7 @@ resource "incus_cluster_group" "{{ tfString .Name }}" {
 {{- $clusterGroupName := .Name }}
 {{- range .Members }}
 
-resource "incus_cluster_group_member" "{{ printf "%s_%s" $clusterGroupName . }}" {
+resource "incus_cluster_group_member" "{{ clusterGroupMemberLabel $clusterGroupName . }}" {
   cluster_group = incus_cluster_group.{{ $clusterGroupName }}.name
   member        = "{{ tfString . }}"
 }
@@ -29,7 +29,7 @@ resource "null_resource" "post_cluster_groups" {
     incus_cluster_group.{{ .Name }},
 {{- $clusterGroupName := .Name }}
 {{- range .Members }}
-    incus_cluster_group_member.{{ printf "%s_%s" $clusterGroupName . }},
+    incus_cluster_group_member.{{ clusterGroupMemberLabel $clusterGroupName . }},
 {{- end }}
 {{- end }}
   ]

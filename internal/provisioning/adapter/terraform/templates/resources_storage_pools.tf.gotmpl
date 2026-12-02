@@ -26,7 +26,7 @@ resource "incus_storage_pool" "{{ .Name }}_per_node" {
   depends_on = []
 }
 
-resource "incus_storage_pool" "{{ tfString .Name }}" {
+resource "incus_storage_pool" "{{ .Name }}" {
   name        = "{{ tfString .Name }}"
   driver      = "{{ tfString .Driver }}"
   description = "{{ tfString .Description }}"
