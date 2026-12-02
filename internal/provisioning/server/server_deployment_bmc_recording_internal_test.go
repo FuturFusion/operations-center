@@ -18,6 +18,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	repoMock "github.com/FuturFusion/operations-center/internal/provisioning/repo/mock"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
 	"github.com/FuturFusion/operations-center/internal/util/testing/retrytx"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -534,6 +535,65 @@ func TestServerService_settleBMCRecording_newDeployment(t *testing.T) {
 	}
 }
 
+func TestServerService_DeleteBMCRecording_interruptedStandaloneRecording(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	const id = "20261027T081500Z"
+
+	// Every read returns a new server, since the update fails.
+	newServer := func() *provisioning.Server {
+		return &provisioning.Server{
+			ID:   7,
+			Name: "one",
+			StatusInternal: provisioning.ServerStatusInternal{
+				Deployment: &provisioning.ServerDeployment{
+					State:        api.ServerDeploymentStateApplyBIOS,
+					BMCRecording: &provisioning.ServerDeploymentBMCRecording{ID: id},
+				},
+			},
+		}
+	}
+
+	serverRepo := &repoMock.ServerRepoMock{
+		GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+			return newServer(), nil
+		},
+		UpdateFunc: func(ctx context.Context, server provisioning.Server) error {
+			return boom.Error
+		},
+	}
+
+	repo := &repoMock.BMCRecordingRepoMock{
+		GetIDsFunc: func(ctx context.Context, serverID int64) ([]string, error) {
+			return []string{id}, nil
+		},
+		DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
+			return nil
+		},
+		OpenFunc: func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error) {
+			return &testBMCRecordingSession{}, nil
+		},
+	}
+
+	session := &testBMCRecordingSession{interrupted: true}
+
+	svc := New(serverRepo, nil, nil, nil, nil, nil, nil, tls.Certificate{}, WithBMCRecordingRepo(repo))
+	svc.bmcRecordingSessions[7] = bmcRecordingSession{id: id, session: session}
+
+	// Run test
+	svc.settleBMCRecording(t.Context(), slog.Default(), 7, "one")
+	err := svc.DeleteBMCRecording(t.Context(), "one", id)
+	svc.ensureBMCRecordingSession(t.Context(), slog.Default(), *newServer())
+
+	// Assert
+	errassert.OperationNotPermittedError(t, err, "the deployment still references the recording")
+	require.Empty(t, repo.DeleteByIDCalls(), "the recording is not deleted")
+	require.Empty(t, repo.OpenCalls(), "the next step does not open the recording again")
+	require.Equal(t, map[int64]bmcRecordingSession{7: {id: id, session: session}}, svc.bmcRecordingSessions, "the interrupted session is kept")
+	require.Nil(t, session.reasons, "the session is not closed before the recording is removed from the deployment")
+}
+
 func TestServerService_deleteBMCRecordings(t *testing.T) {
 	t.Parallel()
 
@@ -833,6 +893,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 		wantStatus api.BMCRecordingStatus
 		wantReason string
+		assertErr  require.ErrorAssertionFunc
 	}{
 		{
 			name:       "open recording of the deployment",
@@ -843,6 +904,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusRecording,
 			wantReason: "",
+			assertErr:  errassert.OperationNotPermittedError,
 		},
 		{
 			name:       "standalone recording is not opened again yet",
@@ -851,6 +913,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusRecording,
 			wantReason: "",
+			assertErr:  errassert.OperationNotPermittedError,
 		},
 		{
 			name:       "clustered recording without session",
@@ -860,6 +923,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
 			wantReason: provisioning.BMCRecordingReasonNotFinished,
+			assertErr:  require.NoError,
 		},
 		{
 			name:       "open recording that another member removed from the deployment",
@@ -870,6 +934,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
 			wantReason: provisioning.BMCRecordingReasonNotFinished,
+			assertErr:  require.NoError,
 		},
 		{
 			name:       "interrupted recording whose reason could not be stored",
@@ -880,6 +945,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
 			wantReason: provisioning.BMCRecordingReasonNotFinished,
+			assertErr:  require.NoError,
 		},
 		{
 			name:       "ended deployment without finalized recording",
@@ -888,6 +954,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
 			wantReason: provisioning.BMCRecordingReasonNotFinished,
+			assertErr:  require.NoError,
 		},
 		{
 			name:   "stored reason is kept",
@@ -895,6 +962,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
 			wantReason: provisioning.BMCRecordingReasonRestart,
+			assertErr:  require.NoError,
 		},
 		{
 			name:   "manifest without status",
@@ -902,6 +970,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusIncomplete,
 			wantReason: provisioning.BMCRecordingReasonNotFinished,
+			assertErr:  require.NoError,
 		},
 		{
 			name:       "complete recording of a failed deployment",
@@ -910,6 +979,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 
 			wantStatus: api.BMCRecordingStatusComplete,
 			wantReason: "",
+			assertErr:  require.NoError,
 		},
 	}
 
@@ -938,6 +1008,12 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 					archived = append(archived, manifest)
 					return http.NoBody, 0, nil
 				},
+				GetIDsFunc: func(ctx context.Context, serverID int64) ([]string, error) {
+					return []string{id}, nil
+				},
+				DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
+					return nil
+				},
 			}
 
 			svc := New(serverRepo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
@@ -951,6 +1027,7 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 			manifest, errGet := svc.GetBMCRecording(t.Context(), "one", id)
 			_, _, errRaw := svc.GetBMCRecordingArchive(t.Context(), "one", id, false)
 			_, _, errAnonymized := svc.GetBMCRecordingArchive(t.Context(), "one", id, true)
+			errDelete := svc.DeleteBMCRecording(t.Context(), "one", id)
 
 			// Assert
 			require.NoError(t, errGet)
@@ -962,6 +1039,8 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 			require.Len(t, archived, 2)
 			require.Equal(t, *manifest, archived[0], "the archive has the same status")
 			require.Equal(t, tc.wantStatus, archived[1].Status)
+
+			tc.assertErr(t, errDelete, "only a recording in progress can not be deleted")
 		})
 	}
 }

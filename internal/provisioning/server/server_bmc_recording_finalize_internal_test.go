@@ -10,6 +10,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	repoMock "github.com/FuturFusion/operations-center/internal/provisioning/repo/mock"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -138,4 +139,34 @@ func TestServerService_BMCRecordingStatusUntilFinalized(t *testing.T) {
 			require.Empty(t, svc.bmcRecordingSessions, "a finalized session is dropped")
 		})
 	}
+}
+
+func TestServerService_DeleteBMCRecordingUntilFinalized(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	svc, _, recordingRepo := newFinalizeTestService(t)
+
+	recordingRepo.GetIDsFunc = func(ctx context.Context, serverID int64) ([]string, error) {
+		return []string{finalizeTestRecordingID}, nil
+	}
+
+	recordingRepo.DeleteByIDFunc = func(ctx context.Context, serverID int64, id string) error {
+		return nil
+	}
+
+	// Run test
+	errBefore := svc.DeleteBMCRecording(t.Context(), "one", finalizeTestRecordingID)
+	deletesBefore := len(recordingRepo.DeleteByIDCalls())
+
+	svc.settleBMCRecording(t.Context(), slog.Default(), 7, "one")
+
+	errAfter := svc.DeleteBMCRecording(t.Context(), "one", finalizeTestRecordingID)
+	deletesAfter := len(recordingRepo.DeleteByIDCalls())
+
+	// Assert
+	errassert.OperationNotPermittedError(t, errBefore, "a recording can not be deleted before it is finalized")
+	require.Zero(t, deletesBefore)
+	require.NoError(t, errAfter)
+	require.Equal(t, 1, deletesAfter)
 }

@@ -290,7 +290,8 @@ func (c *cmdAdminBMCRecordingDelete) Command() *cobra.Command {
 	cmd.Use = "delete <server> <id>"
 	cmd.Short = "Delete a BMC recording"
 	cmd.Long = `Description:
-  Delete a BMC recording.
+  Delete a BMC recording. A recording that is still in progress can not be
+  deleted.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
