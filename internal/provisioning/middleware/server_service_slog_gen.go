@@ -1075,6 +1075,40 @@ func (_d ServerServiceWithSlog) GetAllWithFilter(ctx context.Context, filter pro
 	return _d._base.GetAllWithFilter(ctx, filter)
 }
 
+// GetAnonymizedBMCRecordingArchive implements provisioning.ServerService.
+func (_d ServerServiceWithSlog) GetAnonymizedBMCRecordingArchive(ctx context.Context, name string, id string) (readCloser io.ReadCloser, size int, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("name", name),
+			slog.String("id", id),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetAnonymizedBMCRecordingArchive")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("readCloser", readCloser),
+				slog.Int("size", size),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetAnonymizedBMCRecordingArchive returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetAnonymizedBMCRecordingArchive finished")
+		}
+	}()
+	return _d._base.GetAnonymizedBMCRecordingArchive(ctx, name, id)
+}
+
 // GetBMCRecording implements provisioning.ServerService.
 func (_d ServerServiceWithSlog) GetBMCRecording(ctx context.Context, name string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
@@ -1109,7 +1143,7 @@ func (_d ServerServiceWithSlog) GetBMCRecording(ctx context.Context, name string
 }
 
 // GetBMCRecordingArchive implements provisioning.ServerService.
-func (_d ServerServiceWithSlog) GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (readCloser io.ReadCloser, size int, err error) {
+func (_d ServerServiceWithSlog) GetBMCRecordingArchive(ctx context.Context, name string, id string) (readCloser io.ReadCloser, size int, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
@@ -1117,7 +1151,6 @@ func (_d ServerServiceWithSlog) GetBMCRecordingArchive(ctx context.Context, name
 			slog.Any("ctx", ctx),
 			slog.String("name", name),
 			slog.String("id", id),
-			slog.Bool("anonymize", anonymize),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetBMCRecordingArchive")
@@ -1140,7 +1173,7 @@ func (_d ServerServiceWithSlog) GetBMCRecordingArchive(ctx context.Context, name
 			log.DebugContext(ctx, "<= method GetBMCRecordingArchive finished")
 		}
 	}()
-	return _d._base.GetBMCRecordingArchive(ctx, name, id, anonymize)
+	return _d._base.GetBMCRecordingArchive(ctx, name, id)
 }
 
 // GetBMCRecordingFile implements provisioning.ServerService.
@@ -1178,6 +1211,39 @@ func (_d ServerServiceWithSlog) GetBMCRecordingFile(ctx context.Context, name st
 	return _d._base.GetBMCRecordingFile(ctx, name, id, filename)
 }
 
+// GetBMCRecordingMemberID implements provisioning.ServerService.
+func (_d ServerServiceWithSlog) GetBMCRecordingMemberID(ctx context.Context, name string, id string) (n int64, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("name", name),
+			slog.String("id", id),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetBMCRecordingMemberID")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Int64("n", n),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetBMCRecordingMemberID returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetBMCRecordingMemberID finished")
+		}
+	}()
+	return _d._base.GetBMCRecordingMemberID(ctx, name, id)
+}
+
 // GetBMCRecordings implements provisioning.ServerService.
 func (_d ServerServiceWithSlog) GetBMCRecordings(ctx context.Context, name string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
@@ -1208,6 +1274,38 @@ func (_d ServerServiceWithSlog) GetBMCRecordings(ctx context.Context, name strin
 		}
 	}()
 	return _d._base.GetBMCRecordings(ctx, name)
+}
+
+// GetBMCRecordingsFromAllMembers implements provisioning.ServerService.
+func (_d ServerServiceWithSlog) GetBMCRecordingsFromAllMembers(ctx context.Context, name string) (bMCRecordings *api.BMCRecordings, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("name", name),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetBMCRecordingsFromAllMembers")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("bMCRecordings", bMCRecordings),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetBMCRecordingsFromAllMembers returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetBMCRecordingsFromAllMembers finished")
+		}
+	}()
+	return _d._base.GetBMCRecordingsFromAllMembers(ctx, name)
 }
 
 // GetByName implements provisioning.ServerService.

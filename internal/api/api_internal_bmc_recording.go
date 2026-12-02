@@ -9,6 +9,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/util/response"
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 type internalBMCRecordingHandler struct {
@@ -24,17 +25,29 @@ func registerInternalBMCRecordingHandler(router Router, authorizer *authz.Author
 
 	canAdmin := assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanAdmin)
 
-	router.HandleFunc("GET /bmc-recordings/{server}", response.With(handler.recordingsGet, canAdmin, handler.onLeader))
-	router.HandleFunc("GET /bmc-recordings/{server}/{id}", response.With(handler.recordingGet, canAdmin, handler.onLeader))
-	router.HandleFunc("DELETE /bmc-recordings/{server}/{id}", response.With(handler.recordingDelete, canAdmin, handler.onLeader))
-	router.HandleFunc("GET /bmc-recordings/{server}/{id}/{filename}", response.With(handler.recordingFileGet, canAdmin, handler.onLeader))
+	router.HandleFunc("GET /bmc-recordings/{server}", response.With(handler.recordingsGet, canAdmin))
+	router.HandleFunc("GET /bmc-recordings/{server}/{id}", response.With(handler.recordingGet, canAdmin, handler.onMember))
+	router.HandleFunc("DELETE /bmc-recordings/{server}/{id}", response.With(handler.recordingDelete, canAdmin, handler.onMember))
+	router.HandleFunc("GET /bmc-recordings/{server}/{id}/{filename}", response.With(handler.recordingFileGet, canAdmin, handler.onMember))
 }
 
-// onLeader forwards the request to the leader. The leader runs the deployments
-// and stores their recordings.
-func (h *internalBMCRecordingHandler) onLeader(next response.HandlerFunc) response.HandlerFunc {
+// onMember forwards the request to the member that stores the recording. The
+// database does not know this member, so all members are asked.
+func (h *internalBMCRecordingHandler) onMember(next response.HandlerFunc) response.HandlerFunc {
 	return func(r *http.Request) response.Response {
-		resp := h.forward.toLeader(r)
+		if !h.forward.clustered() || h.forward.forwarded(r) {
+			return next(r)
+		}
+
+		name := r.PathValue("server")
+		id := r.PathValue("id")
+
+		memberID, err := h.service.GetBMCRecordingMemberID(r.Context(), name, id)
+		if err != nil {
+			return response.SmartError(fmt.Errorf("Failed to find BMC recording %q of server %q: %w", id, name, err))
+		}
+
+		resp := h.forward.toMember(r, memberID)
 		if resp != nil {
 			return resp
 		}
@@ -46,12 +59,43 @@ func (h *internalBMCRecordingHandler) onLeader(next response.HandlerFunc) respon
 func (h *internalBMCRecordingHandler) recordingsGet(r *http.Request) response.Response {
 	name := r.PathValue("server")
 
-	manifests, err := h.service.GetBMCRecordings(r.Context(), name)
+	local, err := parseBoolQuery(r, "local")
+	if err != nil {
+		return response.BadRequest(err)
+	}
+
+	// The other members ask for the local recordings only. Otherwise, the
+	// members would ask each other without end.
+	if local {
+		manifests, err := h.service.GetBMCRecordings(r.Context(), name)
+		if err != nil {
+			return response.SmartError(fmt.Errorf("Failed to get BMC recordings of server %q: %w", name, err))
+		}
+
+		return response.SyncResponse(true, api.BMCRecordings{Recordings: manifests, UnavailableMembers: []string{}})
+	}
+
+	recordings, err := h.service.GetBMCRecordingsFromAllMembers(r.Context(), name)
 	if err != nil {
 		return response.SmartError(fmt.Errorf("Failed to get BMC recordings of server %q: %w", name, err))
 	}
 
-	return response.SyncResponse(true, manifests)
+	return response.SyncResponse(true, recordings)
+}
+
+// parseBoolQuery returns the value of a boolean query parameter, false if it is not set.
+func parseBoolQuery(r *http.Request, name string) (bool, error) {
+	value := r.FormValue(name)
+	if value == "" {
+		return false, nil
+	}
+
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("Invalid value %q for query parameter %q: %w", value, name, err)
+	}
+
+	return parsed, nil
 }
 
 func (h *internalBMCRecordingHandler) recordingGet(r *http.Request) response.Response {
@@ -64,31 +108,26 @@ func (h *internalBMCRecordingHandler) recordingGet(r *http.Request) response.Res
 			return response.BadRequest(fmt.Errorf("Archive type %q not supported", archive))
 		}
 
-		anonymize := false
-
-		anonymizeValue := r.FormValue("anonymize")
-		if anonymizeValue != "" {
-			var err error
-
-			anonymize, err = strconv.ParseBool(anonymizeValue)
-			if err != nil {
-				return response.BadRequest(fmt.Errorf("Invalid value %q for query parameter %q: %w", anonymizeValue, "anonymize", err))
-			}
+		anonymize, err := parseBoolQuery(r, "anonymize")
+		if err != nil {
+			return response.BadRequest(err)
 		}
 
-		rc, size, err := h.service.GetBMCRecordingArchive(r.Context(), name, id, anonymize)
+		getArchive := h.service.GetBMCRecordingArchive
+		filenameServer := name
+		if anonymize {
+			getArchive = h.service.GetAnonymizedBMCRecordingArchive
+			// The filename matches the server name in the anonymized manifest.
+			filenameServer = provisioning.BMCRecordingServerPlaceholder
+		}
+
+		rc, size, err := getArchive(r.Context(), name, id)
 		if err != nil {
 			return response.SmartError(fmt.Errorf("Failed to get archive of BMC recording %q of server %q: %w", id, name, err))
 		}
 
 		headers := map[string]string{
 			"Content-Type": "application/zip",
-		}
-
-		// The filename matches the server name in the anonymized manifest.
-		filenameServer := name
-		if anonymize {
-			filenameServer = provisioning.BMCRecordingServerPlaceholder
 		}
 
 		// The zip is compressed already.

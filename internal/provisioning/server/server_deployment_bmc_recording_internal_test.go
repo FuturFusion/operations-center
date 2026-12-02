@@ -1019,14 +1019,17 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 			svc := New(serverRepo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
 				WithBMCRecordingRepo(repo),
 				WithClustered(func() bool { return tc.clustered }),
+				WithOperationsCenterMember(func(ctx context.Context) (*provisioning.OperationsCenterMember, error) {
+					return &provisioning.OperationsCenterMember{Name: "m1"}, nil
+				}),
 			)
 
 			maps.Copy(svc.bmcRecordingSessions, tc.sessions)
 
 			// Run test
 			manifest, errGet := svc.GetBMCRecording(t.Context(), "one", id)
-			_, _, errRaw := svc.GetBMCRecordingArchive(t.Context(), "one", id, false)
-			_, _, errAnonymized := svc.GetBMCRecordingArchive(t.Context(), "one", id, true)
+			_, _, errRaw := svc.GetBMCRecordingArchive(t.Context(), "one", id)
+			_, _, errAnonymized := svc.GetAnonymizedBMCRecordingArchive(t.Context(), "one", id)
 			errDelete := svc.DeleteBMCRecording(t.Context(), "one", id)
 
 			// Assert
@@ -1035,10 +1038,12 @@ func TestServerService_BMCRecordingStatus(t *testing.T) {
 			require.NoError(t, errAnonymized)
 			require.Equal(t, tc.wantStatus, manifest.Status)
 			require.Equal(t, tc.wantReason, manifest.IncompleteReason)
+			require.Equal(t, "m1", manifest.Member)
 
 			require.Len(t, archived, 2)
 			require.Equal(t, *manifest, archived[0], "the archive has the same status")
 			require.Equal(t, tc.wantStatus, archived[1].Status)
+			require.Empty(t, archived[1].Member, "an anonymized archive does not name the member")
 
 			tc.assertErr(t, errDelete, "only a recording in progress can not be deleted")
 		})

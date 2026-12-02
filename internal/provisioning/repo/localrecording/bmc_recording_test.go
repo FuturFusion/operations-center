@@ -585,9 +585,17 @@ func TestBMCRecording_GetAll(t *testing.T) {
 	unknown, errUnknown := repo.GetAll(t.Context(), serverID+1)
 
 	// Assert
-	require.Len(t, manifests, 2, "directories without a readable manifest are skipped")
-	require.Equal(t, "20261027T091500Z", manifests[0].RecordingID, "the newest recording comes first")
-	require.Equal(t, recordingID, manifests[1].RecordingID)
+	ids := make([]string, 0, len(manifests))
+	reasons := make([]string, 0, len(manifests))
+	for _, manifest := range manifests {
+		ids = append(ids, manifest.RecordingID)
+		reasons = append(reasons, manifest.IncompleteReason)
+	}
+
+	require.Equal(t, []string{"20261027T111500Z", "20261027T101500Z", "20261027T091500Z", recordingID}, ids, "the newest recording comes first")
+	require.Equal(t, []string{provisioning.BMCRecordingReasonUnreadable, provisioning.BMCRecordingReasonUnreadable, "", ""}, reasons, "an invalid or missing manifest is reported")
+	require.Equal(t, api.BMCRecordingStatusIncomplete, manifests[0].Status)
+	require.Equal(t, startedAt.Add(3*time.Hour), manifests[0].StartedAt, "the start is taken from the ID")
 	require.NoError(t, errUnknown)
 	require.Empty(t, unknown)
 }
@@ -723,7 +731,7 @@ func TestBMCRecording_GetArchive(t *testing.T) {
 			manifest, err := repo.GetByID(t.Context(), serverID, recordingID)
 			require.NoError(t, err)
 
-			manifest.IncompleteReason = "Only in the given manifest"
+			manifest.Member = "m1"
 			manifestContent, err := json.MarshalIndent(manifest, "", "  ")
 			require.NoError(t, err)
 

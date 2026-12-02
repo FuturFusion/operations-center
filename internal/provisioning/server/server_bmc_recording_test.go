@@ -12,6 +12,7 @@ import (
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	adapterMock "github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
 	repoMock "github.com/FuturFusion/operations-center/internal/provisioning/repo/mock"
 	provisioningServer "github.com/FuturFusion/operations-center/internal/provisioning/server"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
@@ -31,11 +32,11 @@ var bmcRecordingMethods = map[string]bmcRecordingMethod{
 		return svc.GetBMCRecording(ctx, name, id)
 	},
 	"GetBMCRecordingArchive": func(ctx context.Context, svc provisioning.ServerService, name string, id string) (any, error) {
-		rc, size, err := svc.GetBMCRecordingArchive(ctx, name, id, false)
+		rc, size, err := svc.GetBMCRecordingArchive(ctx, name, id)
 		return readBMCRecordingBody(rc, int64(size), err)
 	},
-	"GetBMCRecordingArchiveAnonymized": func(ctx context.Context, svc provisioning.ServerService, name string, id string) (any, error) {
-		rc, size, err := svc.GetBMCRecordingArchive(ctx, name, id, true)
+	"GetAnonymizedBMCRecordingArchive": func(ctx context.Context, svc provisioning.ServerService, name string, id string) (any, error) {
+		rc, size, err := svc.GetAnonymizedBMCRecordingArchive(ctx, name, id)
 		return readBMCRecordingBody(rc, int64(size), err)
 	},
 	"GetBMCRecordingFile": func(ctx context.Context, svc provisioning.ServerService, name string, id string) (any, error) {
@@ -106,9 +107,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			method:  "GetBMCRecordings",
 			nameArg: "one",
 
-			assertErr: require.NoError,
-			want:      []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete}},
-			wantCalls: 1,
+			assertErr:   require.NoError,
+			want:        []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete}},
+			wantCalls:   1,
+			wantRewrite: nil,
 		},
 		{
 			name:    "success - GetBMCRecording",
@@ -116,9 +118,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg: "one",
 			idArg:   testBMCRecordingID,
 
-			assertErr: require.NoError,
-			want:      &api.BMCRecordingManifest{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete},
-			wantCalls: 1,
+			assertErr:   require.NoError,
+			want:        &api.BMCRecordingManifest{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete},
+			wantCalls:   1,
+			wantRewrite: nil,
 		},
 		{
 			name:    "success - GetBMCRecordingArchive",
@@ -132,8 +135,8 @@ func TestServerService_BMCRecording(t *testing.T) {
 			wantRewrite: []*provisioning.BMCRecordingRewrite{nil},
 		},
 		{
-			name:    "success - GetBMCRecordingArchive anonymized",
-			method:  "GetBMCRecordingArchiveAnonymized",
+			name:    "success - GetAnonymizedBMCRecordingArchive",
+			method:  "GetAnonymizedBMCRecordingArchive",
 			nameArg: "one",
 			idArg:   testBMCRecordingID,
 
@@ -149,14 +152,16 @@ func TestServerService_BMCRecording(t *testing.T) {
 			},
 		},
 		{
-			name:         "error - GetBMCRecordingArchive anonymized without manifest",
-			method:       "GetBMCRecordingArchiveAnonymized",
+			name:         "error - GetAnonymizedBMCRecordingArchive without manifest",
+			method:       "GetAnonymizedBMCRecordingArchive",
 			nameArg:      "one",
 			idArg:        testBMCRecordingID,
 			recordingErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
-			wantCalls: 1,
+			assertErr:   boom.ErrorIs,
+			want:        nil,
+			wantCalls:   1,
+			wantRewrite: nil,
 		},
 		{
 			name:    "error - GetBMCRecordingArchive invalid ID",
@@ -164,7 +169,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg: "one",
 			idArg:   "..",
 
-			assertErr: errassert.ValidationError,
+			assertErr:   errassert.ValidationError,
+			want:        nil,
+			wantCalls:   0,
+			wantRewrite: nil,
 		},
 		{
 			name:    "success - GetBMCRecordingFile",
@@ -172,9 +180,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg: "one",
 			idArg:   testBMCRecordingID,
 
-			assertErr: require.NoError,
-			want:      map[string]any{"body": "manifest.json", "size": int64(13)},
-			wantCalls: 2,
+			assertErr:   require.NoError,
+			want:        map[string]any{"body": "manifest.json", "size": int64(13)},
+			wantCalls:   2,
+			wantRewrite: nil,
 		},
 		{
 			name:    "success - DeleteBMCRecording",
@@ -182,16 +191,20 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg: "one",
 			idArg:   testBMCRecordingID,
 
-			assertErr: require.NoError,
-			wantCalls: 1,
+			assertErr:   require.NoError,
+			want:        nil,
+			wantCalls:   1,
+			wantRewrite: nil,
 		},
 		{
 			name:    "error - name empty",
 			method:  "GetBMCRecordings",
 			nameArg: "",
 
-			assertErr: errassert.OperationNotPermittedError,
-			want:      []api.BMCRecordingManifest(nil),
+			assertErr:   errassert.OperationNotPermittedError,
+			want:        []api.BMCRecordingManifest(nil),
+			wantCalls:   0,
+			wantRewrite: nil,
 		},
 		{
 			name:             "error - unknown server",
@@ -199,8 +212,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg:          "one",
 			repoGetByNameErr: domain.ErrNotFound,
 
-			assertErr: errassert.NotFoundError,
-			want:      []api.BMCRecordingManifest(nil),
+			assertErr:   errassert.NotFoundError,
+			want:        []api.BMCRecordingManifest(nil),
+			wantCalls:   0,
+			wantRewrite: nil,
 		},
 		{
 			name:    "error - invalid ID",
@@ -208,7 +223,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg: "one",
 			idArg:   "../two",
 
-			assertErr: errassert.ValidationError,
+			assertErr:   errassert.ValidationError,
+			want:        nil,
+			wantCalls:   0,
+			wantRewrite: nil,
 		},
 		{
 			name:         "error - repository",
@@ -217,8 +235,10 @@ func TestServerService_BMCRecording(t *testing.T) {
 			idArg:        testBMCRecordingID,
 			recordingErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
-			wantCalls: 1,
+			assertErr:   boom.ErrorIs,
+			want:        nil,
+			wantCalls:   1,
+			wantRewrite: nil,
 		},
 	}
 
@@ -274,6 +294,172 @@ func TestServerService_BMCRecordingNotConfigured(t *testing.T) {
 
 			// Assert
 			errassert.OperationNotPermittedError(t, err, "recording is not available without repository")
+		})
+	}
+}
+
+func TestServerService_BMCRecordingMembers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		localID  = "20261027T081500Z"
+		remoteID = "20261027T091500Z"
+		otherID  = "20261027T101500Z"
+	)
+
+	remote := provisioning.BMCRecordingMember{MemberID: 2, MemberName: "m2", Recordings: []api.BMCRecordingManifest{{RecordingID: remoteID, Member: "m2"}}}
+	empty := provisioning.BMCRecordingMember{MemberID: 3, MemberName: "m3"}
+	unavailable := []provisioning.BMCRecordingMember{
+		{MemberID: 5, MemberName: "m5", Err: boom.Error},
+		{MemberID: 4, MemberName: "m4", Err: boom.Error},
+	}
+
+	tests := []struct {
+		name       string
+		clustered  bool
+		members    []provisioning.BMCRecordingMember
+		membersErr error
+		id         string
+
+		assertListErr   require.ErrorAssertionFunc
+		wantIDs         []string
+		wantUnavailable []string
+		assertFindErr   require.ErrorAssertionFunc
+		wantMemberID    int64
+	}{
+		{
+			name:      "recording on this member",
+			clustered: true,
+			members:   []provisioning.BMCRecordingMember{remote, empty},
+			id:        localID,
+
+			assertListErr:   require.NoError,
+			wantIDs:         []string{remoteID, localID},
+			wantUnavailable: []string{},
+			assertFindErr:   require.NoError,
+			wantMemberID:    1,
+		},
+		{
+			name:      "recording on another member while members are unavailable",
+			clustered: true,
+			members:   append([]provisioning.BMCRecordingMember{remote}, unavailable...),
+			id:        remoteID,
+
+			assertListErr:   require.NoError,
+			wantIDs:         []string{remoteID, localID},
+			wantUnavailable: []string{"m4", "m5"},
+			assertFindErr:   require.NoError,
+			wantMemberID:    2,
+		},
+		{
+			name:      "missing recording while members are unavailable",
+			clustered: true,
+			members:   append([]provisioning.BMCRecordingMember{remote}, unavailable...),
+			id:        otherID,
+
+			assertListErr:   require.NoError,
+			wantIDs:         []string{remoteID, localID},
+			wantUnavailable: []string{"m4", "m5"},
+			assertFindErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrUnavailable, a...)
+				require.ErrorContains(tt, err, "m4, m5", a...)
+			},
+			wantMemberID: 0,
+		},
+		{
+			name:      "missing recording on all members",
+			clustered: true,
+			members:   []provisioning.BMCRecordingMember{remote, empty},
+			id:        otherID,
+
+			assertListErr:   require.NoError,
+			wantIDs:         []string{remoteID, localID},
+			wantUnavailable: []string{},
+			assertFindErr:   errassert.NotFoundError,
+			wantMemberID:    0,
+		},
+		{
+			name:       "members are not known",
+			clustered:  true,
+			membersErr: boom.Error,
+			id:         remoteID,
+
+			assertListErr:   boom.ErrorIs,
+			wantIDs:         nil,
+			wantUnavailable: nil,
+			assertFindErr:   boom.ErrorIs,
+			wantMemberID:    0,
+		},
+		{
+			name:       "standalone does not ask other members",
+			clustered:  false,
+			membersErr: boom.Error,
+			id:         localID,
+
+			assertListErr:   require.NoError,
+			wantIDs:         []string{localID},
+			wantUnavailable: []string{},
+			assertFindErr:   require.NoError,
+			wantMemberID:    1,
+		},
+		{
+			name:      "invalid ID",
+			clustered: true,
+			id:        "..",
+
+			assertListErr:   require.NoError,
+			wantIDs:         []string{localID},
+			wantUnavailable: []string{},
+			assertFindErr:   errassert.ValidationError,
+			wantMemberID:    0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &provisioning.Server{ID: 7, Name: name}, nil
+				},
+			}
+
+			members := &adapterMock.BMCRecordingMemberPortMock{
+				LocalMemberIDFunc: func(ctx context.Context) (int64, error) {
+					return 1, nil
+				},
+				GetAllFromOthersFunc: func(ctx context.Context, serverName string) ([]provisioning.BMCRecordingMember, error) {
+					return tc.members, tc.membersErr
+				},
+			}
+
+			svc := provisioningServer.New(repo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
+				provisioningServer.WithBMCRecordingRepo(newBMCRecordingRepoMock(nil)),
+				provisioningServer.WithBMCRecordingMemberPort(members),
+				provisioningServer.WithClustered(func() bool { return tc.clustered }),
+			)
+
+			// Run test
+			recordings, errList := svc.GetBMCRecordingsFromAllMembers(t.Context(), "one")
+			memberID, errFind := svc.GetBMCRecordingMemberID(t.Context(), "one", tc.id)
+
+			// Assert
+			tc.assertListErr(t, errList)
+			tc.assertFindErr(t, errFind)
+			require.Equal(t, tc.wantMemberID, memberID)
+
+			var ids, unavailableMembers []string
+			if recordings != nil {
+				unavailableMembers = recordings.UnavailableMembers
+				for _, recording := range recordings.Recordings {
+					ids = append(ids, recording.RecordingID)
+				}
+			}
+
+			require.Equal(t, tc.wantIDs, ids, "the newest recording comes first")
+			require.Equal(t, tc.wantUnavailable, unavailableMembers)
 		})
 	}
 }

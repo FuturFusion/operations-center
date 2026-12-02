@@ -708,7 +708,17 @@ make a running recording incomplete:
 
 A standalone Operations Center continues the recording after a restart.
 
-The commands only reach the recordings on the current leader.
+The commands work through every member. The database does not know which member
+stores a recording, so the contacted member asks the others:
+
+* `list` returns the recordings on all members that can be reached. It reports
+  the other members as `unavailable_members`. A recording without a readable
+  manifest is listed as incomplete. It can only be deleted.
+* The other requests go to the member that stores the recording. They fail with
+  `503` if the recording is not found and a member could not be asked. They fail
+  with `404` only if all members were asked.
+
+All requests need the database, so they fail if the cluster has no quorum.
 
 Recordings do not prevent the removal of a member. Download them first. A normal
 removal deletes the files if the member can be reached. After a forced removal,
@@ -759,6 +769,7 @@ The fields of the manifest:
 | Field                                     | Content                                         |
 |-------------------------------------------|-------------------------------------------------|
 | `server`, `recording_id`                  | Identity of the recording                       |
+| `member`                                  | Cluster member that stores the recording        |
 | `status`, `incomplete_reason`             | Status and the reason if it is incomplete       |
 | `operations_center_version`               | Version that made the recording                 |
 | `started_at`                              | Start of the deployment                         |
@@ -820,6 +831,8 @@ Center replaces the identifying values with placeholders:
   `Revision` or `Microcode`, unless the key names an address. A hex sequence
   longer than an EUI-64 only stays as the value of a key like `Fingerprint`.
 
+The name of the cluster member is left out.
+
 A value is also found if it is JSON escaped or in a `base64` body. The same
 value always gets the same placeholder within one archive. Check the archive
 before it is published.
@@ -828,12 +841,13 @@ The commands use these internal routes. They can change at any time:
 
 | Route                                                    | Purpose                                         |
 |----------------------------------------------------------|-------------------------------------------------|
-| `GET /internal/bmc-recordings/{server}`                  | List of the manifests                           |
+| `GET /internal/bmc-recordings/{server}`                  | Manifests and members that could not be asked   |
 | `GET /internal/bmc-recordings/{server}/{id}`             | Manifest, the zip with `archive=zip`            |
 | `GET /internal/bmc-recordings/{server}/{id}/{filename}`  | One of the two files                            |
 | `DELETE /internal/bmc-recordings/{server}/{id}`          | Delete the recording, unless it is in progress  |
 
-The archive takes `anonymize=true`. All of the routes require the admin
+The archive takes `anonymize=true`. With `local=true`, the list only has the
+recordings on the contacted member. All of the routes require the admin
 permission.
 
 ### Caveats

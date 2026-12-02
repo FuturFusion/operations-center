@@ -481,6 +481,20 @@ func (_d ServerServiceWithMetrics) GetAllWithFilter(ctx context.Context, filter 
 	return _d.base.GetAllWithFilter(ctx, filter)
 }
 
+// GetAnonymizedBMCRecordingArchive implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetAnonymizedBMCRecordingArchive(ctx context.Context, name string, id string) (readCloser io.ReadCloser, size int, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetAnonymizedBMCRecordingArchive(ctx, name, id)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetAnonymizedBMCRecordingArchive", _since, err)
+	}()
+
+	return _d.base.GetAnonymizedBMCRecordingArchive(ctx, name, id)
+}
+
 // GetBMCRecording implements provisioning.ServerService.
 func (_d ServerServiceWithMetrics) GetBMCRecording(ctx context.Context, name string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
 	if !metricsComponentServerService.Enabled() {
@@ -496,9 +510,9 @@ func (_d ServerServiceWithMetrics) GetBMCRecording(ctx context.Context, name str
 }
 
 // GetBMCRecordingArchive implements provisioning.ServerService.
-func (_d ServerServiceWithMetrics) GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (readCloser io.ReadCloser, size int, err error) {
+func (_d ServerServiceWithMetrics) GetBMCRecordingArchive(ctx context.Context, name string, id string) (readCloser io.ReadCloser, size int, err error) {
 	if !metricsComponentServerService.Enabled() {
-		return _d.base.GetBMCRecordingArchive(ctx, name, id, anonymize)
+		return _d.base.GetBMCRecordingArchive(ctx, name, id)
 	}
 
 	_since := time.Now()
@@ -506,7 +520,7 @@ func (_d ServerServiceWithMetrics) GetBMCRecordingArchive(ctx context.Context, n
 		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecordingArchive", _since, err)
 	}()
 
-	return _d.base.GetBMCRecordingArchive(ctx, name, id, anonymize)
+	return _d.base.GetBMCRecordingArchive(ctx, name, id)
 }
 
 // GetBMCRecordingFile implements provisioning.ServerService.
@@ -523,6 +537,20 @@ func (_d ServerServiceWithMetrics) GetBMCRecordingFile(ctx context.Context, name
 	return _d.base.GetBMCRecordingFile(ctx, name, id, filename)
 }
 
+// GetBMCRecordingMemberID implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetBMCRecordingMemberID(ctx context.Context, name string, id string) (n int64, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetBMCRecordingMemberID(ctx, name, id)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecordingMemberID", _since, err)
+	}()
+
+	return _d.base.GetBMCRecordingMemberID(ctx, name, id)
+}
+
 // GetBMCRecordings implements provisioning.ServerService.
 func (_d ServerServiceWithMetrics) GetBMCRecordings(ctx context.Context, name string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
 	if !metricsComponentServerService.Enabled() {
@@ -535,6 +563,20 @@ func (_d ServerServiceWithMetrics) GetBMCRecordings(ctx context.Context, name st
 	}()
 
 	return _d.base.GetBMCRecordings(ctx, name)
+}
+
+// GetBMCRecordingsFromAllMembers implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) GetBMCRecordingsFromAllMembers(ctx context.Context, name string) (bMCRecordings *api.BMCRecordings, err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.GetBMCRecordingsFromAllMembers(ctx, name)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "GetBMCRecordingsFromAllMembers", _since, err)
+	}()
+
+	return _d.base.GetBMCRecordingsFromAllMembers(ctx, name)
 }
 
 // GetByName implements provisioning.ServerService.
