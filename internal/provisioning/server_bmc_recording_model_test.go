@@ -132,6 +132,104 @@ func TestValidateBMCRecordingID(t *testing.T) {
 	}
 }
 
+func TestValidateBMCRecordingManifest(t *testing.T) {
+	t.Parallel()
+
+	finishedAt := time.Date(2026, 10, 27, 8, 45, 0, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		manifest api.BMCRecordingManifest
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name:     "recording",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusRecording},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:     "complete",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusComplete, FinishedAt: finishedAt, FinalState: api.ServerDeploymentStateCompleted},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:     "incomplete",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusIncomplete, IncompleteReason: provisioning.BMCRecordingReasonWriteFailed},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:     "error - invalid ID",
+			manifest: api.BMCRecordingManifest{RecordingID: "..", Status: api.BMCRecordingStatusRecording},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - unknown status",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: "foo"},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - recording with a reason",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusRecording, IncompleteReason: provisioning.BMCRecordingReasonWriteFailed},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - recording with an end",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusRecording, FinishedAt: finishedAt},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - recording with a final state",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusRecording, FinalState: api.ServerDeploymentStateCompleted},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - complete with a reason",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusComplete, FinishedAt: finishedAt, IncompleteReason: provisioning.BMCRecordingReasonWriteFailed},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - complete without an end",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusComplete},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - incomplete without a reason",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusIncomplete},
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:     "error - incomplete with an end",
+			manifest: api.BMCRecordingManifest{RecordingID: "20261027T081500Z", Status: api.BMCRecordingStatusIncomplete, IncompleteReason: provisioning.BMCRecordingReasonWriteFailed, FinishedAt: finishedAt},
+
+			assertErr: errassert.ValidationError,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			err := provisioning.ValidateBMCRecordingManifest(tc.manifest)
+
+			// Assert
+			tc.assertErr(t, err)
+		})
+	}
+}
+
 type fakeBMCRecorder struct{}
 
 func (fakeBMCRecorder) Record(context.Context, api.BMCRecordingExchange) {}

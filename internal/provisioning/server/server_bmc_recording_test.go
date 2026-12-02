@@ -65,15 +65,15 @@ func readBMCRecordingBody(rc io.ReadCloser, size int64, err error) (any, error) 
 func newBMCRecordingRepoMock(err error) *repoMock.BMCRecordingRepoMock {
 	return &repoMock.BMCRecordingRepoMock{
 		GetAllFunc: func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
-			return []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID}}, err
+			return []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete}}, err
 		},
 		GetByIDFunc: func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
-			return &api.BMCRecordingManifest{Server: "one", RecordingID: id}, err
+			return &api.BMCRecordingManifest{Server: "one", RecordingID: id, Status: api.BMCRecordingStatusComplete}, err
 		},
-		GetArchiveFunc: func(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
+		GetArchiveFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
 			return io.NopCloser(strings.NewReader("zip")), 3, err
 		},
-		GetFileFunc: func(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error) {
+		GetFileFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error) {
 			return io.NopCloser(strings.NewReader(filename)), int64(len(filename)), err
 		},
 		DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
@@ -104,7 +104,7 @@ func TestServerService_BMCRecording(t *testing.T) {
 			nameArg: "one",
 
 			assertErr: require.NoError,
-			want:      []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID}},
+			want:      []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete}},
 			wantCalls: 1,
 		},
 		{
@@ -114,7 +114,7 @@ func TestServerService_BMCRecording(t *testing.T) {
 			idArg:   testBMCRecordingID,
 
 			assertErr: require.NoError,
-			want:      &api.BMCRecordingManifest{Server: "one", RecordingID: testBMCRecordingID},
+			want:      &api.BMCRecordingManifest{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete},
 			wantCalls: 1,
 		},
 		{
@@ -125,7 +125,7 @@ func TestServerService_BMCRecording(t *testing.T) {
 
 			assertErr:   require.NoError,
 			want:        map[string]any{"body": "zip", "size": int64(3)},
-			wantCalls:   1,
+			wantCalls:   2,
 			wantRewrite: []*provisioning.BMCRecordingRewrite{nil},
 		},
 		{
@@ -140,7 +140,7 @@ func TestServerService_BMCRecording(t *testing.T) {
 			wantRewrite: []*provisioning.BMCRecordingRewrite{
 				provisioning.NewBMCRecordingRewrite(
 					provisioning.Server{Name: "one"},
-					api.BMCRecordingManifest{Server: "one", RecordingID: testBMCRecordingID},
+					api.BMCRecordingManifest{Server: "one", RecordingID: testBMCRecordingID, Status: api.BMCRecordingStatusComplete},
 					config.GetNetwork().OperationsCenterAddress,
 				),
 			},
@@ -171,7 +171,7 @@ func TestServerService_BMCRecording(t *testing.T) {
 
 			assertErr: require.NoError,
 			want:      map[string]any{"body": "manifest.json", "size": int64(13)},
-			wantCalls: 1,
+			wantCalls: 2,
 		},
 		{
 			name:    "success - DeleteBMCRecording",
@@ -214,9 +214,8 @@ func TestServerService_BMCRecording(t *testing.T) {
 			idArg:        testBMCRecordingID,
 			recordingErr: boom.Error,
 
-			assertErr:   boom.ErrorIs,
-			wantCalls:   1,
-			wantRewrite: []*provisioning.BMCRecordingRewrite{nil},
+			assertErr: boom.ErrorIs,
+			wantCalls: 1,
 		},
 	}
 

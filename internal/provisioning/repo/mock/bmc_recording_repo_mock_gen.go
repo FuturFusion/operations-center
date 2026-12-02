@@ -32,13 +32,13 @@ var _ provisioning.BMCRecordingRepo = &BMCRecordingRepoMock{}
 //			GetAllFunc: func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
 //				panic("mock out the GetAll method")
 //			},
-//			GetArchiveFunc: func(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
+//			GetArchiveFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
 //				panic("mock out the GetArchive method")
 //			},
 //			GetByIDFunc: func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
 //				panic("mock out the GetByID method")
 //			},
-//			GetFileFunc: func(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error) {
+//			GetFileFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error) {
 //				panic("mock out the GetFile method")
 //			},
 //			OpenFunc: func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error) {
@@ -61,13 +61,13 @@ type BMCRecordingRepoMock struct {
 	GetAllFunc func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error)
 
 	// GetArchiveFunc mocks the GetArchive method.
-	GetArchiveFunc func(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error)
+	GetArchiveFunc func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error)
 
 	// GetByIDFunc mocks the GetByID method.
 	GetByIDFunc func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error)
 
 	// GetFileFunc mocks the GetFile method.
-	GetFileFunc func(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error)
+	GetFileFunc func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error)
 
 	// OpenFunc mocks the Open method.
 	OpenFunc func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error)
@@ -103,8 +103,8 @@ type BMCRecordingRepoMock struct {
 			Ctx context.Context
 			// ServerID is the serverID argument value.
 			ServerID int64
-			// ID is the id argument value.
-			ID string
+			// Manifest is the manifest argument value.
+			Manifest api.BMCRecordingManifest
 			// Rewrite is the rewrite argument value.
 			Rewrite *provisioning.BMCRecordingRewrite
 		}
@@ -123,8 +123,8 @@ type BMCRecordingRepoMock struct {
 			Ctx context.Context
 			// ServerID is the serverID argument value.
 			ServerID int64
-			// ID is the id argument value.
-			ID string
+			// Manifest is the manifest argument value.
+			Manifest api.BMCRecordingManifest
 			// Filename is the filename argument value.
 			Filename string
 		}
@@ -260,25 +260,25 @@ func (mock *BMCRecordingRepoMock) GetAllCalls() []struct {
 }
 
 // GetArchive calls GetArchiveFunc.
-func (mock *BMCRecordingRepoMock) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
+func (mock *BMCRecordingRepoMock) GetArchive(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
 	if mock.GetArchiveFunc == nil {
 		panic("BMCRecordingRepoMock.GetArchiveFunc: method is nil but BMCRecordingRepo.GetArchive was just called")
 	}
 	callInfo := struct {
 		Ctx      context.Context
 		ServerID int64
-		ID       string
+		Manifest api.BMCRecordingManifest
 		Rewrite  *provisioning.BMCRecordingRewrite
 	}{
 		Ctx:      ctx,
 		ServerID: serverID,
-		ID:       id,
+		Manifest: manifest,
 		Rewrite:  rewrite,
 	}
 	mock.lockGetArchive.Lock()
 	mock.calls.GetArchive = append(mock.calls.GetArchive, callInfo)
 	mock.lockGetArchive.Unlock()
-	return mock.GetArchiveFunc(ctx, serverID, id, rewrite)
+	return mock.GetArchiveFunc(ctx, serverID, manifest, rewrite)
 }
 
 // GetArchiveCalls gets all the calls that were made to GetArchive.
@@ -288,13 +288,13 @@ func (mock *BMCRecordingRepoMock) GetArchive(ctx context.Context, serverID int64
 func (mock *BMCRecordingRepoMock) GetArchiveCalls() []struct {
 	Ctx      context.Context
 	ServerID int64
-	ID       string
+	Manifest api.BMCRecordingManifest
 	Rewrite  *provisioning.BMCRecordingRewrite
 } {
 	var calls []struct {
 		Ctx      context.Context
 		ServerID int64
-		ID       string
+		Manifest api.BMCRecordingManifest
 		Rewrite  *provisioning.BMCRecordingRewrite
 	}
 	mock.lockGetArchive.RLock()
@@ -344,25 +344,25 @@ func (mock *BMCRecordingRepoMock) GetByIDCalls() []struct {
 }
 
 // GetFile calls GetFileFunc.
-func (mock *BMCRecordingRepoMock) GetFile(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error) {
+func (mock *BMCRecordingRepoMock) GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error) {
 	if mock.GetFileFunc == nil {
 		panic("BMCRecordingRepoMock.GetFileFunc: method is nil but BMCRecordingRepo.GetFile was just called")
 	}
 	callInfo := struct {
 		Ctx      context.Context
 		ServerID int64
-		ID       string
+		Manifest api.BMCRecordingManifest
 		Filename string
 	}{
 		Ctx:      ctx,
 		ServerID: serverID,
-		ID:       id,
+		Manifest: manifest,
 		Filename: filename,
 	}
 	mock.lockGetFile.Lock()
 	mock.calls.GetFile = append(mock.calls.GetFile, callInfo)
 	mock.lockGetFile.Unlock()
-	return mock.GetFileFunc(ctx, serverID, id, filename)
+	return mock.GetFileFunc(ctx, serverID, manifest, filename)
 }
 
 // GetFileCalls gets all the calls that were made to GetFile.
@@ -372,13 +372,13 @@ func (mock *BMCRecordingRepoMock) GetFile(ctx context.Context, serverID int64, i
 func (mock *BMCRecordingRepoMock) GetFileCalls() []struct {
 	Ctx      context.Context
 	ServerID int64
-	ID       string
+	Manifest api.BMCRecordingManifest
 	Filename string
 } {
 	var calls []struct {
 		Ctx      context.Context
 		ServerID int64
-		ID       string
+		Manifest api.BMCRecordingManifest
 		Filename string
 	}
 	mock.lockGetFile.RLock()

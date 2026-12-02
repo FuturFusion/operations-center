@@ -49,6 +49,7 @@ func assertBMCRecording(t *testing.T, name string, profile redfishProfile, endpo
 	require.Len(t, manifests, 1, "expect exactly one recording of the deployment")
 
 	listed := manifests[0]
+	require.Equal(t, api.BMCRecordingStatusComplete, listed.Status, "expect the recording to be complete, reason: %s", listed.IncompleteReason)
 	require.Equal(t, api.ServerDeploymentStateCompleted, listed.FinalState, "expect the recording to be finalized with the outcome of the deployment")
 	require.Positive(t, listed.Exchanges, "expect BMC exchanges to be recorded")
 
@@ -65,6 +66,7 @@ func assertBMCRecording(t *testing.T, name string, profile redfishProfile, endpo
 	err = json.Unmarshal(manifestContent, &manifest)
 	require.NoError(t, err, "expect the manifest to be valid JSON")
 	require.Equal(t, api.BMCRecordingFormatVersion, manifest.FormatVersion)
+	require.Equal(t, api.BMCRecordingStatusComplete, manifest.Status)
 	require.Equal(t, api.ServerDeploymentStateCompleted, manifest.FinalState)
 	require.Equal(t, "server01", manifest.Server, "expect the server name to be anonymized")
 	require.Equal(t, listed.Exchanges, manifest.Exchanges, "expect the export to hold every recorded exchange")

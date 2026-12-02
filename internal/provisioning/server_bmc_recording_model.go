@@ -18,6 +18,16 @@ import (
 
 const bmcRecordingIDLayout = "20060102T150405Z"
 
+// Reasons for an incomplete recording. They are part of an anonymized archive,
+// so they must not hold any details.
+const (
+	BMCRecordingReasonWriteFailed   = "An exchange could not be stored"
+	BMCRecordingReasonDamaged       = "The stored exchanges were damaged"
+	BMCRecordingReasonNotContinued  = "The deployment was continued without the recording"
+	BMCRecordingReasonServerDeleted = "The server was deleted"
+	BMCRecordingReasonNotFinished   = "The recording ended before the end of the deployment was stored"
+)
+
 // BMCRecorder receives the HTTP exchanges with a BMC.
 type BMCRecorder interface {
 	// Record stores one exchange. The recorder assigns the sequence number.
@@ -65,6 +75,39 @@ func ValidateBMCRecordingID(id string) error {
 	ts, err := time.Parse(bmcRecordingIDLayout, id)
 	if err != nil || ts.Format(bmcRecordingIDLayout) != id {
 		return domain.NewValidationErrf("Invalid BMC recording ID %q", id)
+	}
+
+	return nil
+}
+
+// ValidateBMCRecordingManifest rejects a manifest whose fields do not match
+// its status.
+func ValidateBMCRecordingManifest(manifest api.BMCRecordingManifest) error {
+	err := ValidateBMCRecordingID(manifest.RecordingID)
+	if err != nil {
+		return err
+	}
+
+	hasEnd := !manifest.FinishedAt.IsZero() || manifest.FinalState != ""
+
+	switch manifest.Status {
+	case api.BMCRecordingStatusRecording:
+		if manifest.IncompleteReason != "" || hasEnd {
+			return domain.NewValidationErrf("BMC recording %q in progress has a reason or an end", manifest.RecordingID)
+		}
+
+	case api.BMCRecordingStatusComplete:
+		if manifest.IncompleteReason != "" || manifest.FinishedAt.IsZero() {
+			return domain.NewValidationErrf("Complete BMC recording %q has a reason or no end", manifest.RecordingID)
+		}
+
+	case api.BMCRecordingStatusIncomplete:
+		if manifest.IncompleteReason == "" || hasEnd {
+			return domain.NewValidationErrf("Incomplete BMC recording %q has no reason or an end", manifest.RecordingID)
+		}
+
+	default:
+		return domain.NewValidationErrf("Invalid status %q of BMC recording %q", manifest.Status, manifest.RecordingID)
 	}
 
 	return nil

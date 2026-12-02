@@ -43,36 +43,72 @@ func (s *serverService) dropBMCRecordingSession(serverID int64) (bmcRecordingSes
 	return session, ok
 }
 
+func (s *serverService) isClustered() bool {
+	return s.clustered != nil && s.clustered()
+}
+
+// openBMCRecordingSession opens the recording of the deployment. The caller
+// holds the run of the server.
+func (s *serverService) openBMCRecordingSession(ctx context.Context, server provisioning.Server) error {
+	s.interruptBMCRecordingSession(ctx, server.ID, provisioning.BMCRecordingReasonNotContinued)
+
+	session, err := s.bmcRecording.Open(ctx, server, *server.StatusInternal.Deployment)
+	if err != nil {
+		return err
+	}
+
+	s.storeBMCRecordingSession(server.ID, bmcRecordingSession{
+		id:      server.StatusInternal.Deployment.BMCRecording.ID,
+		session: session,
+	})
+
+	return nil
+}
+
 // ensureBMCRecordingSession opens the recording of the deployment if it is not
-// open yet. This also reopens it after a restart of the daemon. A failure is
-// only logged, since a recording must never fail a deployment. The next step
-// tries again.
+// open yet. This also reopens it after a restart of the daemon. If this fails,
+// the recording is removed from the deployment before the step. So a later step
+// does not continue a recording with a gap.
 func (s *serverService) ensureBMCRecordingSession(ctx context.Context, log *slog.Logger, server provisioning.Server) {
 	if s.bmcRecording == nil {
 		return
 	}
 
-	id := server.StatusInternal.Deployment.BMCRecording.ID
+	deployment := server.StatusInternal.Deployment
 
-	existing, ok := s.lookupBMCRecordingSession(server.ID)
-	if ok && existing.id == id {
+	entry, ok := s.lookupBMCRecordingSession(server.ID)
+	if ok && (deployment.BMCRecording == nil || deployment.BMCRecording.ID != entry.id) {
+		s.interruptBMCRecordingSession(ctx, server.ID, provisioning.BMCRecordingReasonNotContinued)
+
+		ok = false
+	}
+
+	if ok || deployment.BMCRecording == nil {
 		return
 	}
 
-	if ok {
-		log.WarnContext(ctx, "Closing BMC recording of an earlier deployment", slog.String("recording_id", existing.id))
-		s.closeBMCRecordingSession(ctx, log, server.ID, existing, provisioning.ServerDeployment{})
+	id := deployment.BMCRecording.ID
+
+	err := s.openBMCRecordingSession(ctx, server)
+	if err == nil {
+		return
 	}
 
-	session, err := s.bmcRecording.Open(ctx, server, *server.StatusInternal.Deployment)
+	log.ErrorContext(ctx, "Failed to open BMC recording", slog.String("recording_id", id), logger.Err(err))
+	log.WarnContext(ctx, "Continuing the deployment without its BMC recording", slog.String("recording_id", id))
+
+	err = s.removeBMCRecordingFromDeployment(ctx, server.Name, id)
 	if err != nil {
-		log.ErrorContext(ctx, "Failed to open BMC recording", slog.String("recording_id", id), logger.Err(err))
-		return
+		log.ErrorContext(ctx, "Failed to remove BMC recording from the deployment", slog.String("recording_id", id), logger.Err(err))
 	}
+}
 
-	s.storeBMCRecordingSession(server.ID, bmcRecordingSession{
-		id:      id,
-		session: session,
+func (s *serverService) removeBMCRecordingFromDeployment(ctx context.Context, name string, id string) error {
+	return s.updateDeployment(ctx, name, func(deployment *provisioning.ServerDeployment) {
+		// A new deployment can have started in the meantime.
+		if deployment.BMCRecording != nil && deployment.BMCRecording.ID == id {
+			deployment.BMCRecording = nil
+		}
 	})
 }
 
@@ -100,8 +136,21 @@ func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger
 
 	deployment := server.StatusInternal.Deployment
 	if deployment == nil || deployment.BMCRecording == nil || deployment.BMCRecording.ID != entry.id {
-		log.WarnContext(ctx, "Closing BMC recording of an earlier deployment", slog.String("recording_id", entry.id))
-		s.closeBMCRecordingSession(ctx, log, serverID, entry, provisioning.ServerDeployment{})
+		s.interruptBMCRecordingSession(ctx, serverID, provisioning.BMCRecordingReasonNotContinued)
+
+		return
+	}
+
+	if entry.session.Interrupted() {
+		// Keep the session until this succeeds. Otherwise, a later step can open
+		// the recording again and hide the gap.
+		err = s.removeBMCRecordingFromDeployment(ctx, name, entry.id)
+		if err != nil {
+			log.ErrorContext(ctx, "Failed to remove BMC recording from the deployment", slog.String("recording_id", entry.id), logger.Err(err))
+			return
+		}
+
+		s.interruptBMCRecordingSession(ctx, serverID, provisioning.BMCRecordingReasonWriteFailed)
 
 		return
 	}
@@ -134,39 +183,41 @@ func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger
 		return
 	}
 
-	s.closeBMCRecordingSession(ctx, log, serverID, entry, *deployment)
-}
-
-// closeBMCRecordingSession finalizes the session and forgets it. A zero
-// deployment keeps the outcome that is stored in the recording.
-func (s *serverService) closeBMCRecordingSession(ctx context.Context, log *slog.Logger, serverID int64, entry bmcRecordingSession, deployment provisioning.ServerDeployment) {
-	s.dropBMCRecordingSession(serverID)
-
-	err := entry.session.Finalize(ctx, deployment)
+	// Drop the session last. Without it, the recording looks incomplete until
+	// the manifest is written.
+	err = entry.session.Finalize(ctx, *deployment)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to finalize BMC recording", slog.String("recording_id", entry.id), logger.Err(err))
 	}
+
+	s.dropBMCRecordingSession(serverID)
 }
 
-// deleteBMCRecordings removes the recordings of a deleted server. A failure is
-// only logged, since the server is gone already.
+// interruptBMCRecordingSession closes the open recording of the server as
+// incomplete, if there is one. A failure is only logged. A recording without a
+// stored reason is also reported as incomplete.
+func (s *serverService) interruptBMCRecordingSession(ctx context.Context, serverID int64, reason string) {
+	entry, ok := s.dropBMCRecordingSession(serverID)
+	if !ok {
+		return
+	}
+
+	slog.WarnContext(ctx, "BMC recording is incomplete", slog.Int64("server_id", serverID), slog.String("recording_id", entry.id), slog.String("reason", reason))
+
+	err := entry.session.Interrupt(ctx, reason)
+	if err != nil {
+		slog.ErrorContext(ctx, "Failed to mark BMC recording as incomplete", slog.Int64("server_id", serverID), slog.String("recording_id", entry.id), logger.Err(err))
+	}
+}
+
+// deleteBMCRecordings removes the recordings of a deleted server on this
+// member. A failure is only logged, since the server is gone already.
 func (s *serverService) deleteBMCRecordings(ctx context.Context, server provisioning.Server) {
 	if s.bmcRecording == nil {
 		return
 	}
 
-	entry, ok := s.dropBMCRecordingSession(server.ID)
-	if ok {
-		finalDeployment := provisioning.ServerDeployment{}
-		if server.StatusInternal.Deployment != nil {
-			finalDeployment = *server.StatusInternal.Deployment
-		}
-
-		err := entry.session.Finalize(ctx, finalDeployment)
-		if err != nil {
-			slog.ErrorContext(ctx, "Failed to finalize BMC recording", slog.String("name", server.Name), slog.String("recording_id", entry.id), logger.Err(err))
-		}
-	}
+	s.interruptBMCRecordingSession(ctx, server.ID, provisioning.BMCRecordingReasonServerDeleted)
 
 	err := s.bmcRecording.DeleteAll(ctx, server.ID)
 	if err != nil {

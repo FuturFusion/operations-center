@@ -73,9 +73,9 @@ func (_d BMCRecordingRepoWithMetrics) GetAll(ctx context.Context, serverID int64
 }
 
 // GetArchive implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
+func (_d BMCRecordingRepoWithMetrics) GetArchive(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.GetArchive(ctx, serverID, id, rewrite)
+		return _d.base.GetArchive(ctx, serverID, manifest, rewrite)
 	}
 
 	_since := time.Now()
@@ -83,7 +83,7 @@ func (_d BMCRecordingRepoWithMetrics) GetArchive(ctx context.Context, serverID i
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetArchive", _since, err)
 	}()
 
-	return _d.base.GetArchive(ctx, serverID, id, rewrite)
+	return _d.base.GetArchive(ctx, serverID, manifest, rewrite)
 }
 
 // GetByID implements provisioning.BMCRecordingRepo.
@@ -101,9 +101,9 @@ func (_d BMCRecordingRepoWithMetrics) GetByID(ctx context.Context, serverID int6
 }
 
 // GetFile implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverID int64, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (readCloser io.ReadCloser, size int64, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {
-		return _d.base.GetFile(ctx, serverID, id, filename)
+		return _d.base.GetFile(ctx, serverID, manifest, filename)
 	}
 
 	_since := time.Now()
@@ -111,7 +111,7 @@ func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverID int6
 		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetFile", _since, err)
 	}()
 
-	return _d.base.GetFile(ctx, serverID, id, filename)
+	return _d.base.GetFile(ctx, serverID, manifest, filename)
 }
 
 // Open implements provisioning.BMCRecordingRepo.
