@@ -63,14 +63,12 @@ func (f forwarder) toLeader(r *http.Request) response.Response {
 		return nil
 	}
 
-	leaderAddress, err := f.membership.LeaderAddress(r.Context())
+	address, err := leaderAddress(r.Context(), f.membership)
 	if err != nil {
-		return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "The cluster leader is not known").
-			WithHintf("Retry the request once the cluster has elected a leader.").
-			WithCause(err))
+		return response.SmartError(err)
 	}
 
-	if leaderAddress == config.GetLocalNetwork().ClusterAddress {
+	if address == config.GetLocalNetwork().ClusterAddress {
 		return nil
 	}
 
@@ -84,7 +82,7 @@ func (f forwarder) toLeader(r *http.Request) response.Response {
 	r.Header.Del(headerForwardedToMember)
 	r.Header.Set(headerForwardedToLeader, "1")
 
-	c, err := f.client(r, memberfiles.Member{Address: leaderAddress})
+	c, err := f.client(r, memberfiles.Member{Address: address})
 	if err != nil {
 		return response.SmartError(err)
 	}
@@ -92,7 +90,7 @@ func (f forwarder) toLeader(r *http.Request) response.Response {
 	return &forwardedToMemberResponse{
 		Response: response.ForwardedResponse(c, r),
 		unavailable: func(err error) error {
-			return domain.NewErrorf(domain.ErrUnavailable, "", "The cluster leader %q is unreachable", leaderAddress).
+			return domain.NewErrorf(domain.ErrUnavailable, "", "The cluster leader %q is unreachable", address).
 				WithHintf("Retry the request once the cluster has elected a new leader.").
 				WithCause(err)
 		},
