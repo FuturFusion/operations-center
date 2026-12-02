@@ -76,6 +76,9 @@ func newBMCRecordingRepoMock(err error) *repoMock.BMCRecordingRepoMock {
 		GetFileFunc: func(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (io.ReadCloser, int64, error) {
 			return io.NopCloser(strings.NewReader(filename)), int64(len(filename)), err
 		},
+		GetIDsFunc: func(ctx context.Context, serverID int64) ([]string, error) {
+			return []string{testBMCRecordingID}, nil
+		},
 		DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
 			return err
 		},
@@ -273,4 +276,28 @@ func TestServerService_BMCRecordingNotConfigured(t *testing.T) {
 			errassert.OperationNotPermittedError(t, err, "recording is not available without repository")
 		})
 	}
+}
+
+func TestServerService_DeleteBMCRecordingNotFound(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo := &repoMock.ServerRepoMock{
+		GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+			return &provisioning.Server{ID: 7, Name: name}, nil
+		},
+	}
+
+	recordings := newBMCRecordingRepoMock(nil)
+
+	svc := provisioningServer.New(repo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
+		provisioningServer.WithBMCRecordingRepo(recordings),
+	)
+
+	// Run test
+	err := svc.DeleteBMCRecording(t.Context(), "one", "20261027T091500Z")
+
+	// Assert
+	errassert.NotFoundError(t, err)
+	require.Empty(t, recordings.DeleteByIDCalls())
 }

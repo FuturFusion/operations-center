@@ -831,7 +831,7 @@ The commands use these internal routes. They can change at any time:
 | `GET /internal/bmc-recordings/{server}`                  | List of the manifests                           |
 | `GET /internal/bmc-recordings/{server}/{id}`             | Manifest, the zip with `archive=zip`            |
 | `GET /internal/bmc-recordings/{server}/{id}/{filename}`  | One of the two files                            |
-| `DELETE /internal/bmc-recordings/{server}/{id}`          | Delete the recording                            |
+| `DELETE /internal/bmc-recordings/{server}/{id}`          | Delete the recording, unless it is in progress  |
 
 The archive takes `anonymize=true`. All of the routes require the admin
 permission.

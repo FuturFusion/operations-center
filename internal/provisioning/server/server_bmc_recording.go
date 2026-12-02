@@ -70,7 +70,39 @@ func (s *serverService) DeleteBMCRecording(ctx context.Context, name string, id 
 		return err
 	}
 
+	ids, err := s.bmcRecording.GetIDs(ctx, server.ID)
+	if err != nil {
+		return err
+	}
+
+	if !slices.Contains(ids, id) {
+		return domain.NewErrorf(domain.ErrNotFound, "", "BMC recording %q of server %q not found", id, name)
+	}
+
+	if s.isActiveBMCRecording(*server, id) || s.isStandaloneDeploymentBMCRecording(*server, id) {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "BMC recording %q of server %q is still in progress", id, name).
+			WithHintf("Wait for the deployment to finish or cancel it first.")
+	}
+
+	entry, ok := s.lookupBMCRecordingSession(server.ID)
+	if ok && entry.id == id {
+		s.interruptBMCRecordingSession(ctx, server.ID, provisioning.BMCRecordingReasonNotContinued)
+	}
+
 	return s.bmcRecording.DeleteByID(ctx, server.ID, id)
+}
+
+// isStandaloneDeploymentBMCRecording reports if the active deployment of a
+// standalone Operations Center still references the recording. This is also
+// true for an interrupted session. A delete drops that session. The next step
+// then opens the recording again and hides the gap.
+func (s *serverService) isStandaloneDeploymentBMCRecording(server provisioning.Server, id string) bool {
+	deployment := server.StatusInternal.Deployment
+	if s.isClustered() || deployment == nil || !deployment.IsActive() || deployment.BMCRecording == nil {
+		return false
+	}
+
+	return deployment.BMCRecording.ID == id
 }
 
 // PruneBMCRecordings removes the expired recordings and the recordings of
