@@ -1,6 +1,7 @@
 package cmds
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,10 @@ import (
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/util/iox"
 	"github.com/FuturFusion/operations-center/internal/util/render"
+	"github.com/FuturFusion/operations-center/shared/api"
 )
+
+const bmcRecordingIncompleteNote = `Note: An incomplete BMC recording can not be completed. To get a complete recording, deploy the server again with "server deploy --record-bmc".`
 
 type cmdAdminBMCRecording struct {
 	ocClient *client.OperationsCenterClient
@@ -34,6 +38,20 @@ func (c *cmdAdminBMCRecording) Command() *cobra.Command {
 
   A recording is made for a deployment started with "server deploy --record-bmc".
   The commands are internal and can change at any time.
+
+  Limitations:
+  - A recording is stored on one cluster member only, which is the leader at
+    the start of the deployment. The commands work through every member, but
+    the member that stores the recording must be reachable.
+  - In a cluster, a leader change or a restart of the leader makes a running
+    recording incomplete. The deployment continues without it. A restart of
+    the background tasks of the leader has the same effect. Deploy the server
+    again to get a complete recording. Also do this if no recording is listed.
+  - Incomplete recordings are removed 1 day and complete ones 7 days after
+    their start. Each member keeps at most 5 recordings per server.
+  - Recordings are not moved to other members. Download them before you remove
+    a member from the cluster. If the removal is forced or the member can not
+    be reached, the recordings stay on the disk of the removed member.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -95,6 +113,7 @@ func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error 
 	}
 
 	manifests := recordings.Recordings
+	incomplete := false
 
 	header := []string{"ID", "Started", "Finished", "Final State", "Status", "Reason", "Member", "Exchanges", "Bytes"}
 	data := make([][]string, 0, len(manifests))
@@ -104,6 +123,8 @@ func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error 
 		if !manifest.FinishedAt.IsZero() {
 			finished = manifest.FinishedAt.Truncate(time.Second).String()
 		}
+
+		incomplete = incomplete || manifest.Status == api.BMCRecordingStatusIncomplete
 
 		data = append(data, []string{
 			manifest.RecordingID,
@@ -125,6 +146,10 @@ func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error 
 
 	if len(recordings.UnavailableMembers) > 0 {
 		cmd.PrintErrf("Warning: These cluster members could not be asked, so recordings can be missing: %s\n", strings.Join(recordings.UnavailableMembers, ", "))
+	}
+
+	if incomplete {
+		cmd.PrintErrln(bmcRecordingIncompleteNote)
 	}
 
 	return nil
@@ -170,6 +195,10 @@ func (c *cmdAdminBMCRecordingShow) run(cmd *cobra.Command, args []string) error 
 	manifest, err := c.ocClient.GetServerBMCRecording(cmd.Context(), args[0], args[1])
 	if err != nil {
 		return err
+	}
+
+	if manifest.Status == api.BMCRecordingStatusIncomplete {
+		cmd.PrintErrln(bmcRecordingIncompleteNote)
 	}
 
 	if c.flagFormat == "json" {
@@ -284,7 +313,38 @@ func (c *cmdAdminBMCRecordingDownload) run(cmd *cobra.Command, args []string) er
 
 	progress.Done(fmt.Sprintf("Successfully written %s to %q", units.GetByteSizeString(size, 2), targetFilename))
 
+	if bmcRecordingArchiveStatus(targetFilename) == api.BMCRecordingStatusIncomplete {
+		cmd.PrintErrln(bmcRecordingIncompleteNote)
+	}
+
 	return nil
+}
+
+// bmcRecordingArchiveStatus returns the status from the manifest in the
+// archive, empty if it can not be read. The status is only used for a note.
+func bmcRecordingArchiveStatus(filename string) api.BMCRecordingStatus {
+	archive, err := zip.OpenReader(filename)
+	if err != nil {
+		return ""
+	}
+
+	defer func() { _ = archive.Close() }()
+
+	f, err := archive.Open("manifest.json")
+	if err != nil {
+		return ""
+	}
+
+	defer func() { _ = f.Close() }()
+
+	var manifest api.BMCRecordingManifest
+
+	err = json.NewDecoder(f).Decode(&manifest)
+	if err != nil {
+		return ""
+	}
+
+	return manifest.Status
 }
 
 func (c *cmdAdminBMCRecordingDownload) targetFilename(name string, id string) string {

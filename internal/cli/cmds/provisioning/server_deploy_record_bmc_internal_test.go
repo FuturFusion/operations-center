@@ -1,6 +1,7 @@
 package provisioning
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -34,18 +35,21 @@ func TestServerDeployRecordBMCRequest(t *testing.T) {
 		args []string
 
 		wantQuery url.Values
+		wantNotes string
 	}{
 		{
 			name: "with flag",
 			args: []string{"one", "b32d0079-c48b-4957-b1cb-bef54125c861", "default", "--record-bmc"},
 
 			wantQuery: url.Values{"record_bmc": {"true"}},
+			wantNotes: bmcRecordingNote + "\n",
 		},
 		{
 			name: "without flag",
 			args: []string{"one", "b32d0079-c48b-4957-b1cb-bef54125c861", "default"},
 
 			wantQuery: url.Values{},
+			wantNotes: "",
 		},
 	}
 
@@ -74,6 +78,9 @@ func TestServerDeployRecordBMCRequest(t *testing.T) {
 			cmd := deploy.Command()
 			cmd.SetArgs(tc.args)
 
+			var notes bytes.Buffer
+			cmd.SetErr(&notes)
+
 			// Run test
 			err = cmd.ExecuteContext(t.Context())
 
@@ -81,6 +88,7 @@ func TestServerDeployRecordBMCRequest(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, []string{"POST /1.0/provisioning/servers/one/:deploy"}, gotRequests, "the deployment is requested once")
 			require.Equal(t, tc.wantQuery, gotQuery, "the flag sets the query parameter")
+			require.Equal(t, tc.wantNotes, notes.String(), "the limitations are only shown with the flag")
 		})
 	}
 }
