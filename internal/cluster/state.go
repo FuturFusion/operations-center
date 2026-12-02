@@ -18,10 +18,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/system"
 )
 
-type environment interface {
-	CacheDir() string
-}
-
 type state struct {
 	varRoot   *os.Root
 	system    system.SystemService

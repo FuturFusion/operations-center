@@ -27,7 +27,7 @@ func (m *membership) prepareServerCertificate(ctx context.Context, requestACMECl
 
 	if requestACMEClusterCertificate {
 		// If ACME is not configured or fails, the cluster certificate is self-signed until the next renewal.
-		newCert, err := acme.UpdateCertificate(ctx, m.env, config.GetSecurity().ACME, nil, true)
+		newCert, err := acme.UpdateCertificate(ctx, m.openACMERoot, config.GetSecurity().ACME, nil, true)
 		if err != nil {
 			// The warning stays until the ACME renewal succeeds.
 			m.warnings.Emit(ctx, warning.NewWarningFromError(api.WarningTypeACMECertificateUpdateFailed, warning.ScopeACMECertificateUpdate, err, "Failed to get an ACME cluster certificate, using a self-signed one"))

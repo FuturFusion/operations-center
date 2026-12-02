@@ -28,7 +28,6 @@ import (
 
 type environment interface {
 	VarDir() string
-	CacheDir() string
 	IsIncusOS() bool
 	Clustered() bool
 }
@@ -46,18 +45,18 @@ type systemService struct {
 	// checkMembersOnline fails unless all cluster members are online.
 	checkMembersOnline func(ctx context.Context) error
 
-	acmeUpdateCertificateFunc func(
-		ctx context.Context,
-		fsEnv interface {
-			CacheDir() string
-		},
-		cfg system.SecurityACME,
-		current *x509.Certificate,
-		force bool,
-	) (*system.CertificatePost, error)
+	acmeUpdateCertificateFunc ACMEUpdateCertificateFunc
 }
 
 var _ SystemService = &systemService{}
+
+// ACMEUpdateCertificateFunc requests a certificate from the ACME server.
+type ACMEUpdateCertificateFunc func(
+	ctx context.Context,
+	cfg system.SecurityACME,
+	current *x509.Certificate,
+	force bool,
+) (*system.CertificatePost, error)
 
 type SystemServiceOption func(s *systemService)
 
@@ -87,6 +86,7 @@ func NewSystemService(
 	serverSvc ProvisioningServerService,
 	cacheRepo CacheRepo,
 	certificateRepo CertificateRepo,
+	acmeUpdateCertificateFunc ACMEUpdateCertificateFunc,
 	opts ...SystemServiceOption,
 ) *systemService {
 	systemSvc := &systemService{
@@ -95,7 +95,7 @@ func NewSystemService(
 		cacheRepo:       cacheRepo,
 		certificateRepo: certificateRepo,
 
-		acmeUpdateCertificateFunc: acme.UpdateCertificate,
+		acmeUpdateCertificateFunc: acmeUpdateCertificateFunc,
 	}
 
 	for _, opt := range opts {
@@ -375,7 +375,7 @@ func (s *systemService) TriggerCertificateRenew(ctx context.Context, force bool)
 		}
 	}
 
-	newCert, err := s.acmeUpdateCertificateFunc(ctx, s.env, cfg, current, force)
+	newCert, err := s.acmeUpdateCertificateFunc(ctx, cfg, current, force)
 	if err != nil {
 		return false, fmt.Errorf("ACME server certificate renewal failed: %w", err)
 	}

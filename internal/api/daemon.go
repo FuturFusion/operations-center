@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -725,6 +726,14 @@ func (d *Daemon) openRoots() error {
 	return nil
 }
 
+// openACMERoot opens the ACME account directory as root. It creates the
+// directory if it is missing. The caller closes the returned root.
+func (d *Daemon) openACMERoot() (*os.Root, error) {
+	// Do not open it through cacheRoot. The directory can be a symlink to a
+	// directory outside of the cache directory.
+	return file.MkdirAllOpenRoot(filepath.Join(d.env.CacheDir(), "acme"), 0o700)
+}
+
 // openSubRoot opens the directory name in parent as root. It creates the
 // directory if it is missing. closeRoots closes the returned root.
 func (d *Daemon) openSubRoot(parent *os.Root, name string) (*os.Root, error) {
@@ -788,7 +797,7 @@ func (d *Daemon) setupClusterMembershipService(ctx context.Context, localDB *clu
 	}
 
 	// The raft repos aren't wrapped with slog, they run every transaction of the daemon.
-	svc, err := clusteringSvc.NewClusterMembershipService(ctx, d.env, d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
+	svc, err := clusteringSvc.NewClusterMembershipService(ctx, d.openACMERoot, d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1462,6 +1471,14 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system
 			),
 			// Do not wrap with slog. This repo handles the private key of the server.
 			systemLocalfs.NewCertificate(d.varRoot, systemLocalfs.WithClustered(d.env.Clustered)),
+			func(
+				ctx context.Context,
+				cfg apisystem.SecurityACME,
+				current *x509.Certificate,
+				force bool,
+			) (*apisystem.CertificatePost, error) {
+				return acme.UpdateCertificate(ctx, d.openACMERoot, cfg, current, force)
+			},
 			system.WithClusterCertificateUpdater(func(ctx context.Context, certificatePEM string, keyPEM string) error {
 				return d.membershipSvc.UpdateClusterCertificate(ctx, certificatePEM, keyPEM)
 			}),

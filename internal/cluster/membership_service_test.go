@@ -26,13 +26,6 @@ import (
 // cowsql names the VFS of a node from a counter, which isn't thread safe.
 var gatewayCreateMu sync.Mutex
 
-// cacheDirEnv is the environment of a member with its cache directory at the given path.
-type cacheDirEnv string
-
-func (e cacheDirEnv) CacheDir() string {
-	return string(e)
-}
-
 // newMembershipService returns the membership service of a standalone member with its var dir in a new temporary directory.
 func newMembershipService(t *testing.T) cluster.MembershipService {
 	t.Helper()
@@ -41,6 +34,8 @@ func newMembershipService(t *testing.T) cluster.MembershipService {
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = root.Close() })
+
+	openACMERoot := func() (*os.Root, error) { return os.OpenRoot(t.TempDir()) }
 
 	localDB, err := cluster.OpenLocalDB(t.Context(), root)
 	require.NoError(t, err)
@@ -60,7 +55,7 @@ func newMembershipService(t *testing.T) cluster.MembershipService {
 	localRepo := clusterRepo.NewRaftRepo(localDB, filepath.Join(root.Name(), "database"), systemSvc)
 
 	gatewayCreateMu.Lock()
-	svc, err := cluster.NewClusterMembershipService(t.Context(), cacheDirEnv(t.TempDir()), root, systemSvc, nil, localRepo, cert, cert, nil, &warningMock.WarningServiceMock{})
+	svc, err := cluster.NewClusterMembershipService(t.Context(), openACMERoot, root, systemSvc, nil, localRepo, cert, cert, nil, &warningMock.WarningServiceMock{})
 	gatewayCreateMu.Unlock()
 	require.NoError(t, err)
 

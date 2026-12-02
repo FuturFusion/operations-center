@@ -102,7 +102,9 @@ type membership struct {
 	// ctx is the lifetime of the service.
 	ctx    context.Context
 	cancel context.CancelFunc
-	env    environment
+
+	// openACMERoot opens the ACME account directory. The caller closes the root.
+	openACMERoot func() (*os.Root, error)
 
 	// varRoot is the var dir, which holds the certificates, the database and the stored files.
 	varRoot *os.Root
@@ -171,13 +173,13 @@ func WithRemovalChecks(checks ...RemovalCheck) Option {
 	}
 }
 
-func NewClusterMembershipService(ctx context.Context, env environment, varRoot *os.Root, systemSvc system.SystemService, listeners *listener.ListenerSet, localRepo LocalRaftRepo, clusterCert *incustls.CertInfo, serverCert *incustls.CertInfo, backgroundTasks []LeaderTask, warnings warning.WarningEmitter, opts ...Option) (MembershipService, error) {
+func NewClusterMembershipService(ctx context.Context, openACMERoot func() (*os.Root, error), varRoot *os.Root, systemSvc system.SystemService, listeners *listener.ListenerSet, localRepo LocalRaftRepo, clusterCert *incustls.CertInfo, serverCert *incustls.CertInfo, backgroundTasks []LeaderTask, warnings warning.WarningEmitter, opts ...Option) (MembershipService, error) {
 	ctx, cancel := context.WithCancel(ctx)
 
 	m := &membership{
 		ctx:              ctx,
 		cancel:           cancel,
-		env:              env,
+		openACMERoot:     openACMERoot,
 		varRoot:          varRoot,
 		system:           systemSvc,
 		clientCertCache:  map[string]x509.Certificate{},
