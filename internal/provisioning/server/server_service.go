@@ -71,6 +71,8 @@ type serverService struct {
 	clustered func() bool
 
 	bmcRecording provisioning.BMCRecordingRepo
+	// bmcRecordingMembers gives access to the recordings on the cluster members.
+	bmcRecordingMembers provisioning.BMCRecordingMemberPort
 
 	deploymentControlLoopMu   sync.Mutex
 	deploymentControlLoopRuns map[string]*deploymentRun
@@ -252,6 +254,14 @@ func WithSecureBootMediaPort(media provisioning.SecureBootMediaPort, source prov
 func WithBMCRecordingRepo(repo provisioning.BMCRecordingRepo) Option {
 	return func(s *serverService) {
 		s.bmcRecording = repo
+	}
+}
+
+// WithBMCRecordingMemberPort enables the access to the BMC recordings on the
+// other cluster members.
+func WithBMCRecordingMemberPort(members provisioning.BMCRecordingMemberPort) Option {
+	return func(s *serverService) {
+		s.bmcRecordingMembers = members
 	}
 }
 

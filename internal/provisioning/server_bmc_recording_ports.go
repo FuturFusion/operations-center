@@ -13,6 +13,8 @@ type BMCRecordingRepo interface {
 	// Open creates the recording or reopens it for appending. It fails for a
 	// recording that has ended or has a gap.
 	Open(ctx context.Context, server Server, deployment ServerDeployment) (BMCRecordingSession, error)
+	// GetAll returns the manifests, the newest first. A recording without a
+	// readable manifest is returned as incomplete, so every member can find it.
 	GetAll(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error)
 	GetByID(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error)
 	// GetArchive returns a zip of the recording with the given manifest. A nil
@@ -48,4 +50,13 @@ type BMCRecordingSession interface {
 	// Interrupted reports if the recording is closed as incomplete. A failed
 	// write also interrupts it.
 	Interrupted() bool
+}
+
+// BMCRecordingMemberPort gives access to the recordings on the cluster members.
+type BMCRecordingMemberPort interface {
+	// LocalMemberID returns the ID of this member.
+	LocalMemberID(ctx context.Context) (int64, error)
+
+	// GetAllFromOthers returns the recordings on each of the other members.
+	GetAllFromOthers(ctx context.Context, serverName string) ([]BMCRecordingMember, error)
 }

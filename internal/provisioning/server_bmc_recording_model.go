@@ -28,7 +28,18 @@ const (
 	BMCRecordingReasonNotContinued  = "The deployment was continued without the recording"
 	BMCRecordingReasonServerDeleted = "The server was deleted"
 	BMCRecordingReasonNotFinished   = "The recording ended before the end of the deployment was stored"
+	BMCRecordingReasonUnreadable    = "The manifest of the recording could not be read"
 )
+
+// BMCRecordingMember holds the recordings of a server on another cluster member.
+type BMCRecordingMember struct {
+	MemberID   int64
+	MemberName string
+	Recordings []api.BMCRecordingManifest
+
+	// Err is set if the member could not be asked.
+	Err error
+}
 
 // BMCRecorder receives the HTTP exchanges with a BMC.
 type BMCRecorder interface {

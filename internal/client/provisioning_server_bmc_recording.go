@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"strconv"
 
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -23,19 +22,32 @@ func WithBMCRecording() DeployServerOption {
 	}
 }
 
-func (c OperationsCenterClient) GetServerBMCRecordings(ctx context.Context, name string) ([]api.BMCRecordingManifest, error) {
-	response, err := c.DoInternalRequest(ctx, http.MethodGet, path.Join("/bmc-recordings", name), nil, nil)
+// GetServerBMCRecordings returns the recordings on all cluster members.
+func (c OperationsCenterClient) GetServerBMCRecordings(ctx context.Context, name string) (*api.BMCRecordings, error) {
+	return c.getServerBMCRecordings(ctx, name, nil)
+}
+
+// GetMemberBMCRecordings returns only the recordings on the called cluster member.
+func (c OperationsCenterClient) GetMemberBMCRecordings(ctx context.Context, name string) (*api.BMCRecordings, error) {
+	query := url.Values{}
+	query.Set("local", "true")
+
+	return c.getServerBMCRecordings(ctx, name, query)
+}
+
+func (c OperationsCenterClient) getServerBMCRecordings(ctx context.Context, name string, query url.Values) (*api.BMCRecordings, error) {
+	response, err := c.DoInternalRequest(ctx, http.MethodGet, path.Join("/bmc-recordings", name), query, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	manifests := []api.BMCRecordingManifest{}
-	err = json.Unmarshal(response.Metadata, &manifests)
+	recordings := api.BMCRecordings{}
+	err = json.Unmarshal(response.Metadata, &recordings)
 	if err != nil {
 		return nil, err
 	}
 
-	return manifests, nil
+	return &recordings, nil
 }
 
 func (c OperationsCenterClient) GetServerBMCRecording(ctx context.Context, name string, id string) (*api.BMCRecordingManifest, error) {
@@ -55,11 +67,26 @@ func (c OperationsCenterClient) GetServerBMCRecording(ctx context.Context, name 
 
 // GetServerBMCRecordingArchive returns the zip of a recording. The caller
 // closes the returned reader.
-func (c OperationsCenterClient) GetServerBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (io.ReadCloser, error) {
+func (c OperationsCenterClient) GetServerBMCRecordingArchive(ctx context.Context, name string, id string) (io.ReadCloser, error) {
 	query := url.Values{}
 	query.Set("archive", "zip")
-	query.Set("anonymize", strconv.FormatBool(anonymize))
+	query.Set("anonymize", "false")
 
+	return c.getServerBMCRecordingArchive(ctx, name, id, query)
+}
+
+// GetAnonymizedServerBMCRecordingArchive returns the zip of a recording. The
+// identifying values of the server are replaced. The caller closes the
+// returned reader.
+func (c OperationsCenterClient) GetAnonymizedServerBMCRecordingArchive(ctx context.Context, name string, id string) (io.ReadCloser, error) {
+	query := url.Values{}
+	query.Set("archive", "zip")
+	query.Set("anonymize", "true")
+
+	return c.getServerBMCRecordingArchive(ctx, name, id, query)
+}
+
+func (c OperationsCenterClient) getServerBMCRecordingArchive(ctx context.Context, name string, id string, query url.Values) (io.ReadCloser, error) {
 	resp, err := c.doInternalRequestRawResponse(ctx, http.MethodGet, path.Join("/bmc-recordings", name, id), query, nil)
 	if err != nil {
 		return nil, err

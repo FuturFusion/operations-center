@@ -354,7 +354,8 @@ The recordings of the BMC traffic do not follow the rules above. They are
 temporary data for development, and the server can be deployed again. So a
 simple implementation is more important than high availability:
 
-* The database does not record the member that stores a recording.
+* The database does not record the member. The contacted member asks all members
+  for a recording and then calls `forward.toMember`.
 * Recordings are not replicated, not moved and do not prevent the removal of a
   member.
 * A leader change makes a running recording incomplete.

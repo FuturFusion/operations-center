@@ -395,14 +395,39 @@ func (r bmcRecording) GetAll(ctx context.Context, serverID int64) ([]api.BMCReco
 	for _, id := range slices.Backward(ids) {
 		manifest, err := r.GetByID(ctx, serverID, id)
 		if err != nil {
-			slog.WarnContext(ctx, "Skipping BMC recording without readable manifest", slog.Int64("server_id", serverID), slog.String("id", id), logger.Err(err))
-			continue
+			// The recording can be deleted after its ID was read.
+			if !file.PathExistsIn(r.root, filepath.Join(strconv.FormatInt(serverID, 10), id)) {
+				continue
+			}
+
+			slog.WarnContext(ctx, "Failed to read the manifest of BMC recording", slog.Int64("server_id", serverID), slog.String("id", id), logger.Err(err))
+
+			manifest, err = unreadableManifest(id)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		manifests = append(manifests, *manifest)
 	}
 
 	return manifests, nil
+}
+
+// unreadableManifest stands in for a manifest that can not be read. It is never stored.
+func unreadableManifest(id string) (*api.BMCRecordingManifest, error) {
+	startedAt, err := provisioning.BMCRecordingStartedAt(id)
+	if err != nil {
+		return nil, err
+	}
+
+	return &api.BMCRecordingManifest{
+		FormatVersion:    api.BMCRecordingFormatVersion,
+		RecordingID:      id,
+		Status:           api.BMCRecordingStatusIncomplete,
+		IncompleteReason: provisioning.BMCRecordingReasonUnreadable,
+		StartedAt:        startedAt,
+	}, nil
 }
 
 func (r bmcRecording) GetByID(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {

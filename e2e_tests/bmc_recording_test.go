@@ -67,6 +67,7 @@ func assertBMCRecording(t *testing.T, name string, profile redfishProfile, endpo
 	require.NoError(t, err, "expect the manifest to be valid JSON")
 	require.Equal(t, api.BMCRecordingFormatVersion, manifest.FormatVersion)
 	require.Equal(t, api.BMCRecordingStatusComplete, manifest.Status)
+	require.Empty(t, manifest.Member, "expect the cluster member to be left out")
 	require.Equal(t, api.ServerDeploymentStateCompleted, manifest.FinalState)
 	require.Equal(t, "server01", manifest.Server, "expect the server name to be anonymized")
 	require.Equal(t, listed.Exchanges, manifest.Exchanges, "expect the export to hold every recorded exchange")

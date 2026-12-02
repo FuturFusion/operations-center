@@ -1,6 +1,7 @@
 package clustertests
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/sha256"
 	"crypto/tls"
@@ -1094,6 +1095,149 @@ func TestCluster(t *testing.T) {
 
 		holder.start(t)
 		c.waitForOnline(t, holder)
+	})
+
+	t.Run("BMC recordings are served by any member", func(t *testing.T) {
+		leader := c.leader(t)
+		holder := c.others(leader)[0]
+
+		leader.query(t, `INSERT INTO servers (name, type, connection_url, status, hardware_data, os_data, version_data, last_updated, channel_id) VALUES ('recorded', 'unknown', '', 'unregistered', '{}', '{}', '{}', CURRENT_TIMESTAMP, 1)`)
+		t.Cleanup(func() {
+			c.leader(t).mustAPI(t, http.MethodDelete, "/1.0/provisioning/servers/recorded", nil)
+		})
+
+		rows := leader.queryRows(t, `SELECT id FROM servers WHERE name = 'recorded'`)
+		require.Len(t, rows, 1)
+
+		serverDir := fmt.Sprintf("bmc-recordings/%v/", rows[0][0])
+
+		const exchange = `{"sequence":1,"method":"GET"}` + "\n"
+
+		writeRecording := func(age time.Duration, status api.BMCRecordingStatus) string {
+			startedAt := time.Now().UTC().Add(-age).Truncate(time.Second)
+			id := startedAt.Format("20060102T150405Z")
+
+			manifest, err := json.Marshal(api.BMCRecordingManifest{
+				FormatVersion: api.BMCRecordingFormatVersion,
+				Server:        "recorded",
+				RecordingID:   id,
+				Status:        status,
+				StartedAt:     startedAt,
+			})
+			require.NoError(t, err)
+
+			holder.writeFile(t, serverDir+id+"/manifest.json", string(manifest))
+			holder.writeFile(t, serverDir+id+"/exchanges.jsonl", exchange)
+
+			return id
+		}
+
+		complete := writeRecording(2*time.Hour, api.BMCRecordingStatusComplete)
+		unfinished := writeRecording(time.Hour, api.BMCRecordingStatusRecording)
+
+		const apiPath = "/internal/bmc-recordings/recorded"
+
+		for _, m := range c.members {
+			var recordings api.BMCRecordings
+			require.NoError(t, m.mustGet(t, apiPath, &recordings))
+			require.Empty(t, recordings.UnavailableMembers, m.name)
+			require.Len(t, recordings.Recordings, 2, m.name)
+			require.Equal(t, unfinished, recordings.Recordings[0].RecordingID, m.name)
+			require.Equal(t, api.BMCRecordingStatusIncomplete, recordings.Recordings[0].Status, m.name)
+			require.Equal(t, complete, recordings.Recordings[1].RecordingID, m.name)
+			require.Equal(t, api.BMCRecordingStatusComplete, recordings.Recordings[1].Status, m.name)
+			require.Equal(t, holder.name, recordings.Recordings[1].Member, m.name)
+
+			var manifest api.BMCRecordingManifest
+			require.NoError(t, m.mustGet(t, apiPath+"/"+complete, &manifest))
+			require.Equal(t, holder.name, manifest.Member, m.name)
+
+			status, content := m.request(t, http.MethodGet, apiPath+"/"+complete+"/exchanges.jsonl", nil, "")
+			require.Equal(t, http.StatusOK, status, m.name)
+			require.JSONEq(t, exchange, string(content), m.name)
+
+			// The archives differ only in the member name of the manifest.
+			for anonymize, wantMember := range map[string]string{"false": holder.name, "true": ""} {
+				status, content = m.request(t, http.MethodGet, apiPath+"/"+complete+"?archive=zip&anonymize="+anonymize, nil, "")
+				require.Equal(t, http.StatusOK, status, m.name)
+
+				archive, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
+				require.NoError(t, err, m.name)
+
+				f, err := archive.Open("manifest.json")
+				require.NoError(t, err, m.name)
+
+				var archived api.BMCRecordingManifest
+				require.NoError(t, json.NewDecoder(f).Decode(&archived), m.name)
+				require.NoError(t, f.Close())
+				require.Equal(t, wantMember, archived.Member, m.name)
+				require.Equal(t, api.BMCRecordingStatusComplete, archived.Status, m.name)
+			}
+
+			status, _ = m.request(t, http.MethodGet, apiPath+"/20200101T000000Z", nil, "")
+			require.Equal(t, http.StatusNotFound, status, m.name)
+
+			// A recording is deleted through every member.
+			deleted := writeRecording(3*time.Hour, api.BMCRecordingStatusIncomplete)
+			m.mustAPI(t, http.MethodDelete, apiPath+"/"+deleted, nil)
+			require.False(t, holder.hasFile(serverDir+deleted), m.name)
+
+			// This includes a recording without a readable manifest.
+			unreadable := writeRecording(4*time.Hour, api.BMCRecordingStatusComplete)
+			holder.writeFile(t, serverDir+unreadable+"/manifest.json", "{")
+			m.mustAPI(t, http.MethodDelete, apiPath+"/"+unreadable, nil)
+			require.False(t, holder.hasFile(serverDir+unreadable), m.name)
+		}
+
+		// The recordings of a member, which is down, are unavailable rather than missing.
+		holder.kill()
+
+		restoreHolder := sync.OnceFunc(func() {
+			holder.start(t)
+			c.waitForOnline(t, holder)
+		})
+		t.Cleanup(restoreHolder)
+
+		for _, m := range c.others(holder) {
+			var recordings api.BMCRecordings
+			require.NoError(t, m.mustGet(t, apiPath, &recordings))
+			require.Empty(t, recordings.Recordings, m.name)
+			require.Equal(t, []string{holder.name}, recordings.UnavailableMembers, m.name)
+
+			for _, method := range []string{http.MethodGet, http.MethodDelete} {
+				resp := m.api(t, method, apiPath+"/"+complete, nil)
+				require.Equal(t, http.StatusServiceUnavailable, resp.Code, m.name)
+				require.Contains(t, resp.Error, holder.name, m.name)
+			}
+		}
+
+		expired := []string{
+			serverDir + writeRecording(8*24*time.Hour, api.BMCRecordingStatusComplete),
+			serverDir + writeRecording(25*time.Hour, api.BMCRecordingStatusIncomplete),
+			"bmc-recordings/999999/" + complete,
+		}
+		kept := serverDir + writeRecording(6*24*time.Hour, api.BMCRecordingStatusComplete)
+
+		holder.writeFile(t, expired[2]+"/manifest.json", "{}")
+
+		restoreHolder()
+
+		// The status on the disk is only changed by the startup.
+		content, err := os.ReadFile(filepath.Join(holder.dir, filepath.FromSlash(serverDir+unfinished+"/manifest.json")))
+		require.NoError(t, err)
+
+		var manifest api.BMCRecordingManifest
+		require.NoError(t, json.Unmarshal(content, &manifest))
+		require.Equal(t, api.BMCRecordingStatusIncomplete, manifest.Status)
+		require.Contains(t, manifest.IncompleteReason, "restarted")
+		require.Equal(t, int64(1), manifest.Exchanges)
+
+		c.waitFor(t, "expired BMC recordings to be removed", func() bool {
+			return !slices.ContainsFunc(expired, holder.hasFile)
+		})
+
+		require.True(t, holder.hasFile(kept))
+		require.True(t, holder.hasFile(serverDir+complete))
 	})
 
 	t.Run("a member, which missed a shared config change, does not overwrite it", func(t *testing.T) {

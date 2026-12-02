@@ -26,6 +26,17 @@ const (
 	BMCRecordingStatusIncomplete BMCRecordingStatus = "incomplete"
 )
 
+// BMCRecordings holds the BMC recordings of a server.
+type BMCRecordings struct {
+	// Recordings holds the manifests of the recordings, the newest first.
+	Recordings []BMCRecordingManifest `json:"recordings" yaml:"recordings"`
+
+	// UnavailableMembers holds the names of the cluster members that could not
+	// be asked for their recordings.
+	// Example: ["m2"]
+	UnavailableMembers []string `json:"unavailable_members" yaml:"unavailable_members"`
+}
+
 // BMCRecordingExchange is one HTTP exchange between Operations Center and a BMC.
 type BMCRecordingExchange struct {
 	// Sequence is the position of the exchange within the recording. The
@@ -138,6 +149,11 @@ type BMCRecordingManifest struct {
 	// RecordingID identifies the recording within the server.
 	// Example: 20261027T081500Z
 	RecordingID string `json:"recording_id" yaml:"recording_id"`
+
+	// Member is the name of the cluster member that stores the recording. It is
+	// empty if Operations Center is not clustered and in an anonymized archive.
+	// Example: m1
+	Member string `json:"member,omitempty" yaml:"member,omitempty"`
 
 	// Status tells if the recording is complete.
 	// Example: complete

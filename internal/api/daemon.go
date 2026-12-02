@@ -64,6 +64,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bios"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bmc/redfish"
+	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bmcrecordingmember"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/flasher"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord"
 	provisioningAdapterMiddleware "github.com/FuturFusion/operations-center/internal/provisioning/adapter/middleware"
@@ -1374,6 +1375,11 @@ func (d *Daemon) setupServerService(
 		provisioningServer.WithSeedImageProgressPort(seedImageProgress),
 		provisioningServer.WithSecureBootMediaPort(secureBootMedia, d.env, secureBootCatalog),
 		provisioningServer.WithBMCRecordingRepo(bmcRecording),
+		provisioningServer.WithBMCRecordingMemberPort(
+			provisioningAdapterMiddleware.NewBMCRecordingMemberPortWithSlog(
+				bmcrecordingmember.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
+			),
+		),
 		provisioningServer.AddBMCServerClient(
 			api.BMCAPITypeRedfishV1Generic,
 			provisioningAdapterMiddleware.NewBMCServerClientPortWithSlog(

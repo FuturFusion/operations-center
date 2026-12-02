@@ -122,17 +122,26 @@ var _ provisioning.ServerService = &ServerServiceMock{}
 //			GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
 //				panic("mock out the GetAllWithFilter method")
 //			},
+//			GetAnonymizedBMCRecordingArchiveFunc: func(ctx context.Context, name string, id string) (io.ReadCloser, int, error) {
+//				panic("mock out the GetAnonymizedBMCRecordingArchive method")
+//			},
 //			GetBMCRecordingFunc: func(ctx context.Context, name string, id string) (*api.BMCRecordingManifest, error) {
 //				panic("mock out the GetBMCRecording method")
 //			},
-//			GetBMCRecordingArchiveFunc: func(ctx context.Context, name string, id string, anonymize bool) (io.ReadCloser, int, error) {
+//			GetBMCRecordingArchiveFunc: func(ctx context.Context, name string, id string) (io.ReadCloser, int, error) {
 //				panic("mock out the GetBMCRecordingArchive method")
 //			},
 //			GetBMCRecordingFileFunc: func(ctx context.Context, name string, id string, filename string) (io.ReadCloser, int64, error) {
 //				panic("mock out the GetBMCRecordingFile method")
 //			},
+//			GetBMCRecordingMemberIDFunc: func(ctx context.Context, name string, id string) (int64, error) {
+//				panic("mock out the GetBMCRecordingMemberID method")
+//			},
 //			GetBMCRecordingsFunc: func(ctx context.Context, name string) ([]api.BMCRecordingManifest, error) {
 //				panic("mock out the GetBMCRecordings method")
+//			},
+//			GetBMCRecordingsFromAllMembersFunc: func(ctx context.Context, name string) (*api.BMCRecordings, error) {
+//				panic("mock out the GetBMCRecordingsFromAllMembers method")
 //			},
 //			GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
 //				panic("mock out the GetByName method")
@@ -339,17 +348,26 @@ type ServerServiceMock struct {
 	// GetAllWithFilterFunc mocks the GetAllWithFilter method.
 	GetAllWithFilterFunc func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error)
 
+	// GetAnonymizedBMCRecordingArchiveFunc mocks the GetAnonymizedBMCRecordingArchive method.
+	GetAnonymizedBMCRecordingArchiveFunc func(ctx context.Context, name string, id string) (io.ReadCloser, int, error)
+
 	// GetBMCRecordingFunc mocks the GetBMCRecording method.
 	GetBMCRecordingFunc func(ctx context.Context, name string, id string) (*api.BMCRecordingManifest, error)
 
 	// GetBMCRecordingArchiveFunc mocks the GetBMCRecordingArchive method.
-	GetBMCRecordingArchiveFunc func(ctx context.Context, name string, id string, anonymize bool) (io.ReadCloser, int, error)
+	GetBMCRecordingArchiveFunc func(ctx context.Context, name string, id string) (io.ReadCloser, int, error)
 
 	// GetBMCRecordingFileFunc mocks the GetBMCRecordingFile method.
 	GetBMCRecordingFileFunc func(ctx context.Context, name string, id string, filename string) (io.ReadCloser, int64, error)
 
+	// GetBMCRecordingMemberIDFunc mocks the GetBMCRecordingMemberID method.
+	GetBMCRecordingMemberIDFunc func(ctx context.Context, name string, id string) (int64, error)
+
 	// GetBMCRecordingsFunc mocks the GetBMCRecordings method.
 	GetBMCRecordingsFunc func(ctx context.Context, name string) ([]api.BMCRecordingManifest, error)
+
+	// GetBMCRecordingsFromAllMembersFunc mocks the GetBMCRecordingsFromAllMembers method.
+	GetBMCRecordingsFromAllMembersFunc func(ctx context.Context, name string) (*api.BMCRecordings, error)
 
 	// GetByNameFunc mocks the GetByName method.
 	GetByNameFunc func(ctx context.Context, name string) (*provisioning.Server, error)
@@ -721,6 +739,15 @@ type ServerServiceMock struct {
 			// Filter is the filter argument value.
 			Filter provisioning.ServerFilter
 		}
+		// GetAnonymizedBMCRecordingArchive holds details about calls to the GetAnonymizedBMCRecordingArchive method.
+		GetAnonymizedBMCRecordingArchive []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Name is the name argument value.
+			Name string
+			// ID is the id argument value.
+			ID string
+		}
 		// GetBMCRecording holds details about calls to the GetBMCRecording method.
 		GetBMCRecording []struct {
 			// Ctx is the ctx argument value.
@@ -738,8 +765,6 @@ type ServerServiceMock struct {
 			Name string
 			// ID is the id argument value.
 			ID string
-			// Anonymize is the anonymize argument value.
-			Anonymize bool
 		}
 		// GetBMCRecordingFile holds details about calls to the GetBMCRecordingFile method.
 		GetBMCRecordingFile []struct {
@@ -752,8 +777,24 @@ type ServerServiceMock struct {
 			// Filename is the filename argument value.
 			Filename string
 		}
+		// GetBMCRecordingMemberID holds details about calls to the GetBMCRecordingMemberID method.
+		GetBMCRecordingMemberID []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Name is the name argument value.
+			Name string
+			// ID is the id argument value.
+			ID string
+		}
 		// GetBMCRecordings holds details about calls to the GetBMCRecordings method.
 		GetBMCRecordings []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Name is the name argument value.
+			Name string
+		}
+		// GetBMCRecordingsFromAllMembers holds details about calls to the GetBMCRecordingsFromAllMembers method.
+		GetBMCRecordingsFromAllMembers []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Name is the name argument value.
@@ -1064,10 +1105,13 @@ type ServerServiceMock struct {
 	lockGetAllNamesWithActiveDeploymentByTokenSeed sync.RWMutex
 	lockGetAllNamesWithFilter                      sync.RWMutex
 	lockGetAllWithFilter                           sync.RWMutex
+	lockGetAnonymizedBMCRecordingArchive           sync.RWMutex
 	lockGetBMCRecording                            sync.RWMutex
 	lockGetBMCRecordingArchive                     sync.RWMutex
 	lockGetBMCRecordingFile                        sync.RWMutex
+	lockGetBMCRecordingMemberID                    sync.RWMutex
 	lockGetBMCRecordings                           sync.RWMutex
+	lockGetBMCRecordingsFromAllMembers             sync.RWMutex
 	lockGetByName                                  sync.RWMutex
 	lockGetChangelogByName                         sync.RWMutex
 	lockGetSystemKernel                            sync.RWMutex
@@ -2340,6 +2384,46 @@ func (mock *ServerServiceMock) GetAllWithFilterCalls() []struct {
 	return calls
 }
 
+// GetAnonymizedBMCRecordingArchive calls GetAnonymizedBMCRecordingArchiveFunc.
+func (mock *ServerServiceMock) GetAnonymizedBMCRecordingArchive(ctx context.Context, name string, id string) (io.ReadCloser, int, error) {
+	if mock.GetAnonymizedBMCRecordingArchiveFunc == nil {
+		panic("ServerServiceMock.GetAnonymizedBMCRecordingArchiveFunc: method is nil but ServerService.GetAnonymizedBMCRecordingArchive was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Name string
+		ID   string
+	}{
+		Ctx:  ctx,
+		Name: name,
+		ID:   id,
+	}
+	mock.lockGetAnonymizedBMCRecordingArchive.Lock()
+	mock.calls.GetAnonymizedBMCRecordingArchive = append(mock.calls.GetAnonymizedBMCRecordingArchive, callInfo)
+	mock.lockGetAnonymizedBMCRecordingArchive.Unlock()
+	return mock.GetAnonymizedBMCRecordingArchiveFunc(ctx, name, id)
+}
+
+// GetAnonymizedBMCRecordingArchiveCalls gets all the calls that were made to GetAnonymizedBMCRecordingArchive.
+// Check the length with:
+//
+//	len(mockedServerService.GetAnonymizedBMCRecordingArchiveCalls())
+func (mock *ServerServiceMock) GetAnonymizedBMCRecordingArchiveCalls() []struct {
+	Ctx  context.Context
+	Name string
+	ID   string
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Name string
+		ID   string
+	}
+	mock.lockGetAnonymizedBMCRecordingArchive.RLock()
+	calls = mock.calls.GetAnonymizedBMCRecordingArchive
+	mock.lockGetAnonymizedBMCRecordingArchive.RUnlock()
+	return calls
+}
+
 // GetBMCRecording calls GetBMCRecordingFunc.
 func (mock *ServerServiceMock) GetBMCRecording(ctx context.Context, name string, id string) (*api.BMCRecordingManifest, error) {
 	if mock.GetBMCRecordingFunc == nil {
@@ -2381,25 +2465,23 @@ func (mock *ServerServiceMock) GetBMCRecordingCalls() []struct {
 }
 
 // GetBMCRecordingArchive calls GetBMCRecordingArchiveFunc.
-func (mock *ServerServiceMock) GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (io.ReadCloser, int, error) {
+func (mock *ServerServiceMock) GetBMCRecordingArchive(ctx context.Context, name string, id string) (io.ReadCloser, int, error) {
 	if mock.GetBMCRecordingArchiveFunc == nil {
 		panic("ServerServiceMock.GetBMCRecordingArchiveFunc: method is nil but ServerService.GetBMCRecordingArchive was just called")
 	}
 	callInfo := struct {
-		Ctx       context.Context
-		Name      string
-		ID        string
-		Anonymize bool
+		Ctx  context.Context
+		Name string
+		ID   string
 	}{
-		Ctx:       ctx,
-		Name:      name,
-		ID:        id,
-		Anonymize: anonymize,
+		Ctx:  ctx,
+		Name: name,
+		ID:   id,
 	}
 	mock.lockGetBMCRecordingArchive.Lock()
 	mock.calls.GetBMCRecordingArchive = append(mock.calls.GetBMCRecordingArchive, callInfo)
 	mock.lockGetBMCRecordingArchive.Unlock()
-	return mock.GetBMCRecordingArchiveFunc(ctx, name, id, anonymize)
+	return mock.GetBMCRecordingArchiveFunc(ctx, name, id)
 }
 
 // GetBMCRecordingArchiveCalls gets all the calls that were made to GetBMCRecordingArchive.
@@ -2407,16 +2489,14 @@ func (mock *ServerServiceMock) GetBMCRecordingArchive(ctx context.Context, name 
 //
 //	len(mockedServerService.GetBMCRecordingArchiveCalls())
 func (mock *ServerServiceMock) GetBMCRecordingArchiveCalls() []struct {
-	Ctx       context.Context
-	Name      string
-	ID        string
-	Anonymize bool
+	Ctx  context.Context
+	Name string
+	ID   string
 } {
 	var calls []struct {
-		Ctx       context.Context
-		Name      string
-		ID        string
-		Anonymize bool
+		Ctx  context.Context
+		Name string
+		ID   string
 	}
 	mock.lockGetBMCRecordingArchive.RLock()
 	calls = mock.calls.GetBMCRecordingArchive
@@ -2468,6 +2548,46 @@ func (mock *ServerServiceMock) GetBMCRecordingFileCalls() []struct {
 	return calls
 }
 
+// GetBMCRecordingMemberID calls GetBMCRecordingMemberIDFunc.
+func (mock *ServerServiceMock) GetBMCRecordingMemberID(ctx context.Context, name string, id string) (int64, error) {
+	if mock.GetBMCRecordingMemberIDFunc == nil {
+		panic("ServerServiceMock.GetBMCRecordingMemberIDFunc: method is nil but ServerService.GetBMCRecordingMemberID was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Name string
+		ID   string
+	}{
+		Ctx:  ctx,
+		Name: name,
+		ID:   id,
+	}
+	mock.lockGetBMCRecordingMemberID.Lock()
+	mock.calls.GetBMCRecordingMemberID = append(mock.calls.GetBMCRecordingMemberID, callInfo)
+	mock.lockGetBMCRecordingMemberID.Unlock()
+	return mock.GetBMCRecordingMemberIDFunc(ctx, name, id)
+}
+
+// GetBMCRecordingMemberIDCalls gets all the calls that were made to GetBMCRecordingMemberID.
+// Check the length with:
+//
+//	len(mockedServerService.GetBMCRecordingMemberIDCalls())
+func (mock *ServerServiceMock) GetBMCRecordingMemberIDCalls() []struct {
+	Ctx  context.Context
+	Name string
+	ID   string
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Name string
+		ID   string
+	}
+	mock.lockGetBMCRecordingMemberID.RLock()
+	calls = mock.calls.GetBMCRecordingMemberID
+	mock.lockGetBMCRecordingMemberID.RUnlock()
+	return calls
+}
+
 // GetBMCRecordings calls GetBMCRecordingsFunc.
 func (mock *ServerServiceMock) GetBMCRecordings(ctx context.Context, name string) ([]api.BMCRecordingManifest, error) {
 	if mock.GetBMCRecordingsFunc == nil {
@@ -2501,6 +2621,42 @@ func (mock *ServerServiceMock) GetBMCRecordingsCalls() []struct {
 	mock.lockGetBMCRecordings.RLock()
 	calls = mock.calls.GetBMCRecordings
 	mock.lockGetBMCRecordings.RUnlock()
+	return calls
+}
+
+// GetBMCRecordingsFromAllMembers calls GetBMCRecordingsFromAllMembersFunc.
+func (mock *ServerServiceMock) GetBMCRecordingsFromAllMembers(ctx context.Context, name string) (*api.BMCRecordings, error) {
+	if mock.GetBMCRecordingsFromAllMembersFunc == nil {
+		panic("ServerServiceMock.GetBMCRecordingsFromAllMembersFunc: method is nil but ServerService.GetBMCRecordingsFromAllMembers was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Name string
+	}{
+		Ctx:  ctx,
+		Name: name,
+	}
+	mock.lockGetBMCRecordingsFromAllMembers.Lock()
+	mock.calls.GetBMCRecordingsFromAllMembers = append(mock.calls.GetBMCRecordingsFromAllMembers, callInfo)
+	mock.lockGetBMCRecordingsFromAllMembers.Unlock()
+	return mock.GetBMCRecordingsFromAllMembersFunc(ctx, name)
+}
+
+// GetBMCRecordingsFromAllMembersCalls gets all the calls that were made to GetBMCRecordingsFromAllMembers.
+// Check the length with:
+//
+//	len(mockedServerService.GetBMCRecordingsFromAllMembersCalls())
+func (mock *ServerServiceMock) GetBMCRecordingsFromAllMembersCalls() []struct {
+	Ctx  context.Context
+	Name string
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Name string
+	}
+	mock.lockGetBMCRecordingsFromAllMembers.RLock()
+	calls = mock.calls.GetBMCRecordingsFromAllMembers
+	mock.lockGetBMCRecordingsFromAllMembers.RUnlock()
 	return calls
 }
 

@@ -11,10 +11,13 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/domain"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 func Test_ServerBMCRecording(t *testing.T) {
+	t.Parallel()
+
 	const id = "20261027T081500Z"
 
 	tests := []struct {
@@ -35,12 +38,29 @@ func Test_ServerBMCRecording(t *testing.T) {
 				return c.GetServerBMCRecordings(ctx, "one")
 			},
 			responseCode: http.StatusOK,
-			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":[{"server":"one","recording_id":"` + id + `"}]}`,
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":{"recordings":[{"server":"one","recording_id":"` + id + `"}],"unavailable_members":["m2"]}}`,
 
 			assertErr:  require.NoError,
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one",
-			want:       []api.BMCRecordingManifest{{Server: "one", RecordingID: id}},
+			want: &api.BMCRecordings{
+				Recordings:         []api.BMCRecordingManifest{{Server: "one", RecordingID: id}},
+				UnavailableMembers: []string{"m2"},
+			},
+		},
+		{
+			name: "success - GetMemberBMCRecordings",
+			call: func(ctx context.Context, c client.OperationsCenterClient) (any, error) {
+				return c.GetMemberBMCRecordings(ctx, "one")
+			},
+			responseCode: http.StatusOK,
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":{"recordings":[],"unavailable_members":[]}}`,
+
+			assertErr:  require.NoError,
+			wantMethod: http.MethodGet,
+			wantPath:   "/internal/bmc-recordings/one",
+			wantQuery:  "local=true",
+			want:       &api.BMCRecordings{Recordings: []api.BMCRecordingManifest{}, UnavailableMembers: []string{}},
 		},
 		{
 			name: "success - GetServerBMCRecording",
@@ -56,9 +76,9 @@ func Test_ServerBMCRecording(t *testing.T) {
 			want:       &api.BMCRecordingManifest{Server: "one", RecordingID: id},
 		},
 		{
-			name: "success - GetServerBMCRecordingArchive",
+			name: "success - GetAnonymizedServerBMCRecordingArchive",
 			call: func(ctx context.Context, c client.OperationsCenterClient) (any, error) {
-				rc, err := c.GetServerBMCRecordingArchive(ctx, "one", id, true)
+				rc, err := c.GetAnonymizedServerBMCRecordingArchive(ctx, "one", id)
 				if err != nil {
 					return nil, err
 				}
@@ -81,12 +101,12 @@ func Test_ServerBMCRecording(t *testing.T) {
 		{
 			name: "error - GetServerBMCRecordingArchive",
 			call: func(ctx context.Context, c client.OperationsCenterClient) (any, error) {
-				return c.GetServerBMCRecordingArchive(ctx, "one", id, false)
+				return c.GetServerBMCRecordingArchive(ctx, "one", id)
 			},
 			responseCode: http.StatusNotFound,
 			responseBody: `{"type":"error","error":"not found","error_code":404}`,
 
-			assertErr:  require.Error,
+			assertErr:  errassert.NotFoundError,
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one/" + id,
 			wantQuery:  "anonymize=false&archive=zip",
@@ -121,6 +141,8 @@ func Test_ServerBMCRecording(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			// Setup
 			var gotMethod, gotPath, gotQuery string
 
@@ -166,7 +188,11 @@ func Test_ServerBMCRecordingRoutes(t *testing.T) {
 			return err
 		}},
 		{"GetServerBMCRecordingArchive", func(ctx context.Context, c client.OperationsCenterClient, n string) error {
-			_, err := c.GetServerBMCRecordingArchive(ctx, n, "20261027T081500Z", false)
+			_, err := c.GetServerBMCRecordingArchive(ctx, n, "20261027T081500Z")
+			return err
+		}},
+		{"GetAnonymizedServerBMCRecordingArchive", func(ctx context.Context, c client.OperationsCenterClient, n string) error {
+			_, err := c.GetAnonymizedServerBMCRecordingArchive(ctx, n, "20261027T081500Z")
 			return err
 		}},
 		{"DeleteServerBMCRecording", func(ctx context.Context, c client.OperationsCenterClient, n string) error {

@@ -490,6 +490,20 @@ func (_d ServerServiceWithPrometheus) GetAllWithFilter(ctx context.Context, filt
 	return _d.base.GetAllWithFilter(ctx, filter)
 }
 
+// GetAnonymizedBMCRecordingArchive implements provisioning.ServerService.
+func (_d ServerServiceWithPrometheus) GetAnonymizedBMCRecordingArchive(ctx context.Context, name string, id string) (readCloser io.ReadCloser, size int, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "GetAnonymizedBMCRecordingArchive", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.GetAnonymizedBMCRecordingArchive(ctx, name, id)
+}
+
 // GetBMCRecording implements provisioning.ServerService.
 func (_d ServerServiceWithPrometheus) GetBMCRecording(ctx context.Context, name string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
 	_since := time.Now()
@@ -505,7 +519,7 @@ func (_d ServerServiceWithPrometheus) GetBMCRecording(ctx context.Context, name 
 }
 
 // GetBMCRecordingArchive implements provisioning.ServerService.
-func (_d ServerServiceWithPrometheus) GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (readCloser io.ReadCloser, size int, err error) {
+func (_d ServerServiceWithPrometheus) GetBMCRecordingArchive(ctx context.Context, name string, id string) (readCloser io.ReadCloser, size int, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -515,7 +529,7 @@ func (_d ServerServiceWithPrometheus) GetBMCRecordingArchive(ctx context.Context
 
 		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "GetBMCRecordingArchive", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.GetBMCRecordingArchive(ctx, name, id, anonymize)
+	return _d.base.GetBMCRecordingArchive(ctx, name, id)
 }
 
 // GetBMCRecordingFile implements provisioning.ServerService.
@@ -532,6 +546,20 @@ func (_d ServerServiceWithPrometheus) GetBMCRecordingFile(ctx context.Context, n
 	return _d.base.GetBMCRecordingFile(ctx, name, id, filename)
 }
 
+// GetBMCRecordingMemberID implements provisioning.ServerService.
+func (_d ServerServiceWithPrometheus) GetBMCRecordingMemberID(ctx context.Context, name string, id string) (n int64, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "GetBMCRecordingMemberID", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.GetBMCRecordingMemberID(ctx, name, id)
+}
+
 // GetBMCRecordings implements provisioning.ServerService.
 func (_d ServerServiceWithPrometheus) GetBMCRecordings(ctx context.Context, name string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
 	_since := time.Now()
@@ -544,6 +572,20 @@ func (_d ServerServiceWithPrometheus) GetBMCRecordings(ctx context.Context, name
 		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "GetBMCRecordings", result).Observe(time.Since(_since).Seconds())
 	}()
 	return _d.base.GetBMCRecordings(ctx, name)
+}
+
+// GetBMCRecordingsFromAllMembers implements provisioning.ServerService.
+func (_d ServerServiceWithPrometheus) GetBMCRecordingsFromAllMembers(ctx context.Context, name string) (bMCRecordings *api.BMCRecordings, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		serverServiceDurationSummaryVec.WithLabelValues(_d.instanceName, "GetBMCRecordingsFromAllMembers", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.GetBMCRecordingsFromAllMembers(ctx, name)
 }
 
 // GetByName implements provisioning.ServerService.
