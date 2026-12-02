@@ -25,6 +25,9 @@ const (
 	// moveFilesTimeout covers moving the update files of a member.
 	moveFilesTimeout = 30 * time.Minute
 
+	// moveFilesOfflineRetryTimeout covers a few heartbeat rounds.
+	moveFilesOfflineRetryTimeout = time.Minute
+
 	// ocDataDir is the data directory of Operations Center in the VMs.
 	ocDataDir = "/var/lib/operations-center"
 )
@@ -66,7 +69,7 @@ func ocClusterRemoveAndRejoinMember(ctx context.Context, t *testing.T, tmpDir st
 
 	t.Logf("Remove %s, which stores %d files, and move its files to %s", removed.name, len(movedFiles), target.name)
 
-	mustRunWithTimeout(t, `%s cluster members move-files %s %s`, moveFilesTimeout, target.oc, removed.name, target.name)
+	mustMoveOperationsCenterMemberFiles(ctx, t, target, removed.name)
 
 	mustRun(t, `%s cluster members list -f json | jq -e '.[] | select(.name == "%s") | .file_sets == 0'`, target.oc, removed.name)
 	assertOperationsCenterMemberFilesMoved(t, movedFiles, removed.name, target.name)
@@ -118,6 +121,38 @@ func ocClusterRemoveAndRejoinMember(ctx context.Context, t *testing.T, tmpDir st
 	}
 
 	require.Empty(t, mustOperationsCenterVMsWithFile(t, imageFile), "expect the image file to be deleted on %s", imageStoredBy[0])
+}
+
+// mustMoveOperationsCenterMemberFiles moves the files of the member source to
+// target. The leader writes the heartbeats at the end of a heartbeat round.
+// The time between two writes can exceed the offline threshold, so an online
+// member can count as offline for a moment. The move fails in this case, so
+// it is retried.
+func mustMoveOperationsCenterMemberFiles(ctx context.Context, t *testing.T, target operationsCenterMember, source string) {
+	t.Helper()
+
+	deadline := time.Now().Add(strechedTimeout(moveFilesOfflineRetryTimeout))
+
+	for {
+		moveCtx, cancel := context.WithTimeout(ctx, strechedTimeout(moveFilesTimeout))
+		resp := runWithContext(moveCtx, t, `%s cluster members move-files %s %s`, target.oc, source, target.name)
+		cancel()
+
+		retry := !resp.Success() && strings.Contains(resp.Output(), "is offline") && time.Now().Before(deadline)
+		if !retry {
+			require.NoError(t, fmtRunErr(resp), "Failed to move the files of %s to %s", source, target.name)
+			return
+		}
+
+		t.Logf("Retry the move of the files, a member counts as offline: %s", resp.OutputTrimmed())
+
+		select {
+		case <-ctx.Done():
+			require.NoError(t, ctx.Err(), "Failed to move the files of %s to %s", source, target.name)
+
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 // assertClusterTokensListAndDelete issues a join token, which is never used,

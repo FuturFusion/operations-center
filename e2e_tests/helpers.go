@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -2110,6 +2111,21 @@ func servedOperationsCenterCertificate(ctx context.Context, t *testing.T) ([]*x5
 	}
 
 	return servedCertificate(ctx, net.JoinHostPort(address, "8443"))
+}
+
+func mustServedOperationsCenterCertificateFingerprint(ctx context.Context, t *testing.T) string {
+	t.Helper()
+
+	chain, err := servedOperationsCenterCertificate(ctx, t)
+	require.NoError(t, err, "Failed to get the certificate of Operations Center")
+
+	return certificateFingerprint(chain[0].Raw)
+}
+
+func certificateFingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+
+	return hex.EncodeToString(sum[:])
 }
 
 // servedCertificate returns the certificate chain, which hostPort presents,
