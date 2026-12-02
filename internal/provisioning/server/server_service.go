@@ -84,8 +84,9 @@ type serverService struct {
 	mu                sync.Mutex
 	serverCertificate tls.Certificate
 
-	now                    func() time.Time
-	initialConnectionDelay time.Duration
+	now                       func() time.Time
+	initialConnectionDelay    time.Duration
+	signalLifecycleEventDelay time.Duration
 
 	selfUpdateSignal signals.Signal[provisioning.Server]
 
@@ -163,6 +164,14 @@ func WithBackgroundTasks(background *BackgroundTasks) Option {
 func WithNow(nowFunc func() time.Time) Option {
 	return func(s *serverService) {
 		s.now = nowFunc
+	}
+}
+
+// WithSignalLifecycleEventDelay sets the delay before the service signals a
+// lifecycle event.
+func WithSignalLifecycleEventDelay(delay time.Duration) Option {
+	return func(s *serverService) {
+		s.signalLifecycleEventDelay = delay
 	}
 }
 
@@ -331,9 +340,10 @@ func New(
 
 		serverCertificate: serverCertificate,
 
-		now:                    time.Now,
-		initialConnectionDelay: 1 * time.Second,
-		background:             NewBackgroundTasks(),
+		now:                       time.Now,
+		initialConnectionDelay:    1 * time.Second,
+		signalLifecycleEventDelay: provisioning.DefaultSignalLifecycleEventDelay,
+		background:                NewBackgroundTasks(),
 
 		selfUpdateSignal: signals.New[provisioning.Server](),
 
@@ -534,7 +544,7 @@ func (s *serverService) Register(ctx context.Context, token uuid.UUID, newServer
 	})
 
 	if deploymentInProgress {
-		newServer.SignalLifecycleEvent()
+		newServer.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 	}
 
 	return newServer, nil
@@ -1713,7 +1723,7 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 
 	reverter.Success()
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -1780,7 +1790,7 @@ func (s *serverService) PoweroffSystemByName(ctx context.Context, name string, f
 
 	reverter.Success()
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -1863,7 +1873,7 @@ func (s *serverService) RebootSystemByName(ctx context.Context, name string, for
 
 	reverter.Success()
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -1954,7 +1964,7 @@ func (s *serverService) RestoreSystemByName(ctx context.Context, name string, cl
 
 	reverter.Success()
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -1997,7 +2007,7 @@ func (s *serverService) PostRestoreSystemDoneByName(ctx context.Context, name st
 		return err
 	}
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -2183,7 +2193,7 @@ func (s *serverService) UpdateSystemByName(ctx context.Context, name string, upd
 
 	reverter.Success()
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -2454,7 +2464,7 @@ func (s *serverService) handleMaintenanceUpdate(ctx context.Context, server *pro
 		return fmt.Errorf("Failed to update servers in maintenance state: %w", err)
 	}
 
-	server.SignalLifecycleEvent()
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -2602,7 +2612,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			}
 
 			if signalLifecycle {
-				updateServer.SignalLifecycleEvent()
+				updateServer.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 			}
 
 			return nil
@@ -2917,7 +2927,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 	}
 
 	if signalLifecycle {
-		updatedServer.SignalLifecycleEvent()
+		updatedServer.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 	}
 
 	if updateServerConfiguration && updatedServer.Cluster != nil {
