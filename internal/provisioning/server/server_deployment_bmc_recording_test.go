@@ -26,19 +26,19 @@ type fakeBMCRecordingRepo struct {
 	openErrs queue.Errs
 	opens    int
 	sessions []*fakeBMCRecordingSession
-	deleted  []string
+	deleted  []int64
 }
 
-func (r *fakeBMCRecordingRepo) DeleteAll(ctx context.Context, serverName string) error {
+func (r *fakeBMCRecordingRepo) DeleteAll(ctx context.Context, serverID int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.deleted = append(r.deleted, serverName)
+	r.deleted = append(r.deleted, serverID)
 
 	return nil
 }
 
-func (r *fakeBMCRecordingRepo) deletedServers() []string {
+func (r *fakeBMCRecordingRepo) deletedServers() []int64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -391,15 +391,18 @@ func TestServerService_DeploymentControlLoopKeepsBMCRecordingsOnRename(t *testin
 	})
 
 	// Run test
-	err = w.service.DeploymentControlLoop(ctx, new(worldServerName))
+	errDuring := w.service.DeploymentControlLoop(ctx, new(worldServerName))
+	errAfter := w.service.DeploymentControlLoop(ctx, new("renamed"))
 
 	// Assert
-	require.ErrorIs(t, err, domain.ErrNotFound, "the step loses its server")
+	require.ErrorIs(t, errDuring, domain.ErrNotFound, "the step loses its server")
+	require.NoError(t, errAfter)
 
-	_, err = w.repo.GetByName(ctx, "renamed")
+	server, err := w.repo.GetByName(ctx, "renamed")
 	require.NoError(t, err, "the server still exists under its new name")
-	require.Equal(t, 1, recordings.openCount(), "the step was recorded")
-	require.Equal(t, []api.ServerDeploymentState{""}, recordings.finalized(), "the session is closed without an outcome")
+	require.NotNil(t, server.StatusInternal.Deployment.BMCRecording, "the deployment is still recorded")
+	require.Equal(t, 1, recordings.openCount(), "the step after the rename uses the same session")
+	require.Empty(t, recordings.finalized())
 	require.Empty(t, recordings.deletedServers(), "a rename does not delete the recordings")
 }
 

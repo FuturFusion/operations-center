@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"time"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
@@ -22,7 +23,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/file"
 	"github.com/FuturFusion/operations-center/internal/util/iox"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
-	"github.com/FuturFusion/operations-center/internal/util/pathutil"
 	"github.com/FuturFusion/operations-center/internal/version"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -63,19 +63,19 @@ func New(root *os.Root, opts ...Option) *bmcRecording {
 	return r
 }
 
-// serverDir returns the directory of the server relative to the root. The
-// server name must be a single path element, so the path stays in the root.
-func serverDir(serverName string) (string, error) {
-	if !pathutil.IsPathElement(serverName) {
-		return "", domain.NewValidationErrf("Invalid server name %q for BMC recording", serverName)
+// serverDir returns the directory of the server relative to the root. A server
+// that is not stored has no ID. Such servers must not share a directory.
+func serverDir(serverID int64) (string, error) {
+	if serverID <= 0 {
+		return "", domain.NewValidationErrf("Invalid server ID %d for BMC recording", serverID)
 	}
 
-	return serverName, nil
+	return strconv.FormatInt(serverID, 10), nil
 }
 
 // recordingDir returns the directory of the recording relative to the root.
-func recordingDir(serverName string, id string) (string, error) {
-	dir, err := serverDir(serverName)
+func recordingDir(serverID int64, id string) (string, error) {
+	dir, err := serverDir(serverID)
 	if err != nil {
 		return "", err
 	}
@@ -88,14 +88,14 @@ func recordingDir(serverName string, id string) (string, error) {
 	return filepath.Join(dir, id), nil
 }
 
-func errRecordingNotFound(serverName string, id string) error {
-	return domain.NewErrorf(domain.ErrNotFound, "", "BMC recording %q of server %q not found", id, serverName)
+func errRecordingNotFound(id string) error {
+	return domain.NewErrorf(domain.ErrNotFound, "", "BMC recording %q not found", id)
 }
 
 func (r bmcRecording) Open(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error) {
 	id := provisioning.BMCRecordingID(deployment.StartedAt)
 
-	dir, err := recordingDir(server.Name, id)
+	dir, err := recordingDir(server.ID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (r bmcRecording) Open(ctx context.Context, server provisioning.Server, depl
 		return nil, fmt.Errorf("Failed to open BMC recording exchanges %q: %w", exchangesPath, err)
 	}
 
-	r.prune(ctx, server.Name, id)
+	r.prune(ctx, server.ID, id)
 
 	return &session{
 		root:     r.root,
@@ -221,10 +221,10 @@ func recoverExchanges(ctx context.Context, root *os.Root, path string) (provisio
 
 // prune removes the oldest recordings of the server beyond the limit. The
 // recording just opened is kept in any case.
-func (r bmcRecording) prune(ctx context.Context, serverName string, keepID string) {
-	ids, err := r.recordingIDs(serverName)
+func (r bmcRecording) prune(ctx context.Context, serverID int64, keepID string) {
+	ids, err := r.recordingIDs(serverID)
 	if err != nil {
-		slog.WarnContext(ctx, "Failed to list BMC recordings for pruning", slog.String("server", serverName), logger.Err(err))
+		slog.WarnContext(ctx, "Failed to list BMC recordings for pruning", slog.Int64("server_id", serverID), logger.Err(err))
 		return
 	}
 
@@ -238,9 +238,9 @@ func (r bmcRecording) prune(ctx context.Context, serverName string, keepID strin
 			continue
 		}
 
-		err = r.root.RemoveAll(filepath.Join(serverName, id))
+		err = r.DeleteByID(ctx, serverID, id)
 		if err != nil {
-			slog.WarnContext(ctx, "Failed to prune BMC recording", slog.String("server", serverName), slog.String("id", id), logger.Err(err))
+			slog.WarnContext(ctx, "Failed to prune BMC recording", slog.Int64("server_id", serverID), slog.String("id", id), logger.Err(err))
 		}
 
 		excess--
@@ -248,8 +248,8 @@ func (r bmcRecording) prune(ctx context.Context, serverName string, keepID strin
 }
 
 // recordingIDs returns the IDs of the recordings of the server, oldest first.
-func (r bmcRecording) recordingIDs(serverName string) ([]string, error) {
-	dir, err := serverDir(serverName)
+func (r bmcRecording) recordingIDs(serverID int64) ([]string, error) {
+	dir, err := serverDir(serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +260,7 @@ func (r bmcRecording) recordingIDs(serverName string) ([]string, error) {
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("Failed to read BMC recordings of server %q: %w", serverName, err)
+		return nil, fmt.Errorf("Failed to read BMC recordings of server ID %d: %w", serverID, err)
 	}
 
 	ids := make([]string, 0, len(entries))
@@ -278,35 +278,35 @@ func (r bmcRecording) recordingIDs(serverName string) ([]string, error) {
 	return ids, nil
 }
 
-func (r bmcRecording) GetAll(ctx context.Context, serverName string) ([]api.BMCRecordingManifest, error) {
-	ids, err := r.recordingIDs(serverName)
+func (r bmcRecording) GetAll(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
+	ids, err := r.recordingIDs(serverID)
 	if err != nil {
 		return nil, err
 	}
 
 	manifests := make([]api.BMCRecordingManifest, 0, len(ids))
 	for _, id := range slices.Backward(ids) {
-		manifest, err := r.readManifest(filepath.Join(serverName, id))
+		manifest, err := r.GetByID(ctx, serverID, id)
 		if err != nil {
-			slog.WarnContext(ctx, "Skipping BMC recording without readable manifest", slog.String("server", serverName), slog.String("id", id), logger.Err(err))
+			slog.WarnContext(ctx, "Skipping BMC recording without readable manifest", slog.Int64("server_id", serverID), slog.String("id", id), logger.Err(err))
 			continue
 		}
 
-		manifests = append(manifests, manifest)
+		manifests = append(manifests, *manifest)
 	}
 
 	return manifests, nil
 }
 
-func (r bmcRecording) GetByID(ctx context.Context, serverName string, id string) (*api.BMCRecordingManifest, error) {
-	dir, err := recordingDir(serverName, id)
+func (r bmcRecording) GetByID(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
+	dir, err := recordingDir(serverID, id)
 	if err != nil {
 		return nil, err
 	}
 
 	manifest, err := r.readManifest(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, errRecordingNotFound(serverName, id)
+		return nil, errRecordingNotFound(id)
 	}
 
 	if err != nil {
@@ -316,8 +316,8 @@ func (r bmcRecording) GetByID(ctx context.Context, serverName string, id string)
 	return &manifest, nil
 }
 
-func (r bmcRecording) GetFile(ctx context.Context, serverName string, id string, filename string) (_ io.ReadCloser, size int64, _ error) {
-	dir, err := recordingDir(serverName, id)
+func (r bmcRecording) GetFile(ctx context.Context, serverID int64, id string, filename string) (_ io.ReadCloser, size int64, _ error) {
+	dir, err := recordingDir(serverID, id)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -328,7 +328,7 @@ func (r bmcRecording) GetFile(ctx context.Context, serverName string, id string,
 
 	f, err := r.root.Open(filepath.Join(dir, filename))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, 0, errRecordingNotFound(serverName, id)
+		return nil, 0, errRecordingNotFound(id)
 	}
 
 	if err != nil {
@@ -344,14 +344,14 @@ func (r bmcRecording) GetFile(ctx context.Context, serverName string, id string,
 	return f, info.Size(), nil
 }
 
-func (r bmcRecording) GetArchive(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error) {
-	dir, err := recordingDir(serverName, id)
+func (r bmcRecording) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error) {
+	dir, err := recordingDir(serverID, id)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	if !file.PathExistsIn(r.root, dir) {
-		return nil, 0, errRecordingNotFound(serverName, id)
+		return nil, 0, errRecordingNotFound(id)
 	}
 
 	manifest, err := openSnapshot(r.root, filepath.Join(dir, manifestFilename))
@@ -486,29 +486,29 @@ func forEachLine(source io.Reader, fn func(content string, newline string) error
 	}
 }
 
-func (r bmcRecording) DeleteByID(ctx context.Context, serverName string, id string) error {
-	dir, err := recordingDir(serverName, id)
+func (r bmcRecording) DeleteByID(ctx context.Context, serverID int64, id string) error {
+	dir, err := recordingDir(serverID, id)
 	if err != nil {
 		return err
 	}
 
 	err = r.root.RemoveAll(dir)
 	if err != nil {
-		return fmt.Errorf("Failed to delete BMC recording %q of server %q: %w", id, serverName, err)
+		return fmt.Errorf("Failed to delete BMC recording %q of server ID %d: %w", id, serverID, err)
 	}
 
 	return nil
 }
 
-func (r bmcRecording) DeleteAll(ctx context.Context, serverName string) error {
-	dir, err := serverDir(serverName)
+func (r bmcRecording) DeleteAll(ctx context.Context, serverID int64) error {
+	dir, err := serverDir(serverID)
 	if err != nil {
 		return err
 	}
 
 	err = r.root.RemoveAll(dir)
 	if err != nil {
-		return fmt.Errorf("Failed to delete BMC recordings of server %q: %w", serverName, err)
+		return fmt.Errorf("Failed to delete BMC recordings of server ID %d: %w", serverID, err)
 	}
 
 	return nil

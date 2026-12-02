@@ -23,22 +23,22 @@ var _ provisioning.BMCRecordingRepo = &BMCRecordingRepoMock{}
 //
 //		// make and configure a mocked provisioning.BMCRecordingRepo
 //		mockedBMCRecordingRepo := &BMCRecordingRepoMock{
-//			DeleteAllFunc: func(ctx context.Context, serverName string) error {
+//			DeleteAllFunc: func(ctx context.Context, serverID int64) error {
 //				panic("mock out the DeleteAll method")
 //			},
-//			DeleteByIDFunc: func(ctx context.Context, serverName string, id string) error {
+//			DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
 //				panic("mock out the DeleteByID method")
 //			},
-//			GetAllFunc: func(ctx context.Context, serverName string) ([]api.BMCRecordingManifest, error) {
+//			GetAllFunc: func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
 //				panic("mock out the GetAll method")
 //			},
-//			GetArchiveFunc: func(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
+//			GetArchiveFunc: func(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
 //				panic("mock out the GetArchive method")
 //			},
-//			GetByIDFunc: func(ctx context.Context, serverName string, id string) (*api.BMCRecordingManifest, error) {
+//			GetByIDFunc: func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
 //				panic("mock out the GetByID method")
 //			},
-//			GetFileFunc: func(ctx context.Context, serverName string, id string, filename string) (io.ReadCloser, int64, error) {
+//			GetFileFunc: func(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error) {
 //				panic("mock out the GetFile method")
 //			},
 //			OpenFunc: func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error) {
@@ -52,22 +52,22 @@ var _ provisioning.BMCRecordingRepo = &BMCRecordingRepoMock{}
 //	}
 type BMCRecordingRepoMock struct {
 	// DeleteAllFunc mocks the DeleteAll method.
-	DeleteAllFunc func(ctx context.Context, serverName string) error
+	DeleteAllFunc func(ctx context.Context, serverID int64) error
 
 	// DeleteByIDFunc mocks the DeleteByID method.
-	DeleteByIDFunc func(ctx context.Context, serverName string, id string) error
+	DeleteByIDFunc func(ctx context.Context, serverID int64, id string) error
 
 	// GetAllFunc mocks the GetAll method.
-	GetAllFunc func(ctx context.Context, serverName string) ([]api.BMCRecordingManifest, error)
+	GetAllFunc func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error)
 
 	// GetArchiveFunc mocks the GetArchive method.
-	GetArchiveFunc func(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error)
+	GetArchiveFunc func(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error)
 
 	// GetByIDFunc mocks the GetByID method.
-	GetByIDFunc func(ctx context.Context, serverName string, id string) (*api.BMCRecordingManifest, error)
+	GetByIDFunc func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error)
 
 	// GetFileFunc mocks the GetFile method.
-	GetFileFunc func(ctx context.Context, serverName string, id string, filename string) (io.ReadCloser, int64, error)
+	GetFileFunc func(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error)
 
 	// OpenFunc mocks the Open method.
 	OpenFunc func(ctx context.Context, server provisioning.Server, deployment provisioning.ServerDeployment) (provisioning.BMCRecordingSession, error)
@@ -78,15 +78,15 @@ type BMCRecordingRepoMock struct {
 		DeleteAll []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ServerName is the serverName argument value.
-			ServerName string
+			// ServerID is the serverID argument value.
+			ServerID int64
 		}
 		// DeleteByID holds details about calls to the DeleteByID method.
 		DeleteByID []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ServerName is the serverName argument value.
-			ServerName string
+			// ServerID is the serverID argument value.
+			ServerID int64
 			// ID is the id argument value.
 			ID string
 		}
@@ -94,15 +94,15 @@ type BMCRecordingRepoMock struct {
 		GetAll []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ServerName is the serverName argument value.
-			ServerName string
+			// ServerID is the serverID argument value.
+			ServerID int64
 		}
 		// GetArchive holds details about calls to the GetArchive method.
 		GetArchive []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ServerName is the serverName argument value.
-			ServerName string
+			// ServerID is the serverID argument value.
+			ServerID int64
 			// ID is the id argument value.
 			ID string
 			// Rewrite is the rewrite argument value.
@@ -112,8 +112,8 @@ type BMCRecordingRepoMock struct {
 		GetByID []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ServerName is the serverName argument value.
-			ServerName string
+			// ServerID is the serverID argument value.
+			ServerID int64
 			// ID is the id argument value.
 			ID string
 		}
@@ -121,8 +121,8 @@ type BMCRecordingRepoMock struct {
 		GetFile []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ServerName is the serverName argument value.
-			ServerName string
+			// ServerID is the serverID argument value.
+			ServerID int64
 			// ID is the id argument value.
 			ID string
 			// Filename is the filename argument value.
@@ -148,21 +148,21 @@ type BMCRecordingRepoMock struct {
 }
 
 // DeleteAll calls DeleteAllFunc.
-func (mock *BMCRecordingRepoMock) DeleteAll(ctx context.Context, serverName string) error {
+func (mock *BMCRecordingRepoMock) DeleteAll(ctx context.Context, serverID int64) error {
 	if mock.DeleteAllFunc == nil {
 		panic("BMCRecordingRepoMock.DeleteAllFunc: method is nil but BMCRecordingRepo.DeleteAll was just called")
 	}
 	callInfo := struct {
-		Ctx        context.Context
-		ServerName string
+		Ctx      context.Context
+		ServerID int64
 	}{
-		Ctx:        ctx,
-		ServerName: serverName,
+		Ctx:      ctx,
+		ServerID: serverID,
 	}
 	mock.lockDeleteAll.Lock()
 	mock.calls.DeleteAll = append(mock.calls.DeleteAll, callInfo)
 	mock.lockDeleteAll.Unlock()
-	return mock.DeleteAllFunc(ctx, serverName)
+	return mock.DeleteAllFunc(ctx, serverID)
 }
 
 // DeleteAllCalls gets all the calls that were made to DeleteAll.
@@ -170,12 +170,12 @@ func (mock *BMCRecordingRepoMock) DeleteAll(ctx context.Context, serverName stri
 //
 //	len(mockedBMCRecordingRepo.DeleteAllCalls())
 func (mock *BMCRecordingRepoMock) DeleteAllCalls() []struct {
-	Ctx        context.Context
-	ServerName string
+	Ctx      context.Context
+	ServerID int64
 } {
 	var calls []struct {
-		Ctx        context.Context
-		ServerName string
+		Ctx      context.Context
+		ServerID int64
 	}
 	mock.lockDeleteAll.RLock()
 	calls = mock.calls.DeleteAll
@@ -184,23 +184,23 @@ func (mock *BMCRecordingRepoMock) DeleteAllCalls() []struct {
 }
 
 // DeleteByID calls DeleteByIDFunc.
-func (mock *BMCRecordingRepoMock) DeleteByID(ctx context.Context, serverName string, id string) error {
+func (mock *BMCRecordingRepoMock) DeleteByID(ctx context.Context, serverID int64, id string) error {
 	if mock.DeleteByIDFunc == nil {
 		panic("BMCRecordingRepoMock.DeleteByIDFunc: method is nil but BMCRecordingRepo.DeleteByID was just called")
 	}
 	callInfo := struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
+		Ctx      context.Context
+		ServerID int64
+		ID       string
 	}{
-		Ctx:        ctx,
-		ServerName: serverName,
-		ID:         id,
+		Ctx:      ctx,
+		ServerID: serverID,
+		ID:       id,
 	}
 	mock.lockDeleteByID.Lock()
 	mock.calls.DeleteByID = append(mock.calls.DeleteByID, callInfo)
 	mock.lockDeleteByID.Unlock()
-	return mock.DeleteByIDFunc(ctx, serverName, id)
+	return mock.DeleteByIDFunc(ctx, serverID, id)
 }
 
 // DeleteByIDCalls gets all the calls that were made to DeleteByID.
@@ -208,14 +208,14 @@ func (mock *BMCRecordingRepoMock) DeleteByID(ctx context.Context, serverName str
 //
 //	len(mockedBMCRecordingRepo.DeleteByIDCalls())
 func (mock *BMCRecordingRepoMock) DeleteByIDCalls() []struct {
-	Ctx        context.Context
-	ServerName string
-	ID         string
+	Ctx      context.Context
+	ServerID int64
+	ID       string
 } {
 	var calls []struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
+		Ctx      context.Context
+		ServerID int64
+		ID       string
 	}
 	mock.lockDeleteByID.RLock()
 	calls = mock.calls.DeleteByID
@@ -224,21 +224,21 @@ func (mock *BMCRecordingRepoMock) DeleteByIDCalls() []struct {
 }
 
 // GetAll calls GetAllFunc.
-func (mock *BMCRecordingRepoMock) GetAll(ctx context.Context, serverName string) ([]api.BMCRecordingManifest, error) {
+func (mock *BMCRecordingRepoMock) GetAll(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
 	if mock.GetAllFunc == nil {
 		panic("BMCRecordingRepoMock.GetAllFunc: method is nil but BMCRecordingRepo.GetAll was just called")
 	}
 	callInfo := struct {
-		Ctx        context.Context
-		ServerName string
+		Ctx      context.Context
+		ServerID int64
 	}{
-		Ctx:        ctx,
-		ServerName: serverName,
+		Ctx:      ctx,
+		ServerID: serverID,
 	}
 	mock.lockGetAll.Lock()
 	mock.calls.GetAll = append(mock.calls.GetAll, callInfo)
 	mock.lockGetAll.Unlock()
-	return mock.GetAllFunc(ctx, serverName)
+	return mock.GetAllFunc(ctx, serverID)
 }
 
 // GetAllCalls gets all the calls that were made to GetAll.
@@ -246,12 +246,12 @@ func (mock *BMCRecordingRepoMock) GetAll(ctx context.Context, serverName string)
 //
 //	len(mockedBMCRecordingRepo.GetAllCalls())
 func (mock *BMCRecordingRepoMock) GetAllCalls() []struct {
-	Ctx        context.Context
-	ServerName string
+	Ctx      context.Context
+	ServerID int64
 } {
 	var calls []struct {
-		Ctx        context.Context
-		ServerName string
+		Ctx      context.Context
+		ServerID int64
 	}
 	mock.lockGetAll.RLock()
 	calls = mock.calls.GetAll
@@ -260,25 +260,25 @@ func (mock *BMCRecordingRepoMock) GetAllCalls() []struct {
 }
 
 // GetArchive calls GetArchiveFunc.
-func (mock *BMCRecordingRepoMock) GetArchive(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
+func (mock *BMCRecordingRepoMock) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
 	if mock.GetArchiveFunc == nil {
 		panic("BMCRecordingRepoMock.GetArchiveFunc: method is nil but BMCRecordingRepo.GetArchive was just called")
 	}
 	callInfo := struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
-		Rewrite    *provisioning.BMCRecordingRewrite
+		Ctx      context.Context
+		ServerID int64
+		ID       string
+		Rewrite  *provisioning.BMCRecordingRewrite
 	}{
-		Ctx:        ctx,
-		ServerName: serverName,
-		ID:         id,
-		Rewrite:    rewrite,
+		Ctx:      ctx,
+		ServerID: serverID,
+		ID:       id,
+		Rewrite:  rewrite,
 	}
 	mock.lockGetArchive.Lock()
 	mock.calls.GetArchive = append(mock.calls.GetArchive, callInfo)
 	mock.lockGetArchive.Unlock()
-	return mock.GetArchiveFunc(ctx, serverName, id, rewrite)
+	return mock.GetArchiveFunc(ctx, serverID, id, rewrite)
 }
 
 // GetArchiveCalls gets all the calls that were made to GetArchive.
@@ -286,16 +286,16 @@ func (mock *BMCRecordingRepoMock) GetArchive(ctx context.Context, serverName str
 //
 //	len(mockedBMCRecordingRepo.GetArchiveCalls())
 func (mock *BMCRecordingRepoMock) GetArchiveCalls() []struct {
-	Ctx        context.Context
-	ServerName string
-	ID         string
-	Rewrite    *provisioning.BMCRecordingRewrite
+	Ctx      context.Context
+	ServerID int64
+	ID       string
+	Rewrite  *provisioning.BMCRecordingRewrite
 } {
 	var calls []struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
-		Rewrite    *provisioning.BMCRecordingRewrite
+		Ctx      context.Context
+		ServerID int64
+		ID       string
+		Rewrite  *provisioning.BMCRecordingRewrite
 	}
 	mock.lockGetArchive.RLock()
 	calls = mock.calls.GetArchive
@@ -304,23 +304,23 @@ func (mock *BMCRecordingRepoMock) GetArchiveCalls() []struct {
 }
 
 // GetByID calls GetByIDFunc.
-func (mock *BMCRecordingRepoMock) GetByID(ctx context.Context, serverName string, id string) (*api.BMCRecordingManifest, error) {
+func (mock *BMCRecordingRepoMock) GetByID(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
 	if mock.GetByIDFunc == nil {
 		panic("BMCRecordingRepoMock.GetByIDFunc: method is nil but BMCRecordingRepo.GetByID was just called")
 	}
 	callInfo := struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
+		Ctx      context.Context
+		ServerID int64
+		ID       string
 	}{
-		Ctx:        ctx,
-		ServerName: serverName,
-		ID:         id,
+		Ctx:      ctx,
+		ServerID: serverID,
+		ID:       id,
 	}
 	mock.lockGetByID.Lock()
 	mock.calls.GetByID = append(mock.calls.GetByID, callInfo)
 	mock.lockGetByID.Unlock()
-	return mock.GetByIDFunc(ctx, serverName, id)
+	return mock.GetByIDFunc(ctx, serverID, id)
 }
 
 // GetByIDCalls gets all the calls that were made to GetByID.
@@ -328,14 +328,14 @@ func (mock *BMCRecordingRepoMock) GetByID(ctx context.Context, serverName string
 //
 //	len(mockedBMCRecordingRepo.GetByIDCalls())
 func (mock *BMCRecordingRepoMock) GetByIDCalls() []struct {
-	Ctx        context.Context
-	ServerName string
-	ID         string
+	Ctx      context.Context
+	ServerID int64
+	ID       string
 } {
 	var calls []struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
+		Ctx      context.Context
+		ServerID int64
+		ID       string
 	}
 	mock.lockGetByID.RLock()
 	calls = mock.calls.GetByID
@@ -344,25 +344,25 @@ func (mock *BMCRecordingRepoMock) GetByIDCalls() []struct {
 }
 
 // GetFile calls GetFileFunc.
-func (mock *BMCRecordingRepoMock) GetFile(ctx context.Context, serverName string, id string, filename string) (io.ReadCloser, int64, error) {
+func (mock *BMCRecordingRepoMock) GetFile(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error) {
 	if mock.GetFileFunc == nil {
 		panic("BMCRecordingRepoMock.GetFileFunc: method is nil but BMCRecordingRepo.GetFile was just called")
 	}
 	callInfo := struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
-		Filename   string
+		Ctx      context.Context
+		ServerID int64
+		ID       string
+		Filename string
 	}{
-		Ctx:        ctx,
-		ServerName: serverName,
-		ID:         id,
-		Filename:   filename,
+		Ctx:      ctx,
+		ServerID: serverID,
+		ID:       id,
+		Filename: filename,
 	}
 	mock.lockGetFile.Lock()
 	mock.calls.GetFile = append(mock.calls.GetFile, callInfo)
 	mock.lockGetFile.Unlock()
-	return mock.GetFileFunc(ctx, serverName, id, filename)
+	return mock.GetFileFunc(ctx, serverID, id, filename)
 }
 
 // GetFileCalls gets all the calls that were made to GetFile.
@@ -370,16 +370,16 @@ func (mock *BMCRecordingRepoMock) GetFile(ctx context.Context, serverName string
 //
 //	len(mockedBMCRecordingRepo.GetFileCalls())
 func (mock *BMCRecordingRepoMock) GetFileCalls() []struct {
-	Ctx        context.Context
-	ServerName string
-	ID         string
-	Filename   string
+	Ctx      context.Context
+	ServerID int64
+	ID       string
+	Filename string
 } {
 	var calls []struct {
-		Ctx        context.Context
-		ServerName string
-		ID         string
-		Filename   string
+		Ctx      context.Context
+		ServerID int64
+		ID       string
+		Filename string
 	}
 	mock.lockGetFile.RLock()
 	calls = mock.calls.GetFile

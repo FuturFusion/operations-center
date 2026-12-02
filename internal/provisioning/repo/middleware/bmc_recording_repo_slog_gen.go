@@ -49,13 +49,13 @@ func NewBMCRecordingRepoWithSlog(base provisioning.BMCRecordingRepo, opts ...BMC
 }
 
 // DeleteAll implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) DeleteAll(ctx context.Context, serverName string) (err error) {
+func (_d BMCRecordingRepoWithSlog) DeleteAll(ctx context.Context, serverID int64) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.Int64("serverID", serverID),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteAll")
@@ -76,17 +76,17 @@ func (_d BMCRecordingRepoWithSlog) DeleteAll(ctx context.Context, serverName str
 			log.DebugContext(ctx, "<= method DeleteAll finished")
 		}
 	}()
-	return _d._base.DeleteAll(ctx, serverName)
+	return _d._base.DeleteAll(ctx, serverID)
 }
 
 // DeleteByID implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) DeleteByID(ctx context.Context, serverName string, id string) (err error) {
+func (_d BMCRecordingRepoWithSlog) DeleteByID(ctx context.Context, serverID int64, id string) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.Int64("serverID", serverID),
 			slog.String("id", id),
 		)
 	}
@@ -108,17 +108,17 @@ func (_d BMCRecordingRepoWithSlog) DeleteByID(ctx context.Context, serverName st
 			log.DebugContext(ctx, "<= method DeleteByID finished")
 		}
 	}()
-	return _d._base.DeleteByID(ctx, serverName, id)
+	return _d._base.DeleteByID(ctx, serverID, id)
 }
 
 // GetAll implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) GetAll(ctx context.Context, serverName string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
+func (_d BMCRecordingRepoWithSlog) GetAll(ctx context.Context, serverID int64) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.Int64("serverID", serverID),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAll")
@@ -140,17 +140,17 @@ func (_d BMCRecordingRepoWithSlog) GetAll(ctx context.Context, serverName string
 			log.DebugContext(ctx, "<= method GetAll finished")
 		}
 	}()
-	return _d._base.GetAll(ctx, serverName)
+	return _d._base.GetAll(ctx, serverID)
 }
 
 // GetArchive implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) GetArchive(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
+func (_d BMCRecordingRepoWithSlog) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.Int64("serverID", serverID),
 			slog.String("id", id),
 			slog.Any("rewrite", rewrite),
 		)
@@ -175,17 +175,17 @@ func (_d BMCRecordingRepoWithSlog) GetArchive(ctx context.Context, serverName st
 			log.DebugContext(ctx, "<= method GetArchive finished")
 		}
 	}()
-	return _d._base.GetArchive(ctx, serverName, id, rewrite)
+	return _d._base.GetArchive(ctx, serverID, id, rewrite)
 }
 
 // GetByID implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) GetByID(ctx context.Context, serverName string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
+func (_d BMCRecordingRepoWithSlog) GetByID(ctx context.Context, serverID int64, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.Int64("serverID", serverID),
 			slog.String("id", id),
 		)
 	}
@@ -208,17 +208,17 @@ func (_d BMCRecordingRepoWithSlog) GetByID(ctx context.Context, serverName strin
 			log.DebugContext(ctx, "<= method GetByID finished")
 		}
 	}()
-	return _d._base.GetByID(ctx, serverName, id)
+	return _d._base.GetByID(ctx, serverID, id)
 }
 
 // GetFile implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverName string, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverID int64, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.Int64("serverID", serverID),
 			slog.String("id", id),
 			slog.String("filename", filename),
 		)
@@ -243,7 +243,7 @@ func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverName strin
 			log.DebugContext(ctx, "<= method GetFile finished")
 		}
 	}()
-	return _d._base.GetFile(ctx, serverName, id, filename)
+	return _d._base.GetFile(ctx, serverID, id, filename)
 }
 
 // Open implements provisioning.BMCRecordingRepo.
