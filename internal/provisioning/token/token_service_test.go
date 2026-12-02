@@ -2,6 +2,7 @@ package token_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -2818,4 +2819,401 @@ type closeTrackingReadSeeker struct {
 func (c closeTrackingReadSeeker) Close() error {
 	*c.closed = true
 	return nil
+}
+
+func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
+	t.Parallel()
+
+	const (
+		isoGzFilename = "IncusOS_1.iso.gz"
+		fingerprintID = "abcdef012345"
+	)
+
+	tokenUUID := uuidgen.FromPattern(t, "1")
+	updateUUID := uuidgen.FromPattern(t, "3")
+
+	notFound := domain.NewErrorf(domain.ErrNotFound, "", "No seed image is available")
+	unavailable := domain.NewErrorf(domain.ErrUnavailable, "", "The generation has been interrupted")
+
+	temporary := errors.New("no available cowsql leader server found")
+
+	boomNotNotFound := func(tt require.TestingT, err error, a ...any) {
+		boom.ErrorIs(tt, err, a...)
+		require.NotErrorIs(tt, err, domain.ErrNotFound, a...)
+	}
+
+	retryableNotNotFound := func(tt require.TestingT, err error, a ...any) {
+		errassert.RetryableError(tt, err, a...)
+		require.NotErrorIs(tt, err, domain.ErrNotFound, a...)
+	}
+
+	sameNotFound := func(tt require.TestingT, err error, a ...any) {
+		errassert.NotFoundError(tt, err, a...)
+		require.Equal(tt, `No seed image "`+fingerprintID+`" is available`, domain.UserMessage(err), a...)
+	}
+
+	type regeneratedCall struct {
+		cacheID     string
+		generation  uint64
+		fingerprint string
+		id          uuid.UUID
+		public      bool
+	}
+
+	type openedFile struct {
+		updateUUID uuid.UUID
+		filename   string
+	}
+
+	successCall := regeneratedCall{
+		cacheID:     provisioning.SeedImageCacheID(tokenUUID, "config", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
+		generation:  7,
+		fingerprint: updateUUID.String() + "\x00" + isoGzFilename,
+		id:          tokenUUID,
+		public:      true,
+	}
+
+	successFile := openedFile{
+		updateUUID: updateUUID,
+		filename:   isoGzFilename,
+	}
+
+	tests := []struct {
+		name string
+
+		public                     bool
+		getTokenSeedErr            error
+		openErr                    error
+		getAllWithFilterErr        error
+		currentID                  string
+		currentIDErr               error
+		getUpdateFileByFilenameErr error
+		regenerateErr              error
+
+		assertErr       require.ErrorAssertionFunc
+		wantRegenerated []regeneratedCall
+		wantOpenedFiles []openedFile
+	}{
+		{
+			name: "success - stored image",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    nil,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       require.NoError,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "success - lost image is generated again",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       require.NoError,
+			wantRegenerated: []regeneratedCall{successCall},
+			wantOpenedFiles: []openedFile{successFile},
+		},
+		{
+			name: "error - unavailable image is not generated again",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    unavailable,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       errassert.DomainError(domain.ErrUnavailable, ""),
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - unknown ID does not generate an image",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  "543210fedcba",
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       errassert.NotFoundError,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - lost image of a private token seed is not generated",
+
+			public:                     false,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       sameNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - updateSvc.GetAllWithFilter",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        boom.Error,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       boomNotNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - flasher.SeedImageFingerprintID",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  "",
+			currentIDErr:               boom.Error,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       boomNotNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - missing token seed",
+
+			public:                     true,
+			getTokenSeedErr:            domain.ErrNotFound,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       sameNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - repo.GetTokenSeedByName",
+
+			public:                     true,
+			getTokenSeedErr:            boom.Error,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       boomNotNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - repo.GetTokenSeedByName - temporary",
+
+			public:                     true,
+			getTokenSeedErr:            temporary,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       retryableNotNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - updateSvc.GetAllWithFilter - temporary",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        temporary,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       retryableNotNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - flasher.SeedImageFingerprintID - temporary",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  "",
+			currentIDErr:               temporary,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       retryableNotNotFound,
+			wantRegenerated: []regeneratedCall{},
+			wantOpenedFiles: []openedFile{},
+		},
+		{
+			name: "error - updateSvc.GetUpdateFileByFilename",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: boom.Error,
+			regenerateErr:              nil,
+
+			assertErr:       boom.ErrorIs,
+			wantRegenerated: []regeneratedCall{successCall},
+			wantOpenedFiles: []openedFile{successFile},
+		},
+		{
+			name: "error - flasher.RegenerateSeededImage",
+
+			public:                     true,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              boom.Error,
+
+			assertErr:       boom.ErrorIs,
+			wantRegenerated: []regeneratedCall{successCall},
+			wantOpenedFiles: []openedFile{successFile},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			generationCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			repo := &mock.TokenRepoMock{
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+					return &provisioning.Token{}, nil
+				},
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{Name: name, Public: tc.public}, tc.getTokenSeedErr
+				},
+			}
+
+			openedFiles := []openedFile{}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{{UUID: updateUUID}}, tc.getAllWithFilterErr
+				},
+				GetUpdateAllFilesFunc: func(ctx context.Context, id uuid.UUID) (provisioning.UpdateFiles, error) {
+					return provisioning.UpdateFiles{
+						{
+							Filename:     isoGzFilename,
+							Type:         images.UpdateFileTypeImageISO,
+							Architecture: images.UpdateFileArchitecture64BitX86,
+						},
+					}, nil
+				},
+				GetUpdateFileByFilenameFunc: func(ctx context.Context, id uuid.UUID, filename string) (io.ReadCloser, int, error) {
+					require.Equal(t, generationCtx, ctx, "expect the update file to be opened with the context of the generation")
+
+					openedFiles = append(openedFiles, openedFile{updateUUID: id, filename: filename})
+
+					return io.NopCloser(strings.NewReader("image")), 5, tc.getUpdateFileByFilenameErr
+				},
+			}
+
+			regenerated := []regeneratedCall{}
+
+			flasherAdapter := &adapterMock.FlasherPortMock{
+				OpenSeededImageFunc: func(ctx context.Context, cacheID string, fingerprintID string) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+					return nil, provisioning.SeedImageInfo{}, tc.openErr
+				},
+				SeedImageCacheGenerationFunc: func(ctx context.Context, cachePrefix string) uint64 {
+					require.Empty(t, repo.GetTokenSeedByNameCalls(), "expect the generation to be read before the token seed")
+
+					return 7
+				},
+				SeedImageFingerprintIDFunc: func(ctx context.Context, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs) (string, error) {
+					return tc.currentID, tc.currentIDErr
+				},
+				RegenerateSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+					regenerated = append(regenerated, regeneratedCall{
+						cacheID:     cacheID,
+						generation:  generation,
+						fingerprint: fingerprint,
+						id:          id,
+						public:      public,
+					})
+
+					rc, err := source(generationCtx)
+					if err != nil {
+						return nil, provisioning.SeedImageInfo{}, err
+					}
+
+					return nil, provisioning.SeedImageInfo{}, errors.Join(tc.regenerateErr, rc.Close())
+				},
+			}
+
+			client := &adapterMock.TokenClientPortMock{
+				GetSecurityConfigFunc: func(ctx context.Context, server provisioning.Server) (provisioning.ServerSystemSecurity, error) {
+					return provisioning.ServerSystemSecurity{}, nil
+				},
+			}
+
+			channelSvc := &svcMock.ChannelServiceMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Channel, error) {
+					return &provisioning.Channel{Name: name}, nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client)
+
+			// Run test
+			_, err := tokenSvc.GetPreparedTokenSeedImage(t.Context(), tokenUUID, "config", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable", fingerprintID)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantRegenerated, regenerated, "expect only the requested image to be generated again")
+			require.Equal(t, tc.wantOpenedFiles, openedFiles, "expect the file of the update to be opened only for the generation")
+		})
+	}
 }

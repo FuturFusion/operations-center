@@ -230,9 +230,16 @@ other members stopped it, or after 30 seconds at most.
   call the returned function when it is done.
   This ties the work to the term of the leader, so a new leader waits for it.
 * The leader task `seed_image_generation` owns the generation of prepared seed
-  images. The task also runs if the background tasks are disabled. Without it,
-  attaching installation media fails. During a change of the leader, the
-  preparation returns a retryable "unavailable" error.
+  images. It also runs if the background tasks are disabled, because attaching
+  installation media needs it. If the task does not run on the member, it cannot
+  start to prepare an image. It returns a retryable "unavailable" error. This
+  can happen during a change of the leader. The preparation still succeeds if
+  the member stores the image or already prepares it.
+* Every member can generate a lost seed image again. This work continues if the
+  client disconnects. If `seed_image_generation` runs on the member when the
+  work starts, the end of the term cancels the work. Otherwise, only a shutdown
+  cancels it. This also applies to a new leader that has not started the task
+  yet.
 * Goroutines started by a request must stop on shutdown. Do not use a plain
   `go` statement. Track them, as `runInBackground` of the server service does.
 * A task must stop when its context is canceled. Listeners that a task adds

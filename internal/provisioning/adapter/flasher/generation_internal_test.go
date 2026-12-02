@@ -1,10 +1,13 @@
 package flasher
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord/mediarecordtest"
+	"github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 )
@@ -324,6 +328,179 @@ func TestFlasher_PrepareSeededImage_canceledRecordLookup(t *testing.T) {
 	// Assert
 	errassert.RetryableBoomError(t, err)
 	require.Empty(t, id)
+}
+
+func TestFlasher_RegenerateSeededImage_detachedFromTransaction(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo := &transactionRepo{Repo: mediarecordtest.NewRepo()}
+	targets := memberfiles.NewTargets(func() memberfiles.Cluster { return nil })
+	records := mediarecord.New(repo, targets, provisioning.MediaTypeSeedImage, time.Hour, mediarecord.WithCacheTTL(0))
+
+	flasher := testFlasher(t)
+	flasher.cache.records = &records
+	newLeaderTerm(flasher).isLeader = false
+
+	ctx, trans := transaction.Begin(t.Context())
+	defer func() { _ = trans.Rollback() }()
+
+	var sourceInTransaction []bool
+
+	source := func(ctx context.Context) (io.ReadCloser, error) {
+		sourceInTransaction = append(sourceInTransaction, transaction.IsActive(ctx))
+
+		return gzipSource(t, testContent), nil
+	}
+
+	// Run test
+	image, _, err := flasher.RegenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+	body := readImage(t, image)
+
+	// Assert
+	require.NoError(t, err)
+	require.Equal(t, testContent, body)
+	require.True(t, transaction.IsActive(ctx), "expect the request to have a transaction")
+	require.Equal(t, []bool{false}, sourceInTransaction, "expect the source to be opened without the transaction")
+	require.Equal(t, []bool{false}, repo.createdInTransaction, "expect the image to be recorded without the transaction")
+}
+
+func TestFlasher_RegenerateSeededImage_lateFailure(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	flasher := testFlasher(t)
+
+	var closed atomic.Int64
+
+	opened := 0
+
+	source := func(context.Context) (io.ReadCloser, error) {
+		opened++
+
+		return &failingReadCloser{Reader: truncatedGzip(t), closed: &closed, delay: 0}, nil
+	}
+
+	// Run test
+	_, _, err := flasher.RegenerateSeededImage(t.Context(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+
+	// Assert
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	require.Equal(t, 1, opened, "expect the failed generation not to be repeated")
+	require.Equal(t, int64(1), closed.Load())
+	requireNoLeftovers(t, flasher, true)
+}
+
+// This test replaces the default logger, so it must not run in parallel.
+func TestFlasher_backgroundFailureIsLoggedOrReturned(t *testing.T) {
+	prepare := func(_ context.Context, flasher *Flasher, source provisioning.SeedImageSource) error {
+		_, err := flasher.PrepareSeededImage(context.Background(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+
+		return err
+	}
+
+	regenerate := func(ctx context.Context, flasher *Flasher, source provisioning.SeedImageSource) error {
+		_, _, err := flasher.RegenerateSeededImage(ctx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, source)
+
+		return err
+	}
+
+	tests := []struct {
+		name          string
+		generate      func(ctx context.Context, flasher *Flasher, source provisioning.SeedImageSource) error
+		callerTimeout time.Duration
+
+		assertErr  require.ErrorAssertionFunc
+		wantLogged int
+	}{
+		{
+			name:          "prepare",
+			generate:      prepare,
+			callerTimeout: time.Hour,
+
+			assertErr:  require.NoError,
+			wantLogged: 1,
+		},
+		{
+			name:          "regenerate",
+			generate:      regenerate,
+			callerTimeout: time.Hour,
+
+			assertErr:  boom.ErrorIs,
+			wantLogged: 0,
+		},
+		{
+			name: "regenerate joins prepare",
+			generate: func(ctx context.Context, flasher *Flasher, source provisioning.SeedImageSource) error {
+				return errors.Join(prepare(ctx, flasher, source), regenerate(ctx, flasher, source))
+			},
+			callerTimeout: time.Hour,
+
+			assertErr:  boom.ErrorIs,
+			wantLogged: 0,
+		},
+		{
+			name:          "caller of regenerate ends",
+			generate:      regenerate,
+			callerTimeout: time.Second,
+
+			assertErr:  errassert.Is(context.DeadlineExceeded),
+			wantLogged: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				// Setup
+				var logs bytes.Buffer
+
+				defaultLogger := slog.Default()
+				slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+
+				defer slog.SetDefault(defaultLogger)
+
+				flasher := testFlasher(t)
+
+				ctx, cancel := context.WithTimeout(t.Context(), tc.callerTimeout)
+				defer cancel()
+
+				release := make(chan struct{})
+				defer time.AfterFunc(2*time.Second, func() { close(release) }).Stop()
+
+				source := sourceOf(&gatedReadCloser{ReadCloser: gzipSource(t, testContent), release: release, err: boom.Error})
+
+				// Run test
+				err := tc.generate(ctx, flasher, source)
+
+				time.Sleep(3 * time.Second)
+				synctest.Wait()
+
+				// Assert
+				tc.assertErr(t, err)
+				require.Equal(t, tc.wantLogged, strings.Count(logs.String(), "Failed to prepare seed image"), "expect the failure to be either returned or logged once")
+			})
+		})
+	}
+}
+
+func TestImageCache_waitForResult_endedBeforeCallerLeaves(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	cache := testFlasher(t).cache
+	_, prepared, release := cache.acquirePrepared("key", 1)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Run test
+	returned := release(boom.Error)
+	err := cache.waitForResult(ctx, prepared)
+
+	// Assert
+	require.True(t, returned)
+	boom.ErrorIs(t, err, "expect the result, since nobody logged it")
 }
 
 func TestImageCache_moveIntoPlace_canceled(t *testing.T) {

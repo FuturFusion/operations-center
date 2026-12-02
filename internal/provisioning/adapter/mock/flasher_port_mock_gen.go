@@ -40,6 +40,9 @@ var _ provisioning.FlasherPort = &FlasherPortMock{}
 //			PrepareSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (string, error) {
 //				panic("mock out the PrepareSeededImage method")
 //			},
+//			RegenerateSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+//				panic("mock out the RegenerateSeededImage method")
+//			},
 //			RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
 //				panic("mock out the RemoveSeededImageRecords method")
 //			},
@@ -76,6 +79,9 @@ type FlasherPortMock struct {
 
 	// PrepareSeededImageFunc mocks the PrepareSeededImage method.
 	PrepareSeededImageFunc func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (string, error)
+
+	// RegenerateSeededImageFunc mocks the RegenerateSeededImage method.
+	RegenerateSeededImageFunc func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error)
 
 	// RemoveSeededImageRecordsFunc mocks the RemoveSeededImageRecords method.
 	RemoveSeededImageRecordsFunc func(ctx context.Context, cachePrefix string) error
@@ -159,6 +165,25 @@ type FlasherPortMock struct {
 			// Source is the source argument value.
 			Source provisioning.SeedImageSource
 		}
+		// RegenerateSeededImage holds details about calls to the RegenerateSeededImage method.
+		RegenerateSeededImage []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// CacheID is the cacheID argument value.
+			CacheID string
+			// Generation is the generation argument value.
+			Generation uint64
+			// Fingerprint is the fingerprint argument value.
+			Fingerprint string
+			// ID is the id argument value.
+			ID uuid.UUID
+			// SeedConfig is the seedConfig argument value.
+			SeedConfig provisioning.TokenImageSeedConfigs
+			// Public is the public argument value.
+			Public bool
+			// Source is the source argument value.
+			Source provisioning.SeedImageSource
+		}
 		// RemoveSeededImageRecords holds details about calls to the RemoveSeededImageRecords method.
 		RemoveSeededImageRecords []struct {
 			// Ctx is the ctx argument value.
@@ -206,6 +231,7 @@ type FlasherPortMock struct {
 	lockGetProviderConfig             sync.RWMutex
 	lockOpenSeededImage               sync.RWMutex
 	lockPrepareSeededImage            sync.RWMutex
+	lockRegenerateSeededImage         sync.RWMutex
 	lockRemoveSeededImageRecords      sync.RWMutex
 	lockRemoveSeededImages            sync.RWMutex
 	lockSeedImageCacheGeneration      sync.RWMutex
@@ -450,6 +476,66 @@ func (mock *FlasherPortMock) PrepareSeededImageCalls() []struct {
 	mock.lockPrepareSeededImage.RLock()
 	calls = mock.calls.PrepareSeededImage
 	mock.lockPrepareSeededImage.RUnlock()
+	return calls
+}
+
+// RegenerateSeededImage calls RegenerateSeededImageFunc.
+func (mock *FlasherPortMock) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+	if mock.RegenerateSeededImageFunc == nil {
+		panic("FlasherPortMock.RegenerateSeededImageFunc: method is nil but FlasherPort.RegenerateSeededImage was just called")
+	}
+	callInfo := struct {
+		Ctx         context.Context
+		CacheID     string
+		Generation  uint64
+		Fingerprint string
+		ID          uuid.UUID
+		SeedConfig  provisioning.TokenImageSeedConfigs
+		Public      bool
+		Source      provisioning.SeedImageSource
+	}{
+		Ctx:         ctx,
+		CacheID:     cacheID,
+		Generation:  generation,
+		Fingerprint: fingerprint,
+		ID:          id,
+		SeedConfig:  seedConfig,
+		Public:      public,
+		Source:      source,
+	}
+	mock.lockRegenerateSeededImage.Lock()
+	mock.calls.RegenerateSeededImage = append(mock.calls.RegenerateSeededImage, callInfo)
+	mock.lockRegenerateSeededImage.Unlock()
+	return mock.RegenerateSeededImageFunc(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+}
+
+// RegenerateSeededImageCalls gets all the calls that were made to RegenerateSeededImage.
+// Check the length with:
+//
+//	len(mockedFlasherPort.RegenerateSeededImageCalls())
+func (mock *FlasherPortMock) RegenerateSeededImageCalls() []struct {
+	Ctx         context.Context
+	CacheID     string
+	Generation  uint64
+	Fingerprint string
+	ID          uuid.UUID
+	SeedConfig  provisioning.TokenImageSeedConfigs
+	Public      bool
+	Source      provisioning.SeedImageSource
+} {
+	var calls []struct {
+		Ctx         context.Context
+		CacheID     string
+		Generation  uint64
+		Fingerprint string
+		ID          uuid.UUID
+		SeedConfig  provisioning.TokenImageSeedConfigs
+		Public      bool
+		Source      provisioning.SeedImageSource
+	}
+	mock.lockRegenerateSeededImage.RLock()
+	calls = mock.calls.RegenerateSeededImage
+	mock.lockRegenerateSeededImage.RUnlock()
 	return calls
 }
 

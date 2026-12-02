@@ -18,11 +18,161 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 )
 
+func TestFlasher_RegenerateSeededImage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		isLeader      bool
+		setup         func(t *testing.T, flasher *Flasher)
+		openSourceErr error
+
+		assertErr require.ErrorAssertionFunc
+		wantBody  string
+		wantDone  int64
+	}{
+		{
+			name:          "success - leader",
+			isLeader:      true,
+			setup:         func(t *testing.T, flasher *Flasher) { t.Helper() },
+			openSourceErr: nil,
+
+			assertErr: require.NoError,
+			wantBody:  testContent,
+			wantDone:  1,
+		},
+		{
+			name:          "success - member, which is not the leader",
+			isLeader:      false,
+			setup:         func(t *testing.T, flasher *Flasher) { t.Helper() },
+			openSourceErr: nil,
+
+			assertErr: require.NoError,
+			wantBody:  testContent,
+			wantDone:  0,
+		},
+		{
+			name:          "error - open source",
+			isLeader:      true,
+			setup:         func(t *testing.T, flasher *Flasher) { t.Helper() },
+			openSourceErr: boom.Error,
+
+			assertErr: boom.ErrorIs,
+			wantBody:  "",
+			wantDone:  1,
+		},
+		{
+			name:     "error - stopped",
+			isLeader: true,
+			setup: func(t *testing.T, flasher *Flasher) {
+				t.Helper()
+
+				require.NoError(t, flasher.Stop(t.Context()))
+			},
+			openSourceErr: nil,
+
+			assertErr: errassert.Is(domain.ErrUnavailable),
+			wantBody:  "",
+			wantDone:  1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				// Setup
+				flasher := testFlasher(t)
+				leader := newLeaderTerm(flasher)
+				leader.isLeader = tc.isLeader
+				tc.setup(t, flasher)
+
+				openSource := func(_ context.Context) (io.ReadCloser, error) {
+					if tc.openSourceErr != nil {
+						return nil, tc.openSourceErr
+					}
+
+					return gzipSource(t, testContent), nil
+				}
+
+				// Run test
+				image, _, err := flasher.RegenerateSeededImage(t.Context(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, openSource)
+				body := readImage(t, image)
+
+				synctest.Wait()
+
+				// Assert
+				tc.assertErr(t, err)
+				require.Equal(t, tc.wantBody, body)
+				require.Equal(t, tc.wantDone, leader.done.Load(), "expect the work of the leader to be marked as done")
+			})
+		})
+	}
+}
+
+func TestFlasher_RegenerateSeededImage_callerEnds(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		isLeader bool
+	}{
+		{
+			name:     "leader",
+			isLeader: true,
+		},
+		{
+			name:     "member, which is not the leader",
+			isLeader: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				// Setup
+				flasher := testFlasher(t)
+				leader := newLeaderTerm(flasher)
+				leader.isLeader = tc.isLeader
+
+				release := make(chan struct{})
+				source := &gatedReadCloser{ReadCloser: gzipSource(t, testContent), release: release, err: nil}
+
+				callerCtx, cancelCaller := context.WithTimeout(t.Context(), time.Second)
+				defer cancelCaller()
+
+				// Run test
+				_, _, err := flasher.RegenerateSeededImage(callerCtx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
+
+				close(release)
+				synctest.Wait()
+
+				image, _, openErr := flasher.OpenSeededImage(t.Context(), testCacheID, fingerprintID(t, flasher, "fingerprint"))
+				body := readImage(t, image)
+
+				// Assert
+				require.ErrorIs(t, err, context.DeadlineExceeded)
+				require.NoError(t, openErr, "expect a later request to find the image")
+				require.Equal(t, testContent, body)
+			})
+		})
+	}
+}
+
 func TestFlasher_interruptedGeneration(t *testing.T) {
 	t.Parallel()
 
 	prepare := func(flasher *Flasher, source io.ReadCloser) error {
 		_, err := flasher.PrepareSeededImage(context.Background(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
+
+		return err
+	}
+
+	regenerate := func(flasher *Flasher, source io.ReadCloser) error {
+		_, _, err := flasher.RegenerateSeededImage(context.Background(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 
 		return err
 	}
@@ -63,6 +213,33 @@ func TestFlasher_interruptedGeneration(t *testing.T) {
 
 			assertGenerateErr: require.NoError,
 			wantDone:          1,
+		},
+		{
+			name:      "regenerate - leader term ends",
+			isLeader:  true,
+			generate:  regenerate,
+			interrupt: endTerm,
+
+			assertGenerateErr: errassert.Is(domain.ErrUnavailable),
+			wantDone:          1,
+		},
+		{
+			name:      "regenerate - stop",
+			isLeader:  true,
+			generate:  regenerate,
+			interrupt: stop,
+
+			assertGenerateErr: errassert.Is(domain.ErrUnavailable),
+			wantDone:          1,
+		},
+		{
+			name:      "regenerate - stop of a member, which is not the leader",
+			isLeader:  false,
+			generate:  regenerate,
+			interrupt: stop,
+
+			assertGenerateErr: errassert.Is(domain.ErrUnavailable),
+			wantDone:          0,
 		},
 	}
 
@@ -642,7 +819,7 @@ func TestFlasher_PrepareSeededImage_followsRequest(t *testing.T) {
 				require.Equal(t, tc.wantPreparedOpened, preparedSource.closed.Load(), "expect an open source to be closed")
 				require.Equal(t, int64(1), leader.done.Load(), "expect the work of the leader to be marked as done")
 				require.Nil(t, flasher.cache.generating(testCacheID, id), "expect the generation to be released")
-				require.False(t, flasher.cache.preparing(cacheKey(true, testCacheID, id)), "expect the preparation to be released")
+				require.Nil(t, flasher.cache.preparing(cacheKey(true, testCacheID, id), 0), "expect the preparation to be released")
 			})
 		})
 	}
