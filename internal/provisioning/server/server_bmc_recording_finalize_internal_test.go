@@ -138,6 +138,37 @@ func TestServerService_BMCRecordingStatusUntilFinalized(t *testing.T) {
 			require.Equal(t, api.BMCRecordingStatusComplete, afterStatus)
 			require.Empty(t, svc.bmcRecordingSessions, "a finalized session is dropped")
 		})
+
+		t.Run(tc.name+" reads the manifest right before the recording is finalized", func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			svc, session, recordingRepo := newFinalizeTestService(t)
+
+			recordingRepo.GetByIDFunc = func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
+				manifest := *session.manifest
+
+				svc.settleBMCRecording(ctx, slog.Default(), 7, "one")
+
+				return &manifest, nil
+			}
+
+			recordingRepo.GetAllFunc = func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
+				manifest := *session.manifest
+
+				svc.settleBMCRecording(ctx, slog.Default(), 7, "one")
+
+				return []api.BMCRecordingManifest{manifest}, nil
+			}
+
+			// Run test
+			status, err := tc.get(t.Context(), svc)
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, api.BMCRecordingStatusRecording, status, "an outdated manifest is not reported as incomplete")
+			require.Equal(t, api.BMCRecordingStatusComplete, session.manifest.Status)
+		})
 	}
 }
 

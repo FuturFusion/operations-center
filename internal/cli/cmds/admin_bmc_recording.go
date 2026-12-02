@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/lxc/incus/v7/shared/units"
@@ -65,7 +66,8 @@ func (c *cmdAdminBMCRecordingList) Command() *cobra.Command {
 	cmd.Use = "list <server>"
 	cmd.Short = "List the BMC recordings of a server"
 	cmd.Long = `Description:
-  List the BMC recordings of a server, the newest first.
+  List the BMC recordings of a server on all cluster members, the newest
+  first. Members that can not be reached are reported.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
@@ -87,12 +89,14 @@ func (c *cmdAdminBMCRecordingList) validateArgsAndFlags(cmd *cobra.Command, args
 }
 
 func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error {
-	manifests, err := c.ocClient.GetServerBMCRecordings(cmd.Context(), args[0])
+	recordings, err := c.ocClient.GetServerBMCRecordings(cmd.Context(), args[0])
 	if err != nil {
 		return err
 	}
 
-	header := []string{"ID", "Started", "Finished", "Final State", "Status", "Reason", "Exchanges", "Bytes"}
+	manifests := recordings.Recordings
+
+	header := []string{"ID", "Started", "Finished", "Final State", "Status", "Reason", "Member", "Exchanges", "Bytes"}
 	data := make([][]string, 0, len(manifests))
 
 	for _, manifest := range manifests {
@@ -108,12 +112,22 @@ func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error 
 			manifest.FinalState.String(),
 			string(manifest.Status),
 			manifest.IncompleteReason,
+			manifest.Member,
 			strconv.FormatInt(manifest.Exchanges, 10),
 			units.GetByteSizeString(manifest.Bytes, 2),
 		})
 	}
 
-	return render.Table(cmd.OutOrStdout(), c.flagFormat, header, data, manifests)
+	err = render.Table(cmd.OutOrStdout(), c.flagFormat, header, data, manifests)
+	if err != nil {
+		return err
+	}
+
+	if len(recordings.UnavailableMembers) > 0 {
+		cmd.PrintErrf("Warning: These cluster members could not be asked, so recordings can be missing: %s\n", strings.Join(recordings.UnavailableMembers, ", "))
+	}
+
+	return nil
 }
 
 type cmdAdminBMCRecordingShow struct {
@@ -229,7 +243,12 @@ func (c *cmdAdminBMCRecordingDownload) run(cmd *cobra.Command, args []string) er
 
 	targetFilename := c.targetFilename(name, id)
 
-	archiveReader, err := c.ocClient.GetServerBMCRecordingArchive(cmd.Context(), name, id, c.flagAnonymize)
+	getArchive := c.ocClient.GetServerBMCRecordingArchive
+	if c.flagAnonymize {
+		getArchive = c.ocClient.GetAnonymizedServerBMCRecordingArchive
+	}
+
+	archiveReader, err := getArchive(cmd.Context(), name, id)
 	if err != nil {
 		return err
 	}

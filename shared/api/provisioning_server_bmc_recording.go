@@ -1,6 +1,9 @@
 package api
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // BMCRecordingFormatVersion is the version of the on disk recording format.
 const BMCRecordingFormatVersion = 1
@@ -25,6 +28,40 @@ const (
 	// exchanges, or that is not known to be complete.
 	BMCRecordingStatusIncomplete BMCRecordingStatus = "incomplete"
 )
+
+var bmcRecordingStatuses = map[BMCRecordingStatus]struct{}{
+	BMCRecordingStatusRecording:  {},
+	BMCRecordingStatusComplete:   {},
+	BMCRecordingStatusIncomplete: {},
+}
+
+// MarshalText implements the encoding.TextMarshaler interface.
+func (s BMCRecordingStatus) MarshalText() ([]byte, error) {
+	return []byte(s), nil
+}
+
+// UnmarshalText implements the encoding.TextUnmarshaler interface.
+func (s *BMCRecordingStatus) UnmarshalText(text []byte) error {
+	_, ok := bmcRecordingStatuses[BMCRecordingStatus(text)]
+	if !ok {
+		return fmt.Errorf("%q is not a valid BMC recording status", string(text))
+	}
+
+	*s = BMCRecordingStatus(text)
+
+	return nil
+}
+
+// BMCRecordings holds the BMC recordings of a server.
+type BMCRecordings struct {
+	// Recordings holds the manifests of the recordings, the newest first.
+	Recordings []BMCRecordingManifest `json:"recordings" yaml:"recordings"`
+
+	// UnavailableMembers holds the names of the cluster members that could not
+	// be asked for their recordings.
+	// Example: ["m2"]
+	UnavailableMembers []string `json:"unavailable_members" yaml:"unavailable_members"`
+}
 
 // BMCRecordingExchange is one HTTP exchange between Operations Center and a BMC.
 type BMCRecordingExchange struct {
@@ -138,6 +175,11 @@ type BMCRecordingManifest struct {
 	// RecordingID identifies the recording within the server.
 	// Example: 20261027T081500Z
 	RecordingID string `json:"recording_id" yaml:"recording_id"`
+
+	// Member is the name of the cluster member that stores the recording. It is
+	// empty if Operations Center is not clustered and in an anonymized archive.
+	// Example: m1
+	Member string `json:"member,omitempty" yaml:"member,omitempty"`
 
 	// Status tells if the recording is complete.
 	// Example: complete

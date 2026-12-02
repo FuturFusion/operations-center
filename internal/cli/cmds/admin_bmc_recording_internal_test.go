@@ -169,7 +169,7 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 	t.Parallel()
 
 	const (
-		incompleteManifest = `{"server":"one","recording_id":"20261027T091500Z","status":"incomplete","incomplete_reason":"The reason"}`
+		incompleteManifest = `{"server":"one","recording_id":"20261027T091500Z","status":"incomplete","incomplete_reason":"The reason","member":"m1"}`
 		manifest           = `{"server":"one","recording_id":"20261027T081500Z","status":"complete","started_at":"2026-10-27T08:15:00Z","final_state":"completed","exchanges":1250,"bytes":2048}`
 	)
 
@@ -182,26 +182,40 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 		wantMethod string
 		wantPath   string
 		wantOutput []string
+		wantNotes  string
 	}{
 		{
 			name:         "success - list",
 			args:         []string{"list", "one"},
-			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":[` + manifest + `]}`,
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":{"recordings":[` + manifest + `],"unavailable_members":[]}}`,
 
 			assertErr:  require.NoError,
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one",
 			wantOutput: []string{"20261027T081500Z", "completed", "complete", "1250", "2.05kB"},
+			wantNotes:  "",
 		},
 		{
-			name:         "success - list with incomplete recording",
+			name:         "success - list with incomplete recording and unavailable members",
 			args:         []string{"list", "one", "--format", "csv"},
-			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":[` + incompleteManifest + `]}`,
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":{"recordings":[` + incompleteManifest + `],"unavailable_members":["m2","m3"]}}`,
 
 			assertErr:  require.NoError,
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one",
-			wantOutput: []string{"incomplete,The reason"},
+			wantOutput: []string{"incomplete,The reason,m1"},
+			wantNotes:  "Warning: These cluster members could not be asked, so recordings can be missing: m2, m3\n",
+		},
+		{
+			name:         "success - list as json is an array",
+			args:         []string{"list", "one", "--format", "json"},
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":{"recordings":[` + incompleteManifest + `],"unavailable_members":["m2"]}}`,
+
+			assertErr:  require.NoError,
+			wantMethod: http.MethodGet,
+			wantPath:   "/internal/bmc-recordings/one",
+			wantOutput: []string{`[{"format_version":`},
+			wantNotes:  "Warning: These cluster members could not be asked, so recordings can be missing: m2\n",
 		},
 		{
 			name:         "success - show incomplete recording",
@@ -211,7 +225,8 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			assertErr:  require.NoError,
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one/20261027T091500Z",
-			wantOutput: []string{"status: incomplete", "incomplete_reason: The reason"},
+			wantOutput: []string{"status: incomplete", "incomplete_reason: The reason", "member: m1"},
+			wantNotes:  "",
 		},
 		{
 			name:         "success - show as yaml",
@@ -222,6 +237,7 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one/20261027T081500Z",
 			wantOutput: []string{"recording_id: 20261027T081500Z", "exchanges: 1250"},
+			wantNotes:  "",
 		},
 		{
 			name:         "success - show as json",
@@ -232,13 +248,18 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one/20261027T081500Z",
 			wantOutput: []string{`"recording_id": "20261027T081500Z"`},
+			wantNotes:  "",
 		},
 		{
 			name:         "error - show with invalid format",
 			args:         []string{"show", "one", "20261027T081500Z", "--format", "table"},
 			responseBody: `{}`,
 
-			assertErr: require.Error,
+			assertErr:  require.Error,
+			wantMethod: "",
+			wantPath:   "",
+			wantOutput: nil,
+			wantNotes:  "",
 		},
 		{
 			name:         "success - delete",
@@ -248,6 +269,8 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			assertErr:  require.NoError,
 			wantMethod: http.MethodDelete,
 			wantPath:   "/internal/bmc-recordings/one/20261027T081500Z",
+			wantOutput: nil,
+			wantNotes:  "",
 		},
 	}
 
@@ -272,8 +295,11 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			recording := cmdAdminBMCRecording{ocClient: &ocClient}
 			cmd := recording.Command()
 
-			var output bytes.Buffer
+			var output, notes bytes.Buffer
 			cmd.SetOut(&output)
+			cmd.SetErr(&notes)
+			cmd.SilenceErrors = true
+			cmd.SilenceUsage = true
 			cmd.SetArgs(tc.args)
 
 			// Run test
@@ -287,6 +313,8 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			for _, want := range tc.wantOutput {
 				require.Contains(t, output.String(), want)
 			}
+
+			require.Equal(t, tc.wantNotes, notes.String(), "the notes do not mix with the output")
 		})
 	}
 }
