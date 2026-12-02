@@ -53,6 +53,9 @@ var _ provisioning.TokenRepo = &TokenRepoMock{}
 //			GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 //				panic("mock out the GetTokenSeedByName method")
 //			},
+//			GetTokenSeedImageAccessFunc: func(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+//				panic("mock out the GetTokenSeedImageAccess method")
+//			},
 //			RenameTokenSeedFunc: func(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error {
 //				panic("mock out the RenameTokenSeed method")
 //			},
@@ -98,6 +101,9 @@ type TokenRepoMock struct {
 
 	// GetTokenSeedByNameFunc mocks the GetTokenSeedByName method.
 	GetTokenSeedByNameFunc func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error)
+
+	// GetTokenSeedImageAccessFunc mocks the GetTokenSeedImageAccess method.
+	GetTokenSeedImageAccessFunc func(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error)
 
 	// RenameTokenSeedFunc mocks the RenameTokenSeed method.
 	RenameTokenSeedFunc func(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error
@@ -180,6 +186,15 @@ type TokenRepoMock struct {
 			// Name is the name argument value.
 			Name string
 		}
+		// GetTokenSeedImageAccess holds details about calls to the GetTokenSeedImageAccess method.
+		GetTokenSeedImageAccess []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// ID is the id argument value.
+			ID uuid.UUID
+			// Name is the name argument value.
+			Name string
+		}
 		// RenameTokenSeed holds details about calls to the RenameTokenSeed method.
 		RenameTokenSeed []struct {
 			// Ctx is the ctx argument value.
@@ -208,19 +223,20 @@ type TokenRepoMock struct {
 			TokenSeedConfig provisioning.TokenSeed
 		}
 	}
-	lockCreate                sync.RWMutex
-	lockCreateTokenSeed       sync.RWMutex
-	lockDeleteByUUID          sync.RWMutex
-	lockDeleteTokenSeedByName sync.RWMutex
-	lockGetAll                sync.RWMutex
-	lockGetAllUUIDs           sync.RWMutex
-	lockGetByUUID             sync.RWMutex
-	lockGetTokenSeedAll       sync.RWMutex
-	lockGetTokenSeedAllNames  sync.RWMutex
-	lockGetTokenSeedByName    sync.RWMutex
-	lockRenameTokenSeed       sync.RWMutex
-	lockUpdate                sync.RWMutex
-	lockUpdateTokenSeed       sync.RWMutex
+	lockCreate                  sync.RWMutex
+	lockCreateTokenSeed         sync.RWMutex
+	lockDeleteByUUID            sync.RWMutex
+	lockDeleteTokenSeedByName   sync.RWMutex
+	lockGetAll                  sync.RWMutex
+	lockGetAllUUIDs             sync.RWMutex
+	lockGetByUUID               sync.RWMutex
+	lockGetTokenSeedAll         sync.RWMutex
+	lockGetTokenSeedAllNames    sync.RWMutex
+	lockGetTokenSeedByName      sync.RWMutex
+	lockGetTokenSeedImageAccess sync.RWMutex
+	lockRenameTokenSeed         sync.RWMutex
+	lockUpdate                  sync.RWMutex
+	lockUpdateTokenSeed         sync.RWMutex
 }
 
 // Create calls CreateFunc.
@@ -580,6 +596,46 @@ func (mock *TokenRepoMock) GetTokenSeedByNameCalls() []struct {
 	mock.lockGetTokenSeedByName.RLock()
 	calls = mock.calls.GetTokenSeedByName
 	mock.lockGetTokenSeedByName.RUnlock()
+	return calls
+}
+
+// GetTokenSeedImageAccess calls GetTokenSeedImageAccessFunc.
+func (mock *TokenRepoMock) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+	if mock.GetTokenSeedImageAccessFunc == nil {
+		panic("TokenRepoMock.GetTokenSeedImageAccessFunc: method is nil but TokenRepo.GetTokenSeedImageAccess was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		ID   uuid.UUID
+		Name string
+	}{
+		Ctx:  ctx,
+		ID:   id,
+		Name: name,
+	}
+	mock.lockGetTokenSeedImageAccess.Lock()
+	mock.calls.GetTokenSeedImageAccess = append(mock.calls.GetTokenSeedImageAccess, callInfo)
+	mock.lockGetTokenSeedImageAccess.Unlock()
+	return mock.GetTokenSeedImageAccessFunc(ctx, id, name)
+}
+
+// GetTokenSeedImageAccessCalls gets all the calls that were made to GetTokenSeedImageAccess.
+// Check the length with:
+//
+//	len(mockedTokenRepo.GetTokenSeedImageAccessCalls())
+func (mock *TokenRepoMock) GetTokenSeedImageAccessCalls() []struct {
+	Ctx  context.Context
+	ID   uuid.UUID
+	Name string
+} {
+	var calls []struct {
+		Ctx  context.Context
+		ID   uuid.UUID
+		Name string
+	}
+	mock.lockGetTokenSeedImageAccess.RLock()
+	calls = mock.calls.GetTokenSeedImageAccess
+	mock.lockGetTokenSeedImageAccess.RUnlock()
 	return calls
 }
 

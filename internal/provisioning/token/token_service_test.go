@@ -2760,7 +2760,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 					return &provisioning.Token{}, tc.repoGetByUUIDErr
 				},
 				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
-					return &provisioning.TokenSeed{LastUpdated: seedLastUpdated}, tc.repoGetTokenSeedByNameErr
+					return &provisioning.TokenSeed{LastUpdated: seedLastUpdated, ImageRevision: "rev-1"}, tc.repoGetTokenSeedByNameErr
 				},
 			}
 
@@ -2855,7 +2855,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 			require.Equal(t, modTime, image.ModTime)
 			require.Equal(t, "pre-seed-config.iso", image.Filename)
 
-			require.Equal(t, provisioning.SeedImageCacheID(tokenUUID, "config", tc.imageTypeArg, tc.architectureArg, "stable"), gotCacheID)
+			require.Equal(t, provisioning.SeedImageCacheID(tokenUUID, "config", "rev-1", tc.imageTypeArg, tc.architectureArg, "stable"), gotCacheID, "The cache ID contains the image revision of the token seed.")
 			require.Equal(t, uint64(7), gotGeneration)
 			require.Contains(t, gotFingerprint, updateUUID.String())
 			require.Contains(t, gotFingerprint, isoGzFilename)

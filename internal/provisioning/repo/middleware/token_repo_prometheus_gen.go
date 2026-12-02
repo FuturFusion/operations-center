@@ -179,6 +179,20 @@ func (_d TokenRepoWithPrometheus) GetTokenSeedByName(ctx context.Context, id uui
 	return _d.base.GetTokenSeedByName(ctx, id, name)
 }
 
+// GetTokenSeedImageAccess implements provisioning.TokenRepo.
+func (_d TokenRepoWithPrometheus) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (tokenSeedImageAccess provisioning.TokenSeedImageAccess, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		tokenRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetTokenSeedImageAccess", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.GetTokenSeedImageAccess(ctx, id, name)
+}
+
 // RenameTokenSeed implements provisioning.TokenRepo.
 func (_d TokenRepoWithPrometheus) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
 	_since := time.Now()

@@ -381,10 +381,10 @@ func TestSeedImageCacheID(t *testing.T) {
 
 	tokenUUID := uuid.MustParse("f4f8bbb2-1f0a-4c4e-9d5f-2b4a6c8e0d13")
 
-	id := provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable")
+	id := provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable")
 
 	t.Run("is stable for the same inputs", func(t *testing.T) {
-		require.Equal(t, id, provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"))
+		require.Equal(t, id, provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"))
 	})
 
 	t.Run("is usable as a URL path segment and as a filename", func(t *testing.T) {
@@ -397,8 +397,9 @@ func TestSeedImageCacheID(t *testing.T) {
 
 		require.Len(t, prefix, provisioning.SeedImageCachePrefixLength)
 		require.True(t, strings.HasPrefix(id, prefix))
-		require.True(t, strings.HasPrefix(provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeRaw, images.UpdateFileArchitecture64BitARM, "daily"), prefix), "All images of a token seed share the prefix.")
-		require.False(t, strings.HasPrefix(provisioning.SeedImageCacheID(tokenUUID, "other", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"), prefix), "Another token seed has another prefix.")
+		require.True(t, strings.HasPrefix(provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeRaw, images.UpdateFileArchitecture64BitARM, "daily"), prefix), "All images of a token seed share the prefix.")
+		require.True(t, strings.HasPrefix(provisioning.SeedImageCacheID(tokenUUID, "default", "rev-2", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"), prefix), "A new image revision keeps the prefix, so the removal by prefix still finds the old images.")
+		require.False(t, strings.HasPrefix(provisioning.SeedImageCacheID(tokenUUID, "other", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"), prefix), "Another token seed has another prefix.")
 	})
 
 	t.Run("differs for every input it is derived from", func(t *testing.T) {
@@ -410,27 +411,35 @@ func TestSeedImageCacheID(t *testing.T) {
 		}{
 			{
 				name: "token",
-				id:   provisioning.SeedImageCacheID(otherUUID, "default", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
+				id:   provisioning.SeedImageCacheID(otherUUID, "default", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
 			},
 			{
 				name: "seed",
-				id:   provisioning.SeedImageCacheID(tokenUUID, "other", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
+				id:   provisioning.SeedImageCacheID(tokenUUID, "other", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
+			},
+			{
+				name: "image revision",
+				id:   provisioning.SeedImageCacheID(tokenUUID, "default", "rev-2", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
+			},
+			{
+				name: "empty image revision",
+				id:   provisioning.SeedImageCacheID(tokenUUID, "default", "", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable"),
 			},
 			{
 				name: "type",
-				id:   provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeRaw, images.UpdateFileArchitecture64BitX86, "stable"),
+				id:   provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeRaw, images.UpdateFileArchitecture64BitX86, "stable"),
 			},
 			{
 				name: "architecture",
-				id:   provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeISO, images.UpdateFileArchitecture64BitARM, "stable"),
+				id:   provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitARM, "stable"),
 			},
 			{
 				name: "channel",
-				id:   provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "daily"),
+				id:   provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "daily"),
 			},
 			{
 				name: "default channel",
-				id:   provisioning.SeedImageCacheID(tokenUUID, "default", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, ""),
+				id:   provisioning.SeedImageCacheID(tokenUUID, "default", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, ""),
 			},
 		}
 
@@ -443,8 +452,8 @@ func TestSeedImageCacheID(t *testing.T) {
 
 	t.Run("does not collide, if a separator appears in a value", func(t *testing.T) {
 		require.NotEqual(t,
-			provisioning.SeedImageCacheID(tokenUUID, "a", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "b"),
-			provisioning.SeedImageCacheID(tokenUUID, "a\x00b", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, ""),
+			provisioning.SeedImageCacheID(tokenUUID, "a", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "b"),
+			provisioning.SeedImageCacheID(tokenUUID, "a\x00b", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, ""),
 		)
 	})
 }

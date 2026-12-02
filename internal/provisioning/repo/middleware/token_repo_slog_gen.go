@@ -366,6 +366,39 @@ func (_d TokenRepoWithSlog) GetTokenSeedByName(ctx context.Context, id uuid.UUID
 	return _d._base.GetTokenSeedByName(ctx, id, name)
 }
 
+// GetTokenSeedImageAccess implements provisioning.TokenRepo.
+func (_d TokenRepoWithSlog) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (tokenSeedImageAccess provisioning.TokenSeedImageAccess, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Any("id", id),
+			slog.String("name", name),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetTokenSeedImageAccess")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("tokenSeedImageAccess", tokenSeedImageAccess),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetTokenSeedImageAccess returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetTokenSeedImageAccess finished")
+		}
+	}()
+	return _d._base.GetTokenSeedImageAccess(ctx, id, name)
+}
+
 // RenameTokenSeed implements provisioning.TokenRepo.
 func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

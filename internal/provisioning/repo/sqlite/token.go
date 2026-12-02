@@ -117,6 +117,12 @@ func (t token) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string
 	})
 }
 
+func (t token) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) (provisioning.TokenSeedImageAccess, error) {
+		return entities.GetTokenSeedImageAccess(ctx, transaction.GetDBTX(ctx, t.db), id, name)
+	})
+}
+
 func (t token) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, name string) error {
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		return entities.DeleteTokenSeed(ctx, transaction.GetDBTX(ctx, t.db), name, id)

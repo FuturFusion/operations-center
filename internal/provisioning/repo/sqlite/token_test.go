@@ -175,12 +175,25 @@ func TestTokenDatabaseActions(t *testing.T) {
 
 	// Test updating a token seed.
 	tokenBSeed1.Description = "changed"
+	tokenBSeed1.ImageRevision = "rev-1b"
 	err = token.UpdateTokenSeed(ctx, tokenBSeed1)
 	require.NoError(t, err)
 	dbTokenBSeed1, err := token.GetTokenSeedByName(ctx, tokenBSeed1.Token, tokenBSeed1.Name)
 	require.NoError(t, err)
 	tokenBSeed1.LastUpdated = dbTokenBSeed1.LastUpdated
-	require.Equal(t, tokenB, *dbTokenB)
+	require.Equal(t, tokenBSeed1, *dbTokenBSeed1)
+
+	// Read the image access of token seeds.
+	access, err := token.GetTokenSeedImageAccess(ctx, tokenBSeed1.Token, tokenBSeed1.Name)
+	require.NoError(t, err)
+	require.Equal(t, provisioning.TokenSeedImageAccess{Public: true, ImageRevision: "rev-1b"}, access, "public token seed")
+	access, err = token.GetTokenSeedImageAccess(ctx, tokenBSeed2.Token, tokenBSeed2.Name)
+	require.NoError(t, err)
+	require.Equal(t, provisioning.TokenSeedImageAccess{Public: false, ImageRevision: "rev-2"}, access, "private token seed")
+	_, err = token.GetTokenSeedImageAccess(ctx, tokenBSeed1.Token, "missing")
+	require.ErrorIs(t, err, domain.ErrNotFound, "missing token seed")
+	_, err = token.GetTokenSeedImageAccess(ctx, tokenA.UUID, tokenBSeed1.Name)
+	require.ErrorIs(t, err, domain.ErrNotFound, "the token seed belongs to another token")
 
 	// Can't rename a token seed to a name that already exists.
 	err = token.RenameTokenSeed(ctx, tokenBSeed1.Token, tokenBSeed1.Name, tokenBSeed2.Name, "rev-3")
