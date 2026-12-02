@@ -16,11 +16,14 @@ import (
 func Test_api10Get(t *testing.T) {
 	t.Parallel()
 
+	testEnvironment := api.ServerEnvironment{ServerClustered: true, ServerName: "oc01"}
+
 	tests := []struct {
 		name    string
 		request func() *http.Request
 
-		wantAuth string
+		wantAuth        string
+		wantEnvironment api.ServerEnvironment
 	}{
 		{
 			name: "untrusted - no authentication context values",
@@ -60,7 +63,8 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, api.AuthenticationMethodTLS)
 			},
 
-			wantAuth: api.AuthenticationMethodTLS,
+			wantAuth:        api.AuthenticationMethodTLS,
+			wantEnvironment: testEnvironment,
 		},
 		{
 			name: "trusted - oidc",
@@ -68,7 +72,8 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, api.AuthenticationMethodOIDC)
 			},
 
-			wantAuth: api.AuthenticationMethodOIDC,
+			wantAuth:        api.AuthenticationMethodOIDC,
+			wantEnvironment: testEnvironment,
 		},
 		{
 			name: "trusted - unix",
@@ -76,7 +81,8 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, api.AuthenticationMethodUnix)
 			},
 
-			wantAuth: api.AuthenticationMethodUnix,
+			wantAuth:        api.AuthenticationMethodUnix,
+			wantEnvironment: testEnvironment,
 		},
 	}
 
@@ -84,18 +90,21 @@ func Test_api10Get(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 
-			err := api10Get(tc.request()).Render(recorder)
+			handler := &api10Handler{environment: func() api.ServerEnvironment { return testEnvironment }}
+
+			err := handler.api10Get(tc.request()).Render(recorder)
 			require.NoError(t, err)
 
 			var apiResponse api.Response
 			err = json.Unmarshal(recorder.Body.Bytes(), &apiResponse)
 			require.NoError(t, err)
 
-			var serverInfo api.ServerUntrusted
+			var serverInfo api.ServerTrusted
 			err = apiResponse.MetadataAsStruct(&serverInfo)
 			require.NoError(t, err)
 
 			require.Equal(t, tc.wantAuth, serverInfo.Auth)
+			require.Equal(t, tc.wantEnvironment, serverInfo.Environment)
 		})
 	}
 }

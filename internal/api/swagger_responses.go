@@ -46,12 +46,12 @@ type swaggerAPIEndpointsResponse struct {
 
 // Server environment and configuration
 //
-// swagger:response ServerUntrustedResponse
-type swaggerServerUntrustedResponse struct {
+// swagger:response ServerTrustedResponse
+type swaggerServerTrustedResponse struct {
 	// in: body
 	Body struct {
 		swaggerSyncResponseBody
-		Metadata api.ServerUntrusted `json:"metadata"`
+		Metadata api.ServerTrusted `json:"metadata"`
 	}
 }
 

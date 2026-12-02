@@ -1693,7 +1693,7 @@ func (d *Daemon) setupAPIRoutes(
 
 	api10PreInit := router.SubGroup("/1.0")
 	api10PreInitAuth := api10PreInit.SubGroup("").AddMiddlewares(authenticatorMiddleware)
-	registerAPI10Handler(api10PreInitAuth)
+	registerAPI10Handler(api10PreInitAuth, d.serverEnvironment)
 
 	api10router := api10PreInitAuth.AddMiddlewares(requireDatabase, requireLeader(forward))
 
@@ -2009,6 +2009,24 @@ func (d *Daemon) localMemberName(ctx context.Context) string {
 	}
 
 	return address
+}
+
+// serverEnvironment returns the environment of this member, which is shown to trusted clients.
+func (d *Daemon) serverEnvironment() api.ServerEnvironment {
+	if !d.env.Clustered() {
+		return api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter}
+	}
+
+	// The in memory raft node avoids the database, which might be unreachable without quorum.
+	name := config.GetLocalNetwork().ClusterAddress
+	if d.membershipSvc != nil && d.membershipSvc.Gateway() != nil {
+		node := d.membershipSvc.Gateway().RaftNode()
+		if node != nil && node.Name != "" {
+			name = node.Name
+		}
+	}
+
+	return api.ServerEnvironment{ServerClustered: true, ServerName: name}
 }
 
 // isClusterMemberRequest reports whether r is sent by another cluster member.

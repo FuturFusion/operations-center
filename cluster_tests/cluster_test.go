@@ -444,6 +444,14 @@ func TestCluster(t *testing.T) {
 		}
 	})
 
+	t.Run("every member reports its own name to trusted clients", func(t *testing.T) {
+		for _, m := range c.members {
+			var server api.ServerTrusted
+			require.NoError(t, m.mustGet(t, "/1.0", &server))
+			require.Equal(t, api.ServerEnvironment{ServerClustered: true, ServerName: m.name}, server.Environment, m.name)
+		}
+	})
+
 	t.Run("the address of Operations Center defaults to the cluster address of the first member", func(t *testing.T) {
 		for _, m := range c.members {
 			resp := m.mustAPI(t, http.MethodGet, "/1.0/system/network", nil)

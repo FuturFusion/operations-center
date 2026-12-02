@@ -149,19 +149,22 @@ func Test_GetAPIServerInfo(t *testing.T) {
 		name   string
 		client client.OperationsCenterClient
 
-		wantAuth string
+		wantAuth        string
+		wantEnvironment api.ServerEnvironment
 	}{
 		{
 			name:   "success - authenticated through the unix socket",
 			client: d.socketClient,
 
-			wantAuth: api.AuthenticationMethodUnix,
+			wantAuth:        api.AuthenticationMethodUnix,
+			wantEnvironment: api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
 		},
 		{
 			name:   "success - authenticated with TLS client certificate",
 			client: d.authorizedHTTPClient,
 
-			wantAuth: api.AuthenticationMethodTLS,
+			wantAuth:        api.AuthenticationMethodTLS,
+			wantEnvironment: api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
 		},
 		{
 			name:   "success - not authenticated, signals available authentication methods, route is exempt from authentication",
@@ -181,6 +184,7 @@ func Test_GetAPIServerInfo(t *testing.T) {
 			require.Equal(t, api.APIVersion, serverInfo.APIVersion)
 			require.Equal(t, []string{api.AuthenticationMethodOIDC, api.AuthenticationMethodTLS}, serverInfo.AuthMethods)
 			require.Equal(t, version.Version, serverInfo.ServerVersion)
+			require.Equal(t, tc.wantEnvironment, serverInfo.Environment)
 		})
 	}
 }
