@@ -77,13 +77,19 @@ The status code is derived from the kind:
 | `ErrValidation`, `ErrInvalidArgument`           | 400 Bad Request           |
 | `ErrConstraintViolation`                        | 400 Bad Request           |
 | `ErrOperationNotPermitted`                      | 400 Bad Request           |
-| `ErrNotFound`                                   | 404 Not Found             |
+| `ErrNotFound`, except errors of an Incus server | 404 Not Found             |
 | `ErrNotAuthenticated`                           | 401 Unauthorized          |
 | `ErrNotAuthorized`                              | 403 Forbidden             |
 | `ErrPreconditionFailed`                         | 412 Precondition Failed   |
 | `ErrUnavailable`, `ErrRetryable`                | 503 Service Unavailable   |
 | Error of an Incus server                        | 502 Bad Gateway           |
 | everything else                                 | 500 Internal Server Error |
+
+`incus.NotFoundWrapper` maps the Incus "not found" errors to
+`domain.ErrNotFound`. The Incus error stays in the chain. Check these errors with
+`errors.Is(err, domain.ErrNotFound)`, not with `StatusErrorCheck`. If a service
+does not handle such an error, the API reports it as 502 Bad Gateway with the
+reason `upstream`.
 
 ## Errors not caused by the user
 

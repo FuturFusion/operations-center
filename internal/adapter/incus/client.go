@@ -11,6 +11,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/inventory"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/middleware"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/scriptlet"
 	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
@@ -199,5 +200,5 @@ func (c Client) IncusClient(ctx context.Context, endpoint provisioning.Endpoint)
 		return nil, err
 	}
 
-	return client, nil
+	return middleware.NewInstanceServerWithErrorWrapper(client, NotFoundWrapper()), nil
 }
