@@ -306,7 +306,7 @@ func (r bmcRecording) interrupt(ctx context.Context, serverID int64, manifest ap
 // prune removes the oldest recordings of the server beyond the limit. The
 // recording just opened is kept in any case.
 func (r bmcRecording) prune(ctx context.Context, serverID int64, keepID string) {
-	ids, err := r.recordingIDs(serverID)
+	ids, err := r.GetIDs(ctx, serverID)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to list BMC recordings for pruning", slog.Int64("server_id", serverID), logger.Err(err))
 		return
@@ -355,8 +355,7 @@ func (r bmcRecording) GetServerIDs(ctx context.Context) ([]int64, error) {
 	return serverIDs, nil
 }
 
-// recordingIDs returns the IDs of the recordings of the server, oldest first.
-func (r bmcRecording) recordingIDs(serverID int64) ([]string, error) {
+func (r bmcRecording) GetIDs(ctx context.Context, serverID int64) ([]string, error) {
 	dir, err := serverDir(serverID)
 	if err != nil {
 		return nil, err
@@ -387,7 +386,7 @@ func (r bmcRecording) recordingIDs(serverID int64) ([]string, error) {
 }
 
 func (r bmcRecording) GetAll(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
-	ids, err := r.recordingIDs(serverID)
+	ids, err := r.GetIDs(ctx, serverID)
 	if err != nil {
 		return nil, err
 	}

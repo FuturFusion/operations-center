@@ -707,6 +707,20 @@ func (_d ServerServiceWithMetrics) PreRegister(ctx context.Context, server provi
 	return _d.base.PreRegister(ctx, server)
 }
 
+// PruneBMCRecordings implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) PruneBMCRecordings(ctx context.Context) (err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.PruneBMCRecordings(ctx)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "PruneBMCRecordings", _since, err)
+	}()
+
+	return _d.base.PruneBMCRecordings(ctx)
+}
+
 // RebootSystemByName implements provisioning.ServerService.
 func (_d ServerServiceWithMetrics) RebootSystemByName(ctx context.Context, name string, force bool) (err error) {
 	if !metricsComponentServerService.Enabled() {

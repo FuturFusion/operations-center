@@ -252,6 +252,15 @@ const (
 	// new one is opened.
 	BMCRecordingsPerServer = 5
 
+	// Time after the start of an incomplete BMC recording, after which it is removed.
+	BMCRecordingIncompleteTTL = 24 * time.Hour
+
+	// Time after the start of a complete BMC recording, after which it is removed.
+	BMCRecordingCompleteTTL = 7 * 24 * time.Hour
+
+	// Interval in which the BMC recordings are pruned.
+	BMCRecordingPruneInterval = 1 * time.Hour
+
 	// Time after the last access, after which a cached seed image is removed.
 	SeedImageCacheTTL = 2 * time.Hour
 
