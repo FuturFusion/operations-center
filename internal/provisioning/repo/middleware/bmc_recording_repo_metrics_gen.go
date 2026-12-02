@@ -114,6 +114,20 @@ func (_d BMCRecordingRepoWithMetrics) GetFile(ctx context.Context, serverID int6
 	return _d.base.GetFile(ctx, serverID, manifest, filename)
 }
 
+// GetIDs implements provisioning.BMCRecordingRepo.
+func (_d BMCRecordingRepoWithMetrics) GetIDs(ctx context.Context, serverID int64) (strings []string, err error) {
+	if !metricsComponentBMCRecordingRepo.Enabled() {
+		return _d.base.GetIDs(ctx, serverID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentBMCRecordingRepo, "GetIDs", _since, err)
+	}()
+
+	return _d.base.GetIDs(ctx, serverID)
+}
+
 // GetServerIDs implements provisioning.BMCRecordingRepo.
 func (_d BMCRecordingRepoWithMetrics) GetServerIDs(ctx context.Context) (int64s []int64, err error) {
 	if !metricsComponentBMCRecordingRepo.Enabled() {

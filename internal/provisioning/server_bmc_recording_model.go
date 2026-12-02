@@ -71,6 +71,16 @@ func BMCRecordingID(startedAt time.Time) string {
 	return startedAt.UTC().Format(bmcRecordingIDLayout)
 }
 
+// BMCRecordingStartedAt returns the start of the deployment from the recording ID.
+func BMCRecordingStartedAt(id string) (time.Time, error) {
+	err := ValidateBMCRecordingID(id)
+	if err != nil {
+		return time.Time{}, err
+	}
+
+	return time.Parse(bmcRecordingIDLayout, id)
+}
+
 // ValidateBMCRecordingID rejects IDs that are not created by BMCRecordingID.
 // So an ID can never leave the recording directory of the server.
 func ValidateBMCRecordingID(id string) error {

@@ -61,6 +61,10 @@ var (
 		logger.RegisterComponent("daemon.task.poll_updating_servers"),
 		metrics.RegisterComponent("daemon.task.poll_updating_servers"),
 	)
+	componentTaskPruneBMCRecordings = newTaskComponent(
+		logger.RegisterComponent("daemon.task.prune_bmc_recordings"),
+		metrics.RegisterComponent("daemon.task.prune_bmc_recordings"),
+	)
 	componentTaskPruneSecureBootMedia = newTaskComponent(
 		logger.RegisterComponent("daemon.task.prune_secure_boot_media"),
 		metrics.RegisterComponent("daemon.task.prune_secure_boot_media"),
