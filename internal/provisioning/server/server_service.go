@@ -75,10 +75,10 @@ type serverService struct {
 	deploymentControlLoopMu   sync.Mutex
 	deploymentControlLoopRuns map[string]*deploymentRun
 
-	// bmcRecordingSessions holds the open recordings by server name. A run only
+	// bmcRecordingSessions holds the open recordings by server ID. A run only
 	// lives for a tick, so the sessions are kept here. Guarded by
 	// deploymentControlLoopMu.
-	bmcRecordingSessions map[string]bmcRecordingSession
+	bmcRecordingSessions map[int64]bmcRecordingSession
 
 	httpClient *http.Client
 
@@ -343,7 +343,7 @@ func New(
 		httpClient:       &http.Client{},
 
 		deploymentControlLoopRuns: map[string]*deploymentRun{},
-		bmcRecordingSessions:      map[string]bmcRecordingSession{},
+		bmcRecordingSessions:      map[int64]bmcRecordingSession{},
 
 		serverCertificate: serverCertificate,
 
@@ -1536,7 +1536,7 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server name cannot be empty")
 	}
 
-	var deployment *provisioning.ServerDeployment
+	var deletedServer provisioning.Server
 
 	err := transaction.Do(ctx, func(ctx context.Context) error {
 		server, err := s.repo.GetByName(ctx, name)
@@ -1544,7 +1544,7 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 			return fmt.Errorf("Failed to get server for delete: %w", err)
 		}
 
-		deployment = server.StatusInternal.Deployment
+		deletedServer = *server
 
 		if server.Cluster != nil {
 			return domain.NewErrorf(domain.ErrOperationNotPermitted, api.ErrorReasonServerIsClusterMember, "Server %q is a member of cluster %q and can not be deleted", name, *server.Cluster).
@@ -1564,7 +1564,7 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 		return fmt.Errorf("Failed to delete server %q: %w", name, err)
 	}
 
-	s.deleteBMCRecordings(ctx, name, deployment)
+	s.deleteBMCRecordings(ctx, deletedServer)
 
 	return nil
 }
@@ -2308,7 +2308,7 @@ func (s *serverService) FactoryResetByName(ctx context.Context, name string, tok
 		return fmt.Errorf("Factory reset failed to remove server from inventory: %w", err)
 	}
 
-	s.deleteBMCRecordings(ctx, name, server.StatusInternal.Deployment)
+	s.deleteBMCRecordings(ctx, *server)
 
 	return nil
 }

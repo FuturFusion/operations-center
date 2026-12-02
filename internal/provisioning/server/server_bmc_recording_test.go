@@ -64,19 +64,19 @@ func readBMCRecordingBody(rc io.ReadCloser, size int64, err error) (any, error) 
 
 func newBMCRecordingRepoMock(err error) *repoMock.BMCRecordingRepoMock {
 	return &repoMock.BMCRecordingRepoMock{
-		GetAllFunc: func(ctx context.Context, serverName string) ([]api.BMCRecordingManifest, error) {
-			return []api.BMCRecordingManifest{{Server: serverName, RecordingID: testBMCRecordingID}}, err
+		GetAllFunc: func(ctx context.Context, serverID int64) ([]api.BMCRecordingManifest, error) {
+			return []api.BMCRecordingManifest{{Server: "one", RecordingID: testBMCRecordingID}}, err
 		},
-		GetByIDFunc: func(ctx context.Context, serverName string, id string) (*api.BMCRecordingManifest, error) {
-			return &api.BMCRecordingManifest{Server: serverName, RecordingID: id}, err
+		GetByIDFunc: func(ctx context.Context, serverID int64, id string) (*api.BMCRecordingManifest, error) {
+			return &api.BMCRecordingManifest{Server: "one", RecordingID: id}, err
 		},
-		GetArchiveFunc: func(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
+		GetArchiveFunc: func(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (io.ReadCloser, int, error) {
 			return io.NopCloser(strings.NewReader("zip")), 3, err
 		},
-		GetFileFunc: func(ctx context.Context, serverName string, id string, filename string) (io.ReadCloser, int64, error) {
+		GetFileFunc: func(ctx context.Context, serverID int64, id string, filename string) (io.ReadCloser, int64, error) {
 			return io.NopCloser(strings.NewReader(filename)), int64(len(filename)), err
 		},
-		DeleteByIDFunc: func(ctx context.Context, serverName string, id string) error {
+		DeleteByIDFunc: func(ctx context.Context, serverID int64, id string) error {
 			return err
 		},
 	}

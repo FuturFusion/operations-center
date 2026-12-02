@@ -30,7 +30,12 @@ var (
 	now       = time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)
 )
 
-const recordingID = "20261027T081500Z"
+const (
+	recordingID = "20261027T081500Z"
+
+	serverID  int64 = 7
+	serverDir       = "7"
+)
 
 func newTestRepo(t *testing.T) (provisioning.BMCRecordingRepo, string) {
 	t.Helper()
@@ -45,6 +50,7 @@ func newTestRepo(t *testing.T) (provisioning.BMCRecordingRepo, string) {
 
 func testServer() provisioning.Server {
 	return provisioning.Server{
+		ID:   serverID,
 		Name: "server01",
 		BMCConfig: api.BMCConfig{
 			Endpoint: "https://bmc.example.com",
@@ -108,7 +114,7 @@ func TestBMCRecording_Open(t *testing.T) {
 
 	// Setup
 	repo, storageDir := newTestRepo(t)
-	dir := filepath.Join(storageDir, "server01", recordingID)
+	dir := filepath.Join(storageDir, serverDir, recordingID)
 
 	// Run test
 	session, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
@@ -146,7 +152,7 @@ func TestBMCRecording_RecordAndFinalize(t *testing.T) {
 
 	// Setup
 	repo, storageDir := newTestRepo(t)
-	dir := filepath.Join(storageDir, "server01", recordingID)
+	dir := filepath.Join(storageDir, serverDir, recordingID)
 
 	session, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
 	require.NoError(t, err)
@@ -227,7 +233,7 @@ func TestBMCRecording_Reopen(t *testing.T) {
 
 			// Setup
 			repo, storageDir := newTestRepo(t)
-			path := filepath.Join(storageDir, "server01", recordingID, "exchanges.jsonl")
+			path := filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl")
 
 			first, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
 			require.NoError(t, err)
@@ -285,7 +291,7 @@ func TestBMCRecording_ReopenAfterInvalidLine(t *testing.T) {
 
 	// Setup
 	repo, storageDir := newTestRepo(t)
-	path := filepath.Join(storageDir, "server01", recordingID, "exchanges.jsonl")
+	path := filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl")
 
 	first, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
 	require.NoError(t, err)
@@ -333,7 +339,7 @@ func TestBMCRecording_Prune(t *testing.T) {
 	}
 
 	// Assert
-	entries, err := os.ReadDir(filepath.Join(storageDir, "server01"))
+	entries, err := os.ReadDir(filepath.Join(storageDir, serverDir))
 	require.NoError(t, err)
 	require.Len(t, entries, config.BMCRecordingsPerServer)
 	require.Equal(t, "20261027T091500Z", entries[0].Name(), "the oldest recording is removed")
@@ -357,7 +363,7 @@ func TestBMCRecording_PruneKeepsOpenRecording(t *testing.T) {
 	require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
 
 	// Assert
-	entries, err := os.ReadDir(filepath.Join(storageDir, "server01"))
+	entries, err := os.ReadDir(filepath.Join(storageDir, serverDir))
 	require.NoError(t, err)
 	require.Len(t, entries, config.BMCRecordingsPerServer)
 	require.Equal(t, recordingID, entries[0].Name(), "the open recording is kept, even if it is the oldest")
@@ -376,16 +382,16 @@ func TestBMCRecording_GetAll(t *testing.T) {
 		require.NoError(t, session.Finalize(t.Context(), testDeployment(started)))
 	}
 
-	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, "server01", "20261027T101500Z"), 0o700))
-	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, "server01", "not-a-recording"), 0o700))
-	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, "server01", "20261027T111500Z"), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(storageDir, "server01", "20261027T111500Z", "manifest.json"), []byte("{"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, serverDir, "20261027T101500Z"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, serverDir, "not-a-recording"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(storageDir, serverDir, "20261027T111500Z"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(storageDir, serverDir, "20261027T111500Z", "manifest.json"), []byte("{"), 0o600))
 
 	// Run test
-	manifests, err := repo.GetAll(t.Context(), "server01")
+	manifests, err := repo.GetAll(t.Context(), serverID)
 	require.NoError(t, err)
 
-	unknown, errUnknown := repo.GetAll(t.Context(), "server02")
+	unknown, errUnknown := repo.GetAll(t.Context(), serverID+1)
 
 	// Assert
 	require.Len(t, manifests, 2, "directories without a readable manifest are skipped")
@@ -406,10 +412,10 @@ func TestBMCRecording_GetByID(t *testing.T) {
 	require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
 
 	// Run test
-	manifest, err := repo.GetByID(t.Context(), "server01", recordingID)
+	manifest, err := repo.GetByID(t.Context(), serverID, recordingID)
 	require.NoError(t, err)
 
-	_, errUnknown := repo.GetByID(t.Context(), "server01", "20261027T091500Z")
+	_, errUnknown := repo.GetByID(t.Context(), serverID, "20261027T091500Z")
 
 	// Assert
 	require.Equal(t, recordingID, manifest.RecordingID)
@@ -422,12 +428,12 @@ func TestBMCRecording_GetByIDNewerFormat(t *testing.T) {
 	// Setup
 	repo, storageDir := newTestRepo(t)
 
-	dir := filepath.Join(storageDir, "server01", recordingID)
+	dir := filepath.Join(storageDir, serverDir, recordingID)
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"format_version":99}`), 0o600))
 
 	// Run test
-	_, err := repo.GetByID(t.Context(), "server01", recordingID)
+	_, err := repo.GetByID(t.Context(), serverID, recordingID)
 
 	// Assert
 	require.ErrorContains(t, err, "format version 99 is newer", "a newer format is rejected")
@@ -445,11 +451,11 @@ func TestBMCRecording_GetFile(t *testing.T) {
 	session.Record(t.Context(), api.BMCRecordingExchange{Method: "GET"})
 	require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
 
-	want, err := os.ReadFile(filepath.Join(storageDir, "server01", recordingID, "exchanges.jsonl"))
+	want, err := os.ReadFile(filepath.Join(storageDir, serverDir, recordingID, "exchanges.jsonl"))
 	require.NoError(t, err)
 
 	// Run test
-	rc, size, err := repo.GetFile(t.Context(), "server01", recordingID, "exchanges.jsonl")
+	rc, size, err := repo.GetFile(t.Context(), serverID, recordingID, "exchanges.jsonl")
 	require.NoError(t, err)
 
 	defer rc.Close()
@@ -457,8 +463,8 @@ func TestBMCRecording_GetFile(t *testing.T) {
 	got, err := io.ReadAll(rc)
 	require.NoError(t, err)
 
-	_, _, errDisallowed := repo.GetFile(t.Context(), "server01", recordingID, "../manifest.json")
-	_, _, errUnknown := repo.GetFile(t.Context(), "server01", "20261027T091500Z", "manifest.json")
+	_, _, errDisallowed := repo.GetFile(t.Context(), serverID, recordingID, "../manifest.json")
+	_, _, errUnknown := repo.GetFile(t.Context(), serverID, "20261027T091500Z", "manifest.json")
 
 	// Assert
 	require.Equal(t, want, got)
@@ -502,7 +508,7 @@ func TestBMCRecording_GetArchive(t *testing.T) {
 
 			// Setup
 			repo, storageDir := newTestRepo(t)
-			dir := filepath.Join(storageDir, "server01", recordingID)
+			dir := filepath.Join(storageDir, serverDir, recordingID)
 
 			session, err := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
 			require.NoError(t, err)
@@ -512,7 +518,7 @@ func TestBMCRecording_GetArchive(t *testing.T) {
 			require.NoError(t, session.Finalize(t.Context(), testDeployment(startedAt)))
 
 			// Run test
-			rc, size, err := repo.GetArchive(t.Context(), "server01", recordingID, tc.rewrite)
+			rc, size, err := repo.GetArchive(t.Context(), serverID, recordingID, tc.rewrite)
 			require.NoError(t, err)
 
 			defer rc.Close()
@@ -550,7 +556,7 @@ func TestBMCRecording_GetArchiveNotFound(t *testing.T) {
 
 	repo, _ := newTestRepo(t)
 
-	_, _, err := repo.GetArchive(t.Context(), "server01", recordingID, nil)
+	_, _, err := repo.GetArchive(t.Context(), serverID, recordingID, nil)
 
 	require.ErrorIs(t, err, domain.ErrNotFound)
 }
@@ -568,13 +574,13 @@ func TestBMCRecording_Delete(t *testing.T) {
 	}
 
 	// Run test
-	errByID := repo.DeleteByID(t.Context(), "server01", recordingID)
-	_, errAfterDeleteByID := os.Stat(filepath.Join(storageDir, "server01", recordingID))
-	errByIDAgain := repo.DeleteByID(t.Context(), "server01", recordingID)
+	errByID := repo.DeleteByID(t.Context(), serverID, recordingID)
+	_, errAfterDeleteByID := os.Stat(filepath.Join(storageDir, serverDir, recordingID))
+	errByIDAgain := repo.DeleteByID(t.Context(), serverID, recordingID)
 
-	errAll := repo.DeleteAll(t.Context(), "server01")
-	_, errAfterDeleteAll := os.Stat(filepath.Join(storageDir, "server01"))
-	errAllAgain := repo.DeleteAll(t.Context(), "server01")
+	errAll := repo.DeleteAll(t.Context(), serverID)
+	_, errAfterDeleteAll := os.Stat(filepath.Join(storageDir, serverDir))
+	errAllAgain := repo.DeleteAll(t.Context(), serverID)
 
 	// Assert
 	require.NoError(t, errByID)
@@ -590,59 +596,59 @@ func TestBMCRecording_Validation(t *testing.T) {
 
 	calls := []struct {
 		name string
-		call func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string, id string) error
+		call func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error
 	}{
 		{
 			name: "GetByID",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string, id string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error {
 				t.Helper()
 
-				_, err := repo.GetByID(t.Context(), serverName, id)
+				_, err := repo.GetByID(t.Context(), serverID, id)
 
 				return err
 			},
 		},
 		{
 			name: "GetFile",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string, id string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error {
 				t.Helper()
 
-				_, _, err := repo.GetFile(t.Context(), serverName, id, "manifest.json")
+				_, _, err := repo.GetFile(t.Context(), serverID, id, "manifest.json")
 
 				return err
 			},
 		},
 		{
 			name: "GetArchive",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string, id string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error {
 				t.Helper()
 
-				_, _, err := repo.GetArchive(t.Context(), serverName, id, nil)
+				_, _, err := repo.GetArchive(t.Context(), serverID, id, nil)
 
 				return err
 			},
 		},
 		{
 			name: "DeleteByID",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string, id string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64, id string) error {
 				t.Helper()
 
-				return repo.DeleteByID(t.Context(), serverName, id)
+				return repo.DeleteByID(t.Context(), serverID, id)
 			},
 		},
 	}
 
 	serverOnlyCalls := []struct {
 		name string
-		call func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string) error
+		call func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64) error
 	}{
 		{
 			name: "Open",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64) error {
 				t.Helper()
 
 				server := testServer()
-				server.Name = serverName
+				server.ID = serverID
 
 				_, err := repo.Open(t.Context(), server, testDeployment(startedAt))
 
@@ -651,25 +657,25 @@ func TestBMCRecording_Validation(t *testing.T) {
 		},
 		{
 			name: "GetAll",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64) error {
 				t.Helper()
 
-				_, err := repo.GetAll(t.Context(), serverName)
+				_, err := repo.GetAll(t.Context(), serverID)
 
 				return err
 			},
 		},
 		{
 			name: "DeleteAll",
-			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverName string) error {
+			call: func(t *testing.T, repo provisioning.BMCRecordingRepo, serverID int64) error {
 				t.Helper()
 
-				return repo.DeleteAll(t.Context(), serverName)
+				return repo.DeleteAll(t.Context(), serverID)
 			},
 		},
 	}
 
-	invalidServerNames := []string{"", ".", "..", "../server01", "server01/x"}
+	invalidServerIDs := []int64{-1, 0}
 	invalidIDs := []string{"", "..", "../" + recordingID, recordingID + "/x"}
 
 	for _, c := range calls {
@@ -678,13 +684,13 @@ func TestBMCRecording_Validation(t *testing.T) {
 
 			repo, _ := newTestRepo(t)
 
-			for _, serverName := range invalidServerNames {
-				err := c.call(t, repo, serverName, recordingID)
-				require.ErrorAs(t, err, new(domain.ErrValidation), "server name %q", serverName)
+			for _, serverID := range invalidServerIDs {
+				err := c.call(t, repo, serverID, recordingID)
+				require.ErrorAs(t, err, new(domain.ErrValidation), "server ID %d", serverID)
 			}
 
 			for _, id := range invalidIDs {
-				err := c.call(t, repo, "server01", id)
+				err := c.call(t, repo, serverID, id)
 				require.ErrorAs(t, err, new(domain.ErrValidation), "recording ID %q", id)
 			}
 		})
@@ -696,9 +702,9 @@ func TestBMCRecording_Validation(t *testing.T) {
 
 			repo, _ := newTestRepo(t)
 
-			for _, serverName := range invalidServerNames {
-				err := c.call(t, repo, serverName)
-				require.ErrorAs(t, err, new(domain.ErrValidation), "server name %q", serverName)
+			for _, serverID := range invalidServerIDs {
+				err := c.call(t, repo, serverID)
+				require.ErrorAs(t, err, new(domain.ErrValidation), "server ID %d", serverID)
 			}
 		})
 	}
@@ -710,11 +716,11 @@ func TestBMCRecording_SymlinkOutsideOfRoot(t *testing.T) {
 	// Setup
 	repo, storageDir := newTestRepo(t)
 	outsideDir := t.TempDir()
-	require.NoError(t, os.Symlink(outsideDir, filepath.Join(storageDir, "server01")))
+	require.NoError(t, os.Symlink(outsideDir, filepath.Join(storageDir, serverDir)))
 
 	// Run test
 	_, errOpen := repo.Open(t.Context(), testServer(), testDeployment(startedAt))
-	_, errGetAll := repo.GetAll(t.Context(), "server01")
+	_, errGetAll := repo.GetAll(t.Context(), serverID)
 
 	// Assert
 	require.Error(t, errOpen, "a server directory pointing outside of the root is refused")
@@ -731,6 +737,7 @@ func TestBMCRecording_GetArchiveAnonymized(t *testing.T) {
 	const operationsCenterAddress = "https://oc.corp.example.net:7443"
 
 	server := provisioning.Server{
+		ID:            serverID,
 		Name:          "r640-03",
 		ConnectionURL: "https://r640-03.corp.example.net:8443",
 		BMCConfig: api.BMCConfig{
@@ -833,13 +840,13 @@ func TestBMCRecording_GetArchiveAnonymized(t *testing.T) {
 
 			tc.finalize(t, session)
 
-			manifest, err := repo.GetByID(t.Context(), server.Name, recordingID)
+			manifest, err := repo.GetByID(t.Context(), server.ID, recordingID)
 			require.NoError(t, err)
 
 			rewrite := provisioning.NewBMCRecordingRewrite(server, *manifest, operationsCenterAddress)
 
 			// Run test
-			rc, _, err := repo.GetArchive(t.Context(), server.Name, recordingID, rewrite)
+			rc, _, err := repo.GetArchive(t.Context(), server.ID, recordingID, rewrite)
 			require.NoError(t, err)
 
 			defer rc.Close()

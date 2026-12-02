@@ -12,40 +12,35 @@ import (
 )
 
 func (s *serverService) GetBMCRecordings(ctx context.Context, name string) ([]api.BMCRecordingManifest, error) {
-	err := s.checkBMCRecordingServer(ctx, name)
+	server, err := s.getBMCRecordingServer(ctx, name)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.bmcRecording.GetAll(ctx, name)
+	return s.bmcRecording.GetAll(ctx, server.ID)
 }
 
 func (s *serverService) GetBMCRecording(ctx context.Context, name string, id string) (*api.BMCRecordingManifest, error) {
-	err := s.checkBMCRecording(ctx, name, id)
+	server, err := s.getBMCRecordingServerByID(ctx, name, id)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.bmcRecording.GetByID(ctx, name, id)
+	return s.bmcRecording.GetByID(ctx, server.ID, id)
 }
 
 // GetBMCRecordingArchive returns the zip of a recording. With anonymize, the
 // identifying values of the server are replaced. The archive still has to be
 // checked before it is published.
 func (s *serverService) GetBMCRecordingArchive(ctx context.Context, name string, id string, anonymize bool) (_ io.ReadCloser, size int, _ error) {
-	server, err := s.getBMCRecordingServer(ctx, name)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	err = provisioning.ValidateBMCRecordingID(id)
+	server, err := s.getBMCRecordingServerByID(ctx, name, id)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	var rewrite *provisioning.BMCRecordingRewrite
 	if anonymize {
-		manifest, err := s.bmcRecording.GetByID(ctx, name, id)
+		manifest, err := s.bmcRecording.GetByID(ctx, server.ID, id)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -53,44 +48,42 @@ func (s *serverService) GetBMCRecordingArchive(ctx context.Context, name string,
 		rewrite = provisioning.NewBMCRecordingRewrite(*server, *manifest, config.GetNetwork().OperationsCenterAddress)
 	}
 
-	return s.bmcRecording.GetArchive(ctx, name, id, rewrite)
+	return s.bmcRecording.GetArchive(ctx, server.ID, id, rewrite)
 }
 
 func (s *serverService) GetBMCRecordingFile(ctx context.Context, name string, id string, filename string) (_ io.ReadCloser, size int64, _ error) {
-	err := s.checkBMCRecording(ctx, name, id)
+	server, err := s.getBMCRecordingServerByID(ctx, name, id)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	return s.bmcRecording.GetFile(ctx, name, id, filename)
+	return s.bmcRecording.GetFile(ctx, server.ID, id, filename)
 }
 
 func (s *serverService) DeleteBMCRecording(ctx context.Context, name string, id string) error {
-	err := s.checkBMCRecording(ctx, name, id)
+	server, err := s.getBMCRecordingServerByID(ctx, name, id)
 	if err != nil {
 		return err
 	}
 
-	return s.bmcRecording.DeleteByID(ctx, name, id)
+	return s.bmcRecording.DeleteByID(ctx, server.ID, id)
 }
 
-func (s *serverService) checkBMCRecording(ctx context.Context, name string, id string) error {
-	err := s.checkBMCRecordingServer(ctx, name)
+// getBMCRecordingServerByID also checks the ID of the recording.
+func (s *serverService) getBMCRecordingServerByID(ctx context.Context, name string, id string) (*provisioning.Server, error) {
+	server, err := s.getBMCRecordingServer(ctx, name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return provisioning.ValidateBMCRecordingID(id)
+	err = provisioning.ValidateBMCRecordingID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	return server, nil
 }
 
-func (s *serverService) checkBMCRecordingServer(ctx context.Context, name string) error {
-	_, err := s.getBMCRecordingServer(ctx, name)
-
-	return err
-}
-
-// getBMCRecordingServer makes an unknown server fail with not found, even if
-// recordings of a renamed server are left under its old name.
 func (s *serverService) getBMCRecordingServer(ctx context.Context, name string) (*provisioning.Server, error) {
 	if s.bmcRecording == nil {
 		return nil, domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Recording the BMC traffic is not available")

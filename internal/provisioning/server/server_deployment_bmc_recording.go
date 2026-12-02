@@ -17,28 +17,28 @@ type bmcRecordingSession struct {
 	session provisioning.BMCRecordingSession
 }
 
-func (s *serverService) lookupBMCRecordingSession(name string) (bmcRecordingSession, bool) {
+func (s *serverService) lookupBMCRecordingSession(serverID int64) (bmcRecordingSession, bool) {
 	s.deploymentControlLoopMu.Lock()
 	defer s.deploymentControlLoopMu.Unlock()
 
-	session, ok := s.bmcRecordingSessions[name]
+	session, ok := s.bmcRecordingSessions[serverID]
 
 	return session, ok
 }
 
-func (s *serverService) storeBMCRecordingSession(name string, session bmcRecordingSession) {
+func (s *serverService) storeBMCRecordingSession(serverID int64, session bmcRecordingSession) {
 	s.deploymentControlLoopMu.Lock()
 	defer s.deploymentControlLoopMu.Unlock()
 
-	s.bmcRecordingSessions[name] = session
+	s.bmcRecordingSessions[serverID] = session
 }
 
-func (s *serverService) dropBMCRecordingSession(name string) (bmcRecordingSession, bool) {
+func (s *serverService) dropBMCRecordingSession(serverID int64) (bmcRecordingSession, bool) {
 	s.deploymentControlLoopMu.Lock()
 	defer s.deploymentControlLoopMu.Unlock()
 
-	session, ok := s.bmcRecordingSessions[name]
-	delete(s.bmcRecordingSessions, name)
+	session, ok := s.bmcRecordingSessions[serverID]
+	delete(s.bmcRecordingSessions, serverID)
 
 	return session, ok
 }
@@ -54,14 +54,14 @@ func (s *serverService) ensureBMCRecordingSession(ctx context.Context, log *slog
 
 	id := server.StatusInternal.Deployment.BMCRecording.ID
 
-	existing, ok := s.lookupBMCRecordingSession(server.Name)
+	existing, ok := s.lookupBMCRecordingSession(server.ID)
 	if ok && existing.id == id {
 		return
 	}
 
 	if ok {
 		log.WarnContext(ctx, "Closing BMC recording of an earlier deployment", slog.String("recording_id", existing.id))
-		s.closeBMCRecordingSession(ctx, log, server.Name, existing, provisioning.ServerDeployment{})
+		s.closeBMCRecordingSession(ctx, log, server.ID, existing, provisioning.ServerDeployment{})
 	}
 
 	session, err := s.bmcRecording.Open(ctx, server, *server.StatusInternal.Deployment)
@@ -70,7 +70,7 @@ func (s *serverService) ensureBMCRecordingSession(ctx context.Context, log *slog
 		return
 	}
 
-	s.storeBMCRecordingSession(server.Name, bmcRecordingSession{
+	s.storeBMCRecordingSession(server.ID, bmcRecordingSession{
 		id:      id,
 		session: session,
 	})
@@ -80,17 +80,16 @@ func (s *serverService) ensureBMCRecordingSession(ctx context.Context, log *slog
 // finalizes the recording, once the deployment has ended. Every terminal
 // transition happens within a deployment step, so this catches all of them.
 // Failures are only logged, since a recording must never fail a deployment.
-func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger, name string) {
-	entry, ok := s.lookupBMCRecordingSession(name)
+func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger, serverID int64, name string) {
+	entry, ok := s.lookupBMCRecordingSession(serverID)
 	if !ok {
 		return
 	}
 
 	server, err := s.repo.GetByName(ctx, name)
-	if errors.Is(err, domain.ErrNotFound) {
-		// The server was deleted or renamed during the step. Keep the files,
-		// since a renamed server still exists.
-		s.closeBMCRecordingSession(ctx, log, name, entry, provisioning.ServerDeployment{})
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && server.ID != serverID) {
+		// The server was renamed or deleted during the step. The next step of a
+		// renamed server continues the session.
 		return
 	}
 
@@ -102,7 +101,7 @@ func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger
 	deployment := server.StatusInternal.Deployment
 	if deployment == nil || deployment.BMCRecording == nil || deployment.BMCRecording.ID != entry.id {
 		log.WarnContext(ctx, "Closing BMC recording of an earlier deployment", slog.String("recording_id", entry.id))
-		s.closeBMCRecordingSession(ctx, log, name, entry, provisioning.ServerDeployment{})
+		s.closeBMCRecordingSession(ctx, log, serverID, entry, provisioning.ServerDeployment{})
 
 		return
 	}
@@ -135,13 +134,13 @@ func (s *serverService) settleBMCRecording(ctx context.Context, log *slog.Logger
 		return
 	}
 
-	s.closeBMCRecordingSession(ctx, log, name, entry, *deployment)
+	s.closeBMCRecordingSession(ctx, log, serverID, entry, *deployment)
 }
 
 // closeBMCRecordingSession finalizes the session and forgets it. A zero
 // deployment keeps the outcome that is stored in the recording.
-func (s *serverService) closeBMCRecordingSession(ctx context.Context, log *slog.Logger, name string, entry bmcRecordingSession, deployment provisioning.ServerDeployment) {
-	s.dropBMCRecordingSession(name)
+func (s *serverService) closeBMCRecordingSession(ctx context.Context, log *slog.Logger, serverID int64, entry bmcRecordingSession, deployment provisioning.ServerDeployment) {
+	s.dropBMCRecordingSession(serverID)
 
 	err := entry.session.Finalize(ctx, deployment)
 	if err != nil {
@@ -151,26 +150,26 @@ func (s *serverService) closeBMCRecordingSession(ctx context.Context, log *slog.
 
 // deleteBMCRecordings removes the recordings of a deleted server. A failure is
 // only logged, since the server is gone already.
-func (s *serverService) deleteBMCRecordings(ctx context.Context, name string, deployment *provisioning.ServerDeployment) {
+func (s *serverService) deleteBMCRecordings(ctx context.Context, server provisioning.Server) {
 	if s.bmcRecording == nil {
 		return
 	}
 
-	entry, ok := s.dropBMCRecordingSession(name)
+	entry, ok := s.dropBMCRecordingSession(server.ID)
 	if ok {
 		finalDeployment := provisioning.ServerDeployment{}
-		if deployment != nil {
-			finalDeployment = *deployment
+		if server.StatusInternal.Deployment != nil {
+			finalDeployment = *server.StatusInternal.Deployment
 		}
 
 		err := entry.session.Finalize(ctx, finalDeployment)
 		if err != nil {
-			slog.ErrorContext(ctx, "Failed to finalize BMC recording", slog.String("name", name), slog.String("recording_id", entry.id), logger.Err(err))
+			slog.ErrorContext(ctx, "Failed to finalize BMC recording", slog.String("name", server.Name), slog.String("recording_id", entry.id), logger.Err(err))
 		}
 	}
 
-	err := s.bmcRecording.DeleteAll(ctx, name)
+	err := s.bmcRecording.DeleteAll(ctx, server.ID)
 	if err != nil {
-		slog.ErrorContext(ctx, "Failed to delete BMC recordings", slog.String("name", name), logger.Err(err))
+		slog.ErrorContext(ctx, "Failed to delete BMC recordings", slog.String("name", server.Name), logger.Err(err))
 	}
 }

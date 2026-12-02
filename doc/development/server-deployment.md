@@ -643,9 +643,11 @@ manual BMC commands are not recorded.
 
 ### Storage
 
-A recording is stored in `<var dir>/bmc-recordings/<server>/<id>/`. The ID is
-the start of the deployment in UTC, for example `20261027T081500Z`. The
-directory holds two files:
+A recording is stored in `<var dir>/bmc-recordings/<server id>/<id>/`. The
+server ID is the database ID of the server. So a renamed server keeps its
+recordings, and a new server with the old name does not get them. The ID of the
+recording is the start of the deployment in UTC, for example `20261027T081500Z`.
+The directory holds two files:
 
 * `manifest.json` describes the deployment and the outcome.
 * `exchanges.jsonl` holds one exchange per line, in the order in which the
@@ -653,10 +655,7 @@ directory holds two files:
 
 Operations Center keeps the five newest recordings per server. It removes the
 older ones when a new one is started. Deleting a server or a factory reset
-removes its recordings. A failure to remove them is only logged. A renamed server
-keeps its recordings under the old name. The commands cannot reach them under the
-new name. A new server with the old name can access them, and deleting it removes
-them. Remove the directory by hand to prevent this.
+removes its recordings. A failure to remove them is only logged.
 
 ### Format
 
@@ -774,10 +773,7 @@ permission.
   finalized. Until then, `list` and `show` report zero exchanges. If the daemon
   stops or a database read fails right after the deployment has ended, the
   recording can stay without its outcome.
-* If a server is renamed during a deployment step, its recording is closed without
-  the outcome. The end is the time of closing. If the deployment continues, the
-  next step starts a second part under the new name. A rename between two steps
-  leaves the first part open.
+* A rename of the server does not interrupt the recording.
 * If a server is deleted during a deployment step, the step can create files
   again. These files stay.
 * A deployment started in the same second as the deployment of an existing
@@ -790,8 +786,7 @@ permission.
   has its own sequence. The manifest of the last part has the full history, but
   only the exchanges of this part. So a part can look like a complete recording.
 * In a cluster, deleting a server or a recording and a factory reset only remove
-  the files on the current leader. Files on other members stay. A new server with
-  the same name can access them when their member is the leader. Joining a
+  the files on the current leader. Files on other members stay. Joining a
   cluster removes all recordings on the member. Removing a member also removes
   them, if the member can be reached and the removal is not forced.
 

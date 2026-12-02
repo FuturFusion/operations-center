@@ -2952,28 +2952,30 @@ func TestServerService_DeleteByName(t *testing.T) {
 		bmcRecordingErr     error
 
 		assertErr              require.ErrorAssertionFunc
-		wantBMCRecordingDelete []string
+		wantBMCRecordingDelete []int64
 	}{
 		{
 			name:    "success",
 			nameArg: "one",
 			repoGetByNameServer: &provisioning.Server{
+				ID:      7,
 				Cluster: nil,
 			},
 
 			assertErr:              require.NoError,
-			wantBMCRecordingDelete: []string{"one"},
+			wantBMCRecordingDelete: []int64{7},
 		},
 		{
 			name:    "success - deleting the BMC recordings fails",
 			nameArg: "one",
 			repoGetByNameServer: &provisioning.Server{
+				ID:      7,
 				Cluster: nil,
 			},
 			bmcRecordingErr: boom.Error,
 
 			assertErr:              require.NoError,
-			wantBMCRecordingDelete: []string{"one"},
+			wantBMCRecordingDelete: []int64{7},
 		},
 		{
 			name:    "error - name empty",
@@ -3008,6 +3010,7 @@ func TestServerService_DeleteByName(t *testing.T) {
 			name:    "error - repo.DeleteByName",
 			nameArg: "one",
 			repoGetByNameServer: &provisioning.Server{
+				ID:      7,
 				Cluster: nil,
 			},
 			repoDeleteByNameErr: boom.Error,
@@ -3030,7 +3033,7 @@ func TestServerService_DeleteByName(t *testing.T) {
 			}
 
 			bmcRecording := &repoMock.BMCRecordingRepoMock{
-				DeleteAllFunc: func(ctx context.Context, serverName string) error {
+				DeleteAllFunc: func(ctx context.Context, serverID int64) error {
 					return tc.bmcRecordingErr
 				},
 			}
@@ -3045,9 +3048,9 @@ func TestServerService_DeleteByName(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 
-			var deleted []string
+			var deleted []int64
 			for _, call := range bmcRecording.DeleteAllCalls() {
-				deleted = append(deleted, call.ServerName)
+				deleted = append(deleted, call.ServerID)
 			}
 
 			require.Equal(t, tc.wantBMCRecordingDelete, deleted, "the BMC recordings are only deleted with the server")

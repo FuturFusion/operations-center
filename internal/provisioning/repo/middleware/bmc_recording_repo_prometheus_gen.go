@@ -41,7 +41,7 @@ func NewBMCRecordingRepoWithPrometheus(base provisioning.BMCRecordingRepo, insta
 }
 
 // DeleteAll implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithPrometheus) DeleteAll(ctx context.Context, serverName string) (err error) {
+func (_d BMCRecordingRepoWithPrometheus) DeleteAll(ctx context.Context, serverID int64) (err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -51,11 +51,11 @@ func (_d BMCRecordingRepoWithPrometheus) DeleteAll(ctx context.Context, serverNa
 
 		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "DeleteAll", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.DeleteAll(ctx, serverName)
+	return _d.base.DeleteAll(ctx, serverID)
 }
 
 // DeleteByID implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithPrometheus) DeleteByID(ctx context.Context, serverName string, id string) (err error) {
+func (_d BMCRecordingRepoWithPrometheus) DeleteByID(ctx context.Context, serverID int64, id string) (err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -65,11 +65,11 @@ func (_d BMCRecordingRepoWithPrometheus) DeleteByID(ctx context.Context, serverN
 
 		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "DeleteByID", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.DeleteByID(ctx, serverName, id)
+	return _d.base.DeleteByID(ctx, serverID, id)
 }
 
 // GetAll implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithPrometheus) GetAll(ctx context.Context, serverName string) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
+func (_d BMCRecordingRepoWithPrometheus) GetAll(ctx context.Context, serverID int64) (bMCRecordingManifests []api.BMCRecordingManifest, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -79,11 +79,11 @@ func (_d BMCRecordingRepoWithPrometheus) GetAll(ctx context.Context, serverName 
 
 		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetAll", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.GetAll(ctx, serverName)
+	return _d.base.GetAll(ctx, serverID)
 }
 
 // GetArchive implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithPrometheus) GetArchive(ctx context.Context, serverName string, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
+func (_d BMCRecordingRepoWithPrometheus) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -93,11 +93,11 @@ func (_d BMCRecordingRepoWithPrometheus) GetArchive(ctx context.Context, serverN
 
 		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetArchive", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.GetArchive(ctx, serverName, id, rewrite)
+	return _d.base.GetArchive(ctx, serverID, id, rewrite)
 }
 
 // GetByID implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithPrometheus) GetByID(ctx context.Context, serverName string, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
+func (_d BMCRecordingRepoWithPrometheus) GetByID(ctx context.Context, serverID int64, id string) (bMCRecordingManifest *api.BMCRecordingManifest, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -107,11 +107,11 @@ func (_d BMCRecordingRepoWithPrometheus) GetByID(ctx context.Context, serverName
 
 		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetByID", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.GetByID(ctx, serverName, id)
+	return _d.base.GetByID(ctx, serverID, id)
 }
 
 // GetFile implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithPrometheus) GetFile(ctx context.Context, serverName string, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+func (_d BMCRecordingRepoWithPrometheus) GetFile(ctx context.Context, serverID int64, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -121,7 +121,7 @@ func (_d BMCRecordingRepoWithPrometheus) GetFile(ctx context.Context, serverName
 
 		bmcrecordingRepoDurationSummaryVec.WithLabelValues(_d.instanceName, "GetFile", result).Observe(time.Since(_since).Seconds())
 	}()
-	return _d.base.GetFile(ctx, serverName, id, filename)
+	return _d.base.GetFile(ctx, serverID, id, filename)
 }
 
 // Open implements provisioning.BMCRecordingRepo.
