@@ -533,15 +533,20 @@ func (d *Daemon) Start(ctx context.Context) error {
 	errorLogger := &log.Logger{}
 	errorLogger.SetOutput(httpErrorLogger{})
 
+	// Keep the metrics middleware inside of the middlewares that copy the
+	// request. A copy does not receive the matched pattern. The shutdown gate
+	// does not copy the request. It is inside, so the metrics include the
+	// refused requests.
+	compressedMux, err := compressionMiddleware(metrics.HTTPMiddleware(shutdownGate(&d.shuttingDown, serveMux)))
+	if err != nil {
+		return err
+	}
+
 	d.server = &http.Server{
 		Handler: componentMiddleware(
 			logger.RequestIDMiddleware(
 				logger.AccessLogMiddleware(
-					// Keep the metrics middleware inside of the middlewares that
-					// copy the request. A copy does not receive the matched
-					// pattern. The shutdown gate does not copy the request. It
-					// is inside, so the metrics include the refused requests.
-					metrics.HTTPMiddleware(shutdownGate(&d.shuttingDown, serveMux)),
+					compressedMux,
 				),
 			),
 		),
