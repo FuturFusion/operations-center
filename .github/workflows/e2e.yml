@@ -171,7 +171,7 @@ jobs:
           OPERATIONS_CENTER_E2E_TEST_TMP_DIR: "${{ github.workspace }}/tmp-e2e"
         run: |
           mkdir -p "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"
-          rm -f "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.log "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.out
+          rm -f "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.log "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.out "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.zip
           # The very long lines of the E2E test output time out the regex of the
           # "go" problem matcher of setup-go. Then GitHub drops the matcher.
           # The "Summarize" steps report the failed tests instead.
@@ -261,10 +261,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.artifact.outputs.name }}
-          # Only the logs, the tmp dir also holds the cached multi GiB ISO images.
+          # Only the logs and the anonymized BMC recordings. The raw recordings
+          # can hold the token UUID and the addresses of the runner network. The
+          # tmp dir also holds the cached multi GiB ISO images.
           path: |
             ${{ github.workspace }}/tmp-e2e/*.log
             ${{ github.workspace }}/tmp-e2e/*.out
+            ${{ github.workspace }}/tmp-e2e/*-bmc-recording.zip
+            ${{ github.workspace }}/tmp-e2e/*-bmc-recording-failed-*.zip
           retention-days: 7
           if-no-files-found: ignore
 
