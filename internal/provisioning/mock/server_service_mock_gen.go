@@ -152,6 +152,9 @@ var _ provisioning.ServerService = &ServerServiceMock{}
 //			GetSystemUpdateFunc: func(ctx context.Context, name string) (provisioning.ServerSystemUpdate, error) {
 //				panic("mock out the GetSystemUpdate method")
 //			},
+//			InterruptBMCRecordingsFunc: func(ctx context.Context)  {
+//				panic("mock out the InterruptBMCRecordings method")
+//			},
 //			PollServerFunc: func(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) error {
 //				panic("mock out the PollServer method")
 //			},
@@ -362,6 +365,9 @@ type ServerServiceMock struct {
 
 	// GetSystemUpdateFunc mocks the GetSystemUpdate method.
 	GetSystemUpdateFunc func(ctx context.Context, name string) (provisioning.ServerSystemUpdate, error)
+
+	// InterruptBMCRecordingsFunc mocks the InterruptBMCRecordings method.
+	InterruptBMCRecordingsFunc func(ctx context.Context)
 
 	// PollServerFunc mocks the PollServer method.
 	PollServerFunc func(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) error
@@ -789,6 +795,11 @@ type ServerServiceMock struct {
 			// Name is the name argument value.
 			Name string
 		}
+		// InterruptBMCRecordings holds details about calls to the InterruptBMCRecordings method.
+		InterruptBMCRecordings []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
 		// PollServer holds details about calls to the PollServer method.
 		PollServer []struct {
 			// Ctx is the ctx argument value.
@@ -1052,6 +1063,7 @@ type ServerServiceMock struct {
 	lockGetSystemLogging                           sync.RWMutex
 	lockGetSystemProvider                          sync.RWMutex
 	lockGetSystemUpdate                            sync.RWMutex
+	lockInterruptBMCRecordings                     sync.RWMutex
 	lockPollServer                                 sync.RWMutex
 	lockPollServers                                sync.RWMutex
 	lockPostRestoreSystemDoneByName                sync.RWMutex
@@ -2693,6 +2705,38 @@ func (mock *ServerServiceMock) GetSystemUpdateCalls() []struct {
 	mock.lockGetSystemUpdate.RLock()
 	calls = mock.calls.GetSystemUpdate
 	mock.lockGetSystemUpdate.RUnlock()
+	return calls
+}
+
+// InterruptBMCRecordings calls InterruptBMCRecordingsFunc.
+func (mock *ServerServiceMock) InterruptBMCRecordings(ctx context.Context) {
+	if mock.InterruptBMCRecordingsFunc == nil {
+		panic("ServerServiceMock.InterruptBMCRecordingsFunc: method is nil but ServerService.InterruptBMCRecordings was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockInterruptBMCRecordings.Lock()
+	mock.calls.InterruptBMCRecordings = append(mock.calls.InterruptBMCRecordings, callInfo)
+	mock.lockInterruptBMCRecordings.Unlock()
+	mock.InterruptBMCRecordingsFunc(ctx)
+}
+
+// InterruptBMCRecordingsCalls gets all the calls that were made to InterruptBMCRecordings.
+// Check the length with:
+//
+//	len(mockedServerService.InterruptBMCRecordingsCalls())
+func (mock *ServerServiceMock) InterruptBMCRecordingsCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockInterruptBMCRecordings.RLock()
+	calls = mock.calls.InterruptBMCRecordings
+	mock.lockInterruptBMCRecordings.RUnlock()
 	return calls
 }
 
