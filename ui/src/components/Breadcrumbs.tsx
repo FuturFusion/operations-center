@@ -28,6 +28,7 @@ const customLabels: Record<string, string> = {
   "/ui/provisioning/updates-view/channels": "Channels",
   "/ui/oc-cluster": "OC cluster",
   "/ui/oc-cluster/members": "OC cluster",
+  "/ui/oc-cluster/tokens": "OC cluster",
   "/ui/oc-cluster/configuration": "OC cluster",
 };
 

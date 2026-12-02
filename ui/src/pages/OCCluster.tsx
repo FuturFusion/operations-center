@@ -5,6 +5,7 @@ import Breadcrumbs from "components/Breadcrumbs";
 import SystemClusterConfiguration from "components/SystemClusterConfiguration";
 import TabView from "components/TabView";
 import OCClusterMembers from "pages/OCClusterMembers";
+import OCClusterTokens from "pages/OCClusterTokens";
 
 // OCCluster manages the cluster of Operations Center itself.
 const OCCluster = () => {
@@ -31,6 +32,11 @@ const OCCluster = () => {
       key: "members",
       title: "Members",
       content: <OCClusterMembers localMember={environment.server_name} />,
+    },
+    {
+      key: "tokens",
+      title: "Join tokens",
+      content: <OCClusterTokens />,
     },
     {
       key: "configuration",

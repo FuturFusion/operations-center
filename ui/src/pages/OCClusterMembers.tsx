@@ -2,7 +2,10 @@ import { FC } from "react";
 import { Badge } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
 import { fetchOCClusterMembers } from "api/oc_cluster";
+import ActionGroup from "components/ActionGroup";
 import DataTable from "components/DataTable";
+import OCClusterMoveFilesBtn from "components/OCClusterMoveFilesBtn";
+import OCClusterRemoveMemberBtn from "components/OCClusterRemoveMemberBtn";
 import QueryError from "components/QueryError";
 import { formatDateTime } from "util/date";
 
@@ -29,6 +32,7 @@ const OCClusterMembers: FC<Props> = ({ localMember }) => {
     "Status",
     "Last heartbeat",
     "File sets",
+    "Actions",
   ];
 
   const rows = members.map((member) => {
@@ -77,6 +81,21 @@ const OCClusterMembers: FC<Props> = ({ localMember }) => {
         {
           content: member.file_sets,
           sortKey: member.file_sets,
+        },
+        {
+          content: (
+            <ActionGroup
+              groups={[
+                [
+                  <OCClusterMoveFilesBtn member={member} members={members} />,
+                  <OCClusterRemoveMemberBtn
+                    member={member}
+                    isLocal={member.name === localMember}
+                  />,
+                ],
+              ]}
+            />
+          ),
         },
       ],
     };
