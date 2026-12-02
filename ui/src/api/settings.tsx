@@ -1,6 +1,7 @@
 import { APIResponse } from "types/response";
 import {
   SystemCertificate,
+  SystemCluster,
   SystemNetwork,
   SystemSecurity,
   SystemSettings,
@@ -34,6 +35,10 @@ export const fetchSystemCertificate = (): Promise<SystemCertificate> => {
       .then((data) => resolve(data.metadata))
       .catch(reject);
   });
+};
+
+export const fetchSystemCluster = (): Promise<WithETag<SystemCluster>> => {
+  return fetchWithETag(`/1.0/system/cluster`);
 };
 
 export const fetchSystemNetwork = (): Promise<WithETag<SystemNetwork>> => {
@@ -132,6 +137,25 @@ export const updateSystemUpdates = (
 ): Promise<APIResponse<null>> => {
   return new Promise((resolve, reject) => {
     fetch(`/1.0/system/updates`, {
+      method: "PUT",
+      body: body,
+      headers: {
+        "Content-Type": "application/json",
+        ...ifMatch(etag),
+      },
+    })
+      .then((response) => response.json())
+      .then((data) => resolve(data))
+      .catch(reject);
+  });
+};
+
+export const updateSystemCluster = (
+  body: string,
+  etag: string,
+): Promise<APIResponse<null>> => {
+  return new Promise((resolve, reject) => {
+    fetch(`/1.0/system/cluster`, {
       method: "PUT",
       body: body,
       headers: {
