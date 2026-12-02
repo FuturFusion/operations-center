@@ -3,8 +3,10 @@ package redfish
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -17,6 +19,37 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/testing/testcert"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
+
+func Test_newBMCHTTPClient_redactsTheBMCPassword(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"Message":"Login of admin with s3cret failed"}`)
+	}))
+	defer svr.Close()
+
+	var exchanges []api.BMCRecordingExchange
+
+	httpClient, err := newBMCHTTPClient(provisioning.Server{
+		BMCConfig: api.BMCConfig{Endpoint: svr.URL, Username: "admin", Password: "s3cret"},
+	}, 0, time.Second, func(exchange api.BMCRecordingExchange) {
+		exchanges = append(exchanges, exchange)
+	})
+	require.NoError(t, err)
+
+	// Run test
+	resp, err := httpClient.Get(svr.URL + "/redfish/v1/")
+	require.NoError(t, err)
+
+	_, err = io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	// Assert
+	require.Len(t, exchanges, 1, "one exchange is recorded")
+	require.JSONEq(t, `{"Message":"Login of admin with <redacted> failed"}`, exchanges[0].ResponseBody, "the BMC password is redacted in every body")
+}
 
 func Test_newBMCHTTPClient_boundsEveryRequest(t *testing.T) {
 	t.Parallel()
@@ -45,7 +78,7 @@ func Test_newBMCHTTPClient_boundsEveryRequest(t *testing.T) {
 				},
 			}
 
-			httpClient, err := newBMCHTTPClient(server, 0, responseHeaderTimeout)
+			httpClient, err := newBMCHTTPClient(server, 0, responseHeaderTimeout, nil)
 			require.NoError(t, err)
 
 			retry, ok := httpClient.Transport.(*retryTransport)
