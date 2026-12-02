@@ -9,6 +9,23 @@ const BMCRecordingFormatVersion = 1
 // valid UTF-8. Such a body is base64 encoded.
 const BMCRecordingBodyEncodingBase64 = "base64"
 
+// BMCRecordingStatus tells if a BMC recording holds every exchange of the deployment.
+type BMCRecordingStatus string
+
+const (
+	// BMCRecordingStatusRecording is the status while the deployment is recorded
+	// and until the recording is finalized.
+	BMCRecordingStatusRecording BMCRecordingStatus = "recording"
+
+	// BMCRecordingStatusComplete is the status of a recording that covers the
+	// deployment up to its end. The deployment itself can have failed.
+	BMCRecordingStatusComplete BMCRecordingStatus = "complete"
+
+	// BMCRecordingStatusIncomplete is the status of a recording that misses
+	// exchanges, or that is not known to be complete.
+	BMCRecordingStatusIncomplete BMCRecordingStatus = "incomplete"
+)
+
 // BMCRecordingExchange is one HTTP exchange between Operations Center and a BMC.
 type BMCRecordingExchange struct {
 	// Sequence is the position of the exchange within the recording. The
@@ -122,6 +139,14 @@ type BMCRecordingManifest struct {
 	// Example: 20261027T081500Z
 	RecordingID string `json:"recording_id" yaml:"recording_id"`
 
+	// Status tells if the recording is complete.
+	// Example: complete
+	Status BMCRecordingStatus `json:"status" yaml:"status"`
+
+	// IncompleteReason tells why the recording is incomplete.
+	// Example: An exchange could not be stored
+	IncompleteReason string `json:"incomplete_reason,omitempty" yaml:"incomplete_reason,omitempty"`
+
 	// OperationsCenterVersion is the version of Operations Center that made
 	// the recording.
 	// Example: 0.4.0
@@ -131,12 +156,13 @@ type BMCRecordingManifest struct {
 	// Example: 2026-10-27T08:15:00Z
 	StartedAt time.Time `json:"started_at" yaml:"started_at"`
 
-	// FinishedAt is the end of the deployment in RFC3339 format. It is empty
-	// while the deployment runs.
+	// FinishedAt is the end of the deployment in RFC3339 format. It is only set
+	// for a complete recording.
 	// Example: 2026-10-27T08:45:00Z
 	FinishedAt time.Time `json:"finished_at,omitzero" yaml:"finished_at,omitempty"`
 
-	// FinalState is the state the deployment has ended in.
+	// FinalState is the state the deployment has ended in. It is only set for a
+	// complete recording.
 	// Example: completed
 	FinalState ServerDeploymentState `json:"final_state,omitempty" yaml:"final_state,omitempty"`
 
@@ -149,6 +175,11 @@ type BMCRecordingManifest struct {
 	// BMCEndpoint is the endpoint of the BMC.
 	// Example: https://bmc.example.com
 	BMCEndpoint string `json:"bmc_endpoint" yaml:"bmc_endpoint"`
+
+	// OperationsCenterAddress is the address of Operations Center at the start
+	// of the recording.
+	// Example: https://operations-center.example.com:7443
+	OperationsCenterAddress string `json:"operations_center_address,omitempty" yaml:"operations_center_address,omitempty"`
 
 	// MediaURLs holds the URLs of the media that are attached to the server.
 	// Example: ["https://operations-center.example.com/media/seed.iso"]

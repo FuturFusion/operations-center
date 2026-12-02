@@ -118,9 +118,9 @@ const (
 )
 
 // NewBMCRecordingRewrite collects the identifying values of a server, so an
-// exported recording can be anonymized. The address of Operations Center is
-// passed in, since the manifest only knows the media URLs once the recording
-// is finalized.
+// exported recording can be anonymized. The current address of Operations Center
+// is passed in. It can differ from the address in the manifest. The manifest of
+// an interrupted recording has no media URLs.
 func NewBMCRecordingRewrite(server Server, manifest api.BMCRecordingManifest, operationsCenterAddress string) *BMCRecordingRewrite {
 	replacements := []BMCRecordingReplacement{}
 	seen := map[string]bool{}
@@ -160,6 +160,8 @@ func NewBMCRecordingRewrite(server Server, manifest api.BMCRecordingManifest, op
 	add(server.Name, BMCRecordingReplacement{New: BMCRecordingServerPlaceholder, CaseInsensitive: true, WholeWord: true})
 	add(manifest.Server, BMCRecordingReplacement{New: BMCRecordingServerPlaceholder, CaseInsensitive: true, WholeWord: true})
 	addHost(operationsCenterAddress, BMCRecordingOperationsCenterPlaceholder)
+
+	addHost(manifest.OperationsCenterAddress, BMCRecordingOperationsCenterPlaceholder)
 
 	for _, mediaURL := range manifest.MediaURLs {
 		addHost(mediaURL, BMCRecordingOperationsCenterPlaceholder)

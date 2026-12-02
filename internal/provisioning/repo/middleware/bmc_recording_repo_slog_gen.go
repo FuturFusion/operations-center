@@ -144,14 +144,14 @@ func (_d BMCRecordingRepoWithSlog) GetAll(ctx context.Context, serverID int64) (
 }
 
 // GetArchive implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
+func (_d BMCRecordingRepoWithSlog) GetArchive(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (readCloser io.ReadCloser, size int, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
 			slog.Int64("serverID", serverID),
-			slog.String("id", id),
+			slog.Any("manifest", manifest),
 			slog.Any("rewrite", rewrite),
 		)
 	}
@@ -175,7 +175,7 @@ func (_d BMCRecordingRepoWithSlog) GetArchive(ctx context.Context, serverID int6
 			log.DebugContext(ctx, "<= method GetArchive finished")
 		}
 	}()
-	return _d._base.GetArchive(ctx, serverID, id, rewrite)
+	return _d._base.GetArchive(ctx, serverID, manifest, rewrite)
 }
 
 // GetByID implements provisioning.BMCRecordingRepo.
@@ -212,14 +212,14 @@ func (_d BMCRecordingRepoWithSlog) GetByID(ctx context.Context, serverID int64, 
 }
 
 // GetFile implements provisioning.BMCRecordingRepo.
-func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverID int64, id string, filename string) (readCloser io.ReadCloser, size int64, err error) {
+func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (readCloser io.ReadCloser, size int64, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
 			slog.Int64("serverID", serverID),
-			slog.String("id", id),
+			slog.Any("manifest", manifest),
 			slog.String("filename", filename),
 		)
 	}
@@ -243,7 +243,7 @@ func (_d BMCRecordingRepoWithSlog) GetFile(ctx context.Context, serverID int64, 
 			log.DebugContext(ctx, "<= method GetFile finished")
 		}
 	}()
-	return _d._base.GetFile(ctx, serverID, id, filename)
+	return _d._base.GetFile(ctx, serverID, manifest, filename)
 }
 
 // Open implements provisioning.BMCRecordingRepo.

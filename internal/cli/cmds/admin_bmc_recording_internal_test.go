@@ -168,7 +168,10 @@ func TestAdminBMCRecordingDownload(t *testing.T) {
 func TestAdminBMCRecordingSubcommands(t *testing.T) {
 	t.Parallel()
 
-	const manifest = `{"server":"one","recording_id":"20261027T081500Z","started_at":"2026-10-27T08:15:00Z","final_state":"completed","exchanges":1250,"bytes":2048}`
+	const (
+		incompleteManifest = `{"server":"one","recording_id":"20261027T091500Z","status":"incomplete","incomplete_reason":"The reason"}`
+		manifest           = `{"server":"one","recording_id":"20261027T081500Z","status":"complete","started_at":"2026-10-27T08:15:00Z","final_state":"completed","exchanges":1250,"bytes":2048}`
+	)
 
 	tests := []struct {
 		name         string
@@ -188,7 +191,27 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			assertErr:  require.NoError,
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one",
-			wantOutput: []string{"20261027T081500Z", "completed", "1250", "2.05kB"},
+			wantOutput: []string{"20261027T081500Z", "completed", "complete", "1250", "2.05kB"},
+		},
+		{
+			name:         "success - list with incomplete recording",
+			args:         []string{"list", "one", "--format", "csv"},
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":[` + incompleteManifest + `]}`,
+
+			assertErr:  require.NoError,
+			wantMethod: http.MethodGet,
+			wantPath:   "/internal/bmc-recordings/one",
+			wantOutput: []string{"incomplete,The reason"},
+		},
+		{
+			name:         "success - show incomplete recording",
+			args:         []string{"show", "one", "20261027T091500Z"},
+			responseBody: `{"type":"sync","status":"Success","status_code":200,"metadata":` + incompleteManifest + `}`,
+
+			assertErr:  require.NoError,
+			wantMethod: http.MethodGet,
+			wantPath:   "/internal/bmc-recordings/one/20261027T091500Z",
+			wantOutput: []string{"status: incomplete", "incomplete_reason: The reason"},
 		},
 		{
 			name:         "success - show as yaml",

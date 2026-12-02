@@ -460,7 +460,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	bmcRecording := provisioningRepoMiddleware.NewBMCRecordingRepoWithSlog(
-		localrecording.New(bmcRecordingRoot),
+		localrecording.New(bmcRecordingRoot, localrecording.WithOperationsCenterAddress(func() string {
+			return config.GetNetwork().OperationsCenterAddress
+		})),
 	)
 
 	serverSvc := d.setupServerService(dbWithTransaction, client, runner, tokenSvc, nil, channelSvc, updateSvc, warningLogEmitter, biosProfile, seedImageProgress, secureBootMedia, secureBootCatalog, bmcRecording)

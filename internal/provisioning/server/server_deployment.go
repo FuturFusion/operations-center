@@ -1798,12 +1798,10 @@ func (s *serverService) deploymentStep(ctx context.Context, name string) (bool, 
 		slog.String("deployment_state", deployment.State.String()),
 	)
 
-	if deployment.BMCRecording != nil {
-		s.ensureBMCRecordingSession(ctx, log, *server)
+	s.ensureBMCRecordingSession(ctx, log, *server)
 
-		// The deployment may end within this step, on any of the paths below.
-		defer s.settleBMCRecording(context.WithoutCancel(ctx), log, server.ID, name)
-	}
+	// The deployment may end within this step, on any of the paths below.
+	defer s.settleBMCRecording(context.WithoutCancel(ctx), log, server.ID, name)
 
 	// An unknown state yields the zero definition, which is not a cancel phase and
 	// not a kind the dispatcher drives, so it reaches the check below.

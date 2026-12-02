@@ -35,6 +35,9 @@ const (
 type bmcRecording struct {
 	root *os.Root
 	now  func() time.Time
+
+	// operationsCenterAddress returns the current address of Operations Center.
+	operationsCenterAddress func() string
 }
 
 var _ provisioning.BMCRecordingRepo = &bmcRecording{}
@@ -49,11 +52,21 @@ func WithNow(now func() time.Time) Option {
 	}
 }
 
+// WithOperationsCenterAddress sets the source of the address that is stored in
+// a new recording. The anonymization needs it if the address changes later.
+func WithOperationsCenterAddress(address func() string) Option {
+	return func(r *bmcRecording) {
+		r.operationsCenterAddress = address
+	}
+}
+
 // New returns a BMC recording repository that stores the recordings in root.
 func New(root *os.Root, opts ...Option) *bmcRecording {
 	r := &bmcRecording{
 		root: root,
 		now:  time.Now,
+
+		operationsCenterAddress: func() string { return "" },
 	}
 
 	for _, opt := range opts {
@@ -111,11 +124,13 @@ func (r bmcRecording) Open(ctx context.Context, server provisioning.Server, depl
 			FormatVersion:           api.BMCRecordingFormatVersion,
 			Server:                  server.Name,
 			RecordingID:             id,
+			Status:                  api.BMCRecordingStatusRecording,
 			OperationsCenterVersion: version.Version,
 			StartedAt:               deployment.StartedAt,
 			Request:                 deployment.Request.ToAPI(),
 			BMCData:                 server.BMCData,
 			BMCEndpoint:             server.BMCConfig.Endpoint,
+			OperationsCenterAddress: r.operationsCenterAddress(),
 			MediaURLs:               mediaURLs(deployment),
 		}
 
@@ -132,11 +147,23 @@ func (r bmcRecording) Open(ctx context.Context, server provisioning.Server, depl
 		return nil, fmt.Errorf("BMC recording %q of server %q belongs to another deployment, started at %s", id, server.Name, manifest.StartedAt.Format(time.RFC3339Nano))
 	}
 
+	if manifest.Status != api.BMCRecordingStatusRecording {
+		//domain-errors:internal The service only logs this error.
+		return nil, fmt.Errorf("BMC recording %q of server %q has already ended", id, server.Name)
+	}
+
 	exchangesPath := filepath.Join(dir, exchangesFilename)
 
-	stats, err := recoverExchanges(ctx, r.root, exchangesPath)
+	stats, damaged, err := recoverExchanges(ctx, r.root, exchangesPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if damaged {
+		//domain-errors:internal The service only logs this error.
+		damagedErr := fmt.Errorf("BMC recording %q of server %q is damaged", id, server.Name)
+
+		return nil, errors.Join(damagedErr, writeManifest(r.root, dir, interruptedManifest(manifest, stats, provisioning.BMCRecordingReasonDamaged)))
 	}
 
 	f, err := r.root.OpenFile(exchangesPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -158,17 +185,18 @@ func (r bmcRecording) Open(ctx context.Context, server provisioning.Server, depl
 
 // recoverExchanges continues the counts of an existing recording. A last line
 // without newline is left by a crash while writing. It is cut off. A line that
-// is no valid exchange is kept, so the lines after it are not lost.
-func recoverExchanges(ctx context.Context, root *os.Root, path string) (provisioning.BMCRecordingStats, error) {
+// is no valid exchange is kept, so the lines after it are not lost. Both cases
+// are reported as damaged.
+func recoverExchanges(ctx context.Context, root *os.Root, path string) (_ provisioning.BMCRecordingStats, damaged bool, _ error) {
 	stats := provisioning.BMCRecordingStats{}
 
 	f, err := root.OpenFile(path, os.O_RDWR, 0o600)
 	if errors.Is(err, fs.ErrNotExist) {
-		return stats, nil
+		return stats, false, nil
 	}
 
 	if err != nil {
-		return stats, fmt.Errorf("Failed to open BMC recording exchanges %q: %w", path, err)
+		return stats, false, fmt.Errorf("Failed to open BMC recording exchanges %q: %w", path, err)
 	}
 
 	defer f.Close()
@@ -182,11 +210,12 @@ func recoverExchanges(ctx context.Context, root *os.Root, path string) (provisio
 	for {
 		line, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
+			damaged = damaged || len(line) > 0
 			break
 		}
 
 		if err != nil {
-			return stats, fmt.Errorf("Failed to read BMC recording exchanges %q: %w", path, err)
+			return stats, false, fmt.Errorf("Failed to read BMC recording exchanges %q: %w", path, err)
 		}
 
 		complete += int64(len(line))
@@ -198,6 +227,8 @@ func recoverExchanges(ctx context.Context, root *os.Root, path string) (provisio
 
 		err = json.Unmarshal(line, &exchange)
 		if err != nil {
+			damaged = true
+
 			slog.WarnContext(ctx, "Skipping invalid line in BMC recording exchanges", slog.String("path", path), slog.Int64("offset", complete-int64(len(line))), logger.Err(err))
 			continue
 		}
@@ -213,10 +244,20 @@ func recoverExchanges(ctx context.Context, root *os.Root, path string) (provisio
 
 	err = f.Truncate(complete)
 	if err != nil {
-		return stats, fmt.Errorf("Failed to cut partial line from BMC recording exchanges %q: %w", path, err)
+		return stats, damaged, fmt.Errorf("Failed to cut partial line from BMC recording exchanges %q: %w", path, err)
 	}
 
-	return stats, nil
+	return stats, damaged, nil
+}
+
+func interruptedManifest(manifest api.BMCRecordingManifest, stats provisioning.BMCRecordingStats, reason string) api.BMCRecordingManifest {
+	manifest.Status = api.BMCRecordingStatusIncomplete
+	manifest.IncompleteReason = reason
+	manifest.Exchanges = stats.Exchanges
+	manifest.Bytes = stats.Bytes
+	manifest.TruncatedExchanges = stats.TruncatedExchanges
+
+	return manifest
 }
 
 // prune removes the oldest recordings of the server beyond the limit. The
@@ -316,8 +357,8 @@ func (r bmcRecording) GetByID(ctx context.Context, serverID int64, id string) (*
 	return &manifest, nil
 }
 
-func (r bmcRecording) GetFile(ctx context.Context, serverID int64, id string, filename string) (_ io.ReadCloser, size int64, _ error) {
-	dir, err := recordingDir(serverID, id)
+func (r bmcRecording) GetFile(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, filename string) (_ io.ReadCloser, size int64, _ error) {
+	dir, err := recordingDir(serverID, manifest.RecordingID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -326,9 +367,22 @@ func (r bmcRecording) GetFile(ctx context.Context, serverID int64, id string, fi
 		return nil, 0, domain.NewValidationErrf("Invalid BMC recording file %q, allowed are %q and %q", filename, manifestFilename, exchangesFilename)
 	}
 
+	if !file.PathExistsIn(r.root, dir) {
+		return nil, 0, errRecordingNotFound(manifest.RecordingID)
+	}
+
+	if filename == manifestFilename {
+		content, err := encodeManifest(manifest)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		return io.NopCloser(bytes.NewReader(content)), int64(len(content)), nil
+	}
+
 	f, err := r.root.Open(filepath.Join(dir, filename))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, 0, errRecordingNotFound(id)
+		return nil, 0, errRecordingNotFound(manifest.RecordingID)
 	}
 
 	if err != nil {
@@ -344,22 +398,20 @@ func (r bmcRecording) GetFile(ctx context.Context, serverID int64, id string, fi
 	return f, info.Size(), nil
 }
 
-func (r bmcRecording) GetArchive(ctx context.Context, serverID int64, id string, rewrite *provisioning.BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error) {
-	dir, err := recordingDir(serverID, id)
+func (r bmcRecording) GetArchive(ctx context.Context, serverID int64, manifest api.BMCRecordingManifest, rewrite *provisioning.BMCRecordingRewrite) (_ io.ReadCloser, size int, _ error) {
+	dir, err := recordingDir(serverID, manifest.RecordingID)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	if !file.PathExistsIn(r.root, dir) {
-		return nil, 0, errRecordingNotFound(id)
+		return nil, 0, errRecordingNotFound(manifest.RecordingID)
 	}
 
-	manifest, err := openSnapshot(r.root, filepath.Join(dir, manifestFilename))
+	manifestContent, err := encodeManifest(manifest)
 	if err != nil {
 		return nil, 0, err
 	}
-
-	defer manifest.Close()
 
 	exchanges, err := openSnapshot(r.root, filepath.Join(dir, exchangesFilename))
 	if err != nil {
@@ -368,7 +420,7 @@ func (r bmcRecording) GetArchive(ctx context.Context, serverID int64, id string,
 
 	defer exchanges.Close()
 
-	files := []*io.SectionReader{manifest.section, exchanges.section}
+	files := []io.ReadSeeker{bytes.NewReader(manifestContent), exchanges.section}
 
 	// A value is only replaced in every line if it is known before the first
 	// line is written. Both passes read the same snapshot of the files, so a
@@ -411,8 +463,7 @@ func (r bmcRecording) GetArchive(ctx context.Context, serverID int64, id string,
 }
 
 // snapshot is an open file that is read up to its size at the time it was
-// opened. The manifest is replaced by a rename, so the open file stays the
-// same. The exchanges are only appended to.
+// opened. The exchanges are only appended to.
 type snapshot struct {
 	*os.File
 	section *io.SectionReader
@@ -534,13 +585,22 @@ func (r bmcRecording) readManifest(dir string) (api.BMCRecordingManifest, error)
 	return manifest, nil
 }
 
-func writeManifest(root *os.Root, dir string, manifest api.BMCRecordingManifest) error {
+func encodeManifest(manifest api.BMCRecordingManifest) ([]byte, error) {
 	content, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return fmt.Errorf("Failed to encode BMC recording manifest: %w", err)
+		return nil, fmt.Errorf("Failed to encode BMC recording manifest: %w", err)
 	}
 
-	err = file.WriteFileAtomicIn(root, filepath.Join(dir, manifestFilename), append(content, '\n'), 0o600)
+	return append(content, '\n'), nil
+}
+
+func writeManifest(root *os.Root, dir string, manifest api.BMCRecordingManifest) error {
+	content, err := encodeManifest(manifest)
+	if err != nil {
+		return err
+	}
+
+	err = file.WriteFileAtomicIn(root, filepath.Join(dir, manifestFilename), content, 0o600)
 	if err != nil {
 		return fmt.Errorf("Failed to write BMC recording manifest: %w", err)
 	}

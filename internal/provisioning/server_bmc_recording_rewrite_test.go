@@ -113,6 +113,21 @@ func TestNewBMCRecordingRewrite(t *testing.T) {
 			},
 		},
 		{
+			name: "address of Operations Center has changed since the recording",
+			manifest: api.BMCRecordingManifest{
+				OperationsCenterAddress: "https://old-oc.corp.example.net:7443",
+			},
+			operationsCenterAddress: "https://oc.corp.example.net:7443",
+
+			want: &provisioning.BMCRecordingRewrite{
+				GenericPatterns: true,
+				Replacements: []provisioning.BMCRecordingReplacement{
+					{Old: "oc.corp.example.net", New: "operations-center.example", CaseInsensitive: true, WholeWord: true},
+					{Old: "old-oc.corp.example.net", New: "operations-center.example", CaseInsensitive: true, WholeWord: true},
+				},
+			},
+		},
+		{
 			name:   "nothing known",
 			server: provisioning.Server{},
 

@@ -92,7 +92,7 @@ func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error 
 		return err
 	}
 
-	header := []string{"ID", "Started", "Finished", "Final State", "Exchanges", "Bytes"}
+	header := []string{"ID", "Started", "Finished", "Final State", "Status", "Reason", "Exchanges", "Bytes"}
 	data := make([][]string, 0, len(manifests))
 
 	for _, manifest := range manifests {
@@ -106,6 +106,8 @@ func (c *cmdAdminBMCRecordingList) run(cmd *cobra.Command, args []string) error 
 			manifest.StartedAt.Truncate(time.Second).String(),
 			finished,
 			manifest.FinalState.String(),
+			string(manifest.Status),
+			manifest.IncompleteReason,
 			strconv.FormatInt(manifest.Exchanges, 10),
 			units.GetByteSizeString(manifest.Bytes, 2),
 		})

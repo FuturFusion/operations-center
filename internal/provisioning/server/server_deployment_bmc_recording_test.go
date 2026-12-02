@@ -87,6 +87,21 @@ func (r *fakeBMCRecordingRepo) finalized() []api.ServerDeploymentState {
 	return states
 }
 
+// reasons returns the reason of every interrupted session.
+func (r *fakeBMCRecordingRepo) reasons() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var reasons []string
+	for _, session := range r.sessions {
+		if session.Interrupted() {
+			reasons = append(reasons, session.reason)
+		}
+	}
+
+	return reasons
+}
+
 func (r *fakeBMCRecordingRepo) exchanges() int64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -103,6 +118,23 @@ type fakeBMCRecordingSession struct {
 	mu        sync.Mutex
 	exchanges []api.BMCRecordingExchange
 	finalized []provisioning.ServerDeployment
+	reason    string
+}
+
+func (s *fakeBMCRecordingSession) Interrupt(ctx context.Context, reason string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.reason = reason
+
+	return nil
+}
+
+func (s *fakeBMCRecordingSession) Interrupted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.reason != ""
 }
 
 func (s *fakeBMCRecordingSession) Record(ctx context.Context, exchange api.BMCRecordingExchange) {
@@ -221,19 +253,6 @@ func TestServerService_DeploymentControlLoopRecordsBMC(t *testing.T) {
 				api.ServerDeploymentStateWaitInstall,
 			},
 			wantUnscoped: []string{"GetData"},
-		},
-		{
-			name:     "success - opening the recording is retried on the next step",
-			openErrs: queue.Errs{boom.Error},
-
-			wantState:     api.ServerDeploymentStateCompleted,
-			wantOpens:     2,
-			wantFinalized: []api.ServerDeploymentState{api.ServerDeploymentStateCompleted},
-			wantScopedStates: []api.ServerDeploymentState{
-				api.ServerDeploymentStateApplyBIOS,
-				api.ServerDeploymentStateAttachMedia,
-			},
-			wantUnscoped: []string{"GetData", "GetData"},
 		},
 		{
 			name: "success - a failed deployment is finalized",
@@ -403,7 +422,38 @@ func TestServerService_DeploymentControlLoopKeepsBMCRecordingsOnRename(t *testin
 	require.NotNil(t, server.StatusInternal.Deployment.BMCRecording, "the deployment is still recorded")
 	require.Equal(t, 1, recordings.openCount(), "the step after the rename uses the same session")
 	require.Empty(t, recordings.finalized())
+	require.Empty(t, recordings.reasons(), "a rename does not interrupt the recording")
 	require.Empty(t, recordings.deletedServers(), "a rename does not delete the recordings")
+}
+
+func TestServerService_DeploymentControlLoopBMCRecordingStandaloneRestart(t *testing.T) {
+	ctx := t.Context()
+
+	// Setup
+	calls := &bmcRecordingCalls{scoped: map[api.ServerDeploymentState]int{}}
+	recordings := &fakeBMCRecordingRepo{t: t}
+
+	w := setupDeploymentWorld(t, ctx, deploymentWorldConfig{
+		forceReboot:   true,
+		resolution:    deploymentTestResolution(),
+		bmcRecording:  recordings,
+		wrapBMCClient: emulateBMCRecording(t, calls),
+	})
+
+	request := deploymentTestRequest(w.tokenUUID)
+	request.RecordBMC = true
+
+	require.NoError(t, w.service.DeployByName(ctx, worldServerName, request))
+
+	// Run test
+	server := driveDeployment(t, ctx, w, true)
+
+	// Assert
+	require.NotNil(t, server.StatusInternal.Deployment.BMCRecording)
+	require.Equal(t, []api.ServerDeploymentState{api.ServerDeploymentStateCompleted}, recordings.finalized())
+	require.Empty(t, recordings.reasons())
+	require.Greater(t, recordings.openCount(), 2, "every restart opens the recording again")
+	require.Equal(t, []string{"GetData"}, calls.unscopedCalls(), "all steps are recorded")
 }
 
 func TestServerService_DeployByNameRecordBMCWithoutRepo(t *testing.T) {

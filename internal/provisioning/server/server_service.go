@@ -267,7 +267,7 @@ func (s *serverService) UpdateServerCertificate(ctx context.Context, serverCerti
 	s.mu.Unlock()
 
 	// The record of a cluster member holds the member's own certificate, which a change of the cluster certificate leaves as it is.
-	if s.clustered != nil && s.clustered() {
+	if s.isClustered() {
 		return nil
 	}
 
