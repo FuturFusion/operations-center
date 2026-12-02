@@ -1,6 +1,7 @@
 package cmds
 
 import (
+	"archive/zip"
 	"bytes"
 	"net/http"
 	"net/http/httptest"
@@ -32,6 +33,7 @@ func TestAdminBMCRecordingCommands(t *testing.T) {
 	require.Equal(t, "bmc-recording", cmd.Name(), "the group is registered below admin")
 	require.ElementsMatch(t, []string{"list", "show", "download", "delete"}, names)
 	require.Contains(t, cmd.Long, "internal and can change at any time")
+	require.Contains(t, cmd.Long, "a leader change or a restart of the leader makes a running")
 }
 
 func TestAdminBMCRecordingDownload(t *testing.T) {
@@ -204,7 +206,7 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one",
 			wantOutput: []string{"incomplete,The reason,m1"},
-			wantNotes:  "Warning: These cluster members could not be asked, so recordings can be missing: m2, m3\n",
+			wantNotes:  "Warning: These cluster members could not be asked, so recordings can be missing: m2, m3\n" + bmcRecordingIncompleteNote + "\n",
 		},
 		{
 			name:         "success - list as json is an array",
@@ -215,7 +217,7 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one",
 			wantOutput: []string{`[{"format_version":`},
-			wantNotes:  "Warning: These cluster members could not be asked, so recordings can be missing: m2\n",
+			wantNotes:  "Warning: These cluster members could not be asked, so recordings can be missing: m2\n" + bmcRecordingIncompleteNote + "\n",
 		},
 		{
 			name:         "success - show incomplete recording",
@@ -226,7 +228,7 @@ func TestAdminBMCRecordingSubcommands(t *testing.T) {
 			wantMethod: http.MethodGet,
 			wantPath:   "/internal/bmc-recordings/one/20261027T091500Z",
 			wantOutput: []string{"status: incomplete", "incomplete_reason: The reason", "member: m1"},
-			wantNotes:  "",
+			wantNotes:  bmcRecordingIncompleteNote + "\n",
 		},
 		{
 			name:         "success - show as yaml",
@@ -353,6 +355,87 @@ func TestAdminBMCRecordingDownloadDefaultFilename(t *testing.T) {
 
 			// Assert
 			require.Equal(t, tc.want, got, "a raw and an anonymized export do not collide")
+		})
+	}
+}
+
+func TestAdminBMCRecordingDownloadNote(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		filename string
+		content  string
+
+		wantNotes string
+	}{
+		{
+			name:     "complete",
+			filename: "manifest.json",
+			content:  `{"status":"complete"}`,
+
+			wantNotes: "",
+		},
+		{
+			name:     "incomplete",
+			filename: "manifest.json",
+			content:  `{"status":"incomplete"}`,
+
+			wantNotes: bmcRecordingIncompleteNote + "\n",
+		},
+		{
+			name:     "invalid manifest",
+			filename: "manifest.json",
+			content:  `{`,
+
+			wantNotes: "",
+		},
+		{
+			name:     "no manifest",
+			filename: "other.json",
+			content:  `{}`,
+
+			wantNotes: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var archive bytes.Buffer
+
+			zipWriter := zip.NewWriter(&archive)
+			f, err := zipWriter.Create(tc.filename)
+			require.NoError(t, err)
+
+			_, err = f.Write([]byte(tc.content))
+			require.NoError(t, err)
+			require.NoError(t, zipWriter.Close())
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(archive.Bytes())
+			}))
+			t.Cleanup(server.Close)
+
+			ocClient, err := client.New(server.URL)
+			require.NoError(t, err)
+
+			download := cmdAdminBMCRecordingDownload{ocClient: &ocClient}
+			cmd := download.Command()
+			cmd.Flags().Bool("quiet", true, "")
+			cmd.SetArgs([]string{"one", "20261027T081500Z", "--output", filepath.Join(t.TempDir(), "recording.zip")})
+
+			var notes bytes.Buffer
+			cmd.SetErr(&notes)
+
+			// Run test
+			err = cmd.Execute()
+
+			// Assert
+			require.NoError(t, err, "an incomplete recording can be downloaded")
+			require.Equal(t, tc.wantNotes, notes.String())
 		})
 	}
 }
