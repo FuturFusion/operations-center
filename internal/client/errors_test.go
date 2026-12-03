@@ -1,6 +1,8 @@
 package client_test
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -136,4 +138,54 @@ func TestServerError_Error(t *testing.T) {
 
 	require.Equal(t, "Not Found", serverErr.Error(), "an empty message falls back to the status text")
 	require.NotErrorIs(t, serverErr, domain.ErrNotAuthorized)
+}
+
+func TestFormatError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+
+		want string
+	}{
+		{
+			name: "plain error",
+			err:  errors.New("Failed to connect"),
+
+			want: "Error: Failed to connect",
+		},
+		{
+			name: "client error reported by the server",
+			err:  &client.ServerError{StatusCode: http.StatusBadRequest, Message: `Server "one" is clustered`, RequestID: "request-id"},
+
+			want: `Error: Server "one" is clustered`,
+		},
+		{
+			name: "client error with a hint",
+			err:  &client.ServerError{StatusCode: http.StatusBadRequest, Message: `Server "one" is a member of cluster "two" and can not be deleted`, Hint: "Remove the server from the cluster first."},
+
+			want: "Error: Server \"one\" is a member of cluster \"two\" and can not be deleted\nHint: Remove the server from the cluster first.",
+		},
+		{
+			name: "server error reports the request ID",
+			err:  fmt.Errorf("Failed to delete server: %w", &client.ServerError{StatusCode: http.StatusInternalServerError, Message: "boom!", RequestID: "request-id"}),
+
+			want: "Error: Failed to delete server: boom! (request ID request-id)",
+		},
+		{
+			name: "domain error with a hint",
+			err:  domain.NewErrorf(domain.ErrInvalidArgument, "", `Field "incus" is not accepted`).WithHintf("Configure Incus with the application configuration of a cluster."),
+
+			want: "Error: Field \"incus\" is not accepted\nHint: Configure Incus with the application configuration of a cluster.",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			require.Equal(t, tc.want, client.FormatError(tc.err))
+		})
+	}
 }
