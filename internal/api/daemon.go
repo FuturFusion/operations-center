@@ -1219,6 +1219,8 @@ func (d *Daemon) pruneLocalFiles(ctx context.Context, updateSvc provisioning.Upd
 		for _, updateFile := range update.Files {
 			knownUpdateFiles[path.Join(update.UUID.String(), updateFile.Filename)] = true
 		}
+
+		knownUpdateFiles[path.Join(update.UUID.String(), provisioning.UpdateManifestFilename)] = true
 	}
 
 	images, err := imageSvc.GetAll(ctx)
