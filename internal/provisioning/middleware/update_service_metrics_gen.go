@@ -76,6 +76,20 @@ func (_d UpdateServiceWithMetrics) CreateFromArchive(ctx context.Context, tarRea
 	return _d.base.CreateFromArchive(ctx, tarReader)
 }
 
+// Download implements provisioning.UpdateService.
+func (_d UpdateServiceWithMetrics) Download(ctx context.Context, version string, channels []string) (uUID uuid.UUID, err error) {
+	if !metricsComponentUpdateService.Enabled() {
+		return _d.base.Download(ctx, version, channels)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateService, "Download", _since, err)
+	}()
+
+	return _d.base.Download(ctx, version, channels)
+}
+
 // GetAll implements provisioning.UpdateService.
 func (_d UpdateServiceWithMetrics) GetAll(ctx context.Context) (updates provisioning.Updates, err error) {
 	if !metricsComponentUpdateService.Enabled() {
