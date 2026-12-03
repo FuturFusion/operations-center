@@ -5,6 +5,13 @@ export interface Settings {
   auth_methods?: string[];
   auth_user_name?: string;
   server_version: string;
+  // Only returned to trusted clients.
+  environment?: ServerEnvironment;
+}
+
+export interface ServerEnvironment {
+  server_clustered: boolean;
+  server_name: string;
 }
 
 export interface ApplicationVersionData {

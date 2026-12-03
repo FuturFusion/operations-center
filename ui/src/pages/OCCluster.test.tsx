@@ -1,0 +1,143 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router";
+import { expect, test } from "vitest";
+import OCCluster from "pages/OCCluster";
+import { apiError, mockFetch, ok } from "test/fetch";
+import { expectToast, renderWithProviders } from "test/render";
+import { OCClusterMember } from "types/oc_cluster";
+
+const getMembers = "GET /1.0/membership/members";
+
+const member = (name: string, extra: Partial<OCClusterMember> = {}) => ({
+  name: name,
+  address: `${name}.example.com:8443`,
+  roles: ["voter"],
+  last_heartbeat: "2026-12-02T10:00:00Z",
+  leader: false,
+  offline: false,
+  file_sets: 0,
+  ...extra,
+});
+
+const renderOCCluster = (clustered: boolean, tab = "") => {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/ui/oc-cluster" element={<OCCluster />} />
+      <Route path="/ui/oc-cluster/:activeTab" element={<OCCluster />} />
+    </Routes>,
+    {
+      route: tab ? `/ui/oc-cluster/${tab}` : "/ui/oc-cluster",
+      settings: {
+        environment: {
+          server_clustered: clustered,
+          server_name: clustered ? "m2" : "operations-center",
+        },
+      },
+    },
+  );
+};
+
+test("lists the members and marks the leader and the member serving the page", async () => {
+  mockFetch({
+    [getMembers]: ok([
+      member("m1", { leader: true }),
+      member("m2"),
+      member("m3", { offline: true }),
+    ]),
+  });
+
+  renderOCCluster(true);
+
+  // The address is unique, unlike the name, which the address contains.
+  const row = async (name: string) =>
+    (await screen.findByText(`${name}.example.com:8443`)).closest("tr")!;
+
+  expect(within(await row("m1")).getByText("leader")).toBeInTheDocument();
+  expect(within(await row("m2")).getByText("this member")).toBeInTheDocument();
+  expect(within(await row("m3")).getByText("Offline")).toBeInTheDocument();
+  expect(screen.getAllByText("this member")).toHaveLength(1);
+});
+
+test("points a standalone server to the settings", async () => {
+  const fetches = mockFetch({});
+
+  renderOCCluster(false);
+
+  expect(
+    await screen.findByRole("link", { name: "Settings, Network" }),
+  ).toHaveAttribute("href", "/ui/settings/network");
+  expect(fetches.calls(getMembers)).toHaveLength(0);
+});
+
+test("removes a member storing files only by force with its name typed", async () => {
+  const fetches = mockFetch({
+    [getMembers]: ok([
+      member("m1", { leader: true }),
+      member("m3", { file_sets: 2 }),
+    ]),
+    ["DELETE /1.0/membership/members/m3"]: ok(),
+  });
+
+  const { user } = renderOCCluster(true);
+
+  const row = (await screen.findByText("m3.example.com:8443")).closest("tr")!;
+  await user.click(within(row).getByTitle("Remove member"));
+
+  const remove = await screen.findByRole("button", { name: "Remove" });
+  expect(remove).toBeDisabled();
+
+  await user.click(screen.getByLabelText("Force the removal"));
+  expect(remove).toBeDisabled();
+
+  await user.type(screen.getByLabelText(/to confirm the forced removal/), "m3");
+  await user.click(remove);
+
+  await waitFor(() =>
+    expect(fetches.calls("DELETE /1.0/membership/members/m3")).toHaveLength(1),
+  );
+  expect(fetches.calls("DELETE /1.0/membership/members/m3")[0].url).toBe(
+    "/1.0/membership/members/m3?force=1",
+  );
+});
+
+test("shows the join token after issuing it", async () => {
+  const fetches = mockFetch({
+    ["GET /1.0/membership/tokens"]: ok([]),
+    ["POST /1.0/membership/tokens"]: ok(),
+    ["GET /1.0/membership/tokens/m4"]: ok("encoded-token"),
+  });
+
+  const { user } = renderOCCluster(true, "tokens");
+
+  await user.click(await screen.findByRole("button", { name: "Issue token" }));
+  await user.type(screen.getByLabelText("Server name"), "m4");
+  await user.click(screen.getByRole("button", { name: "Issue" }));
+
+  expect(await screen.findByLabelText("Join token")).toHaveValue(
+    "encoded-token",
+  );
+  expect(
+    JSON.parse(fetches.calls("POST /1.0/membership/tokens")[0].body ?? ""),
+  ).toEqual({ server_name: "m4", expiry: "3h" });
+});
+
+test("closes the issue dialog if only loading the issued token fails", async () => {
+  mockFetch({
+    ["GET /1.0/membership/tokens"]: ok([]),
+    ["POST /1.0/membership/tokens"]: ok(),
+    ["GET /1.0/membership/tokens/m4"]: apiError(500, "boom"),
+  });
+
+  const { user } = renderOCCluster(true, "tokens");
+
+  await user.click(await screen.findByRole("button", { name: "Issue token" }));
+  await user.type(screen.getByLabelText("Server name"), "m4");
+  await user.click(screen.getByRole("button", { name: "Issue" }));
+
+  await expectToast(/Join token issued, but loading it failed/, "error");
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  await user.click(screen.getByRole("button", { name: "Issue token" }));
+  expect(screen.getByLabelText("Server name")).toHaveValue("");
+});

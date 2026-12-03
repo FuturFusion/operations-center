@@ -28,6 +28,15 @@ Every member serves the API on its server address. A member only needs
 `network.rest_server_address`, if it should serve the API on another address
 as well.
 
+## Web UI
+
+On a standalone server, clustering is enabled in the web UI under
+Settings, Network. Once clustered, the "OC cluster" page lists the members with
+the leader and the member serving the page, issues and deletes join tokens,
+removes members and moves the files of a member to another one. It also holds
+the cluster configuration. Joining a server is only done with the CLI, since it
+replaces the data of the joining server.
+
 ## Background tasks
 
 The background tasks, for example the rolling cluster updates, the server
@@ -45,6 +54,9 @@ it is already set. It can be changed, but not removed, while clustered.
 
 The load balancer has to pass TLS through, since the members present the
 cluster certificate and the managed servers pin it.
+
+To see which member answered, a trusted client reads `environment.server_name`
+of `GET /1.0`. The web UI shows it below its title.
 
 ## Configuration
 

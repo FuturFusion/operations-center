@@ -9,8 +9,17 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
-func registerAPI10Handler(router Router) {
-	router.HandleFunc("GET /{$}", response.With(api10Get))
+type api10Handler struct {
+	// environment returns the environment of this server, which is only shown to trusted clients.
+	environment func() api.ServerEnvironment
+}
+
+func registerAPI10Handler(router Router, environment func() api.ServerEnvironment) {
+	handler := &api10Handler{
+		environment: environment,
+	}
+
+	router.HandleFunc("GET /{$}", response.With(handler.api10Get))
 }
 
 // swagger:operation GET /1.0 server server_get_untrusted
@@ -19,16 +28,17 @@ func registerAPI10Handler(router Router) {
 //
 //	Shows a small subset of the server environment and configuration
 //	which is required by untrusted clients to reach a server.
+//	Trusted clients get the environment of the server in addition.
 //
 //	---
 //	produces:
 //	  - application/json
 //	responses:
 //	  "200":
-//	    $ref: "#/responses/ServerUntrustedResponse"
+//	    $ref: "#/responses/ServerTrustedResponse"
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
-func api10Get(r *http.Request) response.Response {
+func (h *api10Handler) api10Get(r *http.Request) response.Response {
 	srv := api.ServerUntrusted{
 		APIStatus:     api.APIStatus,
 		APIVersion:    api.APIVersion,
@@ -43,14 +53,19 @@ func api10Get(r *http.Request) response.Response {
 	authenticated, authenticatedOK := ctx.Value(authn.CtxAuthenticated).(bool)
 	protocol, protocolOK := ctx.Value(authn.CtxProtocol).(string)
 
-	if authenticatedOK && authenticated && protocolOK && protocol != "" {
-		srv.Auth = protocol
-
-		username, ok := ctx.Value(authn.CtxUsername).(string)
-		if ok {
-			srv.AuthUserName = username
-		}
+	if !authenticatedOK || !authenticated || !protocolOK || protocol == "" {
+		return response.SyncResponseETag(true, srv, nil)
 	}
 
-	return response.SyncResponseETag(true, srv, nil)
+	srv.Auth = protocol
+
+	username, ok := ctx.Value(authn.CtxUsername).(string)
+	if ok {
+		srv.AuthUserName = username
+	}
+
+	return response.SyncResponseETag(true, api.ServerTrusted{
+		ServerUntrusted: srv,
+		Environment:     h.environment(),
+	}, nil)
 }

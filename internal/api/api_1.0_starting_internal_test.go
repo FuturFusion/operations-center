@@ -143,7 +143,7 @@ func newAPI10TestServer(t *testing.T, authenticator authn.Authenticator, opts ..
 		authn.WithIsAuthenticationRequired(isAuthenticationRequired),
 		authn.WithRefuseWhileStarting(),
 	))
-	registerAPI10Handler(router)
+	registerAPI10Handler(router, func() api.ServerEnvironment { return api.ServerEnvironment{} })
 
 	server := httptest.NewUnstartedServer(serveMux)
 	server.TLS = &tls.Config{ClientAuth: tls.RequestClientCert}
