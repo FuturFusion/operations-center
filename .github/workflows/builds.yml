@@ -27,6 +27,9 @@ jobs:
         with:
           go-version: stable
 
+      - name: Download Go dependencies
+        run: .github/scripts/retry-network.sh go mod download
+
       - name: Build binaries
         run: |
           make operations-center
@@ -65,10 +68,8 @@ jobs:
           node-version: 22.x
 
       - name: Install UI dependencies
-        uses: borales/actions-yarn@v6
-        with:
-          cmd: install
-          dir: ui
+        working-directory: ui
+        run: ../.github/scripts/retry-network.sh yarn install
 
       - name: Test UI
         uses: borales/actions-yarn@v6
