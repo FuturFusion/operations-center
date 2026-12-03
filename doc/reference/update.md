@@ -63,6 +63,31 @@ file. It adds ` (local)` to the origin of the update and assigns the
 update to the channel in the `updates_default_channel` update setting. The
 update filters do not apply to an uploaded update.
 
+## Export an update
+
+Export an update to copy it to another Operations Center. Use this if the
+update source no longer provides the update. For example, deploy the same
+version as in another environment.
+
+Run `export` against the Operations Center that has the update. Run `add`
+against the Operations Center that needs the update:
+
+```shell
+operations-center provisioning update export <uuid> update.tar
+operations-center provisioning update add update.tar
+```
+
+The export creates an [update archive](#prepare-an-update-archive). It
+contains the file `update.sjson` and the update files. Both Operations Center
+instances need the same `signature_verification_root_ca`
+[update setting](settings.md#update-settings), because `add` checks the
+signature of `update.sjson`.
+
+Operations Center stores `update.sjson` when it downloads an update from the
+update source. Older Operations Center versions did not store this file. A
+refresh downloads the missing file if the update source still provides the
+update. Otherwise, the export fails.
+
 ## Manage updates
 
 * `operations-center provisioning update list` lists the updates.
@@ -74,6 +99,8 @@ update filters do not apply to an uploaded update.
   update leaves all channels that you do not name.
 * `operations-center provisioning update cleanup` removes the updates that
   are not protected, see [clean up updates](#clean-up-updates).
+* `operations-center provisioning update export <uuid> <archive-file>` writes
+  an update to an update archive, see [export an update](#export-an-update).
 
 ## Clean up updates
 
