@@ -2772,11 +2772,20 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 		// Clear status detail, if previous state was not ready, e.g. because
 		// of reboot or reconfiguration.
 		if server.Status != api.ServerStatusReady {
-			// The server is back, so whatever was in flight on it is settled.
-			server.StatusInternal.Update.ReleaseAll()
-			server.StatusInternal.Update.ClearTriggered()
+			runningStatusDetail, stepRunning := server.StatusInternal.Update.RunningStatusDetail(s.now())
+
+			if server.StatusDetail == api.ServerStatusDetailOfflineUnresponsive && stepRunning {
+				// The server only missed a poll. It did not reboot. The step still
+				// runs. The checks below release it, once it is done.
+				server.StatusDetail = runningStatusDetail
+			} else {
+				// The server is back, so whatever was in flight on it is settled.
+				server.StatusInternal.Update.ReleaseAll()
+				server.StatusInternal.Update.ClearTriggered()
+				server.StatusDetail = api.ServerStatusDetailNone
+			}
+
 			server.Status = api.ServerStatusReady
-			server.StatusDetail = api.ServerStatusDetailNone
 			server.LastStatusUpdated = s.now()
 			signalLifecycle = true
 		}

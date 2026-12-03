@@ -10,6 +10,7 @@ import (
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 func TestServerUpdate_claim(t *testing.T) {
@@ -72,4 +73,81 @@ func TestServerUpdate_claim(t *testing.T) {
 
 	serverUpdate.Claim(now, provisioning.ServerUpdateStepRestore)
 	require.Equal(t, 1, serverUpdate.Retries)
+}
+
+func TestServerUpdate_RunningStatusDetail(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name         string
+		serverUpdate *provisioning.ServerUpdate
+
+		wantDetail api.ServerStatusDetail
+		wantOK     bool
+	}{
+		{
+			name:         "no record",
+			serverUpdate: nil,
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "no step in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "evacuate in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailReadyEvacuating,
+			wantOK:     true,
+		},
+		{
+			name:         "restore in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepRestore, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailReadyRestoring,
+			wantOK:     true,
+		},
+		{
+			name:         "evacuate timed out",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now.Add(-config.ClusterRollingUpdateEvacuateTimeout - time.Second)},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "update in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepUpdate, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "reboot in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepReboot, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			detail, ok := tc.serverUpdate.RunningStatusDetail(now)
+
+			// Assert
+			require.Equal(t, tc.wantDetail, detail, "status detail of the running step")
+			require.Equal(t, tc.wantOK, ok, "whether a step keeps running while the server does not answer")
+		})
+	}
 }

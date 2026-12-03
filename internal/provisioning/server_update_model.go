@@ -49,6 +49,10 @@ type serverUpdateStepDefinition struct {
 	// retries is the number of attempts the step is granted. The first trigger
 	// spends one, so a step, which keeps failing, is given up after this many.
 	retries int
+
+	// keepsRunningWhileUnresponsive marks a step, which keeps running when the
+	// server misses a poll. A busy server can miss a poll without a reboot.
+	keepsRunningWhileUnresponsive bool
 }
 
 // serverUpdateSteps holds what Operations Center records about every step it
@@ -66,9 +70,10 @@ var serverUpdateSteps = map[ServerUpdateStep]serverUpdateStepDefinition{
 	},
 
 	ServerUpdateStepEvacuate: {
-		details: []api.ServerStatusDetail{api.ServerStatusDetailReadyEvacuating},
-		timeout: config.ClusterRollingUpdateEvacuateTimeout,
-		retries: config.ClusterRollingUpdateStepRetries,
+		details:                       []api.ServerStatusDetail{api.ServerStatusDetailReadyEvacuating},
+		timeout:                       config.ClusterRollingUpdateEvacuateTimeout,
+		retries:                       config.ClusterRollingUpdateStepRetries,
+		keepsRunningWhileUnresponsive: true,
 	},
 
 	ServerUpdateStepReboot: {
@@ -78,9 +83,10 @@ var serverUpdateSteps = map[ServerUpdateStep]serverUpdateStepDefinition{
 	},
 
 	ServerUpdateStepRestore: {
-		details: []api.ServerStatusDetail{api.ServerStatusDetailReadyRestoring},
-		timeout: config.ClusterRollingUpdateRestoreTimeout,
-		retries: config.ClusterRollingUpdateStepRetries,
+		details:                       []api.ServerStatusDetail{api.ServerStatusDetailReadyRestoring},
+		timeout:                       config.ClusterRollingUpdateRestoreTimeout,
+		retries:                       config.ClusterRollingUpdateStepRetries,
+		keepsRunningWhileUnresponsive: true,
 	},
 }
 
@@ -229,6 +235,18 @@ func (u *ServerUpdate) InFlightStep(now time.Time) ServerUpdateStep {
 	}
 
 	return u.Step
+}
+
+// RunningStatusDetail returns the status detail of the step in flight, if the
+// step keeps running while the server does not answer a poll. ok is false, if
+// no such step is in flight.
+func (u *ServerUpdate) RunningStatusDetail(now time.Time) (detail api.ServerStatusDetail, ok bool) {
+	definition := serverUpdateSteps[u.InFlightStep(now)]
+	if !definition.keepsRunningWhileUnresponsive {
+		return api.ServerStatusDetailNone, false
+	}
+
+	return definition.details[0], true
 }
 
 // Claim records, that the given step is about to be triggered. The retry budget
