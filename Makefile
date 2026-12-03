@@ -290,11 +290,17 @@ doc-serve:
 	cd doc/html; python3 -m http.server 8001
 
 .PHONY: doc-spellcheck
-doc-spellcheck: doc
+doc-spellcheck: doc doc-spellcheck-incremental
+
+.PHONY: doc-spellcheck-incremental
+doc-spellcheck-incremental:
 	. $(SPHINXENV) ; python3 -m pyspelling -c doc/.sphinx/spellingcheck.yaml
 
 .PHONY: doc-linkcheck
-doc-linkcheck: doc-setup
+doc-linkcheck: doc-setup doc-linkcheck-incremental
+
+.PHONY: doc-linkcheck-incremental
+doc-linkcheck-incremental:
 	. $(SPHINXENV) ; LOCAL_SPHINX_BUILD=True sphinx-build -c doc/ -b linkcheck doc/ doc/html/ -d doc/.sphinx/.doctrees
 
 .PHONY: doc-lint
