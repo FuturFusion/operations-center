@@ -28,6 +28,11 @@ var ErrUpdateSourceNotConfigured = domain.NewErrorf(domain.ErrOperationNotPermit
 // ErrRefreshRunning reports that the files of an update are refreshed already, the running refresh reports its own result.
 var ErrRefreshRunning = errors.New("The files of the update are refreshed already")
 
+// UpdateManifestFilename is the name of the signed manifest of an update.
+// An update archive needs it, so Operations Center keeps it with the files of
+// the update.
+const UpdateManifestFilename = "update.sjson"
+
 //
 //generate-expr: Update
 
