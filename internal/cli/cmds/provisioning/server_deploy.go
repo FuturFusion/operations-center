@@ -3,11 +3,14 @@ package provisioning
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/lxc/incus/v7/shared/units"
@@ -23,6 +26,10 @@ import (
 // waiting for a deployment to finish.
 var deployStatusPollInterval = 5 * time.Second
 
+// deployStatusRetryTimeout is how long connection errors are tolerated, until
+// waiting for a deployment to finish is given up.
+var deployStatusRetryTimeout = 2 * time.Minute
+
 // Deploy IncusOS on a server.
 type cmdServerDeploy struct {
 	ocClient *client.OperationsCenterClient
@@ -37,6 +44,7 @@ type cmdServerDeploy struct {
 	flagBIOSProfiles               []string
 	flagSecureBootCertificates     []string
 	flagWait                       bool
+	flagRecordBMC                  bool
 }
 
 func (c *cmdServerDeploy) Command() *cobra.Command {
@@ -90,12 +98,21 @@ func (c *cmdServerDeploy) Command() *cobra.Command {
 	cmd.Flags().StringArrayVar(&c.flagBIOSProfiles, "bios-profiles", nil, "YAML file with the BIOS profiles to resolve the BIOS configuration from instead of the ones shipped with Operations Center (can be given multiple times)")
 	cmd.Flags().StringArrayVar(&c.flagSecureBootCertificates, "secure-boot-certificate", nil, "PEM file with an additional secure boot certificate kept by the provided BIOS profiles, requires --bios-profiles and --secure-boot-enrollment-media (can be given multiple times)")
 	cmd.Flags().BoolVar(&c.flagWait, "wait", false, "Wait for the deployment to complete")
+	cmd.Flags().BoolVar(&c.flagRecordBMC, "record-bmc", false, "Record the BMC traffic of the deployment for development")
+	_ = cmd.Flags().MarkHidden("record-bmc")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
 
 	return cmd
 }
+
+const bmcRecordingNote = `Note: The BMC recording is stored on one cluster member only. In a cluster, a
+leader change or a restart of the leader makes it incomplete. The deployment
+continues. To get a complete recording, deploy the server again with
+--record-bmc. Use "admin bmc-recording list" to check the status. Recordings
+are removed automatically: incomplete ones 1 day and complete ones 7 days after
+their start.`
 
 func (c *cmdServerDeploy) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
@@ -127,6 +144,11 @@ func (c *cmdServerDeploy) run(cmd *cobra.Command, args []string) error {
 		secureBootCertificates = append(secureBootCertificates, string(certificate))
 	}
 
+	var opts []client.DeployServerOption
+	if c.flagRecordBMC {
+		opts = append(opts, client.WithBMCRecording())
+	}
+
 	err = c.ocClient.DeployServer(cmd.Context(), name, api.ServerDeploymentPost{
 		TokenUUID:                  tokenUUID,
 		Seed:                       seed,
@@ -139,9 +161,13 @@ func (c *cmdServerDeploy) run(cmd *cobra.Command, args []string) error {
 		SecureBootEnrollmentMedia:  c.flagSecureBootEnrollmentMedia,
 		BIOSProfiles:               biosProfiles,
 		SecureBootCertificates:     secureBootCertificates,
-	})
+	}, opts...)
 	if err != nil {
 		return err
+	}
+
+	if c.flagRecordBMC {
+		cmd.PrintErrln(bmcRecordingNote)
 	}
 
 	if !c.flagWait {
@@ -221,14 +247,38 @@ func parseBIOSProfiles(content []byte) ([]api.BIOSProfile, error) {
 // waitForDeployment polls the deployment of the given server until it reaches a
 // terminal state and returns the deployment in that state. Every state, that is
 // entered, is reported to the given writer, a nil writer silencing the report.
+// Temporary connection errors do not end the wait, since the deployment
+// continues on the server.
 func waitForDeployment(cmd *cobra.Command, ocClient *client.OperationsCenterClient, name string, progress io.Writer) (api.ServerDeploymentStatus, error) {
 	var reportedUpTo time.Time
+	var failingSince time.Time
 
 	for {
 		deployment, err := getServerDeployment(cmd, ocClient, name)
 		if err != nil {
-			return api.ServerDeploymentStatus{}, err
+			if cmd.Context().Err() != nil || !isTemporaryConnectionError(err) {
+				return api.ServerDeploymentStatus{}, err
+			}
+
+			if failingSince.IsZero() {
+				failingSince = time.Now()
+
+				cmd.PrintErrf("Failed to get the deployment status, retrying for up to %s: %v\n", deployStatusRetryTimeout, err)
+			}
+
+			if time.Since(failingSince) >= deployStatusRetryTimeout {
+				return api.ServerDeploymentStatus{}, err
+			}
+
+			err = waitForNextDeploymentPoll(cmd)
+			if err != nil {
+				return api.ServerDeploymentStatus{}, err
+			}
+
+			continue
 		}
+
+		failingSince = time.Time{}
 
 		var lines []string
 
@@ -244,13 +294,36 @@ func waitForDeployment(cmd *cobra.Command, ocClient *client.OperationsCenterClie
 			return deployment, nil
 		}
 
-		select {
-		case <-cmd.Context().Done():
-			return api.ServerDeploymentStatus{}, cmd.Context().Err()
-
-		case <-time.After(deployStatusPollInterval):
+		err = waitForNextDeploymentPoll(cmd)
+		if err != nil {
+			return api.ServerDeploymentStatus{}, err
 		}
 	}
+}
+
+func waitForNextDeploymentPoll(cmd *cobra.Command) error {
+	select {
+	case <-cmd.Context().Done():
+		return cmd.Context().Err()
+
+	case <-time.After(deployStatusPollInterval):
+		return nil
+	}
+}
+
+// isTemporaryConnectionError reports, whether the request failed on a timeout
+// or a lost connection. Errors reported by the API and certificate errors are
+// not temporary.
+func isTemporaryConnectionError(err error) bool {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+
+	return errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // deploymentResultError reports the outcome of a finished deployment as an error,

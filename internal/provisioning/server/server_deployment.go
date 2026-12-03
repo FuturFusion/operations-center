@@ -1252,10 +1252,23 @@ func (s *serverService) lookupDeploymentRun(name string) *deploymentRun {
 // deploymentStepContext bounds a single attempt of a step and publishes its
 // cancellation, so a cancelled deployment does not have to wait the attempt out.
 // The caller holds the run of the server, so it can not vanish meanwhile.
-func (s *serverService) deploymentStepContext(ctx context.Context, name string, timeout time.Duration) (context.Context, context.CancelFunc) {
-	run := s.lookupDeploymentRun(name)
+// The BMC exchanges of the attempt are recorded if the deployment has an open
+// recording.
+func (s *serverService) deploymentStepContext(ctx context.Context, server provisioning.Server, timeout time.Duration) (context.Context, context.CancelFunc) {
+	deployment := server.StatusInternal.Deployment
+	run := s.lookupDeploymentRun(server.Name)
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
+
+	// An open session can belong to an earlier deployment.
+	entry, ok := s.lookupBMCRecordingSession(server.ID)
+	if ok && deployment != nil && deployment.BMCRecording != nil && deployment.BMCRecording.ID == entry.id {
+		ctx = provisioning.ContextWithBMCRecordingScope(ctx, provisioning.BMCRecordingScope{
+			Recorder: entry.session,
+			State:    deployment.State,
+			Retries:  deployment.Retries,
+		})
+	}
 
 	if run == nil {
 		return ctx, cancel
@@ -1288,6 +1301,30 @@ func deploymentRequiresBMCData(server provisioning.Server, parts ...api.BMCDataP
 	)
 }
 
+// checkServerDeployable reports why a deployment of the server can not be started.
+func checkServerDeployable(server provisioning.Server) error {
+	if server.Status != api.ServerStatusUnregistered {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is in status %q, only an unregistered server can be deployed", server.Name, server.Status).
+			WithDetail("server", server.Name).
+			WithDetail("status", string(server.Status))
+	}
+
+	if !server.BMCConfig.HasBMC() {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q has no BMC configured", server.Name).
+			WithHintf("Configure the BMC of the server first, a deployment is driven through it.").
+			WithDetail("server", server.Name)
+	}
+
+	if server.StatusInternal.Deployment.IsActive() {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is already being deployed (%s)", server.Name, server.StatusInternal.Deployment.State).
+			WithHintf("Wait for the deployment to finish or cancel it first.").
+			WithDetail("server", server.Name).
+			WithDetail("deployment_state", string(server.StatusInternal.Deployment.State))
+	}
+
+	return nil
+}
+
 // DeployByName triggers the automated deployment of IncusOS on a server.
 func (s *serverService) DeployByName(ctx context.Context, name string, request provisioning.ServerDeploymentRequest) error {
 	if name == "" {
@@ -1297,6 +1334,10 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 	err := request.Validate()
 	if err != nil {
 		return err
+	}
+
+	if request.RecordBMC && s.bmcRecording == nil {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Recording the BMC traffic is not available")
 	}
 
 	if config.GetNetwork().OperationsCenterAddress == "" {
@@ -1321,6 +1362,23 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 		return fmt.Errorf("Failed to collect the BMC data of server %q: %w", name, err)
 	}
 
+	// Open the recording before the first step, which must not run without it.
+	unlock := func() {}
+	if request.RecordBMC {
+		// A running step holds the lock, so reject a running deployment first.
+		err = checkServerDeployable(*server)
+		if err != nil {
+			return err
+		}
+
+		unlock, err = s.lockDeploymentRun(ctx, name)
+		if err != nil {
+			return err
+		}
+
+		defer unlock()
+	}
+
 	var deployedServer provisioning.Server
 
 	err = transaction.Do(ctx, func(ctx context.Context) error {
@@ -1329,23 +1387,9 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
 		}
 
-		if server.Status != api.ServerStatusUnregistered {
-			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is in status %q, only an unregistered server can be deployed", name, server.Status).
-				WithDetail("server", name).
-				WithDetail("status", string(server.Status))
-		}
-
-		if !server.BMCConfig.HasBMC() {
-			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q has no BMC configured", name).
-				WithHintf("Configure the BMC of the server first, a deployment is driven through it.").
-				WithDetail("server", name)
-		}
-
-		if server.StatusInternal.Deployment.IsActive() {
-			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is already being deployed (%s)", name, server.StatusInternal.Deployment.State).
-				WithHintf("Wait for the deployment to finish or cancel it first.").
-				WithDetail("server", name).
-				WithDetail("deployment_state", string(server.StatusInternal.Deployment.State))
+		err = checkServerDeployable(*server)
+		if err != nil {
+			return err
 		}
 
 		token, err := s.tokenSvc.GetByUUID(ctx, request.TokenUUID)
@@ -1516,6 +1560,12 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 			History:                []api.ServerDeploymentStep{},
 		}
 
+		if request.RecordBMC {
+			server.StatusInternal.Deployment.BMCRecording = &provisioning.ServerDeploymentBMCRecording{
+				ID: provisioning.BMCRecordingID(now),
+			}
+		}
+
 		server.Status = api.ServerStatusDeploying
 		server.StatusDetail = api.ServerStatusDetailDeployingPreparing
 		server.LastStatusUpdated = now
@@ -1537,6 +1587,11 @@ func (s *serverService) DeployByName(ctx context.Context, name string, request p
 	if err != nil {
 		return err
 	}
+
+	s.startBMCRecording(context.WithoutCancel(ctx), deployedServer)
+
+	// The signal can trigger the first step.
+	unlock()
 
 	deployedServer.SignalLifecycleEvent()
 
@@ -1774,6 +1829,11 @@ func (s *serverService) deploymentStep(ctx context.Context, name string) (bool, 
 		slog.String("name", name),
 		slog.String("deployment_state", deployment.State.String()),
 	)
+
+	s.ensureBMCRecordingSession(ctx, log, *server)
+
+	// The deployment may end within this step, on any of the paths below.
+	defer s.settleBMCRecording(context.WithoutCancel(ctx), log, server.ID, name)
 
 	// An unknown state yields the zero definition, which is not a cancel phase and
 	// not a kind the dispatcher drives, so it reaches the check below.
@@ -2027,7 +2087,7 @@ func (s *serverService) runBoundedDeploymentAction(ctx context.Context, log *slo
 		return nil, fmt.Errorf("Deployment state %q is not an action", server.StatusInternal.Deployment.State)
 	}
 
-	callCtx, cancel := s.deploymentStepContext(ctx, server.Name, definition.callTimeoutOrDefault())
+	callCtx, cancel := s.deploymentStepContext(ctx, server, definition.callTimeoutOrDefault())
 	defer cancel()
 
 	return definition.action(s, callCtx, log, server, definition)
@@ -2041,7 +2101,7 @@ func (s *serverService) checkBoundedDeploymentWait(ctx context.Context, log *slo
 		return deploymentWaitPending, nil, deploymentFatalError{err: fmt.Errorf("Deployment state %q is not a wait", server.StatusInternal.Deployment.State)}
 	}
 
-	callCtx, cancel := s.deploymentStepContext(ctx, server.Name, definition.callTimeoutOrDefault())
+	callCtx, cancel := s.deploymentStepContext(ctx, server, definition.callTimeoutOrDefault())
 	defer cancel()
 
 	return definition.wait(s, callCtx, log, server, definition)

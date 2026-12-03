@@ -108,7 +108,27 @@ func (s *tokenService) Update(ctx context.Context, newToken provisioning.Token) 
 }
 
 func (s *tokenService) DeleteByUUID(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteByUUID(ctx, id)
+	return transaction.Do(ctx, func(ctx context.Context) error {
+		// The token seeds are deleted together with the token.
+		names, err := s.repo.GetTokenSeedAllNames(ctx, id)
+		if err != nil {
+			return fmt.Errorf("Failed to get the token seeds of token %q: %w", id.String(), err)
+		}
+
+		err = s.repo.DeleteByUUID(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		for _, name := range names {
+			err = s.removeSeededImagesAfterCommit(ctx, id, name)
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (s *tokenService) Consume(ctx context.Context, id uuid.UUID) (channel string, _ error) {

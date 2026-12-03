@@ -3,13 +3,18 @@ package redfish
 import (
 	"encoding/pem"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
+	"github.com/stmcginnis/gofish"
 	"github.com/stmcginnis/gofish/schemas"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/securebootcerts"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
@@ -530,4 +535,66 @@ func testSecureBootAllowList(t *testing.T, pemCertificates []string, signatures 
 	}
 
 	return allowList
+}
+
+func TestSecureBootDatabasesOfSystem_retryable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name             string
+		secureBootStatus int
+
+		wantRetryable bool
+	}{
+		{
+			name:          "timeout",
+			wantRetryable: true,
+		},
+		{
+			name:             "not found",
+			secureBootStatus: http.StatusNotFound,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/redfish/v1/":
+					_, _ = w.Write([]byte(`{"@odata.id": "/redfish/v1/", "Systems": {"@odata.id": "/redfish/v1/Systems"}}`))
+
+				case "/redfish/v1/Systems":
+					_, _ = w.Write([]byte(`{"@odata.id": "/redfish/v1/Systems", "Members": [{"@odata.id": "/redfish/v1/Systems/1"}]}`))
+
+				case "/redfish/v1/Systems/1":
+					_, _ = w.Write([]byte(`{"@odata.id": "/redfish/v1/Systems/1", "Id": "1", "SecureBoot": {"@odata.id": "/redfish/v1/Systems/1/SecureBoot"}}`))
+
+				case "/redfish/v1/Systems/1/SecureBoot":
+					if tc.secureBootStatus == 0 {
+						<-r.Context().Done()
+						return
+					}
+
+					w.WriteHeader(tc.secureBootStatus)
+
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer svr.Close()
+
+			client, err := gofish.ConnectContext(t.Context(), gofish.ClientConfig{
+				Endpoint:   svr.URL,
+				HTTPClient: &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 100 * time.Millisecond}},
+				BasicAuth:  true,
+			})
+			require.NoError(t, err)
+
+			_, err = secureBootDatabasesOfSystem(client, "Applying")
+			require.Error(t, err)
+			require.Equal(t, tc.wantRetryable, domain.IsRetryableError(err))
+		})
+	}
 }

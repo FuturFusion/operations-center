@@ -223,7 +223,8 @@ other members stopped it, or after 30 seconds at most.
   `d.leaderTask`. Its name must be stable, because the members compare the
   names during the handover.
 * A task that only cleans the local cache of a member goes into
-  `memberTasks`. It runs on every member.
+  `memberTasks`. It runs on every member. The cleanup of the BMC recordings is
+  an exception. See [BMC recordings](#bmc-recordings).
 * Work that a request or a signal starts on the leader must use a leader
   context. The daemon provides it with `d.leaderContext`. Handlers use the
   `leaderContext` function they get when they are registered. The work must
@@ -346,6 +347,24 @@ standalone server uses `memberfiles.StandaloneMemberID`.
   Prune by the records, not by the file time alone. Otherwise members delete
   the files of each other.
 * Store files by a stable key, such as a UUID. A rename must not move files.
+
+### BMC recordings
+
+The recordings of the BMC traffic do not follow the rules above. They are
+temporary data for development, and the server can be deployed again. So a
+simple implementation is more important than high availability:
+
+* The database does not record the member. The contacted member asks all members
+  for a recording and then calls `forward.toMember`.
+* Recordings are not replicated, not moved and do not prevent the removal of a
+  member.
+* A leader change makes a running recording incomplete.
+* The cleanup runs in `memberTasks`, although a recording is not a cache and
+  cannot be generated again. Each member only removes its own files. It checks
+  the servers and deployments in the database first.
+
+Do not use this as a pattern for other data. For details, see
+[Recordings in a cluster](server-deployment.md#recordings-in-a-cluster).
 
 ## Certificates and trust
 

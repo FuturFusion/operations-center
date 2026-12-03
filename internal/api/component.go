@@ -27,6 +27,7 @@ var (
 	componentTaskPollUnresponsiveServers   = logger.RegisterComponent("daemon.task.poll_unresponsive_servers")
 	componentTaskPollUpdatingAppServers    = logger.RegisterComponent("daemon.task.poll_updating_application_servers")
 	componentTaskPollUpdatingServers       = logger.RegisterComponent("daemon.task.poll_updating_servers")
+	componentTaskPruneBMCRecordings        = logger.RegisterComponent("daemon.task.prune_bmc_recordings")
 	componentTaskPruneSeedImageCache       = logger.RegisterComponent("daemon.task.prune_seed_image_cache")
 	componentTaskRefreshBMCData            = logger.RegisterComponent("daemon.task.refresh_bmc_data")
 	componentTaskRefreshImageSources       = logger.RegisterComponent("daemon.task.refresh_image_sources")

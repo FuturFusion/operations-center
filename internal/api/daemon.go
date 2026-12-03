@@ -64,6 +64,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bios"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bmc/redfish"
+	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bmcrecordingmember"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/flasher"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord"
 	provisioningAdapterMiddleware "github.com/FuturFusion/operations-center/internal/provisioning/adapter/middleware"
@@ -81,6 +82,7 @@ import (
 	provisioningClusterArtifactRepo "github.com/FuturFusion/operations-center/internal/provisioning/repo/localartifact"
 	localartifactEntities "github.com/FuturFusion/operations-center/internal/provisioning/repo/localartifact/entities"
 	provisioningLocalfs "github.com/FuturFusion/operations-center/internal/provisioning/repo/localfs"
+	"github.com/FuturFusion/operations-center/internal/provisioning/repo/localrecording"
 	provisioningRepoMiddleware "github.com/FuturFusion/operations-center/internal/provisioning/repo/middleware"
 	provisioningSqlite "github.com/FuturFusion/operations-center/internal/provisioning/repo/sqlite"
 	provisioningEntities "github.com/FuturFusion/operations-center/internal/provisioning/repo/sqlite/entities"
@@ -453,7 +455,18 @@ func (d *Daemon) Start(ctx context.Context) error {
 		securebootmedia.New(secureBootMediaRoot, d.mediaRecords(dbWithTransaction, provisioning.MediaTypeSecureBoot, config.SecureBootMediaCacheTTL)),
 	)
 
-	serverSvc := d.setupServerService(dbWithTransaction, client, runner, tokenSvc, nil, channelSvc, updateSvc, warningLogEmitter, biosProfile, seedImageProgress, secureBootMedia, secureBootCatalog)
+	bmcRecordingRoot, err := d.openSubRoot(d.varRoot, memberfiles.StoreBMCRecordings)
+	if err != nil {
+		return err
+	}
+
+	bmcRecording := provisioningRepoMiddleware.NewBMCRecordingRepoWithSlog(
+		localrecording.New(bmcRecordingRoot, localrecording.WithOperationsCenterAddress(func() string {
+			return config.GetNetwork().OperationsCenterAddress
+		})),
+	)
+
+	serverSvc := d.setupServerService(dbWithTransaction, client, runner, tokenSvc, nil, channelSvc, updateSvc, warningLogEmitter, biosProfile, seedImageProgress, secureBootMedia, secureBootCatalog, bmcRecording)
 	artifactsRoot, err := d.openSubRoot(d.varRoot, "artifacts")
 	if err != nil {
 		return err
@@ -502,6 +515,15 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	d.membershipSvc = membershipSvc
+
+	// Another member can have continued the deployments. Mark the recordings
+	// before this member can start new ones.
+	if isClustered {
+		err = bmcRecording.InterruptAll(ctx, provisioning.BMCRecordingReasonRestart)
+		if err != nil {
+			slog.WarnContext(ctx, "Failed to mark BMC recordings as incomplete", logger.Err(err))
+		}
+	}
 
 	serveMux, inventorySyncers, err := d.setupAPIRoutes(
 		ctx,
@@ -1325,6 +1347,7 @@ func (d *Daemon) setupServerService(
 	seedImageProgress provisioning.SeedImageProgressPort,
 	secureBootMedia provisioning.SecureBootMediaPort,
 	secureBootCatalog provisioning.SecureBootCertificateCatalogPort,
+	bmcRecording provisioning.BMCRecordingRepo,
 ) provisioning.ServerService {
 	serverSvc := provisioningServer.New(
 		provisioningRepoMiddleware.NewServerRepoWithSlog(
@@ -1351,6 +1374,12 @@ func (d *Daemon) setupServerService(
 		provisioningServer.WithBIOSProfilePort(biosProfile),
 		provisioningServer.WithSeedImageProgressPort(seedImageProgress),
 		provisioningServer.WithSecureBootMediaPort(secureBootMedia, d.env, secureBootCatalog),
+		provisioningServer.WithBMCRecordingRepo(bmcRecording),
+		provisioningServer.WithBMCRecordingMemberPort(
+			provisioningAdapterMiddleware.NewBMCRecordingMemberPortWithSlog(
+				bmcrecordingmember.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
+			),
+		),
 		provisioningServer.AddBMCServerClient(
 			api.BMCAPITypeRedfishV1Generic,
 			provisioningAdapterMiddleware.NewBMCServerClientPortWithSlog(
@@ -1609,7 +1638,9 @@ func (d *Daemon) setupAPIRoutes(
 	internalRouter := router.SubGroup("/internal").AddMiddlewares(
 		d.authenticator.Middleware(),
 	)
-	registerInternalHandler(internalRouter.SubGroup("").AddMiddlewares(requireDatabase), d.authorizer, db)
+
+	internalDBRouter := internalRouter.SubGroup("").AddMiddlewares(requireDatabase)
+	registerInternalHandler(internalDBRouter, d.authorizer, db)
 
 	debugRouter := internalRouter.SubGroup("/debug")
 	registerDebugHandler(debugRouter, d.authorizer)
@@ -1675,6 +1706,8 @@ func (d *Daemon) setupAPIRoutes(
 	}
 
 	d.forward.Store(&forward)
+
+	registerInternalBMCRecordingHandler(internalDBRouter, d.authorizer, serverSvc, forward)
 
 	simplestreamsRouter := router.SubGroup("/incus-images")
 	simplestreamsRouter.AddMiddlewares(cors.Handler(cors.CORSConfig{
@@ -1988,6 +2021,19 @@ func (d *Daemon) leaderTask(component logger.Component, f task.Func, schedule ta
 	return clusteringSvc.LeaderTask{Name: name, Start: task.New(d.leaderOnly(name, f), schedule, stopDeadline)}
 }
 
+// afterStop returns start with f run after the task is stopped, even if stopping it fails.
+func afterStop(start task.TaskFunc, f func(ctx context.Context)) task.TaskFunc {
+	return func(ctx context.Context) func(context.Context) error {
+		stop := start(ctx)
+
+		return func(ctx context.Context) error {
+			defer f(ctx)
+
+			return stop(ctx)
+		}
+	}
+}
+
 // taskName returns the name of the leader task logging as component.
 func taskName(component logger.Component) string {
 	return strings.TrimPrefix(string(component), "daemon.task.")
@@ -2097,7 +2143,7 @@ func clusterHeartbeatTask(ctx context.Context, membershipSvc clusteringSvc.Membe
 	return clusterTaskStop
 }
 
-// memberTasks returns the background tasks every cluster member runs for its own caches.
+// memberTasks returns the background tasks every cluster member runs for its own caches and BMC recordings.
 func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher *flasher.Flasher, secureBootMedia provisioning.SecureBootMediaPort) []task.TaskFunc {
 	if config.IsBackgroundTasksDisabled() {
 		return []task.TaskFunc{}
@@ -2141,7 +2187,22 @@ func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher 
 		slog.InfoContext(ctx, "Secure boot enrollment media prune completed")
 	}
 
+	// Start background task to prune the BMC recordings stored on this member.
+	pruneBMCRecordingsTask := componentTask(componentTaskPruneBMCRecordings, func(ctx context.Context) {
+		slog.InfoContext(ctx, "BMC recordings prune triggered")
+
+		err := serverSvc.PruneBMCRecordings(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "BMC recordings prune failed", logger.Err(err))
+
+			return
+		}
+
+		slog.InfoContext(ctx, "BMC recordings prune completed")
+	})
+
 	return []task.TaskFunc{
+		task.New(pruneBMCRecordingsTask, task.Every(config.BMCRecordingPruneInterval), 10*time.Second),
 		task.New(pruneSeedImageCacheTask, task.Every(config.SeedImageCachePruneInterval), 10*time.Second),
 		task.New(pruneSecureBootMediaTask, task.Every(config.SecureBootMediaPruneInterval), 10*time.Second),
 	}
@@ -2595,6 +2656,9 @@ func (d *Daemon) backgroundTasks(
 		slog.InfoContext(ctx, "Certificates validity check completed")
 	})
 
+	serverDeploymentTask := d.leaderTask(componentTaskServerDeployment, serverDeploymentControlLoopTask, task.Every(config.ServerDeploymentControlLoopInterval), 5*time.Second)
+	serverDeploymentTask.Start = afterStop(serverDeploymentTask.Start, serverSvc.InterruptBMCRecordings)
+
 	refreshUpdatesTask := d.leaderTask(componentTaskRefreshUpdates, refreshUpdatesFromSourcesTask, task.Every(config.UpdatesSourcePollInterval, updateSourceOptions...), 60*time.Second)
 	refreshUpdatesTask.BeforeStart = pruneUpdates
 
@@ -2602,7 +2666,7 @@ func (d *Daemon) backgroundTasks(
 		refreshUpdatesTask,
 		d.leaderTask(componentTaskRefreshImageSources, refreshImageSourcesTask, task.Every(config.ImageSourcePollInterval), 60*time.Second),
 		d.leaderTask(componentTaskClusterUpdate, clusterUpdateControlLoop, task.Every(config.PendingServerPollInterval), 5*time.Second),
-		d.leaderTask(componentTaskServerDeployment, serverDeploymentControlLoopTask, task.Every(config.ServerDeploymentControlLoopInterval), 5*time.Second),
+		serverDeploymentTask,
 		d.leaderTask(componentTaskPollReadyServers, pollReadyServersTask, task.Every(config.ConnectivityCheckInterval), 1*time.Second),
 		d.leaderTask(componentTaskRefreshInventory, refreshInventoryTask, task.Every(config.InventoryUpdateInterval), 10*time.Second),
 		d.leaderTask(componentTaskRefreshBMCData, refreshBMCDataTask, task.Every(config.BMCDataResyncInterval), 10*time.Second),

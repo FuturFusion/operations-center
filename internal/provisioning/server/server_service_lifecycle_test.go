@@ -2994,12 +2994,14 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 		repoDeleteByNameErr               error
 		trustedClientCertificates         []string
 
-		assertErr require.ErrorAssertionFunc
+		wantDeletedRecordings []int64
+		assertErr             require.ErrorAssertionFunc
 	}{
 		{
 			name:    "success - without tokenID and without tokenSeedName",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 				VersionData: api.ServerVersionData{
@@ -3015,7 +3017,8 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 
-			assertErr: require.NoError,
+			wantDeletedRecordings: []int64{7},
+			assertErr:             require.NoError,
 		},
 		{
 			name:             "success - with tokenID and tokenSeedName",
@@ -3023,18 +3026,21 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			argTokenID:       new(uuidgen.FromPattern(t, "1")),
 			argTokenSeedName: new("some_seed"),
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			tokenSvcGetTokenSeedByName:     &provisioning.TokenSeed{},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 
-			assertErr: require.NoError,
+			wantDeletedRecordings: []int64{7},
+			assertErr:             require.NoError,
 		},
 		{
 			name:    "success - with trusted client certificates",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 				VersionData: api.ServerVersionData{
@@ -3048,44 +3054,52 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			trustedClientCertificates:      []string{testcert.ClientCertificate},
 
-			assertErr: require.NoError,
+			wantDeletedRecordings: []int64{7},
+			assertErr:             require.NoError,
 		},
 		{
 			name:    "error - empty name",
 			argName: "",
 
-			assertErr: errassert.OperationNotPermittedError,
+			wantDeletedRecordings: nil,
+			assertErr:             errassert.OperationNotPermittedError,
 		},
 		{
 			name:    "error - repo.GetByName",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			repoGetByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - operations center",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "operations-center",
 				Type: api.ServerTypeOperationsCenter,
 			},
 
-			assertErr: errassert.OperationNotPermittedError,
+			wantDeletedRecordings: nil,
+			assertErr:             errassert.OperationNotPermittedError,
 		},
 		{
 			name:    "error - incus clustered",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:      7,
 				Name:    "server01",
 				Cluster: new("cluster"),
 				Type:    api.ServerTypeIncus,
 			},
 
+			wantDeletedRecordings: nil,
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				errassert.DomainError(domain.ErrOperationNotPermitted, api.ErrorReasonServerIsClusterMember)(tt, err, a...)
 				errassert.HintIs("Remove the server from the cluster first. This also factory resets the server.")(tt, err, a...)
@@ -3095,12 +3109,14 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			name:    "error - client.Ping",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			clientPingErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:             "error - tokenSvc.GetTokenSeedByName",
@@ -3108,59 +3124,69 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			argTokenID:       new(uuidgen.FromPattern(t, "1")),
 			argTokenSeedName: new("some_seed"),
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			tokenSvcGetTokenSeedByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - tokenSvc.Create",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			tokenSvcCreateErr:              boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - tokenSvc.GetTokenProviderConfig",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			tokenSvcGetTokenProviderConfigErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - client.SystemFactoryReset",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			clientSystemFactoryResetErr:    boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 		{
 			name:    "error - repo.DeleteByName",
 			argName: "one",
 			repoGetByName: provisioning.Server{
+				ID:   7,
 				Name: "server01",
 				Type: api.ServerTypeIncus,
 			},
 			tokenSvcGetTokenProviderConfig: &api.TokenProviderConfig{},
 			repoDeleteByNameErr:            boom.Error,
 
-			assertErr: boom.ErrorIs,
+			wantDeletedRecordings: nil,
+			assertErr:             boom.ErrorIs,
 		},
 	}
 
@@ -3220,13 +3246,28 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 				},
 			}
 
-			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{})
+			var deletedRecordings []int64
+
+			bmcRecording := &repoMock.BMCRecordingRepoMock{
+				DeleteAllFunc: func(ctx context.Context, serverID int64) error {
+					require.Len(t, repo.DeleteByNameCalls(), 1, "the server is deleted before its recordings")
+
+					deletedRecordings = append(deletedRecordings, serverID)
+
+					return nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{},
+				provisioningServer.WithBMCRecordingRepo(bmcRecording),
+			)
 
 			// Run test
 			err = serverSvc.FactoryResetByName(t.Context(), tc.argName, tc.argTokenID, tc.argTokenSeedName, false)
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Equal(t, tc.wantDeletedRecordings, deletedRecordings, "the recordings are only deleted with the server")
 		})
 	}
 }

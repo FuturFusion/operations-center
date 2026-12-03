@@ -624,4 +624,254 @@ control loop and runs on `ServerDeploymentControlLoopInterval`.
   and on `BMCVirtualMediaSignal`, so attaching and detaching the installation
   media resolves promptly.
 
+## Recording the BMC traffic of a deployment
+
+Operations Center can record every HTTP exchange with the BMC of a server during
+a deployment. A recording is evidence of how a firmware behaves. It is the base
+for the profiles of
+[`incus-redfish-proxy`](https://github.com/FuturFusion/incus-redfish-proxy), and it
+shows the behavior of a firmware before an update. Recording is a development
+feature. It is not part of the documented API.
+
+### Starting a recording
+
+Pass the hidden flag `--record-bmc` to `provisioning server deploy`, or add
+`record_bmc=true` to the query of `POST /1.0/provisioning/servers/{name}/:deploy`.
+Only the BMC calls of the deployment steps are recorded. The refresh of the BMC
+data before the deployment starts, the background resync of the BMC data and the
+manual BMC commands are not recorded.
+
+### Storage
+
+A recording is stored in `<var dir>/bmc-recordings/<server id>/<id>/`. The
+server ID is the database ID of the server. So a renamed server keeps its
+recordings, and a new server with the old name does not get them. The ID of the
+recording is the start of the deployment in UTC, for example `20261027T081500Z`.
+The directory holds two files:
+
+* `manifest.json` describes the deployment and the outcome.
+* `exchanges.jsonl` holds one exchange per line, in the order in which the
+  exchanges were completed. The start of a request is in `timestamp`.
+
+Operations Center removes recordings automatically:
+
+* A complete recording is removed 7 days after the start of its deployment.
+* An incomplete recording is removed 1 day after the start of its deployment.
+* A recording without a readable manifest is removed after 7 days, since it can
+  be complete.
+* Each member keeps the five newest recordings per server. It removes the older
+  ones when a new one is started. Incomplete recordings also count.
+* Deleting a server or a factory reset removes its recordings. A failure to
+  remove them is only logged. The next cleanup tries again.
+
+The cleanup runs on every member at startup and then every hour. It only removes
+files on its own member. So a file can stay longer if the member is offline. The
+cleanup needs the database. It removes nothing if it cannot read the servers. It
+never removes the recording of a running deployment. It skips a server while a
+deployment step runs.
+
+### Status
+
+The `status` of a recording is one of:
+
+| Status       | Meaning                                                         |
+|--------------|-----------------------------------------------------------------|
+| `recording`  | The deployment is recorded, or the recording is being finalized |
+| `complete`   | The recording covers the deployment up to its end               |
+| `incomplete` | Exchanges are missing, or the recording might not be complete   |
+
+A failed or canceled deployment can have a complete recording. For an incomplete
+recording, `incomplete_reason` has the reason.
+
+The manifest on the disk only becomes `complete` when the recording is finalized.
+A crashed member cannot update its manifest. So `list`, `show` and the downloads
+check the stored status against the deployment. A recording is incomplete if
+nothing proves that it is active or complete. A manifest without a status is also
+incomplete.
+
+A recording never fails a deployment. If the recording is interrupted, the
+deployment continues without it. The missing exchanges cannot be recorded later.
+**Deploy the server again with `--record-bmc` to get a complete recording.** Also
+do this if no recording is listed. This can happen if the recording cannot be
+opened, or if the daemon stops right after the deployment has started.
+
+### Recordings in a cluster
+
+A recording is stored on one member only. This is the leader at the start of the
+deployment. It is not replicated and not moved to another member. These events
+make a running recording incomplete:
+
+* The leader changes or the leader is restarted.
+* The background tasks of the leader are restarted, even if the leader stays the
+  same.
+* Clustering is enabled, since this restarts the daemon.
+
+A standalone Operations Center continues the recording after a restart.
+
+The commands work through every member. The database does not know which member
+stores a recording, so the contacted member asks the others:
+
+* `list` returns the recordings on all members that can be reached. It reports
+  the other members as `unavailable_members`. A recording without a readable
+  manifest is listed as incomplete. It can only be deleted.
+* The other requests go to the member that stores the recording. They fail with
+  `503` if the recording is not found and a member could not be asked. They fail
+  with `404` only if all members were asked.
+
+All requests need the database, so they fail if the cluster has no quorum.
+
+Recordings do not prevent the removal of a member. Download them first. A normal
+removal deletes the files if the member can be reached. After a forced removal,
+or if the member cannot be reached, the files stay on its disk. They can contain
+sensitive data. Remove them by hand. Joining a cluster also removes them.
+
+Operations Center detects a missed part of a recording as follows:
+
+* Only the request that starts the deployment creates the recording. It locks
+  the deployment until the recording is open. So the first step cannot run
+  without it. The request fails with `503` if it does not get the lock within 5
+  seconds.
+* The member closes its open recordings as incomplete when it stops the
+  deployment task. After a restart in a cluster, it marks the unfinished
+  recordings as incomplete before it serves requests.
+* A member can miss that it was not the leader for some time. So a step without
+  an open recording removes `BMCRecording` from the deployment in the database
+  before it contacts the BMC. A former leader that becomes the leader again then
+  closes its recording as incomplete. In standalone mode, this happens if the
+  recording cannot be opened again.
+
+### Format
+
+The format has a version, `format_version` in the manifest. The fields of an
+exchange:
+
+| Field                                  | Content                                                  |
+|----------------------------------------|----------------------------------------------------------|
+| `sequence`                             | Position of the exchange in the recording, starting at 1 |
+| `timestamp`, `duration`                | Start and duration of the attempt                        |
+| `deployment_state`, `step_retries`     | Deployment step that issued the request                  |
+| `attempt`                              | Attempt within the retries of a single request           |
+| `method`, `url`                        | The request                                              |
+| `request_headers`, `request_body`      | Headers and body of the request                          |
+| `status`, `response_headers`           | Status code and headers of the response                  |
+| `response_body`                        | Body of the response                                     |
+| `*_body_encoding`                      | `base64` for a body that is not valid `UTF-8`            |
+| `*_size`, `*_truncated`                | Size of a body and if the recorded body is incomplete    |
+| `request_error`, `response_error`      | Error of reading the body                                |
+| `transport_error`                      | Error of a request that got no response                  |
+
+A body is incomplete if it exceeds the limit, if the caller closed it before the
+end, or if reading it failed. For a response that was not read to the end, the
+size counts only the bytes that were read.
+
+The fields of the manifest:
+
+| Field                                     | Content                                         |
+|-------------------------------------------|-------------------------------------------------|
+| `server`, `recording_id`                  | Identity of the recording                       |
+| `member`                                  | Cluster member that stores the recording        |
+| `status`, `incomplete_reason`             | Status and the reason if it is incomplete       |
+| `operations_center_version`               | Version that made the recording                 |
+| `started_at`                              | Start of the deployment                         |
+| `finished_at`, `final_state`, `history`   | End of the deployment, only if complete         |
+| `request`                                 | Deployment request                              |
+| `bmc_data`, `bmc_endpoint`, `media_urls`  | BMC data at the start, BMC and media addresses  |
+| `operations_center_address`               | Address of Operations Center at the start       |
+| `exchanges`, `bytes`, `truncated_exchanges` | Counts, set when the recording is closed      |
+
+Known credentials are redacted when an exchange is recorded. This covers the
+`Authorization`, `X-Auth-Token`, `Cookie` and `Set-Cookie` headers. It also
+covers the string values of every key of a JSON body that contains `password` or
+`token`, for example `SetupPassword`. This includes the strings directly in an
+array. Numbers and other values stay.
+
+A body that is not valid JSON, for example a truncated one, is redacted as a
+whole if it contains `password` or `token`, or if it ends inside an escape. This
+can also remove a large body without credentials, for example a BIOS attribute
+registry.
+
+Redaction does not cover every credential. The manifest, the URLs and the bodies
+can contain the token UUID. It grants access to the installation media. Do not
+publish a raw recording.
+
+### Commands
+
+The `admin bmc-recording` commands manage the recordings:
+
+```sh
+operations-center admin bmc-recording list server01
+operations-center admin bmc-recording show server01 20261027T081500Z
+operations-center admin bmc-recording download server01 20261027T081500Z --anonymize
+operations-center admin bmc-recording delete server01 20261027T081500Z
+```
+
+`download` writes a zip with the two files. With `--anonymize`, Operations
+Center replaces the identifying values with placeholders:
+
+* The known values: the server name, the host names of the BMC, the server and
+  Operations Center, the BMC username and password, the token UUID, the serial
+  number, the SKU, the asset tag, the service tag, the system UUID and the MAC
+  addresses. The BMC username is only replaced as the value of a key like
+  `UserName`, since a name like `Administrator` is also a common word.
+* The learned values: the values of keys like `SerialNumber`, `SKU`,
+  `AssetTag`, `ServiceTag`, `HostName`, `FQDN` and `MACAddress` at any depth of
+  a body. The serial number of a certificate stays, since the certificate
+  itself stays. `TimeZoneName` becomes `Etc/UTC`, `DateTimeLocalOffset`
+  becomes `+00:00` and a `LicenseKey` is masked with `X`. The host of a
+  `Uri(...)` node in a UEFI device path is also learned.
+* The IDs in the media URLs of Operations Center: the deployment ID, the seed
+  image ID and the secure boot media ID. They become `DEPLOYMENT01`,
+  `SEEDIMAGE001` and `SBMEDIA00001`, also in a file name like `ImageName`.
+* A generic pass: the remaining MAC addresses, also without separators in a
+  UEFI device path like `MAC(AABBCC001010,0x1)`, EUI-64 values, world wide
+  names in `Fibre(...)`, UUIDs, IPv4 and IPv6 addresses and license keys
+  like `XXXXX-XXXXX-XXXXX-XXXXX-Z9Y8W`. It converts every timestamp with a
+  time zone offset to UTC. It keeps the loopback, unspecified and multicast
+  addresses, masks and values of a key that contains `Version`, `Firmware`,
+  `Revision` or `Microcode`, unless the key names an address. A hex sequence
+  longer than an EUI-64 only stays as the value of a key like `Fingerprint`.
+
+The name of the cluster member is left out.
+
+A value is also found if it is JSON escaped or in a `base64` body. The same
+value always gets the same placeholder within one archive. Check the archive
+before it is published.
+
+The commands use these internal routes. They can change at any time:
+
+| Route                                                    | Purpose                                         |
+|----------------------------------------------------------|-------------------------------------------------|
+| `GET /internal/bmc-recordings/{server}`                  | Manifests and members that could not be asked   |
+| `GET /internal/bmc-recordings/{server}/{id}`             | Manifest, the zip with `archive=zip`            |
+| `GET /internal/bmc-recordings/{server}/{id}/{filename}`  | One of the two files                            |
+| `DELETE /internal/bmc-recordings/{server}/{id}`          | Delete the recording, unless it is in progress  |
+
+The archive takes `anonymize=true`. With `local=true`, the list only has the
+recordings on the contacted member. All of the routes require the admin
+permission.
+
+### Caveats
+
+* A body is kept up to 1 MiB. A longer body is truncated and the exchange is
+  marked.
+* In standalone mode, a restart of the daemon appends to the open recording. An
+  exchange that was in progress during a crash can be missing without being
+  detected. If the crash left a partial line, the recording is incomplete.
+* A failed write makes the recording incomplete. No more exchanges are recorded.
+* A failure of the recorder is only logged. It never fails a deployment. Access
+  to the files and the database can delay a deployment step.
+* A gap can stay undetected if Operations Center cannot remove `BMCRecording`
+  from the deployment. This needs two failures. For example, a former leader
+  misses the leader change, and every attempt of the new leader to update the
+  database fails. Another example is a failed write in standalone mode, followed
+  by a crash before the gap is stored.
+* The manifest gets the end and the outcome when the recording is finalized.
+  Until a recording is closed, `list` and `show` report zero exchanges.
+* If the daemon stops right after the deployment has ended, the recording can be
+  incomplete, even if it has all exchanges. If only a database read fails, the
+  next cleanup finalizes the recording.
+* A rename of the server does not interrupt the recording.
+* A deployment started in the same second as the deployment of an existing
+  recording is not recorded. The ID has a precision of one second.
+
 see also [Status values](/reference/server)
