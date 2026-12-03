@@ -2293,6 +2293,10 @@ func TestUpdateService_Refresh(t *testing.T) {
 			size   int
 		}]
 
+		repoUpdateFilesManifestExist []queue.Item[bool]
+		repoUpdateFilesPutManifest   queue.Errs
+		sourceGetUpdateManifest      []queue.Item[[]byte]
+
 		serverSvcGetAll    provisioning.Servers
 		serverSvcGetAllErr error
 
@@ -2365,6 +2369,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			sourceGetLatestUpdates: provisioning.Updates{
 				{
 					UUID:        updateNewUUID,
+					URL:         "/update",
 					PublishedAt: dateTime2,
 					Version:     "2",
 					Status:      api.UpdateStatusUnknown,
@@ -2390,6 +2395,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 				},
 				{
 					UUID:        updateNewUUID,
+					URL:         "/update",
 					PublishedAt: dateTime3,
 					Version:     "3",
 					Status:      api.UpdateStatusUnknown,
@@ -2448,6 +2454,18 @@ func TestUpdateService_Refresh(t *testing.T) {
 				},
 			},
 
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Value: []byte(`manifest`),
+				},
+			},
+			repoUpdateFilesPutManifest: queue.Errs{nil},
+
 			assertErr: require.NoError,
 		},
 		{
@@ -2460,6 +2478,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			sourceGetLatestUpdates: provisioning.Updates{
 				{
 					UUID:        updateNewUUID,
+					URL:         "/update",
 					Status:      api.UpdateStatusUnknown,
 					PublishedAt: dateTime3, // most recent update, but we always keep the most recent update from the DB and the test is configurued to only keep 1 update, so this gets omitted.
 					Channels:    []string{"stable"},
@@ -2473,6 +2492,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			repoGetAllUpdates: provisioning.Updates{
 				{
 					UUID:        uuidgen.FromPattern(t, "03"),
+					URL:         "/update",
 					Status:      api.UpdateStatusReady,
 					PublishedAt: dateTime1, // delete, since it is the older one.
 					Channels:    []string{"stable"},
@@ -2484,6 +2504,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 				},
 				{
 					UUID:        uuidgen.FromPattern(t, "04"),
+					URL:         "/update",
 					Status:      api.UpdateStatusReady,
 					PublishedAt: dateTime3,
 					Channels:    []string{"stable"},
@@ -2495,6 +2516,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 				},
 				{
 					UUID:        uuidgen.FromPattern(t, "05"),
+					URL:         "/update",
 					Status:      api.UpdateStatusPending,
 					PublishedAt: dateTime3, // delete, since it is in pending for longer than grace period.
 					Channels:    []string{"stable"},
@@ -2518,6 +2540,20 @@ func TestUpdateService_Refresh(t *testing.T) {
 				},
 			},
 
+			// 04 is no longer in the index, but the update source still provides
+			// its manifest.
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Value: []byte(`manifest`),
+				},
+			},
+			repoUpdateFilesPutManifest: queue.Errs{nil},
+
 			assertErr: require.NoError,
 		},
 		{
@@ -2530,6 +2566,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			sourceGetLatestUpdates: provisioning.Updates{
 				{
 					UUID:        updatePresentUUID,
+					URL:         "/update",
 					Status:      api.UpdateStatusUnknown,
 					PublishedAt: dateTime1,
 					Channels:    []string{"stable"},
@@ -2551,6 +2588,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			repoGetAllUpdates: provisioning.Updates{
 				{
 					UUID:        updatePresentUUID,
+					URL:         "/update",
 					Status:      api.UpdateStatusReady,
 					PublishedAt: dateTime1,
 					Channels:    []string{"stable"},
@@ -2602,6 +2640,12 @@ func TestUpdateService_Refresh(t *testing.T) {
 			}]{
 				// store new_file
 				{},
+			},
+
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: true,
+				},
 			},
 
 			assertErr: require.NoError,
@@ -3121,6 +3165,242 @@ func TestUpdateService_Refresh(t *testing.T) {
 			},
 		},
 		{
+			name:                 "success - manifest is not stored, if the existence check fails",
+			ctx:                  t.Context(),
+			source:               "https://updates.example.com",
+			filterExpression:     `true`,
+			fileFilterExpression: `true`,
+
+			sourceGetLatestUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					URL:         "/update",
+					Status:      api.UpdateStatusUnknown,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoGetAllUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					URL:         "/update",
+					Status:      api.UpdateStatusReady,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoUpdateFilesUsageInformation: []queue.Item[domain.UsageInformation]{
+				// global check
+				{
+					Value: usageInfoGiB(50, 10),
+				},
+			},
+			repoUpdateFilesExist: []queue.Item[bool]{
+				// 01, present_file
+				{
+					Value: true,
+				},
+			},
+			repoUpdateFilesPruneFiles: queue.Errs{nil},
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Err: boom.Error,
+				},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:                 "success - manifest is not stored, if the source fails",
+			ctx:                  t.Context(),
+			source:               "https://updates.example.com",
+			filterExpression:     `true`,
+			fileFilterExpression: `true`,
+
+			sourceGetLatestUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					URL:         "/update",
+					Status:      api.UpdateStatusUnknown,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoGetAllUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					URL:         "/update",
+					Status:      api.UpdateStatusReady,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoUpdateFilesUsageInformation: []queue.Item[domain.UsageInformation]{
+				// global check
+				{
+					Value: usageInfoGiB(50, 10),
+				},
+			},
+			repoUpdateFilesExist: []queue.Item[bool]{
+				// 01, present_file
+				{
+					Value: true,
+				},
+			},
+			repoUpdateFilesPruneFiles: queue.Errs{nil},
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Err: boom.Error,
+				},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:                 "success - manifest is not fetched for an update without source URL",
+			ctx:                  t.Context(),
+			source:               "https://updates.example.com",
+			filterExpression:     `true`,
+			fileFilterExpression: `true`,
+
+			sourceGetLatestUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					Status:      api.UpdateStatusUnknown,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoGetAllUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					Status:      api.UpdateStatusReady,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoUpdateFilesUsageInformation: []queue.Item[domain.UsageInformation]{
+				// global check
+				{
+					Value: usageInfoGiB(50, 10),
+				},
+			},
+			repoUpdateFilesExist: []queue.Item[bool]{
+				// 01, present_file
+				{
+					Value: true,
+				},
+			},
+			repoUpdateFilesPruneFiles: queue.Errs{nil},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:                 "success - manifest is not stored, if the write fails",
+			ctx:                  t.Context(),
+			source:               "https://updates.example.com",
+			filterExpression:     `true`,
+			fileFilterExpression: `true`,
+
+			sourceGetLatestUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					URL:         "/update",
+					Status:      api.UpdateStatusUnknown,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoGetAllUpdates: provisioning.Updates{
+				{
+					UUID:        updatePresentUUID,
+					URL:         "/update",
+					Status:      api.UpdateStatusReady,
+					PublishedAt: dateTime1,
+					Channels:    []string{"stable"},
+					Files: provisioning.UpdateFiles{
+						{
+							Component: images.UpdateFileComponentOS,
+							Filename:  "present_file",
+						},
+					},
+				},
+			},
+			repoUpdateFilesUsageInformation: []queue.Item[domain.UsageInformation]{
+				// global check
+				{
+					Value: usageInfoGiB(50, 10),
+				},
+			},
+			repoUpdateFilesExist: []queue.Item[bool]{
+				// 01, present_file
+				{
+					Value: true,
+				},
+			},
+			repoUpdateFilesPruneFiles: queue.Errs{nil},
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Value: []byte(`manifest`),
+				},
+			},
+			repoUpdateFilesPutManifest: queue.Errs{boom.Error},
+
+			assertErr: require.NoError,
+		},
+		{
 			name:                 "error - toDownloadUpdates - repo.Upsert pending",
 			ctx:                  t.Context(),
 			source:               "https://updates.example.com",
@@ -3519,6 +3799,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			sourceGetLatestUpdates: provisioning.Updates{
 				{
 					UUID:        updatePresentUUID,
+					URL:         "/update",
 					PublishedAt: dateTime2,
 					Status:      api.UpdateStatusUnknown,
 					Severity:    images.UpdateSeverityNone,
@@ -3567,6 +3848,12 @@ func TestUpdateService_Refresh(t *testing.T) {
 				{},
 			},
 
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: true,
+				},
+			},
+
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -3579,6 +3866,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			sourceGetLatestUpdates: provisioning.Updates{
 				{
 					UUID:        updatePresentUUID,
+					URL:         "/update",
 					PublishedAt: dateTime2,
 					Status:      api.UpdateStatusUnknown,
 					Severity:    images.UpdateSeverityNone,
@@ -3622,6 +3910,12 @@ func TestUpdateService_Refresh(t *testing.T) {
 				cancelErr error
 			}]{
 				{},
+			},
+
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: true,
+				},
 			},
 
 			assertErr: boom.ErrorIs,
@@ -3751,11 +4045,20 @@ func TestUpdateService_Refresh(t *testing.T) {
 
 			repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
 				ExistsFunc: func(ctx context.Context, update provisioning.Update, filename string) (bool, error) {
+					if filename == provisioning.UpdateManifestFilename {
+						return queue.Pop(t, &tc.repoUpdateFilesManifestExist)
+					}
+
 					return queue.Pop(t, &tc.repoUpdateFilesExist)
 				},
 				PutFunc: func(ctx context.Context, update provisioning.Update, filename string, content io.ReadCloser) (provisioning.CommitFunc, provisioning.CancelFunc, error) {
 					_, err := io.ReadAll(content)
 					require.NoError(t, err)
+
+					if filename == provisioning.UpdateManifestFilename {
+						err := tc.repoUpdateFilesPutManifest.PopOrNil(t)
+						return func() error { return nil }, func() error { return nil }, err
+					}
 
 					value, err := queue.Pop(t, &tc.repoUpdateFilesPut)
 
@@ -3787,6 +4090,9 @@ func TestUpdateService_Refresh(t *testing.T) {
 				GetUpdateFileByFilenameUnverifiedFunc: func(ctx context.Context, update provisioning.Update, filename string) (io.ReadCloser, int, error) {
 					value, err := queue.Pop(t, &tc.sourceGetUpdateFileByFilename)
 					return value.stream, value.size, err
+				},
+				GetUpdateManifestFunc: func(ctx context.Context, update provisioning.Update) ([]byte, error) {
+					return queue.Pop(t, &tc.sourceGetUpdateManifest)
 				},
 			}
 
@@ -3834,6 +4140,9 @@ func TestUpdateService_Refresh(t *testing.T) {
 			require.Empty(t, tc.repoUpdateFilesPut)
 			require.Empty(t, tc.repoUpdateFilesDelete)
 			require.Empty(t, tc.repoUpdateFilesPruneFiles)
+			require.Empty(t, tc.repoUpdateFilesManifestExist, "expect all manifest existence checks to be consumed")
+			require.Empty(t, tc.repoUpdateFilesPutManifest, "expect all manifest writes to be consumed")
+			require.Empty(t, tc.sourceGetUpdateManifest, "expect all manifest fetches to be consumed")
 			require.Empty(t, tc.sourceGetUpdateFileByFilename)
 		})
 	}
@@ -4134,6 +4443,260 @@ func TestUpdateService_Refresh_droppedDownload(t *testing.T) {
 			require.Equal(t, tc.wantRows, gotRows, "the status and the member of the updates in the repository")
 			require.Equal(t, tc.wantAssigned, assigned, "the updates assigned to channels")
 			require.Equal(t, tc.wantFileDeletes, fileDeletes, "the updates whose local files are deleted")
+		})
+	}
+}
+
+func TestUpdateService_RefreshLocalFiles(t *testing.T) {
+	updateUUID := uuidgen.FromPattern(t, "01")
+
+	tests := []struct {
+		name        string
+		source      string
+		updateURL   string
+		updateFiles provisioning.UpdateFiles
+
+		repoUpdateFilesExist         []queue.Item[bool]
+		sourceGetFile                []queue.Item[io.ReadCloser]
+		repoUpdateFilesManifestExist []queue.Item[bool]
+		sourceGetUpdateManifest      []queue.Item[[]byte]
+		repoUpdateFilesPutManifest   queue.Errs
+
+		assertErr require.ErrorAssertionFunc
+		assertLog log.MatcherFunc
+	}{
+		{
+			name:        "success - manifest is stored",
+			source:      "https://updates.example.com",
+			updateURL:   "/1",
+			updateFiles: nil,
+
+			repoUpdateFilesExist: nil,
+			sourceGetFile:        nil,
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Value: []byte(`manifest`),
+				},
+			},
+			repoUpdateFilesPutManifest: queue.Errs{nil},
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:        "success - manifest is already present",
+			source:      "https://updates.example.com",
+			updateURL:   "/1",
+			updateFiles: nil,
+
+			repoUpdateFilesExist: nil,
+			sourceGetFile:        nil,
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: true,
+				},
+			},
+			sourceGetUpdateManifest:    nil,
+			repoUpdateFilesPutManifest: nil,
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:        "success - manifest fetch fails",
+			source:      "https://updates.example.com",
+			updateURL:   "/1",
+			updateFiles: nil,
+
+			repoUpdateFilesExist: nil,
+			sourceGetFile:        nil,
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Err: boom.Error,
+				},
+			},
+			repoUpdateFilesPutManifest: nil,
+
+			assertErr: require.NoError,
+			assertLog: log.Contains("Failed to store manifest of update"),
+		},
+		{
+			name:        "success - update source does not provide the manifest",
+			source:      "https://updates.example.com",
+			updateURL:   "/1",
+			updateFiles: nil,
+
+			repoUpdateFilesExist: nil,
+			sourceGetFile:        nil,
+			repoUpdateFilesManifestExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetUpdateManifest: []queue.Item[[]byte]{
+				{
+					Err: domain.NewErrorf(domain.ErrNotFound, "", "Update source does not provide manifest of update %q", "1"),
+				},
+			},
+			repoUpdateFilesPutManifest: nil,
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:        "success - update without source URL",
+			source:      "https://updates.example.com",
+			updateURL:   "",
+			updateFiles: nil,
+
+			repoUpdateFilesExist:         nil,
+			sourceGetFile:                nil,
+			repoUpdateFilesManifestExist: nil,
+			sourceGetUpdateManifest:      nil,
+			repoUpdateFilesPutManifest:   nil,
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:        "success - no update source configured",
+			source:      "",
+			updateURL:   "/1",
+			updateFiles: nil,
+
+			repoUpdateFilesExist:         nil,
+			sourceGetFile:                nil,
+			repoUpdateFilesManifestExist: nil,
+			sourceGetUpdateManifest:      nil,
+			repoUpdateFilesPutManifest:   nil,
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:      "error - download missing file",
+			source:    "https://updates.example.com",
+			updateURL: "/1",
+			updateFiles: provisioning.UpdateFiles{
+				{
+					Filename: "x86_64/IncusOS.efi.gz",
+					Size:     5,
+				},
+			},
+
+			repoUpdateFilesExist: []queue.Item[bool]{
+				{
+					Value: false,
+				},
+			},
+			sourceGetFile: []queue.Item[io.ReadCloser]{
+				{
+					Err: boom.Error,
+				},
+			},
+			repoUpdateFilesManifestExist: nil,
+			sourceGetUpdateManifest:      nil,
+			repoUpdateFilesPutManifest:   nil,
+
+			assertErr: boom.ErrorIs,
+			assertLog: log.Empty,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{
+				IsIncusOSFunc: func() bool {
+					return false
+				},
+			}, nil)
+
+			certPEM, _, err := incustls.GenerateMemCert(true, false)
+			require.NoError(t, err)
+
+			err = config.UpdateUpdates(t.Context(), system.UpdatesPut{
+				Source:                      tc.source,
+				SignatureVerificationRootCA: string(certPEM),
+				FilterExpression:            `true`,
+				FileFilterExpression:        `true`,
+				UpdatesDefaultChannel:       "stable",
+				ServerDefaultChannel:        "stable",
+			})
+			require.NoError(t, err)
+
+			repo := &repoMock.UpdateRepoMock{
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Update, error) {
+					return &provisioning.Update{
+						UUID:    updateUUID,
+						Version: "1",
+						URL:     tc.updateURL,
+						Files:   tc.updateFiles,
+					}, nil
+				},
+			}
+
+			repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+				ExistsFunc: func(ctx context.Context, update provisioning.Update, filename string) (bool, error) {
+					if filename == provisioning.UpdateManifestFilename {
+						return queue.Pop(t, &tc.repoUpdateFilesManifestExist)
+					}
+
+					return queue.Pop(t, &tc.repoUpdateFilesExist)
+				},
+				PutFunc: func(ctx context.Context, update provisioning.Update, filename string, content io.ReadCloser) (provisioning.CommitFunc, provisioning.CancelFunc, error) {
+					require.Equal(t, provisioning.UpdateManifestFilename, filename, "expect only the manifest to be written")
+					_, err := io.ReadAll(content)
+					require.NoError(t, err)
+
+					err = tc.repoUpdateFilesPutManifest.PopOrNil(t)
+					return func() error { return nil }, func() error { return nil }, err
+				},
+				PruneFilesFunc: func(ctx context.Context, update provisioning.Update) error {
+					return nil
+				},
+				UsageInformationFunc: func(ctx context.Context) (domain.UsageInformation, error) {
+					return usageInfoGiB(50, 10), nil
+				},
+			}
+
+			source := &adapterMock.UpdateSourcePortMock{
+				GetUpdateFileByFilenameUnverifiedFunc: func(ctx context.Context, update provisioning.Update, filename string) (io.ReadCloser, int, error) {
+					stream, err := queue.Pop(t, &tc.sourceGetFile)
+					return stream, 0, err
+				},
+				GetUpdateManifestFunc: func(ctx context.Context, update provisioning.Update) ([]byte, error) {
+					return queue.Pop(t, &tc.sourceGetUpdateManifest)
+				},
+			}
+
+			updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, source, nil)
+			t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+
+			// Run test
+			err = updateSvc.RefreshLocalFiles(ctx, updateUUID)
+
+			// Assert
+			tc.assertErr(t, err)
+			tc.assertLog(t, logBuf)
+			require.Empty(t, tc.repoUpdateFilesExist, "expect all file existence checks to be consumed")
+			require.Empty(t, tc.sourceGetFile, "expect all file downloads to be consumed")
+			require.Empty(t, tc.repoUpdateFilesManifestExist, "expect all manifest existence checks to be consumed")
+			require.Empty(t, tc.sourceGetUpdateManifest, "expect all manifest fetches to be consumed")
+			require.Empty(t, tc.repoUpdateFilesPutManifest, "expect all manifest writes to be consumed")
 		})
 	}
 }

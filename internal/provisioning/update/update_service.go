@@ -2,6 +2,7 @@ package update
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -328,7 +329,7 @@ func (s updateService) CheckLocalFiles(ctx context.Context, updates provisioning
 	return incomplete, nil
 }
 
-// RefreshLocalFiles downloads any missing files of the update id stored on this member and deletes the files it no longer needs.
+// RefreshLocalFiles downloads any missing files and the manifest of the update id stored on this member and deletes the files it no longer needs.
 func (s updateService) RefreshLocalFiles(ctx context.Context, id uuid.UUID) error {
 	_, running := s.refreshing.LoadOrStore(id, true)
 	if running {
@@ -347,7 +348,18 @@ func (s updateService) RefreshLocalFiles(ctx context.Context, id uuid.UUID) erro
 		return fmt.Errorf("Failed to delete the files update %s no longer needs: %w", update.UUID, err)
 	}
 
-	return s.downloadMissingFiles(ctx, *update)
+	err = s.downloadMissingFiles(ctx, *update)
+	if err != nil {
+		return err
+	}
+
+	// Fetch the manifest with the same rule as the leader. A failure only logs
+	// a warning.
+	if config.GetUpdates().Source != "" {
+		s.storeManifest(ctx, *update)
+	}
+
+	return nil
 }
 
 // localMemberID returns the ID of this member.
@@ -721,6 +733,8 @@ func (s updateService) GetUpdateFileByFilename(ctx context.Context, id uuid.UUID
 //     for removal.
 //   - Remove the updates, which are marked for removal.
 //   - Download the updates, that are part of the resulting state and not yet present on the system.
+//   - Store the signed manifest of each update, if it is missing and the update source still provides it. The export
+//     of an update needs it.
 //
 // If no update source is configured, Refresh only cleans up the updates in the
 // repository and returns [provisioning.ErrUpdateSourceNotConfigured].
@@ -823,6 +837,12 @@ func (s updateService) Refresh(ctx context.Context) error {
 				return err
 			}
 
+			// Updates downloaded by older versions of Operations Center miss the
+			// manifest. Fetch it while the update source still provides it.
+			if sourceConfigured {
+				s.storeManifest(ctx, update)
+			}
+
 			continue
 		}
 
@@ -920,6 +940,8 @@ func (s updateService) downloadPending(ctx context.Context, localMemberID int64,
 
 		return downloadErr
 	}
+
+	s.storeManifest(ctx, update)
 
 	update.Status = api.UpdateStatusReady
 
@@ -1392,6 +1414,59 @@ func (s updateService) downloadMissingFiles(ctx context.Context, update provisio
 	}
 
 	return nil
+}
+
+// storeManifest stores the signed manifest of the update, if it is missing.
+// Only the export of the update needs the manifest, so a failure does not
+// fail the refresh.
+func (s updateService) storeManifest(ctx context.Context, update provisioning.Update) {
+	// An update added from an archive has no source URL, so the update source
+	// can not provide its manifest.
+	if update.URL == "" {
+		return
+	}
+
+	err := s.fetchManifest(ctx, update)
+	if errors.Is(err, domain.ErrNotFound) {
+		// The update source no longer provides old versions. This is expected
+		// on every refresh, so it is not a warning.
+		slog.DebugContext(ctx, "Update source does not provide manifest of update", slog.String("update", update.UUID.String()), slog.String("version", update.Version), logger.Err(err))
+		return
+	}
+
+	if err != nil {
+		slog.WarnContext(ctx, "Failed to store manifest of update", slog.String("update", update.UUID.String()), slog.String("version", update.Version), logger.Err(err))
+		return
+	}
+}
+
+func (s updateService) fetchManifest(ctx context.Context, update provisioning.Update) (err error) {
+	ok, err := s.filesRepo.Exists(ctx, update, provisioning.UpdateManifestFilename)
+	if err != nil {
+		return err
+	}
+
+	if ok {
+		return nil
+	}
+
+	manifest, err := s.source.GetUpdateManifest(ctx, update)
+	if err != nil {
+		return err
+	}
+
+	commit, cancel, err := s.filesRepo.Put(ctx, update, provisioning.UpdateManifestFilename, io.NopCloser(bytes.NewReader(manifest)))
+	defer func() {
+		cancelErr := cancel()
+		if cancelErr != nil {
+			err = errors.Join(err, cancelErr)
+		}
+	}()
+	if err != nil {
+		return err
+	}
+
+	return commit()
 }
 
 func (s updateService) downloadFile(ctx context.Context, update provisioning.Update, updateFile provisioning.UpdateFile) (err error) {
