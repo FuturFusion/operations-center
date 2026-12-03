@@ -145,6 +145,10 @@ type TokenSeed struct {
 	Public      bool
 	Seeds       TokenImageSeedConfigs
 	LastUpdated time.Time `db:"update_timestamp"`
+
+	// ImageRevision is part of the cache ID of the images of the token seed.
+	// A new value makes all stored images of the token seed unreachable.
+	ImageRevision string
 }
 
 func (t TokenSeed) Validate() error {
@@ -160,6 +164,13 @@ func (t TokenSeed) Validate() error {
 }
 
 type TokenSeeds []TokenSeed
+
+// TokenSeedImageAccess tells whether the images of a token seed may be served
+// without authorization, and which image revision they must have.
+type TokenSeedImageAccess struct {
+	Public        bool
+	ImageRevision string
+}
 
 // SeedImageInfo describes a generated seed image, as far as serving it and
 // following the progress of a reader require.
@@ -199,9 +210,11 @@ func SeedImageCachePrefix(id uuid.UUID, name string) string {
 // SeedImageCacheID returns the cache ID for a pre-seeded image.
 //
 // It starts with the SeedImageCachePrefix of the token seed. This allows to
-// find all images of a token seed.
-func SeedImageCacheID(id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) string {
+// find all images of a token seed. The rest contains imageRevision, so a new
+// revision makes all stored images of the token seed unreachable.
+func SeedImageCacheID(id uuid.UUID, name string, imageRevision string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{
+		imageRevision,
 		imageType.String(),
 		architecture.String(),
 		channel,

@@ -72,7 +72,7 @@ func Test_tokenSeedImageGet_servedFromCache(t *testing.T) {
 			return &provisioning.Token{UUID: id}, nil
 		},
 		GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
-			return &provisioning.TokenSeed{Name: name, Public: true, LastUpdated: time.Now()}, nil
+			return &provisioning.TokenSeed{Name: name, Public: true, LastUpdated: time.Now(), ImageRevision: "rev-1"}, nil
 		},
 	}
 
@@ -119,7 +119,7 @@ func Test_tokenSeedImageGet_servedFromCache(t *testing.T) {
 	// which is what the CLI and the UI do.
 	path := "/" + tokenUUID + "/seeds/test/architecture/x86_64/channel/stable/type/iso/file.iso"
 
-	cacheID := provisioning.SeedImageCacheID(tokenID, "test", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable")
+	cacheID := provisioning.SeedImageCacheID(tokenID, "test", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable")
 
 	t.Run("the first request generates the image and serves it in full", func(t *testing.T) {
 		body, resp := doTokenRequestFull(t, tokenSvc, http.MethodGet, path, "", nil)
@@ -185,11 +185,18 @@ func Test_tokenSeedImageGet_preparedImage(t *testing.T) {
 
 	imageFlasher := flasher.New("https://operations-center.local:8443", cert, flasher.WithCacheRoot(fsroot.Open(t, cacheDir)), flasher.WithCacheUsage(ampleCacheUsage))
 
-	var lookups atomic.Int64
+	var lookups, accessLookups atomic.Int64
 
 	public := true
+	imageRevision := "rev-1"
+	var accessErr error
 
 	repo := &repoMock.TokenRepoMock{
+		GetTokenSeedImageAccessFunc: func(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+			accessLookups.Add(1)
+
+			return provisioning.TokenSeedImageAccess{Public: public, ImageRevision: imageRevision}, accessErr
+		},
 		GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
 			lookups.Add(1)
 
@@ -198,7 +205,7 @@ func Test_tokenSeedImageGet_preparedImage(t *testing.T) {
 		GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 			lookups.Add(1)
 
-			return &provisioning.TokenSeed{Name: name, Public: public, LastUpdated: time.Now()}, nil
+			return &provisioning.TokenSeed{Name: name, Public: public, LastUpdated: time.Now(), ImageRevision: imageRevision}, nil
 		},
 	}
 
@@ -253,8 +260,9 @@ func Test_tokenSeedImageGet_preparedImage(t *testing.T) {
 	basePath := "/" + tokenUUID + "/seeds/test/architecture/x86_64/channel/stable/type/iso/"
 	path := basePath + fingerprintID + ".iso"
 
-	t.Run("every range of the prepared image is served without a single lookup", func(t *testing.T) {
+	t.Run("every range of the prepared image is served with access lookups only", func(t *testing.T) {
 		lookups.Store(0)
+		accessLookups.Store(0)
 
 		for i := range 32 {
 			from := i * 512
@@ -267,11 +275,13 @@ func Test_tokenSeedImageGet_preparedImage(t *testing.T) {
 			require.Equal(t, imageContent[from:to+1], body)
 		}
 
-		require.Equal(t, int64(0), lookups.Load(), "a request naming a prepared image must not look anything up")
+		require.Equal(t, int64(0), lookups.Load(), "a request naming a prepared image must not look up the token seed, the update, the channel or the security config")
+		require.Equal(t, int64(2*32), accessLookups.Load(), "every request checks the access in the database, once for the holder lookup and once before the file is opened")
 	})
 
 	t.Run("the whole image is served with a stable validator", func(t *testing.T) {
 		lookups.Store(0)
+		accessLookups.Store(0)
 
 		body, resp := doTokenRequestFull(t, tokenSvc, http.MethodGet, path, "", nil)
 		require.Equal(t, http.StatusOK, resp.statusCode)
@@ -290,6 +300,27 @@ func Test_tokenSeedImageGet_preparedImage(t *testing.T) {
 		require.Equal(t, imageContent[10:20], body)
 
 		require.Equal(t, int64(0), lookups.Load())
+		require.Equal(t, int64(2*2), accessLookups.Load(), "every request checks the access in the database, once for the holder lookup and once before the file is opened")
+	})
+
+	t.Run("a prepared image of a token seed, which is not public anymore, is not found", func(t *testing.T) {
+		public = false
+
+		body, resp := doTokenRequestFull(t, tokenSvc, http.MethodGet, path, "", http.Header{"Range": []string{"bytes=10-19"}})
+		require.Equal(t, http.StatusNotFound, resp.statusCode, "the stored file does not give access")
+		require.NotContains(t, body, imageContent[10:20])
+
+		public = true
+	})
+
+	t.Run("no content is served, if the access can not be checked", func(t *testing.T) {
+		accessErr = errors.New("database is not available")
+
+		body, resp := doTokenRequestFull(t, tokenSvc, http.MethodGet, path, "", http.Header{"Range": []string{"bytes=10-19"}})
+		require.Equal(t, http.StatusInternalServerError, resp.statusCode)
+		require.NotContains(t, body, imageContent[10:20])
+
+		accessErr = nil
 	})
 
 	t.Run("an image, which has never been generated, is not found", func(t *testing.T) {

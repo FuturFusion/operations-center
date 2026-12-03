@@ -2,6 +2,7 @@ package token_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,6 +25,8 @@ import (
 	provisioningToken "github.com/FuturFusion/operations-center/internal/provisioning/token"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
+	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
+	"github.com/FuturFusion/operations-center/internal/util/testing/retrytx"
 	"github.com/FuturFusion/operations-center/internal/util/testing/testcert"
 	"github.com/FuturFusion/operations-center/internal/util/testing/uuidgen"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -381,24 +384,69 @@ func TestTokenService_DeleteByUUID(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name                string
-		idArg               uuid.UUID
-		repoDeleteByUUIDErr error
+		name                         string
+		idArg                        uuid.UUID
+		repoGetTokenSeedAllNames     []string
+		repoGetTokenSeedAllNamesErr  error
+		repoDeleteByUUIDErr          error
+		flasherRemoveSeededImagesErr error
 
-		assertErr require.ErrorAssertionFunc
+		assertErr                 require.ErrorAssertionFunc
+		wantRepoDeleteCalls       int
+		wantRemovedRecordPrefixes []string
+		wantRemovedCachePrefixes  []string
 	}{
 		{
-			name:  "success",
-			idArg: uuidA,
+			name:                     "success",
+			idArg:                    uuidA,
+			repoGetTokenSeedAllNames: []string{"one", "two"},
 
-			assertErr: require.NoError,
+			assertErr:                 require.NoError,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: []string{provisioning.SeedImageCachePrefix(uuidA, "one"), provisioning.SeedImageCachePrefix(uuidA, "two")},
+			wantRemovedCachePrefixes:  []string{provisioning.SeedImageCachePrefix(uuidA, "one"), provisioning.SeedImageCachePrefix(uuidA, "two")},
 		},
 		{
-			name:                "error - repo",
-			idArg:               uuidA,
-			repoDeleteByUUIDErr: boom.Error,
+			name:                     "success - no token seeds",
+			idArg:                    uuidA,
+			repoGetTokenSeedAllNames: []string{},
 
-			assertErr: boom.ErrorIs,
+			assertErr:                 require.NoError,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: nil,
+			wantRemovedCachePrefixes:  nil,
+		},
+		{
+			name:                        "error - repo.GetTokenSeedAllNames",
+			idArg:                       uuidA,
+			repoGetTokenSeedAllNamesErr: boom.Error,
+
+			assertErr:                 boom.ErrorIs,
+			wantRepoDeleteCalls:       0,
+			wantRemovedRecordPrefixes: nil,
+			wantRemovedCachePrefixes:  nil,
+		},
+		{
+			name:                     "error - repo.DeleteByUUID",
+			idArg:                    uuidA,
+			repoGetTokenSeedAllNames: []string{"one"},
+			repoDeleteByUUIDErr:      boom.Error,
+
+			assertErr:                 boom.ErrorIs,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: nil,
+			wantRemovedCachePrefixes:  nil,
+		},
+		{
+			name:                         "error - flasher.RemoveSeededImages",
+			idArg:                        uuidA,
+			repoGetTokenSeedAllNames:     []string{"one"},
+			flasherRemoveSeededImagesErr: boom.Error,
+
+			assertErr:                 boom.ErrorIs,
+			wantRepoDeleteCalls:       1,
+			wantRemovedRecordPrefixes: []string{provisioning.SeedImageCachePrefix(uuidA, "one")},
+			wantRemovedCachePrefixes:  []string{provisioning.SeedImageCachePrefix(uuidA, "one")},
 		},
 	}
 
@@ -408,18 +456,39 @@ func TestTokenService_DeleteByUUID(t *testing.T) {
 
 			// Setup
 			repo := &mock.TokenRepoMock{
+				GetTokenSeedAllNamesFunc: func(ctx context.Context, id uuid.UUID) ([]string, error) {
+					return tc.repoGetTokenSeedAllNames, tc.repoGetTokenSeedAllNamesErr
+				},
 				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
 					return tc.repoDeleteByUUIDErr
 				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, nil, nil)
+			var removedRecordPrefixes, removedCachePrefixes []string
+
+			flasher := &adapterMock.FlasherPortMock{
+				RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
+					removedRecordPrefixes = append(removedRecordPrefixes, cachePrefix)
+
+					return nil
+				},
+				RemoveSeededImagesFunc: func(ctx context.Context, cachePrefix string) error {
+					removedCachePrefixes = append(removedCachePrefixes, cachePrefix)
+
+					return tc.flasherRemoveSeededImagesErr
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil)
 
 			// Run test
 			err := tokenSvc.DeleteByUUID(context.Background(), tc.idArg)
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Len(t, repo.DeleteByUUIDCalls(), tc.wantRepoDeleteCalls, "The token is deleted after its token seeds are known.")
+			require.Equal(t, tc.wantRemovedRecordPrefixes, removedRecordPrefixes, "The records of the images of every token seed are removed with the token.")
+			require.Equal(t, tc.wantRemovedCachePrefixes, removedCachePrefixes, "The cached images of every token seed are removed after the token is deleted.")
 		})
 	}
 }
@@ -438,9 +507,10 @@ func TestTokenService_Consume(t *testing.T) {
 		repoUpdateErr       error
 		repoDeleteByUUIDErr error
 
-		assertErr       require.ErrorAssertionFunc
-		wantUsesRemaing int
-		wantChannel     string
+		assertErr                require.ErrorAssertionFunc
+		wantUsesRemaing          int
+		wantChannel              string
+		wantRemovedCachePrefixes []string
 	}{
 		{
 			name:     "success",
@@ -454,9 +524,10 @@ func TestTokenService_Consume(t *testing.T) {
 				Channel:       "testing",
 			},
 
-			assertErr:       require.NoError,
-			wantUsesRemaing: 9,
-			wantChannel:     "testing",
+			assertErr:                require.NoError,
+			wantUsesRemaing:          9,
+			wantChannel:              "testing",
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "success - auto remove",
@@ -471,8 +542,9 @@ func TestTokenService_Consume(t *testing.T) {
 				AutoRemove:    true,
 			},
 
-			assertErr:   require.NoError,
-			wantChannel: "testing",
+			assertErr:                require.NoError,
+			wantChannel:              "testing",
+			wantRemovedCachePrefixes: []string{provisioning.SeedImageCachePrefix(token, "seed")},
 		},
 		{
 			name:     "error - GetByUUID",
@@ -480,7 +552,8 @@ func TestTokenService_Consume(t *testing.T) {
 
 			repoGetByUUIDErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:                boom.ErrorIs,
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - GetByUUID - NotFound",
@@ -491,6 +564,7 @@ func TestTokenService_Consume(t *testing.T) {
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(t, err, domain.ErrNotAuthorized)
 			},
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - token exhausted",
@@ -508,6 +582,7 @@ func TestTokenService_Consume(t *testing.T) {
 				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted)
 				require.ErrorContains(tt, err, "no uses remaining")
 			},
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - token exhausted",
@@ -525,6 +600,7 @@ func TestTokenService_Consume(t *testing.T) {
 				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted)
 				require.ErrorContains(tt, err, "expired at")
 			},
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - repo.Update",
@@ -539,8 +615,9 @@ func TestTokenService_Consume(t *testing.T) {
 			},
 			repoUpdateErr: boom.Error,
 
-			assertErr:       boom.ErrorIs,
-			wantUsesRemaing: 9,
+			assertErr:                boom.ErrorIs,
+			wantUsesRemaing:          9,
+			wantRemovedCachePrefixes: nil,
 		},
 		{
 			name:     "error - repo.DeleteByUUID",
@@ -556,7 +633,8 @@ func TestTokenService_Consume(t *testing.T) {
 			},
 			repoDeleteByUUIDErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:                boom.ErrorIs,
+			wantRemovedCachePrefixes: nil,
 		},
 	}
 
@@ -577,9 +655,25 @@ func TestTokenService_Consume(t *testing.T) {
 				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
 					return tc.repoDeleteByUUIDErr
 				},
+				GetTokenSeedAllNamesFunc: func(ctx context.Context, id uuid.UUID) ([]string, error) {
+					return []string{"seed"}, nil
+				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, nil, nil)
+			var removedCachePrefixes []string
+
+			flasher := &adapterMock.FlasherPortMock{
+				RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
+					return nil
+				},
+				RemoveSeededImagesFunc: func(ctx context.Context, cachePrefix string) error {
+					removedCachePrefixes = append(removedCachePrefixes, cachePrefix)
+
+					return nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil)
 
 			// Run test
 			channel, err := tokenSvc.Consume(context.Background(), tc.tokenArg)
@@ -587,6 +681,7 @@ func TestTokenService_Consume(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			require.Equal(t, tc.wantChannel, channel)
+			require.Equal(t, tc.wantRemovedCachePrefixes, removedCachePrefixes, "The images of the token seeds are removed, if the last use removes the token.")
 		})
 	}
 }
@@ -1439,17 +1534,23 @@ func TestTokenService_CreateTokenSeed(t *testing.T) {
 	tests := []struct {
 		name                   string
 		tokenSeed              provisioning.TokenSeed
+		randomUUIDErr          error
 		repoCreateTokenSeedErr error
 
-		assertErr require.ErrorAssertionFunc
+		assertErr         require.ErrorAssertionFunc
+		wantRepoCalls     int
+		wantImageRevision string
 	}{
 		{
 			name: "success",
 			tokenSeed: provisioning.TokenSeed{
-				Name: "config",
+				Name:          "config",
+				ImageRevision: "from the client",
 			},
 
-			assertErr: require.NoError,
+			assertErr:         require.NoError,
+			wantRepoCalls:     1,
+			wantImageRevision: uuidB.String(),
 		},
 		{
 			name: "error - empty name",
@@ -1461,6 +1562,19 @@ func TestTokenService_CreateTokenSeed(t *testing.T) {
 				var verr domain.ErrValidation
 				require.ErrorAs(tt, err, &verr)
 			},
+			wantRepoCalls:     0,
+			wantImageRevision: "",
+		},
+		{
+			name: "error - random UUID",
+			tokenSeed: provisioning.TokenSeed{
+				Name: "config",
+			},
+			randomUUIDErr: boom.Error,
+
+			assertErr:         boom.ErrorIs,
+			wantRepoCalls:     0,
+			wantImageRevision: "",
 		},
 		{
 			name: "error - repo.Create",
@@ -1469,7 +1583,9 @@ func TestTokenService_CreateTokenSeed(t *testing.T) {
 			},
 			repoCreateTokenSeedErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:         boom.ErrorIs,
+			wantRepoCalls:     1,
+			wantImageRevision: uuidB.String(),
 		},
 	}
 
@@ -1478,19 +1594,27 @@ func TestTokenService_CreateTokenSeed(t *testing.T) {
 			t.Parallel()
 
 			// Setup
+			var imageRevision string
+
 			repo := &mock.TokenRepoMock{
 				CreateTokenSeedFunc: func(ctx context.Context, seedConfig provisioning.TokenSeed) (int64, error) {
+					imageRevision = seedConfig.ImageRevision
+
 					return 1, tc.repoCreateTokenSeedErr
 				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, nil, nil)
+			tokenSvc := provisioningToken.New(repo, nil, nil, nil, nil, provisioningToken.WithRandomUUID(func() (uuid.UUID, error) {
+				return uuidB, tc.randomUUIDErr
+			}))
 
 			// Run test
 			_, err := tokenSvc.CreateTokenSeed(t.Context(), tc.tokenSeed)
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Len(t, repo.CreateTokenSeedCalls(), tc.wantRepoCalls)
+			require.Equal(t, tc.wantImageRevision, imageRevision, "A new token seed always gets a new image revision, so it never reaches the images of a deleted token seed with the same name.")
 		})
 	}
 }
@@ -1673,11 +1797,12 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 	t.Parallel()
 
 	currentTokenSeed := provisioning.TokenSeed{
-		ID:          1,
-		Token:       uuidA,
-		Name:        "one",
-		Description: "description",
-		Public:      true,
+		ID:            1,
+		Token:         uuidA,
+		Name:          "one",
+		Description:   "description",
+		Public:        true,
+		ImageRevision: "rev-current",
 	}
 
 	tests := []struct {
@@ -1691,6 +1816,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 		flasherRemoveSeededImagesErr error
 		wantServerSvcGetAllNamesCall int
 		wantRemovedCachePrefixes     []string
+		wantImageRevision            string
 
 		assertErr require.ErrorAssertionFunc
 	}{
@@ -1704,6 +1830,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 				Public:      true,
 			},
 			serverSvcGetAllNames: []string{"server"},
+			wantImageRevision:    "rev-current",
 
 			assertErr: require.NoError,
 		},
@@ -1722,6 +1849,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 				},
 			},
 			wantServerSvcGetAllNamesCall: 1,
+			wantImageRevision:            "rev-current",
 
 			assertErr: require.NoError,
 		},
@@ -1737,6 +1865,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			force:                    true,
 			serverSvcGetAllNames:     []string{"server"},
 			wantRemovedCachePrefixes: []string{provisioning.SeedImageCachePrefix(uuidA, "one")},
+			wantImageRevision:        uuidB.String(),
 
 			assertErr: require.NoError,
 		},
@@ -1747,6 +1876,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 				Token: uuidA,
 				Name:  "", // invalid
 			},
+			wantImageRevision: "",
 
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				var verr domain.ErrValidation
@@ -1761,6 +1891,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 				Name:  "one",
 			},
 			repoGetTokenSeedByNameErr: boom.Error,
+			wantImageRevision:         "",
 
 			assertErr: boom.ErrorIs,
 		},
@@ -1775,6 +1906,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			},
 			serverSvcGetAllNames:         []string{"server"},
 			wantServerSvcGetAllNamesCall: 1,
+			wantImageRevision:            "",
 
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted, a...)
@@ -1796,6 +1928,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			},
 			serverSvcGetAllNames:         []string{"server"},
 			wantServerSvcGetAllNamesCall: 1,
+			wantImageRevision:            "",
 
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted, a...)
@@ -1812,6 +1945,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			},
 			serverSvcGetAllNamesErr:      boom.Error,
 			wantServerSvcGetAllNamesCall: 1,
+			wantImageRevision:            "",
 
 			assertErr: boom.ErrorIs,
 		},
@@ -1825,6 +1959,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 				Public:      true,
 			},
 			repoUpdateTokenSeedErr: boom.Error,
+			wantImageRevision:      "rev-current",
 
 			assertErr: boom.ErrorIs,
 		},
@@ -1840,6 +1975,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			flasherRemoveSeededImagesErr: boom.Error,
 			wantServerSvcGetAllNamesCall: 1,
 			wantRemovedCachePrefixes:     []string{provisioning.SeedImageCachePrefix(uuidA, "one")},
+			wantImageRevision:            uuidB.String(),
 
 			assertErr: boom.ErrorIs,
 		},
@@ -1850,11 +1986,15 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			t.Parallel()
 
 			// Setup
+			var imageRevision string
+
 			repo := &mock.TokenRepoMock{
 				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 					return &currentTokenSeed, tc.repoGetTokenSeedByNameErr
 				},
 				UpdateTokenSeedFunc: func(ctx context.Context, tokenSeedConfig provisioning.TokenSeed) error {
+					imageRevision = tokenSeedConfig.ImageRevision
+
 					return tc.repoUpdateTokenSeedErr
 				},
 			}
@@ -1878,7 +2018,9 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil)
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil, provisioningToken.WithRandomUUID(func() (uuid.UUID, error) {
+				return uuidB, nil
+			}))
 			tokenSvc.SetServerService(serverSvc)
 
 			// Run test
@@ -1888,6 +2030,7 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			tc.assertErr(t, err)
 			require.Len(t, serverSvc.GetAllNamesWithActiveDeploymentByTokenSeedCalls(), tc.wantServerSvcGetAllNamesCall, "The active deployments are only checked, if the image changes and force is not set.")
 			require.Equal(t, tc.wantRemovedCachePrefixes, removedCachePrefixes, "The cached images are only removed, if the token seed is not public anymore.")
+			require.Equal(t, tc.wantImageRevision, imageRevision, "The image revision is kept, unless the token seed is not public anymore.")
 		})
 	}
 }
@@ -2005,7 +2148,7 @@ func TestTokenService_RenameTokenSeed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			repo := &mock.TokenRepoMock{
-				RenameTokenSeedFunc: func(ctx context.Context, id uuid.UUID, oldName string, newName string) error {
+				RenameTokenSeedFunc: func(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error {
 					return tc.repoRenameTokenSeedErr
 				},
 			}
@@ -2029,7 +2172,9 @@ func TestTokenService_RenameTokenSeed(t *testing.T) {
 				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil)
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil, provisioningToken.WithRandomUUID(func() (uuid.UUID, error) {
+				return uuidB, nil
+			}))
 			tokenSvc.SetServerService(serverSvc)
 
 			// Run test
@@ -2038,6 +2183,10 @@ func TestTokenService_RenameTokenSeed(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			require.Len(t, repo.RenameTokenSeedCalls(), tc.wantRepoRenameCalls, "The token seed is only renamed, if no active deployment uses it or force is set.")
+			for _, call := range repo.RenameTokenSeedCalls() {
+				require.Equal(t, uuidB.String(), call.ImageRevision, "A renamed token seed gets a new image revision, so renaming it back does not reach its old images.")
+			}
+
 			require.Equal(t, tc.wantRemovedCachePrefixes, removedCachePrefixes, "The cached images of the old name are only removed, if the token seed has been renamed.")
 		})
 	}
@@ -2703,7 +2852,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 					return &provisioning.Token{}, tc.repoGetByUUIDErr
 				},
 				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
-					return &provisioning.TokenSeed{LastUpdated: seedLastUpdated}, tc.repoGetTokenSeedByNameErr
+					return &provisioning.TokenSeed{LastUpdated: seedLastUpdated, ImageRevision: "rev-1"}, tc.repoGetTokenSeedByNameErr
 				},
 			}
 
@@ -2798,7 +2947,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 			require.Equal(t, modTime, image.ModTime)
 			require.Equal(t, "pre-seed-config.iso", image.Filename)
 
-			require.Equal(t, provisioning.SeedImageCacheID(tokenUUID, "config", tc.imageTypeArg, tc.architectureArg, "stable"), gotCacheID)
+			require.Equal(t, provisioning.SeedImageCacheID(tokenUUID, "config", "rev-1", tc.imageTypeArg, tc.architectureArg, "stable"), gotCacheID, "The cache ID contains the image revision of the token seed.")
 			require.Equal(t, uint64(7), gotGeneration)
 			require.Contains(t, gotFingerprint, updateUUID.String())
 			require.Contains(t, gotFingerprint, isoGzFilename)
@@ -2815,4 +2964,86 @@ type closeTrackingReadSeeker struct {
 func (c closeTrackingReadSeeker) Close() error {
 	*c.closed = true
 	return nil
+}
+
+// Not parallel, since it registers the transactor of all transactions.
+func TestTokenService_imageRevisionRetry(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func(ctx context.Context, tokenSvc provisioning.TokenService) error
+
+		wantImageRevisions []string
+	}{
+		{
+			name: "UpdateTokenSeed",
+			run: func(ctx context.Context, tokenSvc provisioning.TokenService) error {
+				return tokenSvc.UpdateTokenSeed(ctx, provisioning.TokenSeed{Token: uuidA, Name: "one", Public: false}, true)
+			},
+
+			wantImageRevisions: []string{uuidB.String(), uuidB.String()},
+		},
+		{
+			name: "RenameTokenSeed",
+			run: func(ctx context.Context, tokenSvc provisioning.TokenService) error {
+				return tokenSvc.RenameTokenSeed(ctx, uuidA, "one", "two", true)
+			},
+
+			wantImageRevisions: []string{uuidB.String(), uuidB.String()},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			retrytx.Register(t)
+
+			randomUUIDs := []queue.Item[uuid.UUID]{
+				{Value: uuidB},
+				{Value: uuidA},
+			}
+
+			var imageRevisions []string
+
+			writeErrs := []queue.Item[struct{}]{
+				{Err: errors.New("database is locked")},
+				{},
+			}
+
+			repo := &mock.TokenRepoMock{
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{Token: uuidA, Name: "one", Public: true, ImageRevision: "rev-current"}, nil
+				},
+				UpdateTokenSeedFunc: func(ctx context.Context, tokenSeed provisioning.TokenSeed) error {
+					imageRevisions = append(imageRevisions, tokenSeed.ImageRevision)
+
+					return queue.PopErr(t, &writeErrs)
+				},
+				RenameTokenSeedFunc: func(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error {
+					imageRevisions = append(imageRevisions, imageRevision)
+
+					return queue.PopErr(t, &writeErrs)
+				},
+			}
+
+			flasher := &adapterMock.FlasherPortMock{
+				RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
+					return nil
+				},
+				RemoveSeededImagesFunc: func(ctx context.Context, cachePrefix string) error {
+					return nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil, provisioningToken.WithRandomUUID(func() (uuid.UUID, error) {
+				return queue.Pop(t, &randomUUIDs)
+			}))
+
+			// Run test
+			err := tc.run(t.Context(), tokenSvc)
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, tc.wantImageRevisions, imageRevisions, "every attempt of the transaction writes the same image revision")
+		})
+	}
 }

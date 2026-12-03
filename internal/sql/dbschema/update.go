@@ -134,6 +134,19 @@ var updates = map[int]update{
 	43: updateFromV42,
 	44: updateFromV43,
 	45: updateFromV44,
+	46: updateFromV45,
+}
+
+func updateFromV45(ctx context.Context, tx *sql.Tx) error {
+	// v45..v46 add tokens_seeds.image_revision.
+	// Existing rows get a random revision. Then no image stored before the update matches a request anymore.
+	_, err := tx.ExecContext(ctx, `
+ALTER TABLE tokens_seeds ADD COLUMN image_revision TEXT NOT NULL DEFAULT '';
+
+UPDATE tokens_seeds SET image_revision =
+  lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)));
+`)
+	return MapDBError(err)
 }
 
 func updateFromV44(ctx context.Context, tx *sql.Tx) error {

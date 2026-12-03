@@ -345,6 +345,11 @@ standalone server uses `memberfiles.StandaloneMemberID`.
   `mediarecord` and a new media type. Renew the lease when the file is read.
   Prune by the records, not by the file time alone. Otherwise members delete
   the files of each other.
+* Code that serves a cache file without a login must check the access in the
+  database for every request. A file or a record only tells where the file is.
+  An old leader can still have both after the access ended. Put a revision
+  from the database into the name of the file. Change the revision when the
+  access ends. Then an old file never matches a new request.
 * Store files by a stable key, such as a UUID. A rename must not move files.
 
 ## Certificates and trust
@@ -458,6 +463,7 @@ Check these points before you merge a change:
   listeners that return errors.
 * Files are recorded with their member, served with `forward.toMember`,
   registered in the mover and pruned.
+* Cache files served without a login check the access in the database.
 * Reverts use a detached context.
 * State that other members need is in the global database.
 * `make test` and `make cluster-test UI=0 CLUSTER_TEST_LEGACY_VERSION=v0.11.0`

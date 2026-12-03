@@ -50,7 +50,8 @@ type TokenRepo interface {
 	GetTokenSeedAllNames(ctx context.Context, id uuid.UUID) ([]string, error)
 	GetTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (*TokenSeed, error)
 	UpdateTokenSeed(ctx context.Context, tokenSeedConfig TokenSeed) error
-	RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string) error
+	RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error
+	GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (TokenSeedImageAccess, error)
 	DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, name string) error
 }
 
