@@ -7,7 +7,12 @@ import { renderWithProviders } from "test/render";
 const deleteUpdates = "DELETE /1.0/provisioning/updates";
 
 const renderList = () =>
-  renderWithProviders(<UpdateList />, { queryData: [[["updates"], []]] });
+  renderWithProviders(<UpdateList />, {
+    queryData: [
+      [["updates"], []],
+      [["channels"], []],
+    ],
+  });
 
 const openCleanup = async (user: ReturnType<typeof renderList>["user"]) => {
   await user.click(screen.getByRole("button", { name: "Clean up" }));

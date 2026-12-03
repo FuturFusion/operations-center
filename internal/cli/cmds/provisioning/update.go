@@ -70,6 +70,13 @@ func (c *CmdUpdate) Command() *cobra.Command {
 
 	cmd.AddCommand(updateAddCmd.Command())
 
+	// Download
+	updateDownloadCmd := cmdUpdateDownload{
+		ocClient: c.OCClient,
+	}
+
+	cmd.AddCommand(updateDownloadCmd.Command())
+
 	// Export
 	updateExportCmd := cmdUpdateExport{
 		ocClient: c.OCClient,
@@ -401,6 +408,65 @@ func (c *cmdUpdateAdd) run(cmd *cobra.Command, args []string) error {
 	err = c.ocClient.CreateUpdate(cmd.Context(), f)
 	if err != nil {
 		return fmt.Errorf("Failed to create update from %q: %w", filename, err)
+	}
+
+	return nil
+}
+
+// Download update.
+type cmdUpdateDownload struct {
+	ocClient *client.OperationsCenterClient
+
+	flagChannels []string
+}
+
+func (c *cmdUpdateDownload) Command() *cobra.Command {
+	cmd := &cobra.Command{}
+	cmd.Use = "download <version>"
+	cmd.Short = "Download an update with a specific version"
+	cmd.Long = `Description:
+  Download an update with a specific version
+
+  Downloads the update from the update source, even if the update source no
+  longer lists the version. The command returns after the download is done.
+
+  The update filter filter_expression does not apply to this download. The
+  file filter file_filter_expression still applies.
+
+  Without --channel, Operations Center assigns the update to the channel in
+  the updates_default_channel update setting. A refresh keeps only the newest
+  updates of each channel and the updates that a server uses. Assign an older
+  version to a separate channel to keep it.
+`
+	cmd.Example = `  operations-center provisioning update download 202610272234 --channel legacy`
+
+	cmd.Flags().StringSliceVar(&c.flagChannels, "channel", []string{}, "Update channel of the update. Can be repeated")
+
+	cmd.PreRunE = c.validateArgsAndFlags
+	cmd.RunE = c.run
+
+	return cmd
+}
+
+func (c *cmdUpdateDownload) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
+	// Quick checks.
+	exit, err := validate.Args(cmd, args, 1, 1)
+	if exit {
+		return err
+	}
+
+	return nil
+}
+
+func (c *cmdUpdateDownload) run(cmd *cobra.Command, args []string) error {
+	version := args[0]
+
+	err := c.ocClient.DownloadUpdate(cmd.Context(), api.UpdateDownloadPost{
+		Version:  version,
+		Channels: c.flagChannels,
+	})
+	if err != nil {
+		return fmt.Errorf("Failed to download update %q: %w", version, err)
 	}
 
 	return nil

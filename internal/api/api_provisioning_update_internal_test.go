@@ -453,3 +453,115 @@ func bodyContains(want string) func(t *testing.T, body string) {
 }
 
 const updateArchiveTestUUID = "3b9d0f85-67b4-480e-b369-fef25e9d8ccc"
+
+func Test_updateHandler_updatesDownloadPost(t *testing.T) {
+	t.Parallel()
+
+	downloadLeaderContext := func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+		leaderCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		return leaderCtx, cancel, true
+	}
+
+	tests := []struct {
+		name               string
+		body               string
+		leaderContext      func(ctx context.Context) (context.Context, context.CancelFunc, bool)
+		serviceDownloadErr error
+
+		wantVersions            []string
+		wantChannels            [][]string
+		wantStatusCode          int
+		wantLocation            string
+		wantResponseBodyContain string
+	}{
+		{
+			name:               "success",
+			body:               `{"version":"202610272234","channels":["legacy"]}`,
+			leaderContext:      downloadLeaderContext,
+			serviceDownloadErr: nil,
+
+			wantVersions:            []string{"202610272234"},
+			wantChannels:            [][]string{{"legacy"}},
+			wantStatusCode:          http.StatusCreated,
+			wantLocation:            "/1.0/provisioning/updates/" + updateArchiveTestUUID,
+			wantResponseBodyContain: `"type":"sync"`,
+		},
+		{
+			name:               "error - invalid body",
+			body:               `{`,
+			leaderContext:      downloadLeaderContext,
+			serviceDownloadErr: nil,
+
+			wantVersions:            nil,
+			wantChannels:            nil,
+			wantStatusCode:          http.StatusBadRequest,
+			wantLocation:            "",
+			wantResponseBodyContain: `"error_code":400`,
+		},
+		{
+			name:               "error - service.Download",
+			body:               `{"version":"202610272234"}`,
+			leaderContext:      downloadLeaderContext,
+			serviceDownloadErr: boom.Error,
+
+			wantVersions:            []string{"202610272234"},
+			wantChannels:            [][]string{nil},
+			wantStatusCode:          http.StatusInternalServerError,
+			wantLocation:            "",
+			wantResponseBodyContain: `"error_code":500`,
+		},
+		{
+			name: "error - not leader",
+			body: `{"version":"202610272234"}`,
+			leaderContext: func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+				return nil, nil, false
+			},
+			serviceDownloadErr: nil,
+
+			wantVersions:            nil,
+			wantChannels:            nil,
+			wantStatusCode:          http.StatusServiceUnavailable,
+			wantLocation:            "",
+			wantResponseBodyContain: "This member is not the cluster leader",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			service := &provisioningMock.UpdateServiceMock{
+				DownloadFunc: func(ctx context.Context, version string, channels []string) (uuid.UUID, error) {
+					return uuid.MustParse(updateArchiveTestUUID), tc.serviceDownloadErr
+				},
+			}
+
+			handler := &updateHandler{
+				service:       service,
+				leaderContext: tc.leaderContext,
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/:download", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+
+			// Run test
+			err := handler.updatesDownloadPost(req).Render(rec)
+
+			// Assert
+			require.NoError(t, err, "rendering the response must not fail")
+			var gotVersions []string
+			var gotChannels [][]string
+			for _, call := range service.DownloadCalls() {
+				gotVersions = append(gotVersions, call.Version)
+				gotChannels = append(gotChannels, call.Channels)
+			}
+
+			require.Equal(t, tc.wantVersions, gotVersions, "unexpected versions requested")
+			require.Equal(t, tc.wantChannels, gotChannels, "unexpected channels requested")
+			require.Equal(t, tc.wantStatusCode, rec.Code, "unexpected status code")
+			require.Equal(t, tc.wantLocation, rec.Header().Get("Location"), "unexpected location")
+			require.Contains(t, rec.Body.String(), tc.wantResponseBodyContain, "unexpected response body")
+		})
+	}
+}

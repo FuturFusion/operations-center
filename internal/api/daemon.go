@@ -2334,8 +2334,11 @@ func (d *Daemon) backgroundTasks(
 	warningSvc warning.WarningEmitter,
 ) []clusteringSvc.LeaderTask {
 	if config.IsBackgroundTasksDisabled() {
-		// The renewal requested by a user or a configuration change is work of the task, so the task runs without its periodic work.
-		return []clusteringSvc.LeaderTask{idleLeaderTask(componentTaskRenewACMECertificate)}
+		// The work requested by a user or a configuration change is work of these tasks, so the tasks run without their periodic work.
+		return []clusteringSvc.LeaderTask{
+			idleLeaderTask(componentTaskRenewACMECertificate),
+			idleLeaderTask(componentTaskRefreshUpdates),
+		}
 	}
 
 	// A new leader removes the downloads of a former leader, which are left pending, before it refreshes the updates.
