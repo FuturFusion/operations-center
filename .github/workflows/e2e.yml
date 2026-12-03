@@ -137,6 +137,10 @@ jobs:
           echo "setting zfs sync to disabled for better performance in CI environment"
           sudo zfs set sync=disabled default
 
+          # The Redfish proxy streams virtual media as a FUSE file with allow_other, so QEMU can read it.
+          echo "allowing allow_other for FUSE mounts"
+          grep -qx 'user_allow_other' /etc/fuse.conf || echo 'user_allow_other' | sudo tee -a /etc/fuse.conf
+
       - name: Install opentofu
         run: |
           curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o install-opentofu.sh
