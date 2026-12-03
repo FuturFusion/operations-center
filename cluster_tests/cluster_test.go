@@ -1,12 +1,15 @@
 package clustertests
 
 import (
+	"archive/tar"
 	"bytes"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"mime/multipart"
 	"net"
@@ -598,6 +601,56 @@ func TestCluster(t *testing.T) {
 			status, content := m.request(t, http.MethodGet, "/1.0/provisioning/updates/"+updateUUID+"/files/x86_64/update.raw", nil, "")
 			require.Equal(t, http.StatusOK, status, m.name)
 			require.Equal(t, "update\n", string(content), m.name)
+		}
+	})
+
+	t.Run("an update archive is exported through any member", func(t *testing.T) {
+		const updateUUID = "8e4f2a6c-1b3d-4f5e-9a7c-6d2b8e0f4a13"
+
+		fileTarget := c.members[2]
+		fileTarget.writeFile(t, "updates/"+updateUUID+"/x86_64/update.raw", "update\n")
+		fileTarget.writeFile(t, "updates/"+updateUUID+"/update.sjson", "manifest\n")
+		c.members[0].query(t, `INSERT INTO updates (uuid, origin, version, published_at, severity, upstream_channels, files, status, member_id) VALUES ('`+updateUUID+`', 'test', '3', CURRENT_TIMESTAMP, 'none', '[]', '[{"filename":"x86_64/update.raw","size":7}]', 'ready', (SELECT id FROM cluster_members WHERE name = '`+fileTarget.name+`'))`)
+
+		// The startup of a member prunes unknown files. It keeps the manifest.
+		fileTarget.stop()
+		fileTarget.start(t)
+		c.waitForOnline(t, fileTarget)
+		require.True(t, fileTarget.hasFile("updates/"+updateUUID+"/update.sjson"), "expect the manifest to survive the startup of its member")
+
+		for _, m := range c.members {
+			status, content := m.request(t, http.MethodGet, "/1.0/provisioning/updates/"+updateUUID+"/archive", nil, "")
+			require.Equal(t, http.StatusOK, status, m.name)
+
+			names := []string{}
+			tr := tar.NewReader(bytes.NewReader(content))
+			for {
+				header, err := tr.Next()
+				if errors.Is(err, io.EOF) {
+					break
+				}
+
+				require.NoError(t, err, m.name)
+				names = append(names, header.Name)
+			}
+
+			require.Equal(t, []string{"update.sjson", "x86_64/", "x86_64/update.raw"}, names, m.name)
+		}
+
+		// The archive is not available while its file target is down.
+		fileTarget.kill()
+
+		// Restart the file target even if the test fails, since the following tests need all members.
+		t.Cleanup(func() {
+			fileTarget.start(t)
+			c.waitForOnline(t, fileTarget)
+		})
+
+		for _, m := range c.others(fileTarget) {
+			c.waitFor(t, m.name+" to report the archive as unavailable", func() bool {
+				resp, err := m.tryAPI(http.MethodGet, "/1.0/provisioning/updates/"+updateUUID+"/archive", nil)
+				return err == nil && resp.Code == http.StatusServiceUnavailable && strings.Contains(resp.Error, strconv.Quote(fileTarget.name))
+			})
 		}
 	})
 
