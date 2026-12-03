@@ -17,6 +17,8 @@ import (
 )
 
 func TestDeleteUnknownFiles(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 
 	old := time.Now().Add(-2 * time.Minute)
@@ -29,8 +31,14 @@ func TestDeleteUnknownFiles(t *testing.T) {
 		err = os.WriteFile(filename, []byte(name), 0o600)
 		require.NoError(t, err)
 
+		// A file written right now is dated after the process start.
+		mtime := time.Now()
 		if filepath.Dir(name) != "fresh" {
-			err = os.Chtimes(filename, old, old)
+			mtime = old
+		}
+
+		for p := filename; p != dir; p = filepath.Dir(p) {
+			err = os.Chtimes(p, mtime, mtime)
 			require.NoError(t, err)
 		}
 	}
@@ -43,6 +51,27 @@ func TestDeleteUnknownFiles(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(dir, "b"))
 	require.FileExists(t, filepath.Join(dir, "fresh", "unknown"))
 	require.DirExists(t, dir)
+}
+
+func TestDeleteUnknownFiles_freshEmptyDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	fresh := filepath.Join(dir, "fresh", "empty")
+	err := os.MkdirAll(fresh, 0o700)
+	require.NoError(t, err)
+
+	now := time.Now()
+	for p := fresh; p != dir; p = filepath.Dir(p) {
+		err = os.Chtimes(p, now, now)
+		require.NoError(t, err)
+	}
+
+	err = memberfiles.DeleteUnknownFiles(fsroot.Open(t, dir), nil)
+	require.NoError(t, err)
+
+	require.DirExists(t, fresh, "a writer might create its files in the new directory right now")
 }
 
 func TestDeleteUnknownFiles_missingDir(t *testing.T) {
