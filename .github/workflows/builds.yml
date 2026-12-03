@@ -157,7 +157,16 @@ jobs:
 
       - name: Run link checker
         if: env.NETWORK_FAILURE != 'true'
-        run: make doc-linkcheck-incremental
+        # No retry. Some hosts block clients that connect too often.
+        # Only a finished link check writes all failed links to output.json.
+        run: |
+          make doc-linkcheck-incremental 2>&1 | tee "${RUNNER_TEMP}/linkcheck.log" && exit 0
+          if ! grep -q "build finished with problems" "${RUNNER_TEMP}/linkcheck.log"; then
+            echo "::error::The link check did not finish."
+            exit 1
+          fi
+
+          python3 -I .github/scripts/doc-linkcheck-report.py doc/html/output.json
 
       - name: Build docs (Sphinx)
         if: env.NETWORK_FAILURE != 'true'
