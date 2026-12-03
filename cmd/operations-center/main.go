@@ -17,6 +17,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cli/cmds"
 	"github.com/FuturFusion/operations-center/internal/client"
 	config "github.com/FuturFusion/operations-center/internal/config/cli"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/version"
@@ -30,25 +31,33 @@ func main() {
 	}
 }
 
-// formatError returns the error message reported to the user. A hint of the
-// server, which tells the user how to resolve the error, is reported on its own
-// line. For an error caused by the server itself, the ID of the request is
-// reported as well, it allows to find the corresponding records in the log of
-// the server.
+// formatError returns the error message reported to the user. A hint, which
+// tells the user how to resolve the error, is reported on its own line. The
+// hint comes from the server or from a domain error of the client. For an error
+// caused by the server itself, the ID of the request is reported as well, it
+// allows to find the corresponding records in the log of the server.
 func formatError(err error) string {
 	message := "Error: " + err.Error()
 
+	var hint string
+
 	var serverErr *client.ServerError
-	if !errors.As(err, &serverErr) {
-		return message
+	var domainErr *domain.Error
+
+	switch {
+	case errors.As(err, &serverErr):
+		if serverErr.StatusCode >= http.StatusInternalServerError && serverErr.RequestID != "" {
+			message += fmt.Sprintf(" (request ID %s)", serverErr.RequestID)
+		}
+
+		hint = serverErr.Hint
+
+	case errors.As(err, &domainErr):
+		hint = domainErr.Hint()
 	}
 
-	if serverErr.StatusCode >= http.StatusInternalServerError && serverErr.RequestID != "" {
-		message += fmt.Sprintf(" (request ID %s)", serverErr.RequestID)
-	}
-
-	if serverErr.Hint != "" {
-		message += "\nHint: " + serverErr.Hint
+	if hint != "" {
+		message += "\nHint: " + hint
 	}
 
 	return message

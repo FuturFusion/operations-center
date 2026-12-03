@@ -221,6 +221,8 @@ func TestErrorResponseFromError(t *testing.T) {
 		wantCode    int
 		wantMessage string
 		wantReason  api.ErrorReason
+		wantHint    string
+		wantDetails map[string]string
 	}{
 		{
 			name: "BadRequest",
@@ -229,6 +231,33 @@ func TestErrorResponseFromError(t *testing.T) {
 			wantCode:    http.StatusBadRequest,
 			wantMessage: "Invalid request body: unexpected EOF",
 			wantReason:  api.ErrorReasonInvalidArgument,
+			wantHint:    "",
+			wantDetails: nil,
+		},
+		{
+			name: "BadRequest with domain error",
+			resp: response.BadRequest(fmt.Errorf("Failed to decode token seed: %w",
+				domain.NewErrorf(domain.ErrInvalidArgument, "", `Field "incus" is not accepted`).
+					WithHintf("Configure Incus with the application configuration of a cluster.").
+					WithDetail("field", "incus"))),
+
+			wantCode:    http.StatusBadRequest,
+			wantMessage: `Field "incus" is not accepted`,
+			wantReason:  api.ErrorReasonInvalidArgument,
+			wantHint:    "Configure Incus with the application configuration of a cluster.",
+			wantDetails: map[string]string{"field": "incus"},
+		},
+		{
+			name: "InternalError with domain error",
+			resp: response.InternalError(domain.NewErrorf(domain.ErrInvalidArgument, "", "Secret message").
+				WithHintf("Secret hint.").
+				WithDetail("secret", "value")),
+
+			wantCode:    http.StatusInternalServerError,
+			wantMessage: response.InternalErrorMessage,
+			wantReason:  api.ErrorReasonInternal,
+			wantHint:    "",
+			wantDetails: nil,
 		},
 		{
 			name: "UnsupportedMediaType",
@@ -237,6 +266,8 @@ func TestErrorResponseFromError(t *testing.T) {
 			wantCode:    http.StatusUnsupportedMediaType,
 			wantMessage: `Unsupported Content-Type "text/plain"`,
 			wantReason:  api.ErrorReasonInvalidArgument,
+			wantHint:    "",
+			wantDetails: nil,
 		},
 	}
 
@@ -258,7 +289,10 @@ func TestErrorResponseFromError(t *testing.T) {
 			require.Equal(t, tc.wantCode, tc.resp.Code())
 			require.Equal(t, tc.wantMessage, tc.resp.String(), "the status text is not repeated in the message")
 			require.Equal(t, tc.wantCode, recorder.Code, "the rendered status code matches the response code")
-			require.Equal(t, tc.wantReason, errorMetadata(t, body.Metadata).Reason)
+			metadata := errorMetadata(t, body.Metadata)
+			require.Equal(t, tc.wantReason, metadata.Reason)
+			require.Equal(t, tc.wantHint, metadata.Hint, "the hint of a domain error is reported, unless the error is internal")
+			require.Equal(t, tc.wantDetails, metadata.Details, "the details of a domain error are reported, unless the error is internal")
 		})
 	}
 }

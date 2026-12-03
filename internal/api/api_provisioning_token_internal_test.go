@@ -97,7 +97,7 @@ func Test_tokenHandler_tokenSeedsPost(t *testing.T) {
 }`,
 
 			wantStatus:              http.StatusBadRequest,
-			wantResponseBodyContain: `unknown field \"incus\"`,
+			wantResponseBodyContain: `"error":"Field \"incus\" is not accepted","metadata":{"reason":"invalid_argument","hint":"The incus seed is managed by Operations Center.`,
 		},
 		{
 			name: "error - update seed is managed by operations center",
@@ -111,7 +111,7 @@ func Test_tokenHandler_tokenSeedsPost(t *testing.T) {
 }`,
 
 			wantStatus:              http.StatusBadRequest,
-			wantResponseBodyContain: `unknown field \"update\"`,
+			wantResponseBodyContain: `"error":"Field \"update\" is not accepted","metadata":{"reason":"invalid_argument","hint":"The update seed is managed by Operations Center.`,
 		},
 	}
 
@@ -287,7 +287,7 @@ func Test_tokenHandler_tokenSeedPut(t *testing.T) {
 }`,
 
 			wantStatus:              http.StatusBadRequest,
-			wantResponseBodyContain: `unknown field \"incus\"`,
+			wantResponseBodyContain: `"error":"Field \"incus\" is not accepted","metadata":{"reason":"invalid_argument","hint":"The incus seed is managed by Operations Center.`,
 		},
 		{
 			name: "error - update seed is managed by operations center",
@@ -300,7 +300,7 @@ func Test_tokenHandler_tokenSeedPut(t *testing.T) {
 }`,
 
 			wantStatus:              http.StatusBadRequest,
-			wantResponseBodyContain: `unknown field \"update\"`,
+			wantResponseBodyContain: `"error":"Field \"update\" is not accepted","metadata":{"reason":"invalid_argument","hint":"The update seed is managed by Operations Center.`,
 		},
 	}
 

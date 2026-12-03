@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/client"
+	"github.com/FuturFusion/operations-center/internal/domain"
 )
 
 func TestMain0Version(t *testing.T) {
@@ -53,6 +54,12 @@ func TestFormatError(t *testing.T) {
 			err:  fmt.Errorf("Failed to delete server: %w", &client.ServerError{StatusCode: http.StatusInternalServerError, Message: "boom!", RequestID: "request-id"}),
 
 			want: "Error: Failed to delete server: boom! (request ID request-id)",
+		},
+		{
+			name: "domain error with a hint",
+			err:  domain.NewErrorf(domain.ErrInvalidArgument, "", `Field "incus" is not accepted`).WithHintf("Configure Incus with the application configuration of a cluster."),
+
+			want: "Error: Field \"incus\" is not accepted\nHint: Configure Incus with the application configuration of a cluster.",
 		},
 	}
 

@@ -7,9 +7,24 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
+
+var (
+	hintIncus  = api.TokenSeedManagedSeedHints()["incus"]
+	hintUpdate = api.TokenSeedManagedSeedHints()["update"]
+)
+
+func notAcceptedError(wantMessage string, wantHint string) require.ErrorAssertionFunc {
+	return func(tt require.TestingT, err error, a ...any) {
+		require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+		require.Equal(tt, wantMessage, domain.UserMessage(err), a...)
+		errassert.HintIs(wantHint)(tt, err, a...)
+	}
+}
 
 func TestJSON(t *testing.T) {
 	t.Parallel()
@@ -61,7 +76,7 @@ func TestJSON(t *testing.T) {
   }
 }`,
 
-			assertErr:      require.Error,
+			assertErr:      notAcceptedError(`Field "incus" is not accepted`, hintIncus),
 			wantErrContain: `unknown field "incus"`,
 		},
 		{
@@ -74,7 +89,7 @@ func TestJSON(t *testing.T) {
   }
 }`,
 
-			assertErr:      require.Error,
+			assertErr:      notAcceptedError(`Field "update" is not accepted`, hintUpdate),
 			wantErrContain: `unknown field "update"`,
 		},
 		{
@@ -118,7 +133,7 @@ func TestJSON(t *testing.T) {
 
 			var tokenImagePost api.TokenImagePost
 
-			err := decodestrict.JSON(strings.NewReader(tc.body), &tokenImagePost)
+			err := decodestrict.JSON(strings.NewReader(tc.body), &tokenImagePost, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 
 			tc.assertErr(t, err)
 			if tc.wantErrContain != "" {
@@ -171,8 +186,8 @@ incus:
   version: "1"
 `,
 
-			assertErr:      require.Error,
-			wantErrContain: "field incus not found in type",
+			assertErr:      notAcceptedError(`Field "incus" is not accepted`, hintIncus),
+			wantErrContain: "field incus not found in type api.TokenSeedConfigs",
 		},
 		{
 			name: "error - update seed is not accepted",
@@ -181,8 +196,32 @@ update:
   version: "1"
 `,
 
-			assertErr:      require.Error,
-			wantErrContain: "field update not found in type",
+			assertErr:      notAcceptedError(`Field "update" is not accepted`, hintUpdate),
+			wantErrContain: "field update not found in type api.TokenSeedConfigs",
+		},
+		{
+			name: "error - incus and update seeds are not accepted",
+			body: `---
+incus:
+  version: "1"
+update:
+  version: "1"
+`,
+
+			assertErr:      notAcceptedError(`Fields "incus", "update" are not accepted`, hintIncus+" "+hintUpdate),
+			wantErrContain: "field update not found in type api.TokenSeedConfigs",
+		},
+		{
+			name: "error - update and incus seeds are not accepted",
+			body: `---
+update:
+  version: "1"
+incus:
+  version: "1"
+`,
+
+			assertErr:      notAcceptedError(`Fields "update", "incus" are not accepted`, hintUpdate+" "+hintIncus),
+			wantErrContain: "field incus not found in type api.TokenSeedConfigs",
 		},
 		{
 			name: "success - empty document",
@@ -219,7 +258,7 @@ unknown: value
 
 			var seeds api.TokenSeedConfigs
 
-			err := decodestrict.YAML([]byte(tc.body), &seeds)
+			err := decodestrict.YAML([]byte(tc.body), &seeds, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 
 			tc.assertErr(t, err)
 			if tc.wantErrContain != "" {
@@ -284,8 +323,8 @@ seeds:
     version: "1"
 `,
 
-			assertErr:      require.Error,
-			wantErrContain: "field incus not found in type",
+			assertErr:      notAcceptedError(`Field "incus" is not accepted`, hintIncus),
+			wantErrContain: "field incus not found in type api.TokenSeedConfigs",
 		},
 		{
 			name: "error - update seed is not accepted",
@@ -297,8 +336,8 @@ seeds:
     version: "1"
 `,
 
-			assertErr:      require.Error,
-			wantErrContain: "field update not found in type",
+			assertErr:      notAcceptedError(`Field "update" is not accepted`, hintUpdate),
+			wantErrContain: "field update not found in type api.TokenSeedConfigs",
 		},
 	}
 
@@ -308,7 +347,7 @@ seeds:
 
 			var tokenSeedPut api.TokenSeedPut
 
-			err := decodestrict.YAML([]byte(tc.body), &tokenSeedPut)
+			err := decodestrict.YAML([]byte(tc.body), &tokenSeedPut, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 
 			tc.assertErr(t, err)
 			if tc.wantErrContain != "" {

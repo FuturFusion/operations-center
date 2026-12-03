@@ -399,7 +399,7 @@ func (t *tokenHandler) tokenImagePost(r *http.Request) response.Response {
 	}
 
 	var tokenImagePost api.TokenImagePost
-	err = decodestrict.JSON(r.Body, &tokenImagePost)
+	err = decodestrict.JSON(r.Body, &tokenImagePost, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 	if err != nil {
 		return response.BadRequest(fmt.Errorf("Failed to decode image request: %w", err))
 	}
@@ -573,7 +573,7 @@ func (t *tokenHandler) tokenSeedsPost(r *http.Request) response.Response {
 	}
 
 	var tokenSeedsPost api.TokenSeedPost
-	err = decodestrict.JSON(r.Body, &tokenSeedsPost)
+	err = decodestrict.JSON(r.Body, &tokenSeedsPost, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 	if err != nil {
 		return response.BadRequest(fmt.Errorf("Failed to decode token seed: %w", err))
 	}
@@ -1139,7 +1139,7 @@ func (t *tokenHandler) tokenSeedPut(r *http.Request) response.Response {
 
 	var tokenSeed api.TokenSeedPut
 
-	err = decodestrict.JSON(r.Body, &tokenSeed)
+	err = decodestrict.JSON(r.Body, &tokenSeed, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 	if err != nil {
 		return response.BadRequest(fmt.Errorf("Failed to decode token seed: %w", err))
 	}
@@ -1247,7 +1247,7 @@ func (t *tokenHandler) tokenSeedPost(r *http.Request) response.Response {
 
 	var tokenSeed api.TokenSeed
 
-	err = decodestrict.JSON(r.Body, &tokenSeed)
+	err = decodestrict.JSON(r.Body, &tokenSeed, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 	if err != nil {
 		return response.BadRequest(fmt.Errorf("Failed to decode token seed: %w", err))
 	}
