@@ -132,6 +132,20 @@ func (_d UpdateServiceWithMetrics) GetAllWithFilter(ctx context.Context, filter 
 	return _d.base.GetAllWithFilter(ctx, filter)
 }
 
+// GetArchive implements provisioning.UpdateService.
+func (_d UpdateServiceWithMetrics) GetArchive(ctx context.Context, id uuid.UUID) (readCloser io.ReadCloser, size int, err error) {
+	if !metricsComponentUpdateService.Enabled() {
+		return _d.base.GetArchive(ctx, id)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateService, "GetArchive", _since, err)
+	}()
+
+	return _d.base.GetArchive(ctx, id)
+}
+
 // GetByUUID implements provisioning.UpdateService.
 func (_d UpdateServiceWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID) (update *provisioning.Update, err error) {
 	if !metricsComponentUpdateService.Enabled() {

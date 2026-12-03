@@ -9,6 +9,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -246,6 +248,415 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 			tc.assertErr(t, err)
 			require.Equal(t, tc.wantID, id)
 		})
+	}
+}
+
+func TestUpdateService_GetArchive(t *testing.T) {
+	t.Parallel()
+
+	updateID := uuidgen.FromPattern(t, "1")
+
+	readyUpdate := provisioning.Update{
+		UUID:        updateID,
+		URL:         "/1",
+		Status:      api.UpdateStatusReady,
+		PublishedAt: time.Date(2026, 10, 27, 22, 34, 0, 0, time.UTC),
+		Files: provisioning.UpdateFiles{
+			{
+				Filename: "x86_64/IncusOS.efi.gz",
+			},
+			{
+				Filename: "x86_64/debug/debug.raw.gz",
+			},
+		},
+	}
+
+	type fileContent struct {
+		r    io.Reader
+		size int
+	}
+
+	tests := []struct {
+		name          string
+		repoGetByUUID *provisioning.Update
+		repoGetErr    error
+		filesExist    []queue.Item[bool]
+		filesGet      []queue.Item[fileContent]
+
+		assertErr        require.ErrorAssertionFunc
+		wantSize         int
+		assertArchiveErr require.ErrorAssertionFunc
+		wantArchiveLen   int
+		wantEntries      []string
+		wantContents     map[string]string
+		wantOpenedFiles  int
+	}{
+		{
+			name:          "success",
+			repoGetByUUID: &readyUpdate,
+			repoGetErr:    nil,
+			filesExist: []queue.Item[bool]{
+				{Value: true},
+				{Value: true},
+				{Value: true},
+			},
+			filesGet: []queue.Item[fileContent]{
+				{Value: fileContent{r: bytes.NewBufferString(`manifest`), size: 8}},
+				{Value: fileContent{r: bytes.NewBufferString(`efi`), size: 3}},
+				{Value: fileContent{r: bytes.NewBufferString(`debug`), size: 5}},
+			},
+
+			assertErr:        require.NoError,
+			wantSize:         5120,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   5120,
+			wantEntries: []string{
+				"update.sjson",
+				"x86_64/",
+				"x86_64/IncusOS.efi.gz",
+				"x86_64/debug/",
+				"x86_64/debug/debug.raw.gz",
+			},
+			wantContents: map[string]string{
+				"update.sjson":              "manifest",
+				"x86_64/IncusOS.efi.gz":     "efi",
+				"x86_64/debug/debug.raw.gz": "debug",
+			},
+			wantOpenedFiles: 3,
+		},
+		{
+			name: "success - long file name",
+			repoGetByUUID: &provisioning.Update{
+				UUID:        updateID,
+				Status:      api.UpdateStatusReady,
+				PublishedAt: time.Date(2026, 10, 27, 22, 34, 0, 0, time.UTC),
+				Files: provisioning.UpdateFiles{
+					{
+						Filename: longArchiveFilename,
+					},
+				},
+			},
+			repoGetErr: nil,
+			filesExist: []queue.Item[bool]{
+				{Value: true},
+				{Value: true},
+			},
+			filesGet: []queue.Item[fileContent]{
+				{Value: fileContent{r: bytes.NewBufferString(`manifest`), size: 8}},
+				{Value: fileContent{r: bytes.NewBufferString(`long`), size: 4}},
+			},
+
+			assertErr:        require.NoError,
+			wantSize:         4608,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   4608,
+			wantEntries: []string{
+				"update.sjson",
+				"x86_64/",
+				longArchiveFilename,
+			},
+			wantContents: map[string]string{
+				"update.sjson":      "manifest",
+				longArchiveFilename: "long",
+			},
+			wantOpenedFiles: 2,
+		},
+		{
+			name:          "error - repo.GetByUUID",
+			repoGetByUUID: nil,
+			repoGetErr:    boom.Error,
+			filesExist:    nil,
+			filesGet:      nil,
+
+			assertErr:        boom.ErrorIs,
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  0,
+		},
+		{
+			name: "error - update not ready",
+			repoGetByUUID: &provisioning.Update{
+				UUID:   updateID,
+				Status: api.UpdateStatusPending,
+			},
+			repoGetErr: nil,
+			filesExist: nil,
+			filesGet:   nil,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				errassert.DomainError(domain.ErrOperationNotPermitted, "")(tt, err, a...)
+				errassert.HintIs("Wait for the download of the update to complete.")(tt, err, a...)
+			},
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  0,
+		},
+		{
+			name:          "error - filesRepo.Exists",
+			repoGetByUUID: &readyUpdate,
+			repoGetErr:    nil,
+			filesExist: []queue.Item[bool]{
+				{Err: boom.Error},
+			},
+			filesGet: nil,
+
+			assertErr:        boom.ErrorIs,
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  0,
+		},
+		{
+			name:          "error - manifest missing",
+			repoGetByUUID: &readyUpdate,
+			repoGetErr:    nil,
+			filesExist: []queue.Item[bool]{
+				{Value: false},
+			},
+			filesGet: nil,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				errassert.DomainError(domain.ErrNotFound, "")(tt, err, a...)
+				errassert.UserMessageContains("has no signed manifest")(tt, err, a...)
+				errassert.HintIs("A refresh fetches the manifest as long as the update source still provides it. Otherwise, export the update from another Operations Center that has the manifest.")(tt, err, a...)
+			},
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  0,
+		},
+		{
+			name: "error - manifest missing, update without source URL",
+			repoGetByUUID: &provisioning.Update{
+				UUID:   updateID,
+				Status: api.UpdateStatusReady,
+			},
+			repoGetErr: nil,
+			filesExist: []queue.Item[bool]{
+				{Value: false},
+			},
+			filesGet: nil,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				errassert.DomainError(domain.ErrNotFound, "")(tt, err, a...)
+				errassert.UserMessageContains("has no signed manifest")(tt, err, a...)
+				errassert.HintIs("Import the update again from an archive that contains its signed manifest.")(tt, err, a...)
+			},
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  0,
+		},
+		{
+			name:          "error - update file missing",
+			repoGetByUUID: &readyUpdate,
+			repoGetErr:    nil,
+			filesExist: []queue.Item[bool]{
+				{Value: true},
+				{Value: false},
+			},
+			filesGet: nil,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				errassert.DomainError(domain.ErrNotFound, "")(tt, err, a...)
+				errassert.UserMessageContains(`File "x86_64/IncusOS.efi.gz"`)(tt, err, a...)
+				errassert.HintIs("Refresh the updates to download the missing files.")(tt, err, a...)
+			},
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  0,
+		},
+		{
+			name:          "error - filesRepo.Get",
+			repoGetByUUID: &readyUpdate,
+			repoGetErr:    nil,
+			filesExist: []queue.Item[bool]{
+				{Value: true},
+				{Value: true},
+				{Value: true},
+			},
+			filesGet: []queue.Item[fileContent]{
+				{Value: fileContent{r: bytes.NewBufferString(`manifest`), size: 8}},
+				{Err: boom.Error},
+			},
+
+			assertErr:        boom.ErrorIs,
+			wantSize:         0,
+			assertArchiveErr: require.NoError,
+			wantArchiveLen:   0,
+			wantEntries:      nil,
+			wantContents:     nil,
+			wantOpenedFiles:  1,
+		},
+		{
+			name:          "error - read file while writing the archive",
+			repoGetByUUID: &readyUpdate,
+			repoGetErr:    nil,
+			filesExist: []queue.Item[bool]{
+				{Value: true},
+				{Value: true},
+				{Value: true},
+			},
+			filesGet: []queue.Item[fileContent]{
+				{Value: fileContent{r: iotest.ErrReader(boom.Error), size: 8}},
+				{Value: fileContent{r: bytes.NewBufferString(`efi`), size: 3}},
+				{Value: fileContent{r: bytes.NewBufferString(`debug`), size: 5}},
+			},
+
+			assertErr:        require.NoError,
+			wantSize:         5120,
+			assertArchiveErr: boom.ErrorIs,
+			wantArchiveLen:   512,
+			wantEntries: []string{
+				"update.sjson",
+			},
+			wantContents:    map[string]string{},
+			wantOpenedFiles: 3,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var openedFiles []*closeCountingReader
+
+			repo := &repoMock.UpdateRepoMock{
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Update, error) {
+					return tc.repoGetByUUID, tc.repoGetErr
+				},
+			}
+
+			repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+				ExistsFunc: func(ctx context.Context, update provisioning.Update, filename string) (bool, error) {
+					return queue.Pop(t, &tc.filesExist)
+				},
+				GetFunc: func(ctx context.Context, update provisioning.Update, filename string) (io.ReadCloser, int, error) {
+					value, err := queue.Pop(t, &tc.filesGet)
+					if err != nil {
+						return nil, 0, err
+					}
+
+					file := &closeCountingReader{Reader: value.r}
+					openedFiles = append(openedFiles, file)
+
+					return file, value.size, nil
+				},
+			}
+
+			updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, nil, nil)
+			t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+			// Run test
+			rc, size, err := updateSvc.GetArchive(t.Context(), updateID)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantSize, size, "unexpected archive size")
+
+			archive, readErr := readAll(rc)
+			gotEntries, gotContents, archiveErr := readArchive(archive)
+			tc.assertArchiveErr(t, errors.Join(readErr, archiveErr))
+			require.Len(t, archive, tc.wantArchiveLen, "unexpected number of archive bytes")
+			require.Equal(t, tc.wantEntries, gotEntries, "unexpected archive entries")
+			require.Equal(t, tc.wantContents, gotContents, "unexpected archive content")
+			require.Empty(t, tc.filesExist, "expect all existence checks to be consumed")
+			require.Empty(t, tc.filesGet, "expect all file reads to be consumed")
+			require.Len(t, openedFiles, tc.wantOpenedFiles, "unexpected number of opened files")
+
+			// The writer closes the files after the pipe is closed.
+			require.Eventually(t, func() bool {
+				for _, file := range openedFiles {
+					if file.closed.Load() == 0 {
+						return false
+					}
+				}
+
+				return true
+			}, time.Second, 10*time.Millisecond, "expect all opened files to be closed")
+
+			for _, file := range openedFiles {
+				require.Equal(t, int32(1), file.closed.Load(), "expect each opened file to be closed exactly once")
+			}
+		})
+	}
+}
+
+// closeCountingReader counts the calls of Close.
+type closeCountingReader struct {
+	io.Reader
+
+	closed atomic.Int32
+}
+
+func (r *closeCountingReader) Close() error {
+	r.closed.Add(1)
+	return nil
+}
+
+// longArchiveFilename needs an extended tar header, because it is longer
+// than 100 characters.
+var longArchiveFilename = "x86_64/" + strings.Repeat("a", 150) + ".raw.gz"
+
+// readAll returns the data read before an error. It accepts a nil reader.
+func readAll(rc io.ReadCloser) ([]byte, error) {
+	if rc == nil {
+		return nil, nil
+	}
+
+	defer rc.Close()
+
+	return io.ReadAll(rc)
+}
+
+// readArchive returns the entry names and the content of the regular files.
+func readArchive(archive []byte) ([]string, map[string]string, error) {
+	if archive == nil {
+		return nil, nil, nil
+	}
+
+	var entries []string
+	contents := map[string]string{}
+
+	tr := tar.NewReader(bytes.NewReader(archive))
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return entries, contents, nil
+		}
+
+		if err != nil {
+			return entries, contents, err
+		}
+
+		entries = append(entries, hdr.Name)
+
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
+
+		body, err := io.ReadAll(tr)
+		if err != nil {
+			return entries, contents, err
+		}
+
+		contents[hdr.Name] = string(body)
 	}
 }
 
