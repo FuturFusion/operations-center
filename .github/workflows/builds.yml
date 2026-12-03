@@ -118,7 +118,7 @@ jobs:
 
           # shellcheck disable=SC2086
           if [ -n "${range}" ] && files="$(git diff --name-only ${range})"; then
-            if ! echo "${files}" | grep -qE '^(doc/|Makefile$|\.github/workflows/builds\.yml$|\.github/scripts/)|\.md$'; then
+            if ! echo "${files}" | grep -qE '^(doc/|Makefile$|\.wokeignore$|\.github/workflows/builds\.yml$|\.github/scripts/)|\.md$'; then
               changed=false
             fi
           fi
@@ -154,7 +154,8 @@ jobs:
         if: env.NETWORK_FAILURE != 'true'
         run: |
           (cd "${RUNNER_TEMP}" && sha256sum --check --ignore-missing "woke-${WOKE_VERSION}-checksums.txt" && tar xzf "woke-${WOKE_VERSION}-linux-amd64.tar.gz")
-          "${RUNNER_TEMP}/woke-${WOKE_VERSION}-linux-amd64/woke" --output github-actions --exit-1-on-failure=true -c "${RUNNER_TEMP}/inclusive-naming.yml" -- *.md **/*.md
+          # Only tracked files. The documentation build environment contains many other Markdown files.
+          git ls-files -z '*.md' | xargs -0 "${RUNNER_TEMP}/woke-${WOKE_VERSION}-linux-amd64/woke" --output github-actions --exit-1-on-failure=true -c "${RUNNER_TEMP}/inclusive-naming.yml" --
 
       - name: Run link checker
         if: env.NETWORK_FAILURE != 'true'

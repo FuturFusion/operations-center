@@ -1,0 +1,4 @@
+# Files with terms from external sources that this project can not change:
+# the kernel option "blacklist_modules" and a URL with the branch "master".
+doc/reference/cluster.md
+doc/reference/settings.md
