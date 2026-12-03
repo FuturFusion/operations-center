@@ -21,6 +21,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/environment"
+	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/internal/util/render"
 	"github.com/FuturFusion/operations-center/internal/util/sort"
@@ -389,7 +390,7 @@ func (c *cmdServerEdit) run(cmd *cobra.Command, args []string) error {
 		}
 
 		newdata := api.ServerPut{}
-		err = yaml.Unmarshal(contents, &newdata)
+		err = decodestrict.YAML(contents, &newdata)
 		if err != nil {
 			return err
 		}
@@ -423,7 +424,7 @@ func (c *cmdServerEdit) run(cmd *cobra.Command, args []string) error {
 
 	for {
 		newdata := api.ServerPut{}
-		err = yaml.Unmarshal(content, &newdata)
+		err = decodestrict.YAML(content, &newdata)
 		if err == nil {
 			err = c.ocClient.UpdateServer(cmd.Context(), name, newdata)
 		}

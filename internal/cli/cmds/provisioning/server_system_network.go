@@ -16,6 +16,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/environment"
+	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -120,7 +121,7 @@ func (c *cmdServerSystemNetworkEdit) run(cmd *cobra.Command, args []string) erro
 		}
 
 		newdata := api.ServerSystemNetwork{}
-		err = yaml.Unmarshal(contents, &newdata)
+		err = decodestrict.YAML(contents, &newdata)
 		if err != nil {
 			return err
 		}
@@ -154,7 +155,7 @@ func (c *cmdServerSystemNetworkEdit) run(cmd *cobra.Command, args []string) erro
 
 	for {
 		newdata := incusosapi.SystemNetworkConfig{}
-		err = yaml.Unmarshal(content, &newdata)
+		err = decodestrict.YAML(content, &newdata)
 		if err == nil {
 			err = c.ocClient.UpdateServerSystemNetwork(cmd.Context(), name, api.ServerSystemNetwork{
 				Config: &newdata,

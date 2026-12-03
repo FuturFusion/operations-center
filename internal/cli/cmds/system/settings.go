@@ -17,6 +17,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment"
+	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/shared/api/system"
 )
@@ -159,7 +160,7 @@ func (c *cmdSettingsEdit) run(cmd *cobra.Command, args []string) error {
 		}
 
 		newdata := system.SettingsPut{}
-		err = yaml.Unmarshal(contents, &newdata)
+		err = decodestrict.YAML(contents, &newdata)
 		if err != nil {
 			return err
 		}
@@ -193,7 +194,7 @@ func (c *cmdSettingsEdit) run(cmd *cobra.Command, args []string) error {
 
 	for {
 		newdata := system.SettingsPut{}
-		err = yaml.Unmarshal(content, &newdata)
+		err = decodestrict.YAML(content, &newdata)
 		if err == nil {
 			err = c.ocClient.UpdateSystemSettingsConfig(cmd.Context(), newdata, etag)
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/environment"
+	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -110,7 +111,7 @@ func (c *cmdServerSystemStorageEdit) run(cmd *cobra.Command, args []string) erro
 		}
 
 		newdata := api.ServerSystemStorage{}
-		err = yaml.Unmarshal(contents, &newdata)
+		err = decodestrict.YAML(contents, &newdata)
 		if err != nil {
 			return err
 		}
@@ -144,7 +145,7 @@ func (c *cmdServerSystemStorageEdit) run(cmd *cobra.Command, args []string) erro
 
 	for {
 		newdata := incusosapi.SystemStorageConfig{}
-		err = yaml.Unmarshal(content, &newdata)
+		err = decodestrict.YAML(content, &newdata)
 		if err == nil {
 			err = c.ocClient.UpdateServerSystemStorage(cmd.Context(), name, api.ServerSystemStorage{
 				Config: newdata,
