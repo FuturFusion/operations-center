@@ -1,11 +1,9 @@
 package image
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"time"
@@ -19,7 +17,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/util/archive"
-	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/internal/util/file"
 	"github.com/FuturFusion/operations-center/internal/util/iox"
@@ -446,73 +443,27 @@ func (c *cmdIncusImageEdit) run(cmd *cobra.Command, args []string) error {
 
 	// If stdin isn't a terminal, read text from it.
 	if !termios.IsTerminal(environment.GetStdinFd()) {
-		contents, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return err
-		}
-
-		newdata := api.IncusImagePut{}
-		err = decodestrict.YAML(contents, &newdata)
-		if err != nil {
-			return err
-		}
-
-		err = c.ocClient.UpdateIncusImage(cmd.Context(), name, newdata)
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return editor.FromReader(
+			os.Stdin,
+			func(newdata api.IncusImagePut) error {
+				return c.ocClient.UpdateIncusImage(cmd.Context(), name, newdata)
+			},
+		)
 	}
 
-	serverConfig, err := c.ocClient.GetIncusImage(cmd.Context(), name)
+	incusImage, err := c.ocClient.GetIncusImage(cmd.Context(), name)
 	if err != nil {
 		return err
 	}
 
-	b := &bytes.Buffer{}
-	encoder := yaml.NewEncoder(b)
-	encoder.SetIndent(2)
-	err = encoder.Encode(serverConfig.IncusImagePut)
-	if err != nil {
-		return err
-	}
-
-	// Spawn the editor
-	content, err := editor.Spawn("", append([]byte(c.helpTemplate()+"\n\n"), b.Bytes()...))
-	if err != nil {
-		return err
-	}
-
-	for {
-		newdata := api.IncusImagePut{}
-		err = decodestrict.YAML(content, &newdata)
-		if err == nil {
-			err = c.ocClient.UpdateIncusImage(cmd.Context(), name, newdata)
-		}
-
-		// Respawn the editor
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Config parsing error: %s\n", err)
-			fmt.Println("Press enter to open the editor again or ctrl+c to abort change")
-
-			_, err := os.Stdin.Read(make([]byte, 1))
-			if err != nil {
-				return err
-			}
-
-			content, err = editor.Spawn("", content)
-			if err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		break
-	}
-
-	return nil
+	return editor.Edit(
+		c.helpTemplate(),
+		incusImage.IncusImagePut,
+		func(newdata api.IncusImagePut) error {
+			return c.ocClient.UpdateIncusImage(cmd.Context(), name, newdata)
+		},
+		editor.WithErrorFormatter(client.FormatError),
+	)
 }
 
 // Remove incus image.

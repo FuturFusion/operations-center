@@ -1,10 +1,8 @@
 package provisioning
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"time"
@@ -16,7 +14,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
 	"github.com/FuturFusion/operations-center/internal/environment"
-	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/internal/util/render"
 	"github.com/FuturFusion/operations-center/internal/util/sort"
@@ -359,23 +356,17 @@ func (c *cmdChannelEdit) run(cmd *cobra.Command, args []string) error {
 
 	// If stdin isn't a terminal, read text from it.
 	if !termios.IsTerminal(environment.GetStdinFd()) {
-		contents, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return err
-		}
+		return editor.FromReader(
+			os.Stdin,
+			func(newdata api.ChannelPut) error {
+				err := c.ocClient.UpdateChannel(cmd.Context(), name, newdata)
+				if err != nil {
+					return fmt.Errorf("Failed to update channel %q: %w", name, err)
+				}
 
-		newdata := api.ChannelPut{}
-		err = decodestrict.YAML(contents, &newdata)
-		if err != nil {
-			return err
-		}
-
-		err = c.ocClient.UpdateChannel(cmd.Context(), name, newdata)
-		if err != nil {
-			return fmt.Errorf("Failed to update channel %q: %w", name, err)
-		}
-
-		return nil
+				return nil
+			},
+		)
 	}
 
 	channel, err := c.ocClient.GetChannel(cmd.Context(), name)
@@ -383,49 +374,19 @@ func (c *cmdChannelEdit) run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	b := &bytes.Buffer{}
-	encoder := yaml.NewEncoder(b)
-	encoder.SetIndent(2)
-	err = encoder.Encode(channel.ChannelPut)
-	if err != nil {
-		return err
-	}
-
-	// Spawn the editor
-	content, err := editor.Spawn("", append([]byte(c.helpTemplate()+"\n\n"), b.Bytes()...))
-	if err != nil {
-		return err
-	}
-
-	for {
-		newdata := api.ChannelPut{}
-		err = decodestrict.YAML(content, &newdata)
-		if err == nil {
-			err = c.ocClient.UpdateChannel(cmd.Context(), name, newdata)
-		}
-
-		// Respawn the editor
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Config parsing error: %s\n", err)
-			fmt.Println("Press enter to open the editor again or ctrl+c to abort change")
-
-			_, err := os.Stdin.Read(make([]byte, 1))
+	return editor.Edit(
+		c.helpTemplate(),
+		channel.ChannelPut,
+		func(newdata api.ChannelPut) error {
+			err := c.ocClient.UpdateChannel(cmd.Context(), name, newdata)
 			if err != nil {
-				return err
+				return fmt.Errorf("Failed to update channel %q: %w", name, err)
 			}
 
-			content, err = editor.Spawn("", content)
-			if err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		break
-	}
-
-	return nil
+			return nil
+		},
+		editor.WithErrorFormatter(client.FormatError),
+	)
 }
 
 // Remove channel.
