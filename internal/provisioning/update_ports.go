@@ -74,7 +74,7 @@ type UpdateFileTargetPort interface {
 	// GetFile returns a file of update from the member storing it.
 	GetFile(ctx context.Context, update Update, filename string) (_ io.ReadCloser, size int, _ error)
 
-	// RefreshFiles lets the member storing update download any missing files and delete the files it no longer needs.
+	// RefreshFiles lets the member storing update download any missing files and the manifest and delete the files it no longer needs.
 	RefreshFiles(ctx context.Context, update Update) error
 
 	// DeleteFiles lets the member storing update delete its files.
@@ -91,4 +91,5 @@ type UpdateFileTargetPort interface {
 type UpdateSourcePort interface {
 	GetLatest(ctx context.Context, limit int) (Updates, error)
 	GetUpdateFileByFilenameUnverified(ctx context.Context, update Update, filename string) (io.ReadCloser, int, error)
+	GetUpdateManifest(ctx context.Context, update Update) ([]byte, error)
 }
