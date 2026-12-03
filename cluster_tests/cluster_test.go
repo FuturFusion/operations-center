@@ -639,6 +639,79 @@ func TestCluster(t *testing.T) {
 		}
 	})
 
+	t.Run("cleanup through another member keeps the protected updates on every member", func(t *testing.T) {
+		insertUpdate := func(t *testing.T, m *member, updateUUID string, origin string) string {
+			t.Helper()
+
+			filePath := "updates/" + updateUUID + "/x86_64/update.raw"
+			m.writeFile(t, filePath, "update\n")
+			// The startup prune keeps files written right before the start. The member restarts within a second.
+			m.ageFile(t, filePath)
+			m.query(t, `INSERT INTO updates (uuid, origin, version, published_at, severity, upstream_channels, files, status, member_id) VALUES ('`+updateUUID+`', '`+origin+`', '3', CURRENT_TIMESTAMP, 'none', '[]', '[{"filename":"x86_64/update.raw","size":7}]', 'ready', (SELECT id FROM cluster_members WHERE name = '`+m.name+`'))`)
+
+			return filePath
+		}
+
+		leader := c.leader(t)
+		other := c.others(leader)[0]
+		offline := c.others(leader)[1]
+
+		// Each member stores the files of one protected and one unprotected update.
+		protectedUUIDs := make([]string, 0, len(c.members))
+		protectedPaths := make([]string, 0, len(c.members))
+		unprotectedUUIDs := make([]string, 0, len(c.members))
+		unprotectedPaths := map[string]string{}
+		for i, m := range c.members {
+			protectedUUID := fmt.Sprintf("8c4e2d6f-1a3b-4f5d-9e7c-6b8a0d2f4e%02x", i)
+			protectedUUIDs = append(protectedUUIDs, protectedUUID)
+			protectedPaths = append(protectedPaths, insertUpdate(t, m, protectedUUID, "test (local)"))
+
+			unprotectedUUID := fmt.Sprintf("3f7a9b1c-5d2e-4a6f-8c0b-9e1d3f5a7c%02x", i)
+			unprotectedUUIDs = append(unprotectedUUIDs, unprotectedUUID)
+			unprotectedPaths[m.name] = insertUpdate(t, m, unprotectedUUID, "test")
+		}
+
+		offline.stop()
+
+		// Restart the member even if the test fails, since the following tests need all members.
+		t.Cleanup(func() {
+			if offline.cmd == nil {
+				offline.start(t)
+				c.waitForOnline(t, offline)
+			}
+		})
+
+		c.waitForDatabase(t, other)
+
+		other.mustAPI(t, http.MethodDelete, "/1.0/provisioning/updates", nil)
+
+		require.False(t, leader.hasFile(unprotectedPaths[leader.name]), "the files on the leader are deleted")
+		require.False(t, other.hasFile(unprotectedPaths[other.name]), "the files on the other member are deleted")
+		require.True(t, offline.hasFile(unprotectedPaths[offline.name]), "the files on the stopped member are kept until it starts")
+
+		// The stopped member deletes its files on startup.
+		offline.start(t)
+		c.waitForOnline(t, offline)
+		require.False(t, offline.hasFile(unprotectedPaths[offline.name]), "the files on the stopped member are deleted on startup")
+
+		for i, m := range c.members {
+			require.True(t, m.hasFile(protectedPaths[i]), "the files of the protected update on %s", m.name)
+		}
+
+		for _, m := range c.members {
+			for _, updateUUID := range unprotectedUUIDs {
+				status, body := m.request(t, http.MethodGet, "/1.0/provisioning/updates/"+updateUUID, nil, "")
+				require.Equal(t, http.StatusNotFound, status, "%s: %s", m.name, body)
+			}
+
+			for _, updateUUID := range protectedUUIDs {
+				status, content := m.request(t, http.MethodGet, "/1.0/provisioning/updates/"+updateUUID+"/files/x86_64/update.raw", nil, "")
+				require.Equal(t, http.StatusOK, status, m.name)
+				require.Equal(t, "update\n", string(content), m.name)
+			}
+		}
+	})
+
 	t.Run("removing all updates deletes their files on every member", func(t *testing.T) {
 		updateUUIDs := make([]string, 0, len(c.members))
 		for i := range c.members {
@@ -651,7 +724,7 @@ func TestCluster(t *testing.T) {
 			c.members[0].query(t, `INSERT INTO updates (uuid, origin, version, published_at, severity, upstream_channels, files, status, member_id) VALUES ('`+updateUUIDs[i]+`', 'test', '2', CURRENT_TIMESTAMP, 'none', '[]', '[{"filename":"x86_64/update.raw","size":7}]', 'ready', (SELECT id FROM cluster_members WHERE name = '`+m.name+`'))`)
 		}
 
-		c.members[0].mustAPI(t, http.MethodDelete, "/1.0/provisioning/updates", nil)
+		c.members[0].mustAPI(t, http.MethodDelete, "/1.0/provisioning/updates?force=true", nil)
 
 		for i, m := range c.members {
 			require.False(t, m.hasFile("updates/"+updateUUIDs[i]), "the files of the update on %s", m.name)

@@ -435,6 +435,8 @@ func (c *cmdUpdateAssignChannels) run(cmd *cobra.Command, args []string) error {
 // Cleanup updates.
 type cmdUpdateCleanup struct {
 	ocClient *client.OperationsCenterClient
+
+	flagForce bool
 }
 
 func (c *cmdUpdateCleanup) Command() *cobra.Command {
@@ -442,8 +444,20 @@ func (c *cmdUpdateCleanup) Command() *cobra.Command {
 	cmd.Use = "cleanup"
 	cmd.Short = "Cleanup updates"
 	cmd.Long = `Description:
-  Remove all update artifacts from Operations Center.
+  Remove update artifacts from Operations Center.
+
+  By default, protected updates are kept. An update is protected, if a server
+  uses its version or if it was uploaded. A server uses the versions of its OS
+  and its applications, and the OS version staged for the next reboot.
+
+  Updates that are pending for at most 24 hours are kept as well, since their
+  download might still be in progress.
+
+  With --force, all updates are removed, including the protected and pending
+  ones. Use this only if the disk is full and the default cleanup fails.
 `
+
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "remove all updates, including the protected and pending ones")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -462,7 +476,12 @@ func (c *cmdUpdateCleanup) validateArgsAndFlags(cmd *cobra.Command, args []strin
 }
 
 func (c *cmdUpdateCleanup) run(cmd *cobra.Command, args []string) error {
-	err := c.ocClient.CleanupAllUpdates(cmd.Context())
+	cleanup := c.ocClient.CleanupUpdates
+	if c.flagForce {
+		cleanup = c.ocClient.CleanupAllUpdates
+	}
+
+	err := cleanup(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("Failed to cleanup updates: %w", err)
 	}

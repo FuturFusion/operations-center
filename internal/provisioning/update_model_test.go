@@ -682,3 +682,54 @@ func TestUpdateUpstreamChannels_Scan(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdate_IsUploaded(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		origin string
+
+		want bool
+	}{
+		{
+			name:   "uploaded",
+			origin: "images.linuxcontainers.org (local)",
+
+			want: true,
+		},
+		{
+			name:   "from update source",
+			origin: "images.linuxcontainers.org",
+
+			want: false,
+		},
+		{
+			name:   "marker not at the end",
+			origin: "images (local) mirror",
+
+			want: false,
+		},
+		{
+			name:   "empty origin",
+			origin: "",
+
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			update := provisioning.Update{Origin: tc.origin}
+
+			// Run test
+			got := update.IsUploaded()
+
+			// Assert
+			require.Equal(t, tc.want, got, "unexpected result for origin %q", tc.origin)
+		})
+	}
+}

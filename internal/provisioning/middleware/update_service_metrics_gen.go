@@ -48,6 +48,20 @@ func (_d UpdateServiceWithMetrics) CheckLocalFiles(ctx context.Context, updates 
 	return _d.base.CheckLocalFiles(ctx, updates)
 }
 
+// Cleanup implements provisioning.UpdateService.
+func (_d UpdateServiceWithMetrics) Cleanup(ctx context.Context) (err error) {
+	if !metricsComponentUpdateService.Enabled() {
+		return _d.base.Cleanup(ctx)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateService, "Cleanup", _since, err)
+	}()
+
+	return _d.base.Cleanup(ctx)
+}
+
 // CleanupAll implements provisioning.UpdateService.
 func (_d UpdateServiceWithMetrics) CleanupAll(ctx context.Context) (err error) {
 	if !metricsComponentUpdateService.Enabled() {
