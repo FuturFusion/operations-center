@@ -111,9 +111,16 @@ $(COWSQL_LIB): $(RAFT_LIB)
 
 # Updates and rebuilds the raft and cowsql libraries required by operations-centerd.
 .PHONY: deps
-deps:
-	@if [ -e "$(RAFT_PATH)/.git" ]; then git -C "$(RAFT_PATH)" pull; fi
-	@if [ -e "$(COWSQL_PATH)/.git" ]; then git -C "$(COWSQL_PATH)" pull; fi
+deps: deps-download deps-build
+
+# Clones or updates the sources of raft and cowsql. CI retries this target on network errors.
+.PHONY: deps-download
+deps-download:
+	@if [ -e "$(RAFT_PATH)/.git" ]; then git -C "$(RAFT_PATH)" pull; elif [ ! -e "$(RAFT_PATH)" ]; then git clone --depth=1 "https://github.com/cowsql/raft" "$(RAFT_PATH)"; fi
+	@if [ -e "$(COWSQL_PATH)/.git" ]; then git -C "$(COWSQL_PATH)" pull; elif [ ! -e "$(COWSQL_PATH)" ]; then git clone --depth=1 "https://github.com/cowsql/cowsql" "$(COWSQL_PATH)"; fi
+
+.PHONY: deps-build
+deps-build:
 	$(MAKE) --no-print-directory --always-make "$(RAFT_LIB)" "$(COWSQL_LIB)"
 
 	@echo ""
