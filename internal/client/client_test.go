@@ -7,10 +7,12 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	incustls "github.com/lxc/incus/v7/shared/tls"
@@ -248,6 +250,63 @@ func Test_DoInternalRequest(t *testing.T) {
 
 			tc.assertErr(t, err)
 			tc.assertResp(t, resp)
+		})
+	}
+}
+
+func TestDoRequest_connectionReuse(t *testing.T) {
+	tests := []struct {
+		name         string
+		trailingData int
+
+		wantConnections int32
+	}{
+		{
+			name:         "small rest of the body is drained",
+			trailingData: 16 * 1024,
+
+			wantConnections: 1,
+		},
+		{
+			name: "large rest of the body closes the connection",
+			// Exceed the client limit plus the automatic drain of Go 1.27 (256 KiB).
+			trailingData: 1024 * 1024,
+
+			wantConnections: 2,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var connections atomic.Int32
+
+			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"type":"sync","status":"Success","status_code":200,"metadata":{}}`))
+				_, _ = w.Write([]byte(strings.Repeat(" ", tc.trailingData)))
+			}))
+			srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateNew {
+					connections.Add(1)
+				}
+			}
+
+			srv.Start()
+			t.Cleanup(srv.Close)
+
+			c, err := client.New(srv.URL)
+			require.NoError(t, err)
+
+			// Run test
+			for range 2 {
+				_, err = c.DoRequest(t.Context(), http.MethodGet, "/", nil, nil)
+				require.NoError(t, err, "request succeeds")
+			}
+
+			// Assert
+			require.Equal(t, tc.wantConnections, connections.Load(), "number of connections opened for two requests")
 		})
 	}
 }
