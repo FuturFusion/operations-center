@@ -31,6 +31,11 @@ var ErrRefreshRunning = errors.New("The files of the update are refreshed alread
 // UpdateOriginUploadedSuffix marks the origin of updates uploaded as an archive.
 const UpdateOriginUploadedSuffix = " (local)"
 
+// UpdateManifestFilename is the name of the signed manifest of an update.
+// An update archive needs it, so Operations Center keeps it with the files of
+// the update.
+const UpdateManifestFilename = "update.sjson"
+
 //
 //generate-expr: Update
 
