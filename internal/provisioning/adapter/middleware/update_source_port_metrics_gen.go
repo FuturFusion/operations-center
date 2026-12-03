@@ -56,3 +56,17 @@ func (_d UpdateSourcePortWithMetrics) GetUpdateFileByFilenameUnverified(ctx cont
 
 	return _d.base.GetUpdateFileByFilenameUnverified(ctx, update, filename)
 }
+
+// GetUpdateManifest implements provisioning.UpdateSourcePort.
+func (_d UpdateSourcePortWithMetrics) GetUpdateManifest(ctx context.Context, update provisioning.Update) (bytes []byte, err error) {
+	if !metricsComponentUpdateSourcePort.Enabled() {
+		return _d.base.GetUpdateManifest(ctx, update)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateSourcePort, "GetUpdateManifest", _since, err)
+	}()
+
+	return _d.base.GetUpdateManifest(ctx, update)
+}
