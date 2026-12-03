@@ -405,6 +405,15 @@ func (m *member) writeFile(t *testing.T, name string, content string) {
 	require.NoError(t, err)
 }
 
+// ageFile makes the file name below the var dir old enough to be pruned on startup.
+func (m *member) ageFile(t *testing.T, name string) {
+	t.Helper()
+
+	old := time.Now().Add(-time.Hour)
+	err := os.Chtimes(filepath.Join(m.dir, filepath.FromSlash(name)), old, old)
+	require.NoError(t, err)
+}
+
 // logSize returns the current size of the log of the member.
 func (m *member) logSize() int64 {
 	fi, err := os.Stat(filepath.Join(m.dir, "daemon.log"))
