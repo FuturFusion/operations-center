@@ -200,6 +200,16 @@ type TokenProviderConfig struct {
 	Version string `json:"version" yaml:"version"`
 }
 
+// TokenSeedManagedSeedHints returns a hint for each seed, which Operations
+// Center manages itself and which is therefore rejected in a seed
+// configuration. The key is the field name of the seed.
+func TokenSeedManagedSeedHints() map[string]string {
+	return map[string]string{
+		"incus":  "The incus seed is managed by Operations Center. Configure Incus with the application configuration of a cluster. A single server is a cluster with one server.",
+		"update": "The update seed is managed by Operations Center. Set the update channel on the token.",
+	}
+}
+
 type TokenSeedConfigs struct {
 	// Applications represents the applications configuration (applications.yaml) to be included in the pre-seeded image.
 	Applications SeedApplications `json:"applications" yaml:"applications"`

@@ -566,7 +566,7 @@ func (c *cmdTokenGetImage) run(cmd *cobra.Command, args []string) (err error) {
 			return err
 		}
 
-		err = decodestrict.YAML(body, &preseed.Seeds)
+		err = decodestrict.YAML(body, &preseed.Seeds, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 		if err != nil {
 			return err
 		}

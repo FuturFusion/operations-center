@@ -19,6 +19,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/util/decodestrict"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
@@ -153,7 +154,7 @@ func (c *cmdTokenSeedAdd) run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	err = decodestrict.YAML(body, &tokenSeedPost.Seeds)
+	err = decodestrict.YAML(body, &tokenSeedPost.Seeds, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 	if err != nil {
 		return err
 	}
@@ -290,7 +291,7 @@ func (c *cmdTokenSeedEdit) run(cmd *cobra.Command, args []string) error {
 		}
 
 		newdata := api.TokenSeedPut{}
-		err = decodestrict.YAML(contents, &newdata)
+		err = decodestrict.YAML(contents, &newdata, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 		if err != nil {
 			return err
 		}
@@ -324,7 +325,7 @@ func (c *cmdTokenSeedEdit) run(cmd *cobra.Command, args []string) error {
 
 	for {
 		newdata := api.TokenSeedPut{}
-		err = decodestrict.YAML(content, &newdata)
+		err = decodestrict.YAML(content, &newdata, decodestrict.WithUnknownFieldHints(api.TokenSeedManagedSeedHints()))
 		if err == nil {
 			err = c.ocClient.UpdateTokenSeed(cmd.Context(), id, name, newdata, c.flagForce)
 		}
@@ -332,6 +333,12 @@ func (c *cmdTokenSeedEdit) run(cmd *cobra.Command, args []string) error {
 		// Respawn the editor
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Config parsing error: %s\n", err)
+
+			var domainErr *domain.Error
+			if errors.As(err, &domainErr) && domainErr.Hint() != "" {
+				fmt.Fprintf(os.Stderr, "Hint: %s\n", domainErr.Hint())
+			}
+
 			fmt.Println("Press enter to open the editor again or ctrl+c to abort change")
 
 			_, err := os.Stdin.Read(make([]byte, 1))

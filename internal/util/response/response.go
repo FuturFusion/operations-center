@@ -251,11 +251,24 @@ func errorResponseFromError(status int, err error) Response {
 		message = InternalErrorMessage
 	}
 
+	var (
+		hint    string
+		details map[string]string
+	)
+
+	var domainErr *domain.Error
+	if status != http.StatusInternalServerError && errors.As(err, &domainErr) {
+		hint = domainErr.Hint()
+		details = domainErr.Details()
+	}
+
 	return &errorResponse{
-		code:   status,
-		msg:    message,
-		reason: reasonForStatusCode(status),
-		err:    err,
+		code:    status,
+		msg:     message,
+		reason:  reasonForStatusCode(status),
+		hint:    hint,
+		details: details,
+		err:     err,
 	}
 }
 
