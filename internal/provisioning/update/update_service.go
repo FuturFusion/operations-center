@@ -241,7 +241,6 @@ func (s updateService) Prune(ctx context.Context) error {
 
 	// Each member checks the files of the updates it stores.
 	incomplete := map[uuid.UUID]bool{}
-	unreachable := map[int64]bool{}
 	for memberID, memberUpdates := range readyByMember {
 		var incompleteUUIDs []uuid.UUID
 		if memberID == localMemberID {
@@ -251,8 +250,7 @@ func (s updateService) Prune(ctx context.Context) error {
 		}
 
 		if errors.Is(err, domain.ErrUnavailable) {
-			slog.WarnContext(ctx, "Skipping the updates of an unreachable cluster member during prune", slog.Int64("member", memberID), logger.Err(err))
-			unreachable[memberID] = true
+			slog.WarnContext(ctx, "Skipping the ready updates of an unreachable cluster member during prune", slog.Int64("member", memberID), logger.Err(err))
 			continue
 		}
 
@@ -271,10 +269,7 @@ func (s updateService) Prune(ctx context.Context) error {
 		removed = nil
 
 		for _, update := range updates {
-			if unreachable[memberOf(update)] {
-				continue
-			}
-
+			// Pending updates are pruned even on unreachable members, which delete the files on their next startup.
 			if update.Status != api.UpdateStatusPending && !incomplete[update.UUID] {
 				continue
 			}
