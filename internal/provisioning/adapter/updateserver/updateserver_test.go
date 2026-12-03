@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/lxc/incus-os/incus-osd/api/images"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/updateserver"
@@ -288,15 +290,18 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 
 	tests := []struct {
 		name           string
+		updateURL      string
 		statusCode     int
 		manifestBody   []byte
 		verificationCA func(caCert []byte, otherCACert []byte) []byte
 
 		assertErr    require.ErrorAssertionFunc
 		wantManifest func(signedBody []byte) []byte
+		wantRequests int64
 	}{
 		{
 			name:           "success",
+			updateURL:      "/1",
 			statusCode:     http.StatusOK,
 			manifestBody:   []byte(`{"version":"1"}`),
 			verificationCA: signedByCA,
@@ -305,20 +310,24 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 			wantManifest: func(signedBody []byte) []byte {
 				return signedBody
 			},
+			wantRequests: 1,
 		},
 		{
 			name:           "error - not found",
+			updateURL:      "/1",
 			statusCode:     http.StatusNotFound,
 			manifestBody:   []byte(`{"version":"1"}`),
 			verificationCA: signedByCA,
 
-			assertErr: errassert.Contains(`Failed to query "/1/update.sjson"`),
+			assertErr: errassert.NotFoundErrorContains(`Failed to query "/1/update.sjson"`),
 			wantManifest: func(signedBody []byte) []byte {
 				return nil
 			},
+			wantRequests: 1,
 		},
 		{
 			name:           "error - wrong status code",
+			updateURL:      "/1",
 			statusCode:     http.StatusInternalServerError,
 			manifestBody:   []byte(`{"version":"1"}`),
 			verificationCA: signedByCA,
@@ -327,9 +336,11 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 			wantManifest: func(signedBody []byte) []byte {
 				return nil
 			},
+			wantRequests: 1,
 		},
 		{
 			name:           "error - invalid signature",
+			updateURL:      "/1",
 			statusCode:     http.StatusOK,
 			manifestBody:   []byte(`{"version":"1"}`),
 			verificationCA: signedByOtherCA,
@@ -338,9 +349,11 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 			wantManifest: func(signedBody []byte) []byte {
 				return nil
 			},
+			wantRequests: 1,
 		},
 		{
 			name:           "error - invalid manifest",
+			updateURL:      "/1",
 			statusCode:     http.StatusOK,
 			manifestBody:   []byte(`{`),
 			verificationCA: signedByCA,
@@ -349,9 +362,11 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 			wantManifest: func(signedBody []byte) []byte {
 				return nil
 			},
+			wantRequests: 1,
 		},
 		{
 			name:           "error - version mismatch",
+			updateURL:      "/1",
 			statusCode:     http.StatusOK,
 			manifestBody:   []byte(`{"version":"2"}`),
 			verificationCA: signedByCA,
@@ -360,6 +375,20 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 			wantManifest: func(signedBody []byte) []byte {
 				return nil
 			},
+			wantRequests: 1,
+		},
+		{
+			name:           "error - update without source URL",
+			updateURL:      "",
+			statusCode:     http.StatusOK,
+			manifestBody:   []byte(`{"version":"1"}`),
+			verificationCA: signedByCA,
+
+			assertErr: errassert.NotFoundErrorContains(`Update "1" has no source URL`),
+			wantManifest: func(signedBody []byte) []byte {
+				return nil
+			},
+			wantRequests: 0,
 		},
 	}
 
@@ -379,8 +408,10 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 
 			signedBody := signaturetest.SignContent(t, cert, key, tc.manifestBody)
 
+			var requests atomic.Int64
 			svr := httptest.NewServer(
 				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests.Add(1)
 					if r.URL.Path != "/1/update.sjson" {
 						http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 						return
@@ -396,13 +427,14 @@ func TestUpdateServer_GetUpdateManifest(t *testing.T) {
 
 			// Run test
 			manifest, err := s.GetUpdateManifest(t.Context(), provisioning.Update{
-				URL:     "/1",
+				URL:     tc.updateURL,
 				Version: "1",
 			})
 
 			// Assert
 			tc.assertErr(t, err)
 			require.Equal(t, tc.wantManifest(signedBody), manifest, "unexpected manifest")
+			require.Equal(t, tc.wantRequests, requests.Load(), "unexpected number of requests to the update server")
 		})
 	}
 }
@@ -413,6 +445,118 @@ func signedByCA(caCert []byte, _ []byte) []byte {
 
 func signedByOtherCA(_ []byte, otherCACert []byte) []byte {
 	return otherCACert
+}
+
+func TestUpdateServer_GetByVersion(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		statusCode   int
+		manifestBody []byte
+
+		assertErr  require.ErrorAssertionFunc
+		wantUpdate provisioning.Update
+	}{
+		{
+			name:         "success",
+			statusCode:   http.StatusOK,
+			manifestBody: []byte(`{"format":"1.0","version":"202610272234","origin":"linuxcontainers.org","channels":["stable"],"severity":"none","published_at":"2026-10-27T22:34:00Z","files":[{"filename":"x86_64/IncusOS.efi.gz","component":"os"},{"filename":"unknown","component":"unknown"}]}`),
+
+			assertErr: require.NoError,
+			wantUpdate: provisioning.Update{
+				UUID:             uuid.MustParse(`3bb2ccf9-26b8-5028-9279-348f46c8ad93`),
+				Format:           "1.0",
+				Origin:           "linuxcontainers.org",
+				Version:          "202610272234",
+				URL:              "/202610272234",
+				UpstreamChannels: provisioning.UpdateUpstreamChannels{"stable"},
+				Severity:         images.UpdateSeverityNone,
+				PublishedAt:      time.Date(2026, 10, 27, 22, 34, 0, 0, time.UTC),
+				Status:           api.UpdateStatusUnknown,
+				Files: provisioning.UpdateFiles{
+					{
+						Filename:  "x86_64/IncusOS.efi.gz",
+						Component: images.UpdateFileComponentOS,
+					},
+				},
+			},
+		},
+		{
+			name:         "error - version not found",
+			statusCode:   http.StatusNotFound,
+			manifestBody: nil,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrNotFound, a...)
+			},
+			wantUpdate: provisioning.Update{},
+		},
+		{
+			name:         "error - wrong status code",
+			statusCode:   http.StatusInternalServerError,
+			manifestBody: nil,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, `Failed to get update "202610272234": Failed to query "/202610272234/update.sjson": unexpected status code 500`, a...)
+			},
+			wantUpdate: provisioning.Update{},
+		},
+		{
+			name:         "error - invalid manifest",
+			statusCode:   http.StatusOK,
+			manifestBody: []byte(`{`),
+
+			assertErr:  errassert.Contains(`Failed to read manifest of update "202610272234"`),
+			wantUpdate: provisioning.Update{},
+		},
+		{
+			name:         "error - version mismatch",
+			statusCode:   http.StatusOK,
+			manifestBody: []byte(`{"version":"202611010000"}`),
+
+			assertErr:  errassert.Contains(`Manifest version "202611010000" does not match requested version "202610272234"`),
+			wantUpdate: provisioning.Update{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			envMock := &mock.EnvironmentMock{
+				GetTokenFunc: func(ctx context.Context) (string, error) {
+					return "token", nil
+				},
+			}
+
+			caCert, cert, key := signaturetest.GenerateCertChain(t)
+			signedBody := signaturetest.SignContent(t, cert, key, tc.manifestBody)
+
+			svr := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/202610272234/update.sjson" {
+						http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
+						return
+					}
+
+					w.WriteHeader(tc.statusCode)
+					_, _ = w.Write(signedBody)
+				}),
+			)
+			defer svr.Close()
+
+			s := updateserver.New(svr.URL, string(caCert), false, envMock)
+
+			// Run test
+			update, err := s.GetByVersion(t.Context(), "202610272234")
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantUpdate, update, "unexpected update")
+		})
+	}
 }
 
 func TestUpdateServer_SourceConnectionTest(t *testing.T) {
