@@ -155,6 +155,12 @@ type ServerUpdate struct {
 	// the backoff before the next attempt is measured.
 	FailedAt time.Time `json:"failed_at,omitzero"`
 
+	// AlreadyRunningAccepted records that an attempt of Step found an earlier
+	// attempt still running and kept Step in flight. This is accepted only once
+	// per step. A second such result means that nothing runs anymore, for
+	// example because the cluster member is stuck in a transient state.
+	AlreadyRunningAccepted bool `json:"already_running_accepted,omitempty"`
+
 	StartedAt time.Time `json:"started_at,omitzero"`
 
 	// Triggered holds the components of the update in flight, together with the
@@ -263,6 +269,7 @@ func (u *ServerUpdate) Claim(now time.Time, step ServerUpdateStep) {
 		u.FirstError = ""
 		u.LastError = ""
 		u.FailedAt = time.Time{}
+		u.AlreadyRunningAccepted = false
 	}
 
 	u.StepTriggeredAt = now
@@ -293,6 +300,7 @@ func (u *ServerUpdate) ReleaseAll() {
 	u.FirstError = ""
 	u.LastError = ""
 	u.FailedAt = time.Time{}
+	u.AlreadyRunningAccepted = false
 }
 
 // Fail records, that the attempt of the given step has failed. The step and the
@@ -310,6 +318,38 @@ func (u *ServerUpdate) Fail(now time.Time, step ServerUpdateStep, err error) {
 	if u.FirstError == "" {
 		u.FirstError = u.LastError
 	}
+}
+
+// AcceptAlreadyRunning records that the attempt of the given step found an
+// earlier attempt still running. It keeps the step in flight and returns true
+// the first time for a step. It returns false, if this was already accepted for
+// the step. The caller then fails the attempt.
+//
+// The error does not describe the cause of a failure. So it only replaces
+// LastError and never sets FirstError.
+func (u *ServerUpdate) AcceptAlreadyRunning(step ServerUpdateStep, err error) bool {
+	if u == nil || u.Step != step || u.AlreadyRunningAccepted {
+		return false
+	}
+
+	u.AlreadyRunningAccepted = true
+	u.LastError = domain.UserMessage(err)
+
+	return true
+}
+
+// FailureReason returns the error, which best describes why Step failed. This is
+// FirstError. LastError is the fallback, if no attempt failed with a cause.
+func (u *ServerUpdate) FailureReason() string {
+	if u == nil {
+		return ""
+	}
+
+	if u.FirstError != "" {
+		return u.FirstError
+	}
+
+	return u.LastError
 }
 
 // RetryBackoffRemaining returns the time, which still has to pass after the most

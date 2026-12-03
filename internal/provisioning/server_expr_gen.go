@@ -610,16 +610,17 @@ type ExprServerTriggeredUpdate struct {
 }
 
 type ExprServerUpdate struct {
-	Step            ServerUpdateStep           `json:"step,omitempty" expr:"step"`
-	StepTriggeredAt time.Time                  `json:"step_triggered_at,omitzero" expr:"step_triggered_at"`
-	RebootPending   bool                       `json:"reboot_pending,omitempty" expr:"reboot_pending"`
-	KeepEvacuated   bool                       `json:"keep_evacuated,omitempty" expr:"keep_evacuated"`
-	Retries         int                        `json:"retries,omitempty" expr:"retries"`
-	FirstError      string                     `json:"first_error,omitempty" expr:"first_error"`
-	LastError       string                     `json:"last_error,omitempty" expr:"last_error"`
-	FailedAt        time.Time                  `json:"failed_at,omitzero" expr:"failed_at"`
-	StartedAt       time.Time                  `json:"started_at,omitzero" expr:"started_at"`
-	Triggered       *ExprServerTriggeredUpdate `json:"triggered,omitempty" expr:"triggered"`
+	Step                   ServerUpdateStep           `json:"step,omitempty" expr:"step"`
+	StepTriggeredAt        time.Time                  `json:"step_triggered_at,omitzero" expr:"step_triggered_at"`
+	RebootPending          bool                       `json:"reboot_pending,omitempty" expr:"reboot_pending"`
+	KeepEvacuated          bool                       `json:"keep_evacuated,omitempty" expr:"keep_evacuated"`
+	Retries                int                        `json:"retries,omitempty" expr:"retries"`
+	FirstError             string                     `json:"first_error,omitempty" expr:"first_error"`
+	LastError              string                     `json:"last_error,omitempty" expr:"last_error"`
+	FailedAt               time.Time                  `json:"failed_at,omitzero" expr:"failed_at"`
+	AlreadyRunningAccepted bool                       `json:"already_running_accepted,omitempty" expr:"already_running_accepted"`
+	StartedAt              time.Time                  `json:"started_at,omitzero" expr:"started_at"`
+	Triggered              *ExprServerTriggeredUpdate `json:"triggered,omitempty" expr:"triggered"`
 }
 
 func ToExprApiApplicationVersionData(a api.ApplicationVersionData) ExprApiApplicationVersionData {
@@ -1337,15 +1338,16 @@ func ToExprServerTriggeredUpdate(s ServerTriggeredUpdate) ExprServerTriggeredUpd
 
 func ToExprServerUpdate(s ServerUpdate) ExprServerUpdate {
 	return ExprServerUpdate{
-		Step:            s.Step,
-		StepTriggeredAt: s.StepTriggeredAt,
-		RebootPending:   s.RebootPending,
-		KeepEvacuated:   s.KeepEvacuated,
-		Retries:         s.Retries,
-		FirstError:      s.FirstError,
-		LastError:       s.LastError,
-		FailedAt:        s.FailedAt,
-		StartedAt:       s.StartedAt,
-		Triggered:       toPtr(ToExprServerTriggeredUpdate(fromPtr(s.Triggered))),
+		Step:                   s.Step,
+		StepTriggeredAt:        s.StepTriggeredAt,
+		RebootPending:          s.RebootPending,
+		KeepEvacuated:          s.KeepEvacuated,
+		Retries:                s.Retries,
+		FirstError:             s.FirstError,
+		LastError:              s.LastError,
+		FailedAt:               s.FailedAt,
+		AlreadyRunningAccepted: s.AlreadyRunningAccepted,
+		StartedAt:              s.StartedAt,
+		Triggered:              toPtr(ToExprServerTriggeredUpdate(fromPtr(s.Triggered))),
 	}
 }
