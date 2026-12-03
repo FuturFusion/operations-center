@@ -1,10 +1,8 @@
 package provisioning
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 
@@ -114,23 +112,12 @@ func (c *cmdServerSystemNetworkEdit) run(cmd *cobra.Command, args []string) erro
 
 	// If stdin isn't a terminal, read text from it.
 	if !termios.IsTerminal(environment.GetStdinFd()) {
-		contents, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return err
-		}
-
-		newdata := api.ServerSystemNetwork{}
-		err = yaml.Unmarshal(contents, &newdata)
-		if err != nil {
-			return err
-		}
-
-		err = c.ocClient.UpdateServerSystemNetwork(cmd.Context(), name, newdata)
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return editor.FromReader(
+			os.Stdin,
+			func(newdata api.ServerSystemNetwork) error {
+				return c.ocClient.UpdateServerSystemNetwork(cmd.Context(), name, newdata)
+			},
+		)
 	}
 
 	networkConfig, err := c.ocClient.GetServerSystemNetwork(cmd.Context(), name)
@@ -138,51 +125,16 @@ func (c *cmdServerSystemNetworkEdit) run(cmd *cobra.Command, args []string) erro
 		return err
 	}
 
-	b := &bytes.Buffer{}
-	encoder := yaml.NewEncoder(b)
-	encoder.SetIndent(2)
-	err = encoder.Encode(networkConfig.Config)
-	if err != nil {
-		return err
-	}
-
-	// Spawn the editor
-	content, err := editor.Spawn("", append([]byte(c.helpTemplate()+"\n\n"), b.Bytes()...))
-	if err != nil {
-		return err
-	}
-
-	for {
-		newdata := incusosapi.SystemNetworkConfig{}
-		err = yaml.Unmarshal(content, &newdata)
-		if err == nil {
-			err = c.ocClient.UpdateServerSystemNetwork(cmd.Context(), name, api.ServerSystemNetwork{
+	return editor.Edit(
+		c.helpTemplate(),
+		networkConfig.Config,
+		func(newdata incusosapi.SystemNetworkConfig) error {
+			return c.ocClient.UpdateServerSystemNetwork(cmd.Context(), name, api.ServerSystemNetwork{
 				Config: &newdata,
 			})
-		}
-
-		// Respawn the editor
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Config parsing error: %s\n", err)
-			fmt.Println("Press enter to open the editor again or ctrl+c to abort change")
-
-			_, err := os.Stdin.Read(make([]byte, 1))
-			if err != nil {
-				return err
-			}
-
-			content, err = editor.Spawn("", content)
-			if err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		break
-	}
-
-	return nil
+		},
+		editor.WithErrorFormatter(client.FormatError),
+	)
 }
 
 // Show server system network configuration.

@@ -1,11 +1,9 @@
 package provisioning
 
 import (
-	"bytes"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -566,23 +564,12 @@ func (c *cmdClusterEdit) run(cmd *cobra.Command, args []string) error {
 
 	// If stdin isn't a terminal, read text from it.
 	if !termios.IsTerminal(environment.GetStdinFd()) {
-		contents, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return err
-		}
-
-		newdata := api.ClusterPut{}
-		err = yaml.Unmarshal(contents, &newdata)
-		if err != nil {
-			return err
-		}
-
-		err = c.ocClient.UpdateCluster(cmd.Context(), name, newdata)
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return editor.FromReader(
+			os.Stdin,
+			func(newdata api.ClusterPut) error {
+				return c.ocClient.UpdateCluster(cmd.Context(), name, newdata)
+			},
+		)
 	}
 
 	clusterConfig, err := c.ocClient.GetCluster(cmd.Context(), name)
@@ -590,49 +577,14 @@ func (c *cmdClusterEdit) run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	b := &bytes.Buffer{}
-	encoder := yaml.NewEncoder(b)
-	encoder.SetIndent(2)
-	err = encoder.Encode(clusterConfig.ClusterPut)
-	if err != nil {
-		return err
-	}
-
-	// Spawn the editor
-	content, err := editor.Spawn("", append([]byte(c.helpTemplate()+"\n\n"), b.Bytes()...))
-	if err != nil {
-		return err
-	}
-
-	for {
-		newdata := api.ClusterPut{}
-		err = yaml.Unmarshal(content, &newdata)
-		if err == nil {
-			err = c.ocClient.UpdateCluster(cmd.Context(), name, newdata)
-		}
-
-		// Respawn the editor
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Config parsing error: %s\n", err)
-			fmt.Println("Press enter to open the editor again or ctrl+c to abort change")
-
-			_, err := os.Stdin.Read(make([]byte, 1))
-			if err != nil {
-				return err
-			}
-
-			content, err = editor.Spawn("", content)
-			if err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		break
-	}
-
-	return nil
+	return editor.Edit(
+		c.helpTemplate(),
+		clusterConfig.ClusterPut,
+		func(newdata api.ClusterPut) error {
+			return c.ocClient.UpdateCluster(cmd.Context(), name, newdata)
+		},
+		editor.WithErrorFormatter(client.FormatError),
+	)
 }
 
 // Rename cluster.

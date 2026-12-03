@@ -1,11 +1,8 @@
 package system
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 
@@ -15,7 +12,6 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
-	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/shared/api/system"
@@ -153,23 +149,12 @@ func (c *cmdSettingsEdit) validateArgsAndFlags(cmd *cobra.Command, args []string
 func (c *cmdSettingsEdit) run(cmd *cobra.Command, args []string) error {
 	// If stdin isn't a terminal, read text from it.
 	if !termios.IsTerminal(environment.GetStdinFd()) {
-		contents, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return err
-		}
-
-		newdata := system.SettingsPut{}
-		err = yaml.Unmarshal(contents, &newdata)
-		if err != nil {
-			return err
-		}
-
-		err = c.ocClient.UpdateSystemSettingsConfig(cmd.Context(), newdata, "")
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return editor.FromReader(
+			os.Stdin,
+			func(newdata system.SettingsPut) error {
+				return c.ocClient.UpdateSystemSettingsConfig(cmd.Context(), newdata, "")
+			},
+		)
 	}
 
 	settingsConfig, etag, err := c.ocClient.GetSystemSettingsConfig(cmd.Context())
@@ -177,52 +162,12 @@ func (c *cmdSettingsEdit) run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	b := &bytes.Buffer{}
-	encoder := yaml.NewEncoder(b)
-	encoder.SetIndent(2)
-	err = encoder.Encode(settingsConfig)
-	if err != nil {
-		return err
-	}
-
-	// Spawn the editor
-	content, err := editor.Spawn("", append([]byte(c.helpTemplate()+"\n\n"), b.Bytes()...))
-	if err != nil {
-		return err
-	}
-
-	for {
-		newdata := system.SettingsPut{}
-		err = yaml.Unmarshal(content, &newdata)
-		if err == nil {
-			err = c.ocClient.UpdateSystemSettingsConfig(cmd.Context(), newdata, etag)
-		}
-
-		// Editing again doesn't help, the change has to be based on the current config.
-		if errors.Is(err, domain.ErrPreconditionFailed) {
-			return err
-		}
-
-		// Respawn the editor
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Config parsing error: %s\n", err)
-			fmt.Println("Press enter to open the editor again or ctrl+c to abort change")
-
-			_, err := os.Stdin.Read(make([]byte, 1))
-			if err != nil {
-				return err
-			}
-
-			content, err = editor.Spawn("", content)
-			if err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		break
-	}
-
-	return nil
+	return editor.Edit(
+		c.helpTemplate(),
+		settingsConfig,
+		func(newdata system.SettingsPut) error {
+			return c.ocClient.UpdateSystemSettingsConfig(cmd.Context(), newdata, etag)
+		},
+		editor.WithErrorFormatter(client.FormatError),
+	)
 }

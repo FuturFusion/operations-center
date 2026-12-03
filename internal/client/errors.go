@@ -1,6 +1,8 @@
 package client
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
@@ -72,4 +74,36 @@ func (e *ServerError) As(target any) bool {
 	*statusErr = api.StatusErrorf(e.StatusCode, "%s", e.Error())
 
 	return true
+}
+
+// FormatError returns the error message reported to the user. A hint, which
+// tells the user how to resolve the error, is reported on its own line. The
+// hint comes from the server or from a domain error of the client. For an error
+// caused by the server itself, the ID of the request is reported as well, it
+// allows to find the corresponding records in the log of the server.
+func FormatError(err error) string {
+	message := "Error: " + err.Error()
+
+	var hint string
+
+	var serverErr *ServerError
+	var domainErr *domain.Error
+
+	switch {
+	case errors.As(err, &serverErr):
+		if serverErr.StatusCode >= http.StatusInternalServerError && serverErr.RequestID != "" {
+			message += fmt.Sprintf(" (request ID %s)", serverErr.RequestID)
+		}
+
+		hint = serverErr.Hint
+
+	case errors.As(err, &domainErr):
+		hint = domainErr.Hint()
+	}
+
+	if hint != "" {
+		message += "\nHint: " + hint
+	}
+
+	return message
 }

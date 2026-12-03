@@ -2,10 +2,8 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 
@@ -17,7 +15,6 @@ import (
 	"github.com/FuturFusion/operations-center/internal/cli/cmds"
 	"github.com/FuturFusion/operations-center/internal/client"
 	config "github.com/FuturFusion/operations-center/internal/config/cli"
-	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/version"
@@ -26,41 +23,9 @@ import (
 func main() {
 	err := main0(os.Args[1:], os.Stdout, os.Stderr, environment.New(config.ApplicationName, config.ApplicationEnvPrefix))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, formatError(err))
+		fmt.Fprintln(os.Stderr, client.FormatError(err))
 		os.Exit(1)
 	}
-}
-
-// formatError returns the error message reported to the user. A hint, which
-// tells the user how to resolve the error, is reported on its own line. The
-// hint comes from the server or from a domain error of the client. For an error
-// caused by the server itself, the ID of the request is reported as well, it
-// allows to find the corresponding records in the log of the server.
-func formatError(err error) string {
-	message := "Error: " + err.Error()
-
-	var hint string
-
-	var serverErr *client.ServerError
-	var domainErr *domain.Error
-
-	switch {
-	case errors.As(err, &serverErr):
-		if serverErr.StatusCode >= http.StatusInternalServerError && serverErr.RequestID != "" {
-			message += fmt.Sprintf(" (request ID %s)", serverErr.RequestID)
-		}
-
-		hint = serverErr.Hint
-
-	case errors.As(err, &domainErr):
-		hint = domainErr.Hint()
-	}
-
-	if hint != "" {
-		message += "\nHint: " + hint
-	}
-
-	return message
 }
 
 type env interface {
