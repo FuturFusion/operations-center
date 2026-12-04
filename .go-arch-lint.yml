@@ -106,6 +106,7 @@ components:
       - internal/provisioning
       - internal/image
       - internal/inventory
+      - internal/supportbundle
       - internal/system
       - internal/warning
       - internal/provisioning/channel/**

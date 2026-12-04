@@ -27,25 +27,32 @@ func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc
 
 		logResponse(r.Context(), log, resp)
 
-		tw := &trackingWriter{ResponseWriter: w}
-
-		err := resp.Render(tw)
-		if err != nil {
-			// An error can not be reported anymore, once the response is started.
-			if tw.started {
-				log.ErrorContext(r.Context(), "Failed rendering started HTTP response, aborting connection", logger.Err(err))
-				panic(http.ErrAbortHandler)
-			}
-
-			writeErr := clientClosedResponse(r.Context(), SmartError(err)).Render(w)
-			if writeErr != nil {
-				log.ErrorContext(r.Context(), "Failed writing error for HTTP response", logger.Err(err), slog.Any("write_err", writeErr))
-				return
-			}
-
-			log.ErrorContext(r.Context(), "Render error")
-		}
+		Render(r.Context(), log, w, resp)
 	}
+}
+
+// Render writes resp to w. It aborts the connection, if rendering fails after the response is started.
+func Render(ctx context.Context, log *slog.Logger, w http.ResponseWriter, resp Response) {
+	tw := &trackingWriter{ResponseWriter: w}
+
+	err := resp.Render(tw)
+	if err == nil {
+		return
+	}
+
+	// An error can not be reported anymore, once the response is started.
+	if tw.started {
+		log.ErrorContext(ctx, "Failed rendering started HTTP response, aborting connection", logger.Err(err))
+		panic(http.ErrAbortHandler)
+	}
+
+	writeErr := clientClosedResponse(ctx, SmartError(err)).Render(w)
+	if writeErr != nil {
+		log.ErrorContext(ctx, "Failed writing error for HTTP response", logger.Err(err), slog.Any("write_err", writeErr))
+		return
+	}
+
+	log.ErrorContext(ctx, "Render error")
 }
 
 // clientClosedResponse replaces a server error with the status code 499 if the

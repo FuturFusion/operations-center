@@ -1,5 +1,6 @@
 acked
 ACL
+ACLs
 ACPI
 api
 authenticator
@@ -92,6 +93,7 @@ snapshotted
 sso
 starlark
 struct
+supportbundle
 Terraform
 ThinkSystem
 TLS
