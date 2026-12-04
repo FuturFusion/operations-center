@@ -798,13 +798,13 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //
 //	The filename segment picks one of two ways of asking for an image.
 //
-//	A filename of twelve characters out of "A-Za-z0-9_-" names one already
-//	generated image, e.g. "a1B2c3D4e5F6.iso". Such an image is served exactly
-//	as it was generated. It is the form Operations Center puts into the virtual
-//	media URL it hands to a BMC. An image, which has not been generated, is
-//	reported as "404 Not Found" rather than being generated on demand.
-//	Such an image is only reachable while it is cached, and only exists if the
-//	token seed was public when it was generated.
+//	A filename of twelve characters out of "A-Za-z0-9_-" is the ID of one
+//	prepared image, e.g. "a1B2c3D4e5F6.iso". Operations Center uses this form
+//	in the virtual media URL it passes to a BMC. If the image is being
+//	generated, the request waits for it. If the image is missing, Operations
+//	Center generates it again, but only if the token seed is public and still
+//	resolves to this ID. If the ID does not match, the response is
+//	"404 Not Found".
 //
 //	Any other filename, "file.iso" among them, asks for whatever image the
 //	token seed resolves to right now. That image is looked up, generated if
@@ -841,7 +841,7 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //	      optionally channel and deployment) followed by a filename segment,
 //	      e.g. "architecture/x86_64/type/iso/file.iso" for the image the token
 //	      seed resolves to, or "architecture/x86_64/type/iso/a1B2c3D4e5F6.iso"
-//	      for one already generated image. A "deployment" pair names the
+//	      for one prepared image. A "deployment" pair names the
 //	      automated deployment reading the image, which does not change, which
 //	      image is served, it only tells the readers of one and the same image
 //	      apart.
@@ -983,7 +983,7 @@ func (t *tokenHandler) trackSeedImageRead(r *http.Request, deploymentID string, 
 	return t.seedProgress.Track(r.Context(), deploymentID, info, content)
 }
 
-// seedImageIDRegexp matches the segments naming an already generated image and
+// seedImageIDRegexp matches the segments naming a prepared image and
 // the deployment reading it. The first ends up addressing a file, so nothing but
 // the shape provisioning.SeedImageFingerprintID produces is let through.
 var seedImageIDRegexp = regexp.MustCompile(`^[A-Za-z0-9_-]{12}$`)
@@ -1003,7 +1003,7 @@ type seedImageParams struct {
 // filename segment.
 //
 // That last segment tells the two ways of asking for an image apart. A segment
-// naming one already generated image is returned as fingerprintID.
+// naming one prepared image is returned as fingerprintID.
 func parseSeedImageParams(params string) (seedImageParams, error) {
 	segments := strings.Split(strings.Trim(params, "/"), "/")
 	if len(segments) < 2 {

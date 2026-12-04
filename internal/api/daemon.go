@@ -482,7 +482,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 
 	// Background tasks
 	// Monitor lifecycle events before the other tasks, e.g. the initial inventory refresh.
-	tasks := append([]clusteringSvc.LeaderTask{lifecycleEventsMonitorTask(clusterSvc)}, d.backgroundTasks(updateSvc, imageSourceSvc, serverSvc, clusterSvc, warningLogEmitter)...)
+	// Prefer to start the seed image generation before the server deployment.
+	// The handover does not guarantee this order, so the deployment tries again.
+	tasks := append([]clusteringSvc.LeaderTask{lifecycleEventsMonitorTask(clusterSvc), seedImageGenerationTask()}, d.backgroundTasks(updateSvc, imageSourceSvc, serverSvc, clusterSvc, warningLogEmitter)...)
 
 	// The mover and the removal checks reach the membership service once it is set up.
 	fileMover := memberfiles.NewMover(
@@ -554,10 +556,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 		ErrorLog:    errorLogger,
 	}
 
-	d.shutdownFuncs = append(d.shutdownFuncs, d.server.Shutdown)
-
-	// Once no request is served anymore, the background tasks the requests started are stopped.
-	d.shutdownFuncs = append(d.shutdownFuncs, d.serverBackgroundTasks.Stop)
+	d.shutdownFuncs = append(d.shutdownFuncs, apiShutdownFuncs(d.server, d.serverBackgroundTasks.Stop, imageFlasher)...)
 
 	group, errgroupCtx := errgroup.WithContext(context.Background())
 	d.errgroup = group
@@ -1246,18 +1245,37 @@ func (d *Daemon) pruneLocalFiles(ctx context.Context, updateSvc provisioning.Upd
 	)
 }
 
+func (d *Daemon) newImageFlasher(db dbdriver.DBTX, cacheRoot *os.Root, opts ...flasher.Option) *flasher.Flasher {
+	opts = append([]flasher.Option{
+		flasher.WithCacheRoot(cacheRoot),
+		flasher.WithMediaRecords(d.mediaRecords(db, provisioning.MediaTypeSeedImage, config.SeedImageCacheTTL)),
+		flasher.WithLeaderContext(func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+			return d.leaderContext(ctx, seedImageGenerationTaskName, slog.Default())
+		}),
+	}, opts...)
+
+	return flasher.New(config.GetNetwork().OperationsCenterAddress, d.apiCertificate, opts...)
+}
+
+func apiShutdownFuncs(server *http.Server, stopBackgroundTasks func(ctx context.Context) error, imageFlasher *flasher.Flasher) []func(ctx context.Context) error {
+	return []func(ctx context.Context) error{
+		// Requests might wait for the generation of a seed image, so cancel it before the API stops.
+		imageFlasher.BeginStop,
+		server.Shutdown,
+		// Once no request is served anymore, the background tasks the requests started are stopped.
+		stopBackgroundTasks,
+		imageFlasher.Stop,
+	}
+}
+
 func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenClientPort, updateSvc provisioning.UpdateService, channelSvc provisioning.ChannelService) (provisioning.TokenService, *flasher.Flasher, error) {
 	seedImageCacheRoot, err := d.openSubRoot(d.cacheRoot, seedImageCacheDir)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	imageFlasher := flasher.New(
-		config.GetNetwork().OperationsCenterAddress,
-		d.apiCertificate,
-		flasher.WithCacheRoot(seedImageCacheRoot),
-		flasher.WithMediaRecords(d.mediaRecords(db, provisioning.MediaTypeSeedImage, config.SeedImageCacheTTL)),
-	)
+	imageFlasher := d.newImageFlasher(db, seedImageCacheRoot)
+
 	// Image flasher needs to learn about updates to the server certificate.
 	lifecycle.ServerCertificateUpdateSignal.AddListener(func(_ context.Context, cert tls.Certificate) {
 		imageFlasher.UpdateCertificate(cert)
@@ -1281,23 +1299,6 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 
 	lifecycle.BMCVirtualMediaSignal.AddListener(func(ctx context.Context, msg lifecycle.BMCVirtualMediaMessage) {
 		switch msg.Operation {
-		case lifecycle.BMCVirtualMediaOperationPreAttach:
-			go func() {
-				// Use a detached context, so that generating the image is neither
-				// bound to a DB transaction nor to the request having triggered it.
-				ctx := context.WithoutCancel(ctx)
-
-				slog.InfoContext(ctx, "Preparation of installation media triggered", slog.String("name", msg.Server))
-
-				err := tokenSvc.PrepareTokenSeedImage(ctx, msg.TokenUUID, msg.Seed, msg.ImageType, msg.Architecture, msg.Channel)
-				if err != nil {
-					slog.WarnContext(ctx, "Failed to prepare installation media", logger.Err(err), slog.String("name", msg.Server))
-					return
-				}
-
-				slog.InfoContext(ctx, "Preparation of installation media completed", slog.String("name", msg.Server))
-			}()
-
 		case lifecycle.BMCVirtualMediaOperationAttach:
 			slog.DebugContext(ctx, "Installation media attached", slog.String("name", msg.Server), slog.String("virtual_media_id", msg.VirtualMediaID))
 
@@ -2023,6 +2024,16 @@ func (d *Daemon) isClusterMemberRequest(r *http.Request) bool {
 	return ok
 }
 
+const seedImageGenerationTaskName = "seed_image_generation"
+
+func seedImageGenerationTask() clusteringSvc.LeaderTask {
+	// The task does no work itself. Requests and server deployments start the work it owns.
+	// It also runs if the background tasks are disabled, since attaching media needs it.
+	return clusteringSvc.LeaderTask{Name: seedImageGenerationTaskName, Start: func(context.Context) func(context.Context) error {
+		return func(context.Context) error { return nil }
+	}}
+}
+
 // lifecycleEventsMonitorTask monitors the lifecycle events of the clusters until it is stopped.
 func lifecycleEventsMonitorTask(clusterSvc provisioning.ClusterService) clusteringSvc.LeaderTask {
 	return clusteringSvc.LeaderTask{Name: "lifecycle_events_monitor", Start: func(ctx context.Context) func(context.Context) error {
@@ -2339,10 +2350,6 @@ func (d *Daemon) backgroundTasks(
 	// Trigger the server deployment control loop from the virtual media events,
 	// so attaching and detaching the installation media resolves promptly.
 	lifecycle.BMCVirtualMediaSignal.AddListener(func(ctx context.Context, msg lifecycle.BMCVirtualMediaMessage) {
-		if msg.Operation == lifecycle.BMCVirtualMediaOperationPreAttach {
-			return
-		}
-
 		leaderCtx, done, ok := d.leaderContext(ctx, taskName(componentTaskServerDeployment), slog.Default())
 		if !ok {
 			return

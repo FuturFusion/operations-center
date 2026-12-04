@@ -32,8 +32,10 @@ type Flasher struct {
 	serverURL         string
 	serverCertificate string
 
-	cache      *imageCache
-	cacheUsage cacheUsageFunc
+	cache         *imageCache
+	cacheUsage    cacheUsageFunc
+	mediaRecords  *mediarecord.Records
+	leaderContext LeaderContextFunc
 }
 
 var _ provisioning.FlasherPort = &Flasher{}
@@ -54,9 +56,22 @@ func WithCacheRoot(root *os.Root) Option {
 // WithMediaRecords records the cached images of public token seeds in records. It requires WithCacheRoot.
 func WithMediaRecords(records mediarecord.Records) Option {
 	return func(f *Flasher) {
-		if f.cache != nil {
-			f.cache.records = &records
-		}
+		f.mediaRecords = &records
+	}
+}
+
+// LeaderContextFunc returns a context for work of the cluster leader with the
+// values of ctx and the function ending the work. It returns false if this
+// member must not start such work.
+type LeaderContextFunc func(ctx context.Context) (context.Context, context.CancelFunc, bool)
+
+// WithLeaderContext ties the generations started by PrepareSeededImage and
+// RegenerateSeededImage to the term of the cluster leader. Without a leader
+// term, PrepareSeededImage fails, but RegenerateSeededImage still works. It
+// requires WithCacheRoot.
+func WithLeaderContext(leaderContext LeaderContextFunc) Option {
+	return func(f *Flasher) {
+		f.leaderContext = leaderContext
 	}
 }
 
@@ -73,11 +88,25 @@ func New(serverURL string, serverCertificate tls.Certificate, opts ...Option) *F
 	}
 
 	// Apply after all options, so the order of the options does not matter.
-	if flasher.cache != nil && flasher.cacheUsage != nil {
-		flasher.cache.usage = flasher.cacheUsage
-	}
+	flasher.configureCache()
 
 	return flasher
+}
+
+func (f *Flasher) configureCache() {
+	if f.cache == nil {
+		return
+	}
+
+	f.cache.records = f.mediaRecords
+
+	if f.cacheUsage != nil {
+		f.cache.usage = f.cacheUsage
+	}
+
+	if f.leaderContext != nil {
+		f.cache.leaderContext = f.leaderContext
+	}
 }
 
 func (f *Flasher) GetProviderConfig(ctx context.Context, tokenID uuid.UUID) (*api.TokenProviderConfig, error) {

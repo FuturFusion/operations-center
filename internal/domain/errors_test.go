@@ -155,3 +155,67 @@ func TestRetryableWrapper(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryableIfTemporary(t *testing.T) {
+	t.Parallel()
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name string
+		ctx  context.Context
+		err  error
+
+		want bool
+	}{
+		{
+			name: "nil",
+			ctx:  canceled,
+			err:  nil,
+
+			want: false,
+		},
+		{
+			name: "permanent error",
+			ctx:  context.Background(),
+			err:  boom.Error,
+
+			want: false,
+		},
+		{
+			name: "context ended",
+			ctx:  canceled,
+			err:  boom.Error,
+
+			want: true,
+		},
+		{
+			name: "unavailable",
+			ctx:  context.Background(),
+			err:  fmt.Errorf("wrapper: %w", domain.ErrUnavailable),
+
+			want: true,
+		},
+		{
+			name: "temporary error",
+			ctx:  context.Background(),
+			err:  io.ErrUnexpectedEOF,
+
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			err := domain.RetryableIfTemporary(tc.ctx, tc.err)
+
+			// Assert
+			require.ErrorIs(t, err, tc.err)
+			require.Equal(t, tc.want, domain.IsRetryableError(err))
+		})
+	}
+}

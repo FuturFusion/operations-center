@@ -56,7 +56,7 @@ func (_d FlasherPortWithPrometheus) GenerateCompressedSeededImage(ctx context.Co
 }
 
 // GenerateSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithPrometheus) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+func (_d FlasherPortWithPrometheus) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
 	_since := time.Now()
 	defer func() {
 		result := "ok"
@@ -95,6 +95,34 @@ func (_d FlasherPortWithPrometheus) OpenSeededImage(ctx context.Context, cacheID
 		flasherPortDurationSummaryVec.WithLabelValues(_d.instanceName, "OpenSeededImage", result).Observe(time.Since(_since).Seconds())
 	}()
 	return _d.base.OpenSeededImage(ctx, cacheID, fingerprintID)
+}
+
+// PrepareSeededImage implements provisioning.FlasherPort.
+func (_d FlasherPortWithPrometheus) PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (fingerprintID string, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		flasherPortDurationSummaryVec.WithLabelValues(_d.instanceName, "PrepareSeededImage", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+}
+
+// RegenerateSeededImage implements provisioning.FlasherPort.
+func (_d FlasherPortWithPrometheus) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+	_since := time.Now()
+	defer func() {
+		result := "ok"
+		if err != nil {
+			result = "error"
+		}
+
+		flasherPortDurationSummaryVec.WithLabelValues(_d.instanceName, "RegenerateSeededImage", result).Observe(time.Since(_since).Seconds())
+	}()
+	return _d.base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
 }
 
 // RemoveSeededImageRecords implements provisioning.FlasherPort.

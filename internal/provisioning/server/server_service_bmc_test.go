@@ -2233,24 +2233,25 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 	}
 
 	tests := []struct {
-		name                      string
-		nameArg                   string
-		mediaArg                  api.ServerBMCAttachMedia
-		operationsCenterAddress   string
-		repoGetByNameServer       *provisioning.Server
-		repoGetByNameErr          error
-		tokenSvcGetSeed           *provisioning.TokenSeed
-		tokenSvcGetSeedErr        error
-		tokenSvcResolveImageIDErr error
-		channelSvcGetByNameErr    error
-		bmcClientAttachMediaErr   error
-		bmcClientWaitErr          error
-		bmcClientGetDataErr       error
-		repoUpdateErr             error
-		resyncDone                chan struct{}
+		name                    string
+		nameArg                 string
+		mediaArg                api.ServerBMCAttachMedia
+		operationsCenterAddress string
+		repoGetByNameServer     *provisioning.Server
+		repoGetByNameErr        error
+		tokenSvcGetSeed         *provisioning.TokenSeed
+		tokenSvcGetSeedErr      error
+		tokenSvcPrepareImageErr error
+		channelSvcGetByNameErr  error
+		bmcClientAttachMediaErr error
+		bmcClientWaitErr        error
+		bmcClientGetDataErr     error
+		repoUpdateErr           error
+		resyncDone              chan struct{}
 
 		wantMediaURL       string
 		wantVirtualMediaID string
+		wantAttachCalls    int
 		assertErr          require.ErrorAssertionFunc
 	}{
 		{
@@ -2270,6 +2271,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2290,6 +2292,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2310,6 +2313,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/aarch64/channel/stable/type/raw/" + testSeedImageID + ".raw",
 			wantVirtualMediaID: "manager:2",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2330,6 +2334,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/channel/team%2Fbeta%202/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2350,6 +2355,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2370,6 +2376,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2390,6 +2397,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          require.NoError,
 		},
 		{
@@ -2619,6 +2627,27 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 			assertErr: errassert.Contains(`Failed to get BMC server client for type "unknown"`),
 		},
 		{
+			name:    "error - tokenSvc.PrepareTokenSeedImage",
+			nameArg: "one",
+			mediaArg: api.ServerBMCAttachMedia{
+				TokenUUID:      tokenUUID,
+				Seed:           "default",
+				Type:           "iso",
+				Architecture:   "x86_64",
+				VirtualMediaID: "system:1",
+			},
+			operationsCenterAddress: "https://192.168.1.200:8443",
+			repoGetByNameServer:     server,
+			tokenSvcGetSeed:         &provisioning.TokenSeed{Name: "default", Public: true},
+			tokenSvcPrepareImageErr: boom.Error,
+			resyncDone:              closedChannel(),
+
+			wantMediaURL:       "",
+			wantVirtualMediaID: "",
+			wantAttachCalls:    0,
+			assertErr:          boom.ErrorIs,
+		},
+		{
 			name:    "error - client.AttachMedia",
 			nameArg: "one",
 			mediaArg: api.ServerBMCAttachMedia{
@@ -2636,6 +2665,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			wantMediaURL:       "https://192.168.1.200:8443/1.0/provisioning/tokens/" + tokenUUID + "/seeds/default/architecture/x86_64/type/iso/" + testSeedImageID + ".iso",
 			wantVirtualMediaID: "system:1",
+			wantAttachCalls:    1,
 			assertErr:          boom.ErrorIs,
 		},
 	}
@@ -2679,8 +2709,8 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 					return tc.tokenSvcGetSeed, tc.tokenSvcGetSeedErr
 				},
-				ResolveTokenSeedImageIDFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
-					return testSeedImageID, tc.tokenSvcResolveImageIDErr
+				PrepareTokenSeedImageFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
+					return testSeedImageID, tc.tokenSvcPrepareImageErr
 				},
 			}
 
@@ -2727,6 +2757,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Len(t, bmcClient.AttachMediaCalls(), tc.wantAttachCalls, "expect media to be attached only after its preparation")
 
 			select {
 			case <-tc.resyncDone:
@@ -2749,7 +2780,7 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 		},
 	}
 
-	setup := func(t *testing.T) (provisioning.ServerService, chan lifecycle.BMCVirtualMediaMessage, chan struct{}, *adapterMock.BMCServerClientPortMock) {
+	setup := func(t *testing.T) (provisioning.ServerService, chan lifecycle.BMCVirtualMediaMessage, chan struct{}, *adapterMock.BMCServerClientPortMock, *svcMock.TokenServiceMock) {
 		t.Helper()
 
 		config.InitTest(t, &envMock.EnvironmentMock{
@@ -2786,7 +2817,7 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 			GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 				return &provisioning.TokenSeed{Name: name, Public: true}, nil
 			},
-			ResolveTokenSeedImageIDFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
+			PrepareTokenSeedImageFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
 				return testSeedImageID, nil
 			},
 		}
@@ -2828,7 +2859,7 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 
 		t.Cleanup(serverSvc.WaitBackgroundTasks)
 
-		return serverSvc, messages, resyncDone, bmcClient
+		return serverSvc, messages, resyncDone, bmcClient, tokenSvc
 	}
 
 	awaitMessage := func(t *testing.T, messages chan lifecycle.BMCVirtualMediaMessage) lifecycle.BMCVirtualMediaMessage {
@@ -2855,9 +2886,9 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 		}
 	}
 
-	t.Run("attach reports everything needed to prepare the image", func(t *testing.T) {
+	t.Run("attach reports the attached installation media", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			serverSvc, messages, resyncDone, _ := setup(t)
+			serverSvc, messages, resyncDone, _, _ := setup(t)
 
 			err := serverSvc.BMCAttachMediaByName(t.Context(), "one", api.ServerBMCAttachMedia{
 				TokenUUID:      tokenUUID,
@@ -2870,25 +2901,9 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, lifecycle.BMCVirtualMediaMessage{
-				Operation:      lifecycle.BMCVirtualMediaOperationPreAttach,
-				Server:         "one",
-				VirtualMediaID: "system:1",
-				TokenUUID:      uuid.MustParse(tokenUUID),
-				Seed:           "default",
-				ImageType:      api.ImageTypeISO,
-				Architecture:   images.UpdateFileArchitecture64BitX86,
-				Channel:        "stable",
-			}, awaitMessage(t, messages))
-
-			require.Equal(t, lifecycle.BMCVirtualMediaMessage{
 				Operation:      lifecycle.BMCVirtualMediaOperationAttach,
 				Server:         "one",
 				VirtualMediaID: "system:1",
-				TokenUUID:      uuid.MustParse(tokenUUID),
-				Seed:           "default",
-				ImageType:      api.ImageTypeISO,
-				Architecture:   images.UpdateFileArchitecture64BitX86,
-				Channel:        "stable",
 			}, awaitMessage(t, messages))
 
 			awaitResync(t, resyncDone)
@@ -2897,7 +2912,7 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 
 	t.Run("detach reports the virtual media it has been detached from", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			serverSvc, messages, resyncDone, _ := setup(t)
+			serverSvc, messages, resyncDone, _, _ := setup(t)
 
 			err := serverSvc.BMCDetachMediaByName(t.Context(), "one", "system:1")
 			require.NoError(t, err)
@@ -2912,15 +2927,29 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 		})
 	})
 
-	t.Run("the preparation is reported before the BMC is instructed", func(t *testing.T) {
+	t.Run("the image is prepared before the BMC is instructed", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			serverSvc, messages, resyncDone, bmcClient := setup(t)
+			serverSvc, _, resyncDone, bmcClient, tokenSvc := setup(t)
 
-			var reportedBeforeAttach []lifecycle.BMCVirtualMediaMessage
+			type preparedImage struct {
+				id           uuid.UUID
+				name         string
+				imageType    api.ImageType
+				architecture images.UpdateFileArchitecture
+				channel      string
+			}
+
+			var preparedBeforeAttach []preparedImage
 
 			bmcClient.AttachMediaFunc = func(ctx context.Context, server provisioning.Server, virtualMediaID string, mediaURL string, setBootDevice bool) (*provisioning.BMCTaskMonitor, error) {
-				for len(messages) > 0 {
-					reportedBeforeAttach = append(reportedBeforeAttach, <-messages)
+				for _, call := range tokenSvc.PrepareTokenSeedImageCalls() {
+					preparedBeforeAttach = append(preparedBeforeAttach, preparedImage{
+						id:           call.ID,
+						name:         call.Name,
+						imageType:    call.ImageType,
+						architecture: call.Architecture,
+						channel:      call.Channel,
+					})
 				}
 
 				return nil, nil
@@ -2936,16 +2965,23 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			require.Len(t, reportedBeforeAttach, 1, "the installation media has to be reported before the BMC is instructed to attach it")
-			require.Equal(t, lifecycle.BMCVirtualMediaOperationPreAttach, reportedBeforeAttach[0].Operation)
+			require.Equal(t, []preparedImage{
+				{
+					id:           uuid.MustParse(tokenUUID),
+					name:         "default",
+					imageType:    api.ImageTypeISO,
+					architecture: images.UpdateFileArchitecture64BitX86,
+					channel:      "stable",
+				},
+			}, preparedBeforeAttach, "the installation media has to be prepared before the BMC is instructed to attach it")
 
 			awaitResync(t, resyncDone)
 		})
 	})
 
-	t.Run("a failed attach only reports the preparation", func(t *testing.T) {
+	t.Run("a failed attach reports nothing", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			serverSvc, messages, _, bmcClient := setup(t)
+			serverSvc, messages, _, bmcClient, _ := setup(t)
 
 			bmcClient.AttachMediaFunc = func(ctx context.Context, server provisioning.Server, virtualMediaID string, mediaURL string, setBootDevice bool) (*provisioning.BMCTaskMonitor, error) {
 				return nil, boom.Error
@@ -2961,24 +2997,13 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 			})
 			boom.ErrorIs(t, err)
 
-			require.Equal(t, lifecycle.BMCVirtualMediaMessage{
-				Operation:      lifecycle.BMCVirtualMediaOperationPreAttach,
-				Server:         "one",
-				VirtualMediaID: "system:1",
-				TokenUUID:      uuid.MustParse(tokenUUID),
-				Seed:           "default",
-				ImageType:      api.ImageTypeISO,
-				Architecture:   images.UpdateFileArchitecture64BitX86,
-				Channel:        "stable",
-			}, awaitMessage(t, messages))
-
 			require.Empty(t, messages)
 		})
 	})
 
 	t.Run("a rejected attach request reports nothing", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			serverSvc, messages, _, _ := setup(t)
+			serverSvc, messages, _, _, _ := setup(t)
 
 			err := serverSvc.BMCAttachMediaByName(t.Context(), "one", api.ServerBMCAttachMedia{
 				TokenUUID:      tokenUUID,
