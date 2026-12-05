@@ -16,6 +16,63 @@ them to the local cache.
 It is also possible to operate Operations Center in air gapped environments,
 where the updates are provided manually by the administrators.
 
+## Cleanup
+
+Cleanup removes updates from Operations Center and frees up the disk space used
+by them:
+
+```shell
+operations-center provisioning update cleanup
+```
+
+Older servers that do not support protected cleanup remove all updates and
+channel assignments, even without `--force` or with `force=false`. Before
+running cleanup, upgrade the server to a version that supports protected
+cleanup. In a cluster, upgrade every member before running cleanup.
+
+The cleanup keeps protected updates. An update is protected in the following
+cases:
+
+* A server uses the version of the update for its operating system or for an
+  application.
+* The version of the update is staged as the next operating system version of a
+  server. The next reboot activates it.
+* The update was uploaded manually. The origin of such an update ends with
+  `(local)`.
+
+Operations Center can not restore protected updates with a refresh. The update
+source only provides the most recent updates and does not provide uploaded
+updates. A new server for an existing cluster needs the version that the cluster
+uses. Without this version, the cluster must be updated before it can grow.
+Because of this, the cleanup keeps the protected updates.
+
+To remove an update in use with the next cleanup, update the servers first.
+Only a forced cleanup or a refresh removes uploaded updates. A refresh removes
+an uploaded update if enough newer updates are available and no server uses its
+version.
+
+The cleanup also keeps updates that are pending for at most 24 hours. Their
+download might still be in progress. After this time, the cleanup removes them,
+unless they are protected.
+
+The cleanup also removes the channel assignments of the removed updates. A
+refresh assigns new updates only to the default channel. Assign the channels
+again after a refresh if you use other channels.
+
+In a [cluster](high-availability.md), the cleanup removes the files on all
+members. A member that is offline removes its files when it starts again.
+
+### Remove all updates
+
+Use `--force` to remove all updates, including the protected and pending ones:
+
+```shell
+operations-center provisioning update cleanup --force
+```
+
+This also removes the channel assignments of all updates. Use this only if the disk is full
+and the default cleanup fails.
+
 ## Trigger an update
 
 An update can be triggered for the whole server, for the operating system only

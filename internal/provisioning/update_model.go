@@ -24,6 +24,9 @@ import (
 var ErrUpdateSourceNotConfigured = domain.NewErrorf(domain.ErrOperationNotPermitted, "", "No update source is configured. Refresh of updates is not possible").
 	WithHintf(`Set "updates.source" in the system configuration.`)
 
+// UpdateOriginUploadedSuffix marks the origin of updates uploaded as archive.
+const UpdateOriginUploadedSuffix = " (local)"
+
 //
 //generate-expr: Update
 
@@ -58,6 +61,12 @@ func (u Update) Validate() error {
 	}
 
 	return nil
+}
+
+// IsUploaded reports whether the update was uploaded as archive. The update
+// source does not provide such updates.
+func (u Update) IsUploaded() bool {
+	return strings.HasSuffix(u.Origin, UpdateOriginUploadedSuffix)
 }
 
 func (u Update) Components() []images.UpdateFileComponent {
