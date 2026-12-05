@@ -1,15 +1,23 @@
 {{- range .IncusPreseed.Certificates -}}
 resource "incus_certificate" "{{ .Name }}" {
-  name        = "{{ .Name }}"
-  description = "{{ .Description }}"
+  name        = "{{ tfString .Name }}"
+  description = "{{ tfString .Description }}"
   restricted  = {{ .Restricted }}
-  type        = "{{ .Type }}"
+  type        = "{{ tfString .Type }}"
+{{- if isNil .Projects }}
 
-  projects = {{ trimPrefix "  " (indent 2 (toPrettyJson .Projects) ) }}
+  projects = null
+{{- else }}
 
-  certificate = <<EOT
-{{ .Certificate }}
-EOT
+  projects = [
+{{- range .Projects }}
+    "{{ tfString . }}",
+{{- end }}
+  ]
+{{- end }}
+{{- /* Keep the trailing newline of the former heredoc to avoid a diff on existing clusters. */}}
+
+  certificate = "{{ tfString (print .Certificate "\n") }}"
 
   depends_on = []
 }
@@ -21,23 +29,31 @@ EOT
 # imported into the Terraform state instead of being added to the cluster.
 {{ range .KnownTrustedCertificates }}
 resource "incus_certificate" "{{ .Name }}" {
-  name        = "{{ .Name }}"
-  description = "{{ .Description }}"
+  name        = "{{ tfString .Name }}"
+  description = "{{ tfString .Description }}"
   restricted  = {{ .Restricted }}
-  type        = "{{ .Type }}"
+  type        = "{{ tfString .Type }}"
+{{- if isNil .Projects }}
 
-  projects = {{ trimPrefix "  " (indent 2 (toPrettyJson .Projects) ) }}
+  projects = null
+{{- else }}
 
-  certificate = <<EOT
-{{ .Certificate }}
-EOT
+  projects = [
+{{- range .Projects }}
+    "{{ tfString . }}",
+{{- end }}
+  ]
+{{- end }}
+{{- /* Keep the trailing newline of the former heredoc to avoid a diff on existing clusters. */}}
+
+  certificate = "{{ tfString (print .Certificate "\n") }}"
 
   depends_on = []
 }
 
 import {
   to = incus_certificate.{{ .Name }}
-  id = "{{ .Fingerprint }}"
+  id = "{{ tfString .Fingerprint }}"
 }
 
 {{ end -}}

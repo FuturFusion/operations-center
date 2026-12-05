@@ -110,6 +110,30 @@ as the preseed configuration used by Incus for
 (see [InitLocalPreseed](https://github.com/lxc/incus/blob/main/shared/api/init.go)
 struct definition for full details).
 
+Operations Center uses OpenTofu to apply the application configuration. It uses
+the names of the resources as OpenTofu resource labels. For this reason, it
+accepts fewer names than Incus:
+
+- Names must not be empty. They can contain only letters, digits, underscores
+  and dashes.
+- Names of projects, storage pools, cluster groups and certificates must start
+  with a letter or an underscore.
+- Names of networks, storage volumes and profiles must also start with a letter
+  or an underscore. If the resource sets a `project`, the name can also start
+  with a digit.
+- Members of a cluster group can have any server name that is not empty.
+  Operations Center replaces special characters in a member name with
+  underscores. The resource label of a member is `<group>_<member>`. These
+  labels must be unique across all cluster groups. For example, the member
+  `b.c` in the cluster group `a` and the member `c` in the cluster group `a_b`
+  are not allowed together. Also, two members of the same cluster group must
+  differ in more than special characters,
+  for example `node1.example` and `node1_example` are not allowed together.
+- Every profile device must have a `type`.
+
+Operations Center rejects an application configuration that breaks one of these
+rules.
+
 Example:
 
 ```yaml

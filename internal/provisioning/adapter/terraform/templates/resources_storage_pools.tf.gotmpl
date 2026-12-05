@@ -5,14 +5,14 @@
 resource "incus_storage_pool" "{{ .Name }}_per_node" {
   for_each = local.members
 
-  name   = "{{ .Name }}"
-  driver = "{{ .Driver }}"
+  name   = "{{ tfString .Name }}"
+  driver = "{{ tfString .Driver }}"
   target = each.key
 
   config = {
     {{- range $key, $value := $splitConfigs.Specific }}
       {{- $indent := repeat (int (sub (maxKeyLength $splitConfigs.Specific) (len $key))) " " }}
-    "{{ $key }}"{{ $indent }} = "{{ tfString $value }}"
+    "{{ tfString $key }}"{{ $indent }} = "{{ tfString $value }}"
     {{- end }}
   }
 
@@ -27,14 +27,14 @@ resource "incus_storage_pool" "{{ .Name }}_per_node" {
 }
 
 resource "incus_storage_pool" "{{ .Name }}" {
-  name        = "{{ .Name }}"
-  driver      = "{{ .Driver }}"
-  description = "{{ .Description }}"
+  name        = "{{ tfString .Name }}"
+  driver      = "{{ tfString .Driver }}"
+  description = "{{ tfString .Description }}"
 
   config = {
     {{- range $key, $value := $splitConfigs.Global }}
       {{- $indent := repeat (int (sub (maxKeyLength $splitConfigs.Global) (len $key))) " " }}
-    "{{ $key }}"{{ $indent }} = "{{ tfString $value }}"
+    "{{ tfString $key }}"{{ $indent }} = "{{ tfString $value }}"
     {{- end }}
   }
 

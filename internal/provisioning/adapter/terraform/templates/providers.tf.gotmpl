@@ -29,11 +29,11 @@ provider "incus" {
   // This can also be set with the INCUS_ACCEPT_SERVER_CERTIFICATE environment variable.
   //accept_remote_certificate = true
 
-  default_remote = "{{ .ClusterName }}"
+  default_remote = "{{ tfString .ClusterName }}"
 
   remote {
-    name    = "{{ .ClusterName }}"
-    address = "{{ .ClusterAddress }}"
+    name    = "{{ tfString .ClusterName }}"
+    address = "{{ tfString .ClusterAddress }}"
   }
 }
 
