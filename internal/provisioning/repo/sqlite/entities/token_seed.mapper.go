@@ -16,14 +16,14 @@ import (
 )
 
 var tokenSeedObjects = RegisterStmt(`
-SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated
+SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated, tokens_seeds.image_revision
   FROM tokens_seeds
   JOIN tokens ON tokens_seeds.token_id = tokens.id
   ORDER BY tokens.id, tokens_seeds.name
 `)
 
 var tokenSeedObjectsByToken = RegisterStmt(`
-SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated
+SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated, tokens_seeds.image_revision
   FROM tokens_seeds
   JOIN tokens ON tokens_seeds.token_id = tokens.id
   WHERE ( token = ? )
@@ -31,7 +31,7 @@ SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.de
 `)
 
 var tokenSeedObjectsByNameAndToken = RegisterStmt(`
-SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated
+SELECT tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated, tokens_seeds.image_revision
   FROM tokens_seeds
   JOIN tokens ON tokens_seeds.token_id = tokens.id
   WHERE ( tokens_seeds.name = ? AND token = ? )
@@ -45,13 +45,13 @@ SELECT tokens_seeds.id FROM tokens_seeds
 `)
 
 var tokenSeedCreate = RegisterStmt(`
-INSERT INTO tokens_seeds (token_id, name, description, public, seeds, last_updated)
-  VALUES ((SELECT tokens.id FROM tokens WHERE tokens.uuid = ?), ?, ?, ?, ?, ?)
+INSERT INTO tokens_seeds (token_id, name, description, public, seeds, last_updated, image_revision)
+  VALUES ((SELECT tokens.id FROM tokens WHERE tokens.uuid = ?), ?, ?, ?, ?, ?, ?)
 `)
 
 var tokenSeedUpdate = RegisterStmt(`
 UPDATE tokens_seeds
-  SET token_id = (SELECT tokens.id FROM tokens WHERE tokens.uuid = ?), name = ?, description = ?, public = ?, seeds = ?, last_updated = ?
+  SET token_id = (SELECT tokens.id FROM tokens WHERE tokens.uuid = ?), name = ?, description = ?, public = ?, seeds = ?, last_updated = ?, image_revision = ?
  WHERE id = ?
 `)
 
@@ -140,7 +140,7 @@ func GetTokenSeed(ctx context.Context, db dbtx, token uuid.UUID, name string) (_
 // tokenSeedColumns returns a string of column names to be used with a SELECT statement for the entity.
 // Use this function when building statements to retrieve database entries matching the TokenSeed entity.
 func tokenSeedColumns() string {
-	return "tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated"
+	return "tokens_seeds.id, tokens.uuid AS token, tokens_seeds.name, tokens_seeds.description, tokens_seeds.public, tokens_seeds.seeds, tokens_seeds.last_updated, tokens_seeds.image_revision"
 }
 
 // getTokenSeeds can be used to run handwritten sql.Stmts to return a slice of objects.
@@ -149,7 +149,7 @@ func getTokenSeeds(ctx context.Context, stmt *sql.Stmt, args ...any) ([]provisio
 
 	dest := func(scan func(dest ...any) error) error {
 		t := provisioning.TokenSeed{}
-		err := scan(&t.ID, &t.Token, &t.Name, &t.Description, &t.Public, &t.Seeds, &t.LastUpdated)
+		err := scan(&t.ID, &t.Token, &t.Name, &t.Description, &t.Public, &t.Seeds, &t.LastUpdated, &t.ImageRevision)
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func getTokenSeedsRaw(ctx context.Context, db dbtx, sql string, args ...any) ([]
 
 	dest := func(scan func(dest ...any) error) error {
 		t := provisioning.TokenSeed{}
-		err := scan(&t.ID, &t.Token, &t.Name, &t.Description, &t.Public, &t.Seeds, &t.LastUpdated)
+		err := scan(&t.ID, &t.Token, &t.Name, &t.Description, &t.Public, &t.Seeds, &t.LastUpdated, &t.ImageRevision)
 		if err != nil {
 			return err
 		}
@@ -293,7 +293,7 @@ func CreateTokenSeed(ctx context.Context, db dbtx, object provisioning.TokenSeed
 		_err = mapErr(_err, "Token_seed")
 	}()
 
-	args := make([]any, 6)
+	args := make([]any, 7)
 
 	// Populate the statement arguments.
 	args[0] = object.Token
@@ -302,6 +302,7 @@ func CreateTokenSeed(ctx context.Context, db dbtx, object provisioning.TokenSeed
 	args[3] = object.Public
 	args[4] = object.Seeds
 	args[5] = time.Now().UTC().Format(time.RFC3339)
+	args[6] = object.ImageRevision
 
 	// Prepared statement to use.
 	stmt, err := StmtContext(ctx, db, tokenSeedCreate)
@@ -344,7 +345,7 @@ func UpdateTokenSeed(ctx context.Context, db tx, token uuid.UUID, name string, o
 		return fmt.Errorf("Failed to get \"tokenSeedUpdate\" prepared statement: %w", err)
 	}
 
-	result, err := stmt.Exec(object.Token, object.Name, object.Description, object.Public, object.Seeds, time.Now().UTC().Format(time.RFC3339), id)
+	result, err := stmt.Exec(object.Token, object.Name, object.Description, object.Public, object.Seeds, time.Now().UTC().Format(time.RFC3339), object.ImageRevision, id)
 	if err != nil {
 		return fmt.Errorf("Update \"tokens_seeds\" entry failed: %w", err)
 	}

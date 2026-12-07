@@ -18,6 +18,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -108,7 +109,33 @@ func (s *tokenService) Update(ctx context.Context, newToken provisioning.Token) 
 }
 
 func (s *tokenService) DeleteByUUID(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteByUUID(ctx, id)
+	return transaction.Do(ctx, func(ctx context.Context) error {
+		return s.deleteToken(ctx, id)
+	})
+}
+
+// deleteToken deletes the token together with its token seeds and removes
+// the images of the token seeds. It must run in a transaction.
+func (s *tokenService) deleteToken(ctx context.Context, id uuid.UUID) error {
+	// The token seeds are gone after the token is deleted.
+	names, err := s.repo.GetTokenSeedAllNames(ctx, id)
+	if err != nil {
+		return fmt.Errorf("Failed to get the token seeds of token %q: %w", id.String(), err)
+	}
+
+	err = s.repo.DeleteByUUID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		err = s.removeSeededImagesAfterCommit(ctx, id, name)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (s *tokenService) Consume(ctx context.Context, id uuid.UUID) (channel string, _ error) {
@@ -141,7 +168,7 @@ func (s *tokenService) Consume(ctx context.Context, id uuid.UUID) (channel strin
 		token.UsesRemaining--
 
 		if token.AutoRemove && token.UsesRemaining == 0 {
-			err = s.repo.DeleteByUUID(ctx, id)
+			err = s.deleteToken(ctx, id)
 		} else {
 			err = s.repo.Update(ctx, *token)
 		}
@@ -264,6 +291,12 @@ func (s *tokenService) CreateTokenSeed(ctx context.Context, tokenSeed provisioni
 		return provisioning.TokenSeed{}, fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	// A token seed with the name of a deleted one must not reach its images.
+	tokenSeed.ImageRevision, err = s.newImageRevision()
+	if err != nil {
+		return provisioning.TokenSeed{}, err
+	}
+
 	tokenSeed.ID, err = s.repo.CreateTokenSeed(ctx, tokenSeed)
 	if err != nil {
 		return provisioning.TokenSeed{}, fmt.Errorf("Failed to create token seed %q for token %q: %w", tokenSeed.Name, tokenSeed.Token, err)
@@ -300,6 +333,12 @@ func (s *tokenService) UpdateTokenSeed(ctx context.Context, tokenSeed provisioni
 		return fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	// Each retry of the transaction uses the same revision.
+	revokedImageRevision, err := s.newImageRevision()
+	if err != nil {
+		return err
+	}
+
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		currentTokenSeed, err := s.repo.GetTokenSeedByName(ctx, tokenSeed.Token, tokenSeed.Name)
 		if err != nil {
@@ -319,13 +358,20 @@ func (s *tokenService) UpdateTokenSeed(ctx context.Context, tokenSeed provisioni
 			}
 		}
 
+		// The images of a public token seed are served without authorization.
+		revoked := currentTokenSeed.Public && !tokenSeed.Public
+
+		tokenSeed.ImageRevision = currentTokenSeed.ImageRevision
+		if revoked {
+			tokenSeed.ImageRevision = revokedImageRevision
+		}
+
 		err = s.repo.UpdateTokenSeed(ctx, tokenSeed)
 		if err != nil {
 			return err
 		}
 
-		// The images of a public token seed are served without authorization.
-		if currentTokenSeed.Public && !tokenSeed.Public {
+		if revoked {
 			return s.removeSeededImagesAfterCommit(ctx, tokenSeed.Token, tokenSeed.Name)
 		}
 
@@ -347,6 +393,12 @@ func (s *tokenService) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldNam
 		return fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	// Renamed back, the token seed must not reach its old images.
+	imageRevision, err := s.newImageRevision()
+	if err != nil {
+		return err
+	}
+
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		// The name is part of the URL of the image.
 		err := s.checkNoActiveDeployment(ctx, id, oldName, force)
@@ -354,7 +406,7 @@ func (s *tokenService) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldNam
 			return err
 		}
 
-		err = s.repo.RenameTokenSeed(ctx, id, oldName, newName)
+		err = s.repo.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
 		if err != nil {
 			return fmt.Errorf("Failed to rename token seed %q for token %q: %w", oldName, id.String(), err)
 		}
@@ -379,6 +431,16 @@ func (s *tokenService) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, 
 	})
 }
 
+// newImageRevision returns a new random image revision for a token seed.
+func (s *tokenService) newImageRevision() (string, error) {
+	revision, err := s.randomUUID()
+	if err != nil {
+		return "", fmt.Errorf("Failed to generate image revision: %w", err)
+	}
+
+	return revision.String(), nil
+}
+
 // removeSeededImagesAfterCommit removes the records of the images of a token
 // seed with its change and the cached images as soon as the change is committed.
 func (s *tokenService) removeSeededImagesAfterCommit(ctx context.Context, id uuid.UUID, name string) error {
@@ -388,7 +450,8 @@ func (s *tokenService) removeSeededImagesAfterCommit(ctx context.Context, id uui
 	}
 
 	return transaction.AfterCommit(ctx, func(ctx context.Context) error {
-		err := s.flasher.RemoveSeededImages(ctx, provisioning.SeedImageCachePrefix(id, name))
+		// The removal must not stop, if the request ends.
+		err := s.flasher.RemoveSeededImages(logger.DetachedContext(ctx), provisioning.SeedImageCachePrefix(id, name))
 		if err != nil {
 			return fmt.Errorf("Failed to remove cached images of token seed %q: %w", name, err)
 		}
@@ -467,10 +530,11 @@ func (s *tokenService) GetCompressedTokenImageFromTokenSeed(ctx context.Context,
 // GetSeekableTokenImageFromTokenSeed returns the pre-seeded image for a token
 // seed as a seekable stream, so that arbitrary byte ranges of it can be served.
 //
-// It resolves and, if need be, generates the image, so it answers a request
-// naming a token seed. A request naming a prepared image is answered by
-// GetPreparedTokenSeedImage instead, which only looks up the token seed, if no
-// member stores the image anymore.
+// It resolves and, if need be, generates the current image, so it answers a
+// request naming a token seed. A request naming a prepared image is answered by
+// GetPreparedTokenSeedImage instead. It checks the access in the database on
+// every request. It loads the full token seed only if it must generate the
+// image again.
 func (s *tokenService) GetSeekableTokenImageFromTokenSeed(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (*provisioning.TokenImage, error) {
 	generation := s.flasher.SeedImageCacheGeneration(ctx, provisioning.SeedImageCachePrefix(id, name))
 
@@ -479,9 +543,7 @@ func (s *tokenService) GetSeekableTokenImageFromTokenSeed(ctx context.Context, i
 		return nil, err
 	}
 
-	cacheID := provisioning.SeedImageCacheID(id, name, imageType, architecture, channel)
-
-	content, info, err := s.generateSeedImage(ctx, cacheID, generation, id, *tokenSeed, imageType, architecture, channel)
+	content, info, err := s.generateSeedImage(ctx, generation, id, name, *tokenSeed, imageType, architecture, channel)
 	if err != nil {
 		return nil, err
 	}
@@ -504,17 +566,17 @@ func (s *tokenService) ResolveTokenSeedImageID(ctx context.Context, id uuid.UUID
 		return "", err
 	}
 
-	fingerprint, _, _, seeds, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
 	if err != nil {
 		return "", err
 	}
 
-	return s.flasher.SeedImageFingerprintID(ctx, fingerprint, id, seeds)
+	return s.flasher.SeedImageFingerprintID(ctx, source.fingerprint, id, source.seeds)
 }
 
 // PrepareTokenSeedImage generates the pre-seeded image for a public token seed
-// and stores it, so that a request naming it can be answered without anything
-// having to be looked up.
+// and stores it, so that later requests can reuse it without generating it
+// again.
 func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) error {
 	generation := s.flasher.SeedImageCacheGeneration(ctx, provisioning.SeedImageCachePrefix(id, name))
 
@@ -523,9 +585,7 @@ func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, 
 		return err
 	}
 
-	cacheID := provisioning.SeedImageCacheID(id, name, imageType, architecture, channel)
-
-	content, _, err := s.generateSeedImage(ctx, cacheID, generation, id, *tokenSeed, imageType, architecture, channel)
+	content, _, err := s.generateSeedImage(ctx, generation, id, name, *tokenSeed, imageType, architecture, channel)
 	if err != nil {
 		return err
 	}
@@ -541,11 +601,16 @@ func (s *tokenService) GetPreparedTokenSeedImage(ctx context.Context, id uuid.UU
 		return nil, err
 	}
 
-	cacheID := provisioning.SeedImageCacheID(id, name, imageType, architecture, channel)
+	imageRevision, err := s.seedImageAccess(ctx, id, name, fingerprintID)
+	if err != nil {
+		return nil, err
+	}
+
+	cacheID := provisioning.SeedImageCacheID(id, name, imageRevision, imageType, architecture, channel)
 
 	content, info, err := s.flasher.OpenSeededImage(ctx, cacheID, fingerprintID)
 	if errors.Is(err, domain.ErrNotFound) {
-		content, info, err = s.regeneratePreparedTokenSeedImage(ctx, id, name, imageType, architecture, channel, fingerprintID)
+		content, info, err = s.regeneratePreparedTokenSeedImage(ctx, id, name, imageRevision, imageType, architecture, channel, fingerprintID)
 	}
 
 	if err != nil {
@@ -567,25 +632,47 @@ func (s *tokenService) PreparedTokenSeedImageHolder(ctx context.Context, id uuid
 		return 0, false, err
 	}
 
-	return s.flasher.SeededImageHolder(ctx, provisioning.SeedImageCacheID(id, name, imageType, architecture, channel), fingerprintID)
+	imageRevision, err := s.seedImageAccess(ctx, id, name, fingerprintID)
+	if err != nil {
+		return 0, false, err
+	}
+
+	return s.flasher.SeededImageHolder(ctx, provisioning.SeedImageCacheID(id, name, imageRevision, imageType, architecture, channel), fingerprintID)
+}
+
+// seedImageAccess returns the image revision of a token seed, whose images
+// may be served without authorization.
+//
+// A file or a record of an image does not grant access. An old leader can
+// still have both after the token seed became private. So every request
+// checks the database.
+func (s *tokenService) seedImageAccess(ctx context.Context, id uuid.UUID, name string, fingerprintID string) (imageRevision string, _ error) {
+	access, err := s.repo.GetTokenSeedImageAccess(ctx, id, name)
+	if errors.Is(err, domain.ErrNotFound) {
+		// A missing token seed must not be told apart from an unknown image.
+		return "", errSeedImageNotFound(fingerprintID)
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("Failed to check the access to seed image %q: %w", fingerprintID, err)
+	}
+
+	if !access.Public {
+		return "", errSeedImageNotFound(fingerprintID)
+	}
+
+	return access.ImageRevision, nil
+}
+
+func errSeedImageNotFound(fingerprintID string) error {
+	return domain.NewErrorf(domain.ErrNotFound, "", "No seed image %q is available", fingerprintID).
+		WithDetail("fingerprint", fingerprintID)
 }
 
 // regeneratePreparedTokenSeedImage generates a prepared image again, which no
 // cluster member stores anymore. The generation is deterministic, so the image
 // is identical to the lost one, unless the token seed or the update changed.
-func (s *tokenService) regeneratePreparedTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
-	notFound := domain.NewErrorf(domain.ErrNotFound, "", "No seed image %q is available", fingerprintID).
-		WithDetail("fingerprint", fingerprintID)
-
-	currentID, err := s.ResolveTokenSeedImageID(ctx, id, name, imageType, architecture, channel)
-	if err != nil {
-		return nil, provisioning.SeedImageInfo{}, errors.Join(notFound, err)
-	}
-
-	if currentID != fingerprintID {
-		return nil, provisioning.SeedImageInfo{}, notFound
-	}
-
+func (s *tokenService) regeneratePreparedTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageRevision string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
 	type generated struct {
 		content io.ReadSeekCloser
 		info    provisioning.SeedImageInfo
@@ -595,16 +682,7 @@ func (s *tokenService) regeneratePreparedTokenSeedImage(ctx context.Context, id 
 	// The generation outlives a client going away, so its retry finds the image.
 	done := make(chan generated, 1)
 	go func() {
-		ctx := context.WithoutCancel(ctx)
-		generation := s.flasher.SeedImageCacheGeneration(ctx, provisioning.SeedImageCachePrefix(id, name))
-
-		tokenSeed, err := s.publicTokenSeedForImage(ctx, id, name, imageType, architecture)
-		if err != nil {
-			done <- generated{err: err}
-			return
-		}
-
-		content, info, err := s.generateSeedImage(ctx, provisioning.SeedImageCacheID(id, name, imageType, architecture, channel), generation, id, *tokenSeed, imageType, architecture, channel)
+		content, info, err := s.generatePreparedTokenSeedImage(context.WithoutCancel(ctx), id, name, imageRevision, imageType, architecture, channel, fingerprintID)
 		done <- generated{content: content, info: info, err: err}
 	}()
 
@@ -622,6 +700,41 @@ func (s *tokenService) regeneratePreparedTokenSeedImage(ctx context.Context, id 
 
 		return nil, provisioning.SeedImageInfo{}, ctx.Err()
 	}
+}
+
+// generatePreparedTokenSeedImage generates the image addressed by
+// fingerprintID, if the token seed still has imageRevision and still resolves
+// to this image.
+func (s *tokenService) generatePreparedTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageRevision string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+	notFound := errSeedImageNotFound(fingerprintID)
+
+	generation := s.flasher.SeedImageCacheGeneration(ctx, provisioning.SeedImageCachePrefix(id, name))
+
+	tokenSeed, err := s.publicTokenSeedForImage(ctx, id, name, imageType, architecture)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, errors.Join(notFound, err)
+	}
+
+	// The token seed changed after the access check.
+	if tokenSeed.ImageRevision != imageRevision {
+		return nil, provisioning.SeedImageInfo{}, notFound
+	}
+
+	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, errors.Join(notFound, err)
+	}
+
+	currentID, err := s.flasher.SeedImageFingerprintID(ctx, source.fingerprint, id, source.seeds)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, errors.Join(notFound, err)
+	}
+
+	if currentID != fingerprintID {
+		return nil, provisioning.SeedImageInfo{}, notFound
+	}
+
+	return s.generateSeedImageFromSource(ctx, generation, id, name, *tokenSeed, imageType, architecture, channel, source)
 }
 
 func validateSeedImageRequest(imageType api.ImageType, architecture images.UpdateFileArchitecture) error {
@@ -679,18 +792,34 @@ func (s *tokenService) publicTokenSeedForImage(ctx context.Context, id uuid.UUID
 	return tokenSeed, nil
 }
 
+// seedImageSource is what the pre-seeded image for a token seed is generated
+// from.
+type seedImageSource struct {
+	// fingerprint identifies the inputs of the image.
+	fingerprint string
+
+	// updateUUID and filename name the file of the update the image is built from.
+	updateUUID uuid.UUID
+	filename   string
+
+	// seeds is the seed configuration going into the image.
+	seeds provisioning.TokenImageSeedConfigs
+}
+
 // resolveSeedImage resolves what the pre-seeded image for a token seed is
-// generated from: the fingerprint identifying those inputs, the file of the
-// update it is built from, and the seed configuration going into it.
-func (s *tokenService) resolveSeedImage(ctx context.Context, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (fingerprint string, updateUUID uuid.UUID, filename string, _ provisioning.TokenImageSeedConfigs, _ error) {
+// generated from.
+func (s *tokenService) resolveSeedImage(ctx context.Context, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (seedImageSource, error) {
 	updateUUID, filename, seeds, err := s.resolvePreSeedImage(ctx, imageType, architecture, channel, seeds)
 	if err != nil {
-		return "", uuid.Nil, "", seeds, err
+		return seedImageSource{}, err
 	}
 
-	fingerprint = strings.Join([]string{updateUUID.String(), filename}, "\x00")
-
-	return fingerprint, updateUUID, filename, seeds, nil
+	return seedImageSource{
+		fingerprint: strings.Join([]string{updateUUID.String(), filename}, "\x00"),
+		updateUUID:  updateUUID,
+		filename:    filename,
+		seeds:       seeds,
+	}, nil
 }
 
 // generateSeedImage resolves and generates the pre-seeded image for a token
@@ -698,18 +827,26 @@ func (s *tokenService) resolveSeedImage(ctx context.Context, imageType api.Image
 //
 // An image for a token seed, which is not public, is kept where a request
 // naming it cannot reach it.
-func (s *tokenService) generateSeedImage(ctx context.Context, cacheID string, generation uint64, id uuid.UUID, tokenSeed provisioning.TokenSeed, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
-	fingerprint, updateUUID, filename, seeds, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+func (s *tokenService) generateSeedImage(ctx context.Context, generation uint64, id uuid.UUID, name string, tokenSeed provisioning.TokenSeed, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
+	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
 	if err != nil {
 		return nil, provisioning.SeedImageInfo{}, err
 	}
 
-	filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, updateUUID, filename)
+	return s.generateSeedImageFromSource(ctx, generation, id, name, tokenSeed, imageType, architecture, channel, source)
+}
+
+// generateSeedImageFromSource generates the pre-seeded image for a token seed
+// from source, unless it is stored already, and returns it.
+func (s *tokenService) generateSeedImageFromSource(ctx context.Context, generation uint64, id uuid.UUID, name string, tokenSeed provisioning.TokenSeed, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, source seedImageSource) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
+	filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, source.updateUUID, source.filename)
 	if err != nil {
-		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to get file %q form latest update %q: %w", filename, updateUUID.String(), err)
+		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to get file %q form latest update %q: %w", source.filename, source.updateUUID.String(), err)
 	}
 
-	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seeds, tokenSeed.Public, filereader)
+	cacheID := provisioning.SeedImageCacheID(id, name, tokenSeed.ImageRevision, imageType, architecture, channel)
+
+	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, source.fingerprint, id, source.seeds, tokenSeed.Public, filereader)
 }
 
 func (s *tokenService) getPreSeedImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (_ io.ReadCloser, err error) {

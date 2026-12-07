@@ -801,10 +801,14 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //	A filename of twelve characters out of "A-Za-z0-9_-" names one already
 //	generated image, e.g. "a1B2c3D4e5F6.iso". Such an image is served exactly
 //	as it was generated. It is the form Operations Center puts into the virtual
-//	media URL it hands to a BMC. An image, which has not been generated, is
-//	reported as "404 Not Found" rather than being generated on demand.
-//	Such an image is only reachable while it is cached, and only exists if the
-//	token seed was public when it was generated.
+//	media URL it hands to a BMC. Every request checks that the token seed
+//	exists and is public. A cached image must match the current image
+//	revision of the token seed. Making the token seed private, renaming it, or
+//	deleting the token seed or its token makes the existing URL return
+//	"404 Not Found", even if a member still caches the image. If no member
+//	caches the image, the server generates it again, but only if the token
+//	seed still resolves to the requested image. Otherwise it returns
+//	"404 Not Found".
 //
 //	Any other filename, "file.iso" among them, asks for whatever image the
 //	token seed resolves to right now. That image is looked up, generated if

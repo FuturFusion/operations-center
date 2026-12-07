@@ -140,8 +140,10 @@ func seedImageFingerprintID(fingerprint string, tarball []byte) string {
 // generation.
 //
 // A caller reads the generation before it reads the token seed and passes it to
-// GenerateSeededImage. This way, an image is never stored for a token seed,
-// which has changed in the meantime.
+// GenerateSeededImage. This stops a generation on this member early, if the
+// token seed changed in the meantime. It is not an access check: other members
+// do not see the generation. The image revision in the cache ID and the check
+// in the database decide about the access.
 func (f *Flasher) SeedImageCacheGeneration(_ context.Context, cachePrefix string) uint64 {
 	if f.cache == nil {
 		return 0
@@ -261,6 +263,9 @@ func (f *Flasher) GenerateSeededImage(ctx context.Context, cacheID string, gener
 //
 // It only ever hands out an image generated for a public token seed.
 // An image being generated right now is waited for.
+//
+// A file does not prove that the token seed is still public. The caller must
+// check the access in the database first.
 func (f *Flasher) OpenSeededImage(ctx context.Context, cacheID string, fingerprintID string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
 	if f.cache == nil {
 		return nil, provisioning.SeedImageInfo{}, errors.New("Seed image cache is not configured")
@@ -300,6 +305,9 @@ func (f *Flasher) OpenSeededImage(ctx context.Context, cacheID string, fingerpri
 // SeededImageHolder returns the cluster member storing the image of a public
 // token seed addressed by cacheID and fingerprintID. available is false if no
 // member can serve the image, since none is recorded or it is offline.
+//
+// A record only tells where the file is. The caller must check the access in
+// the database first.
 func (f *Flasher) SeededImageHolder(ctx context.Context, cacheID string, fingerprintID string) (memberID int64, available bool, _ error) {
 	if f.cache == nil || f.cache.records == nil {
 		return 0, false, nil

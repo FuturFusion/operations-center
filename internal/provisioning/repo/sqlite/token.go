@@ -103,7 +103,7 @@ func (t token) UpdateTokenSeed(ctx context.Context, in provisioning.TokenSeed) e
 	})
 }
 
-func (t token) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string) error {
+func (t token) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error {
 	return transaction.ForceTx(ctx, transaction.GetDBTX(ctx, t.db), func(ctx context.Context, tx transaction.TX) error {
 		tokenSeed, err := entities.GetTokenSeed(ctx, tx, id, oldName)
 		if err != nil {
@@ -111,8 +111,15 @@ func (t token) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string
 		}
 
 		tokenSeed.Name = newName
+		tokenSeed.ImageRevision = imageRevision
 
 		return entities.UpdateTokenSeed(ctx, tx, id, oldName, *tokenSeed)
+	})
+}
+
+func (t token) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) (provisioning.TokenSeedImageAccess, error) {
+		return entities.GetTokenSeedImageAccess(ctx, transaction.GetDBTX(ctx, t.db), id, name)
 	})
 }
 
