@@ -28,7 +28,7 @@ const ClusterUpdateCertModal: FC<Props> = ({ cluster, show, handleClose }) => {
       updateClusterCert(cluster.name, JSON.stringify(values, null, 2))
         .then((response) => {
           if (response.error_code == 0) {
-            notify.success(`Cluster ${name} certificate updated`);
+            notify.success(`Cluster ${cluster.name} certificate updated`);
             return;
           }
           notify.error(errorMessage(response));

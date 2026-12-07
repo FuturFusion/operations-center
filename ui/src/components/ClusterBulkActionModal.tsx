@@ -44,7 +44,7 @@ const ClusterBulkActionModal: FC<Props> = ({ cluster, show, handleClose }) => {
       )
         .then((response) => {
           if (response.error_code == 0) {
-            notify.success(`Bulk action completed on cluster ${name}`);
+            notify.success(`Bulk action completed on cluster ${cluster.name}`);
             resetForm();
             handleClose();
             return;
