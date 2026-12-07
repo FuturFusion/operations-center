@@ -150,27 +150,28 @@ func Test_GetAPIServerInfo(t *testing.T) {
 		client client.OperationsCenterClient
 
 		wantAuth        string
-		wantEnvironment api.ServerEnvironment
+		wantEnvironment *api.ServerEnvironment
 	}{
 		{
 			name:   "success - authenticated through the unix socket",
 			client: d.socketClient,
 
 			wantAuth:        api.AuthenticationMethodUnix,
-			wantEnvironment: api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
+			wantEnvironment: &api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
 		},
 		{
 			name:   "success - authenticated with TLS client certificate",
 			client: d.authorizedHTTPClient,
 
 			wantAuth:        api.AuthenticationMethodTLS,
-			wantEnvironment: api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
+			wantEnvironment: &api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
 		},
 		{
 			name:   "success - not authenticated, signals available authentication methods, route is exempt from authentication",
 			client: d.unauthorizedHTTPClient,
 
-			wantAuth: api.AuthenticationUntrusted,
+			wantAuth:        api.AuthenticationUntrusted,
+			wantEnvironment: nil,
 		},
 	}
 
@@ -184,7 +185,7 @@ func Test_GetAPIServerInfo(t *testing.T) {
 			require.Equal(t, api.APIVersion, serverInfo.APIVersion)
 			require.Equal(t, []string{api.AuthenticationMethodOIDC, api.AuthenticationMethodTLS}, serverInfo.AuthMethods)
 			require.Equal(t, version.Version, serverInfo.ServerVersion)
-			require.Equal(t, tc.wantEnvironment, serverInfo.Environment)
+			require.Equal(t, tc.wantEnvironment, serverInfo.Environment, "only trusted clients get the environment")
 		})
 	}
 }

@@ -28,7 +28,8 @@ func registerAPI10Handler(router Router, environment func() api.ServerEnvironmen
 //
 //	Shows a small subset of the server environment and configuration
 //	which is required by untrusted clients to reach a server.
-//	Trusted clients get the environment of the server in addition.
+//	Only trusted clients get the environment of the server.
+//	For untrusted clients, auth is "untrusted" and environment is missing.
 //
 //	---
 //	produces:
@@ -64,8 +65,10 @@ func (h *api10Handler) api10Get(r *http.Request) response.Response {
 		srv.AuthUserName = username
 	}
 
+	environment := h.environment()
+
 	return response.SyncResponseETag(true, api.ServerTrusted{
 		ServerUntrusted: srv,
-		Environment:     h.environment(),
+		Environment:     &environment,
 	}, nil)
 }

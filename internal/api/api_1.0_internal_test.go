@@ -23,7 +23,7 @@ func Test_api10Get(t *testing.T) {
 		request func() *http.Request
 
 		wantAuth        string
-		wantEnvironment api.ServerEnvironment
+		wantEnvironment *api.ServerEnvironment
 	}{
 		{
 			name: "untrusted - no authentication context values",
@@ -31,7 +31,8 @@ func Test_api10Get(t *testing.T) {
 				return httptest.NewRequest(http.MethodGet, "/1.0", http.NoBody)
 			},
 
-			wantAuth: api.AuthenticationUntrusted,
+			wantAuth:        api.AuthenticationUntrusted,
+			wantEnvironment: nil,
 		},
 		{
 			name: "untrusted - not authenticated with empty protocol",
@@ -39,7 +40,8 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(false, "")
 			},
 
-			wantAuth: api.AuthenticationUntrusted,
+			wantAuth:        api.AuthenticationUntrusted,
+			wantEnvironment: nil,
 		},
 		{
 			name: "untrusted - not authenticated with protocol present",
@@ -47,7 +49,8 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(false, api.AuthenticationMethodTLS)
 			},
 
-			wantAuth: api.AuthenticationUntrusted,
+			wantAuth:        api.AuthenticationUntrusted,
+			wantEnvironment: nil,
 		},
 		{
 			name: "untrusted - authenticated without protocol",
@@ -55,7 +58,8 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, "")
 			},
 
-			wantAuth: api.AuthenticationUntrusted,
+			wantAuth:        api.AuthenticationUntrusted,
+			wantEnvironment: nil,
 		},
 		{
 			name: "trusted - tls",
@@ -64,7 +68,7 @@ func Test_api10Get(t *testing.T) {
 			},
 
 			wantAuth:        api.AuthenticationMethodTLS,
-			wantEnvironment: testEnvironment,
+			wantEnvironment: &testEnvironment,
 		},
 		{
 			name: "trusted - oidc",
@@ -73,7 +77,7 @@ func Test_api10Get(t *testing.T) {
 			},
 
 			wantAuth:        api.AuthenticationMethodOIDC,
-			wantEnvironment: testEnvironment,
+			wantEnvironment: &testEnvironment,
 		},
 		{
 			name: "trusted - unix",
@@ -82,7 +86,7 @@ func Test_api10Get(t *testing.T) {
 			},
 
 			wantAuth:        api.AuthenticationMethodUnix,
-			wantEnvironment: testEnvironment,
+			wantEnvironment: &testEnvironment,
 		},
 	}
 
@@ -104,7 +108,7 @@ func Test_api10Get(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, tc.wantAuth, serverInfo.Auth)
-			require.Equal(t, tc.wantEnvironment, serverInfo.Environment)
+			require.Equal(t, tc.wantEnvironment, serverInfo.Environment, "only trusted clients get the environment")
 		})
 	}
 }

@@ -448,7 +448,7 @@ func TestCluster(t *testing.T) {
 		for _, m := range c.members {
 			var server api.ServerTrusted
 			require.NoError(t, m.mustGet(t, "/1.0", &server))
-			require.Equal(t, api.ServerEnvironment{ServerClustered: true, ServerName: m.name}, server.Environment, m.name)
+			require.Equal(t, &api.ServerEnvironment{ServerClustered: true, ServerName: m.name}, server.Environment, m.name)
 		}
 	})
 

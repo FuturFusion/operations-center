@@ -64,7 +64,7 @@ type ServerEnvironment struct {
 type ServerTrusted struct {
 	ServerUntrusted `yaml:",inline"`
 
-	// Read-only environment of the server
+	// Environment of the server, only returned to trusted clients
 	// Read only: true
-	Environment ServerEnvironment `json:"environment" yaml:"environment"`
+	Environment *ServerEnvironment `json:"environment,omitempty" yaml:"environment,omitempty"`
 }

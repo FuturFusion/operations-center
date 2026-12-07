@@ -9159,7 +9159,8 @@ paths:
             description: |-
                 Shows a small subset of the server environment and configuration
                 which is required by untrusted clients to reach a server.
-                Trusted clients get the environment of the server in addition.
+                Only trusted clients get the environment of the server.
+                For untrusted clients, auth is "untrusted" and environment is missing.
             operationId: server_get_untrusted
             produces:
                 - application/json
