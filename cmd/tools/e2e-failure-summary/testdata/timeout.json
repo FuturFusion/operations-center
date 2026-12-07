@@ -1,0 +1,21 @@
+{"Action":"start"}
+{"Action":"run","Test":"TestPass"}
+{"Action":"output","Test":"TestPass","Output":"=== RUN   TestPass\n"}
+{"Action":"output","Test":"TestPass","Output":"--- PASS: TestPass (0.00s)\n"}
+{"Action":"pass","Test":"TestPass"}
+{"Action":"run","Test":"TestHang"}
+{"Action":"output","Test":"TestHang","Output":"=== RUN   TestHang\n"}
+{"Action":"output","Test":"TestHang","Output":"    y_test.go:11: \n"}
+{"Action":"output","Test":"TestHang","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/y_test.go:11\n"}
+{"Action":"output","Test":"TestHang","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestHang","Output":"        \t            \texpected: 1\n"}
+{"Action":"output","Test":"TestHang","Output":"        \t            \tactual  : 2\n"}
+{"Action":"output","Test":"TestHang","Output":"        \tTest:       \tTestHang\n"}
+{"Action":"output","Test":"TestHang","Output":"        \tMessages:   \tcheck before the hang\n"}
+{"Action":"output","Test":"TestHang","Output":"panic: test timed out after 2s\n"}
+{"Action":"output","Test":"TestHang","Output":"\trunning tests:\n"}
+{"Action":"output","Test":"TestHang","Output":"\t\tTestHang (2s)\n"}
+{"Action":"output","Test":"TestHang","Output":"\n"}
+{"Action":"output","Output":"FAIL\tgithub.com/FuturFusion/operations-center/e2e_tests\t2.007s\n"}
+{"Action":"output","Output":"FAIL\n"}
+{"Action":"fail"}

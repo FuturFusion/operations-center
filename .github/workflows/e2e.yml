@@ -172,6 +172,7 @@ jobs:
           echo "::remove-matcher owner=go::"
 
       - name: Run End-to-End Tests with a standalone Operations Center
+        id: standalone
         if: needs.authorize.outputs.standalone == 'true'
         env:
           OPERATIONS_CENTER_E2E_TEST: "true"
@@ -181,7 +182,18 @@ jobs:
           set -o pipefail
           go test -v ./e2e_tests -timeout 180m | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests.out"
 
+      - name: Summarize the failed tests with a standalone Operations Center
+        if: ${{ !cancelled() && steps.standalone.outcome == 'failure' }}
+        # Only reports the failures. It must not change the result of the job.
+        continue-on-error: true
+        env:
+          OPERATIONS_CENTER_E2E_TEST_TMP_DIR: "${{ github.workspace }}/tmp-e2e"
+        run: |
+          set -o pipefail
+          go tool test2json < "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests.out" | go run ./cmd/tools/e2e-failure-summary "E2E tests with a standalone Operations Center"
+
       - name: Run End-to-End Tests with a clustered Operations Center
+        id: cluster
         # Runs also if the standalone tests failed, but not if the setup failed.
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && needs.authorize.outputs.cluster == 'true' }}
         env:
@@ -192,6 +204,16 @@ jobs:
         run: |
           set -o pipefail
           go test -v ./e2e_tests -timeout 180m | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests_cluster.out"
+
+      - name: Summarize the failed tests with a clustered Operations Center
+        if: ${{ !cancelled() && steps.cluster.outcome == 'failure' }}
+        # Only reports the failures. It must not change the result of the job.
+        continue-on-error: true
+        env:
+          OPERATIONS_CENTER_E2E_TEST_TMP_DIR: "${{ github.workspace }}/tmp-e2e"
+        run: |
+          set -o pipefail
+          go tool test2json < "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests_cluster.out" | go run ./cmd/tools/e2e-failure-summary "E2E tests with a clustered Operations Center"
 
       - name: Compute artifact name
         id: artifact
