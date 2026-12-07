@@ -189,6 +189,35 @@ jobs:
           set -o pipefail
           go test -v ./e2e_tests -timeout 180m | tee "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}/e2e_tests_cluster.out"
 
+      # Show if an I/O error in a VM comes from the host storage pool.
+      - name: Show host storage diagnostics on failure
+        if: failure()
+        continue-on-error: true
+        run: |
+          # Run every command, even if one fails.
+          set +e
+
+          echo "===[ df -h ]==="
+          df -h
+
+          echo "===[ incus storage show default ]==="
+          incus storage show default
+          incus storage info default
+
+          # The loop file of the pool. The default location is /var/lib/incus/disks/default.img.
+          loop_file="$(incus storage get default source)"
+          echo "===[ loop file ${loop_file} (allocated and apparent size) ]==="
+          [ -n "${loop_file}" ] && sudo ls -ls "${loop_file}"
+
+          echo "===[ zpool status ]==="
+          sudo zpool status -v -P
+
+          echo "===[ zpool events (last 300 lines) ]==="
+          sudo zpool events -v | tail -n 300
+
+          echo "===[ dmesg errors and storage messages (last 300 lines) ]==="
+          sudo dmesg -T | grep -i -E 'error|fail|warn|zfs|zio|loop|blk|nvme|ata[0-9]|scsi|ext4|xfs|oom' | tail -n 300
+
       - name: Compute artifact name
         id: artifact
         if: always()
