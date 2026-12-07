@@ -7,7 +7,6 @@ import LoadingButton from "components/LoadingButton";
 import ModalWindow from "components/ModalWindow";
 import { useNotification } from "context/notificationContext";
 import { OCClusterMember } from "types/oc_cluster";
-import { errorMessage } from "util/response";
 
 interface Props {
   member: OCClusterMember;
@@ -32,16 +31,12 @@ const OCClusterMoveFilesBtn: FC<Props> = ({ member, members }) => {
   const onMove = () => {
     setOpInProgress(true);
     moveOCClusterMemberFiles(member.name, target)
-      .then((response) => {
-        if (response.error_code == 0) {
-          notify.success(`Files of ${member.name} moved to ${target}`);
-          close();
-          return;
-        }
-        notify.error(errorMessage(response));
+      .then(() => {
+        notify.success(`Files of ${member.name} moved to ${target}`);
+        close();
       })
-      .catch((e) => {
-        notify.error(`Error during moving the files: ${e}`);
+      .catch((e: Error) => {
+        notify.error(`Error during moving the files: ${e.message}`);
       })
       .finally(() => {
         setOpInProgress(false);

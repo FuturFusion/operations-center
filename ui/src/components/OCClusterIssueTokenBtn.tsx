@@ -6,7 +6,6 @@ import LoadingButton from "components/LoadingButton";
 import ModalWindow from "components/ModalWindow";
 import OCClusterTokenModal from "components/OCClusterTokenModal";
 import { useNotification } from "context/notificationContext";
-import { errorMessage } from "util/response";
 
 const OCClusterIssueTokenBtn: FC = () => {
   const [showModal, setShowModal] = useState(false);
@@ -20,12 +19,7 @@ const OCClusterIssueTokenBtn: FC = () => {
   const onIssue = () => {
     setOpInProgress(true);
     issueOCClusterToken(serverName, expiry)
-      .then((response) => {
-        if (response.error_code != 0) {
-          notify.error(errorMessage(response));
-          return;
-        }
-
+      .then(() => {
         setShowModal(false);
         return fetchOCClusterToken(serverName)
           .then(setToken)
@@ -36,8 +30,8 @@ const OCClusterIssueTokenBtn: FC = () => {
             );
           });
       })
-      .catch((e) => {
-        notify.error(`Error during issuing the join token: ${e}`);
+      .catch((e: Error) => {
+        notify.error(`Error during issuing the join token: ${e.message}`);
       })
       .finally(() => {
         setOpInProgress(false);

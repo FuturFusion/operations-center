@@ -22,7 +22,7 @@ const send = (
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-      .then((response) => response.json())
+      .then(processResponse)
       .then((data) => resolve(data))
       .catch(reject);
   });

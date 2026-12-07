@@ -7,7 +7,6 @@ import LoadingButton from "components/LoadingButton";
 import ModalWindow from "components/ModalWindow";
 import { useNotification } from "context/notificationContext";
 import { OCClusterMember } from "types/oc_cluster";
-import { errorMessage } from "util/response";
 
 interface Props {
   member: OCClusterMember;
@@ -35,16 +34,12 @@ const OCClusterRemoveMemberBtn: FC<Props> = ({ member, isLocal }) => {
   const onRemove = () => {
     setOpInProgress(true);
     removeOCClusterMember(member.name, force)
-      .then((response) => {
-        if (response.error_code == 0) {
-          notify.success(`Cluster member ${member.name} removed`);
-          close();
-          return;
-        }
-        notify.error(errorMessage(response));
+      .then(() => {
+        notify.success(`Cluster member ${member.name} removed`);
+        close();
       })
-      .catch((e) => {
-        notify.error(`Error during cluster member removal: ${e}`);
+      .catch((e: Error) => {
+        notify.error(`Error during cluster member removal: ${e.message}`);
       })
       .finally(() => {
         setOpInProgress(false);

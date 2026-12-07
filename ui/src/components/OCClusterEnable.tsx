@@ -7,7 +7,6 @@ import { fetchSettings } from "api/server";
 import LoadingButton from "components/LoadingButton";
 import ModalWindow from "components/ModalWindow";
 import { useNotification } from "context/notificationContext";
-import { errorMessage } from "util/response";
 
 // How long to wait for the daemon to come back clustered.
 const restartTimeoutMs = 90000;
@@ -69,12 +68,7 @@ const OCClusterEnable: FC = () => {
   const onEnable = () => {
     setOpInProgress(true);
     enableOCCluster(serverName, clusterAddress)
-      .then(async (response) => {
-        if (response.error_code != 0) {
-          notify.error(errorMessage(response));
-          return;
-        }
-
+      .then(async () => {
         setPhase("restarting");
         const clustered = await waitClustered();
         if (cancelled.current) {
@@ -91,8 +85,8 @@ const OCClusterEnable: FC = () => {
         await queryClient.invalidateQueries();
         navigate("/ui/oc-cluster/members");
       })
-      .catch((e) => {
-        notify.error(`Error during enabling clustering: ${e}`);
+      .catch((e: Error) => {
+        notify.error(`Error during enabling clustering: ${e.message}`);
       })
       .finally(() => setOpInProgress(false));
   };

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { expect, test } from "vitest";
 import OCCluster from "pages/OCCluster";
-import { apiError, mockFetch, ok } from "test/fetch";
+import { apiError, mockFetch, ok, raw } from "test/fetch";
 import { expectToast, renderWithProviders } from "test/render";
 import { OCClusterMember } from "types/oc_cluster";
 
@@ -67,6 +67,25 @@ test("points a standalone server to the settings", async () => {
     await screen.findByRole("link", { name: "Settings, Network" }),
   ).toHaveAttribute("href", "/ui/settings/network");
   expect(fetches.calls(getMembers)).toHaveLength(0);
+});
+
+test("shows the status of a response, which is not JSON", async () => {
+  mockFetch({
+    [getMembers]: ok([member("m1", { leader: true }), member("m3")]),
+    ["DELETE /1.0/membership/members/m3"]: raw(502, "<html>Bad Gateway</html>"),
+  });
+
+  const { user } = renderOCCluster(true);
+
+  const row = (await screen.findByText("m3.example.com:8443")).closest("tr")!;
+  await user.click(within(row).getByTitle("Remove member"));
+  await user.click(await screen.findByRole("button", { name: "Remove" }));
+
+  await expectToast(
+    "Error during cluster member removal: 502 : <html>Bad Gateway</html>",
+    "error",
+  );
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
 });
 
 test("removes a member storing files only by force with its name typed", async () => {

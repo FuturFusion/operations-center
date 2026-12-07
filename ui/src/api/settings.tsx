@@ -163,7 +163,7 @@ export const updateSystemCluster = (
         ...ifMatch(etag),
       },
     })
-      .then((response) => response.json())
+      .then(processResponse)
       .then((data) => resolve(data))
       .catch(reject);
   });

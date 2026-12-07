@@ -4,7 +4,6 @@ import QueryError from "components/QueryError";
 import SystemClusterForm from "components/SystemClusterForm";
 import { useNotification } from "context/notificationContext";
 import { SystemCluster } from "types/settings";
-import { errorMessage } from "util/response";
 
 const SystemClusterConfiguration = () => {
   const { notify } = useNotification();
@@ -22,15 +21,13 @@ const SystemClusterConfiguration = () => {
   const onSubmit = (cluster: SystemCluster) => {
     return (
       updateSystemCluster(JSON.stringify(cluster, null, 2), result?.etag ?? "")
-        .then((response) => {
-          if (response.error_code == 0) {
-            notify.success(`Cluster configuration updated`);
-            return;
-          }
-          notify.error(errorMessage(response));
+        .then(() => {
+          notify.success(`Cluster configuration updated`);
         })
-        .catch((e) => {
-          notify.error(`Error during cluster configuration update: ${e}`);
+        .catch((e: Error) => {
+          notify.error(
+            `Error during cluster configuration update: ${e.message}`,
+          );
         })
         // The ETag changes with every update, after a refused one the current config is shown.
         .finally(() => refetch())

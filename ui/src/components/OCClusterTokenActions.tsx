@@ -8,7 +8,6 @@ import ModalWindow from "components/ModalWindow";
 import OCClusterTokenModal from "components/OCClusterTokenModal";
 import { useNotification } from "context/notificationContext";
 import { OCClusterJoinToken } from "types/oc_cluster";
-import { errorMessage } from "util/response";
 
 interface Props {
   token: OCClusterJoinToken;
@@ -31,15 +30,13 @@ const OCClusterTokenActions: FC<Props> = ({ token }) => {
   const onDelete = () => {
     setOpInProgress(true);
     deleteOCClusterToken(token.server_name)
-      .then((response) => {
-        if (response.error_code == 0) {
-          notify.success(`Join token for ${token.server_name} deleted`);
-          setShowDelete(false);
-          return;
-        }
-        notify.error(errorMessage(response));
+      .then(() => {
+        notify.success(`Join token for ${token.server_name} deleted`);
+        setShowDelete(false);
       })
-      .catch((e) => notify.error(`Error during deleting the join token: ${e}`))
+      .catch((e: Error) =>
+        notify.error(`Error during deleting the join token: ${e.message}`),
+      )
       .finally(() => {
         setOpInProgress(false);
         queryClient.invalidateQueries({ queryKey: ["oc_cluster_tokens"] });
