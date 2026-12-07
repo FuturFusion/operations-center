@@ -522,6 +522,10 @@ func logVMDebugInfo(t *testing.T, vms ...string) {
 		logCmd("storage volumes", lines, "incus storage volume list default")
 		logCmd("free disk space", lines, "df -h")
 		logCmd("zpool list", lines, "zpool list")
+		logCmd("host load", lines, "uptime")
+		logCmd("host memory", lines, "free -m")
+		// Show KVM and QEMU errors of the host, for example a guest that hangs at boot.
+		logCmd("host kernel messages", lines, "sudo -n dmesg -T")
 	}
 
 	for _, vm := range vms {
