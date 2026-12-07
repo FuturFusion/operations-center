@@ -189,8 +189,7 @@ test("updates the certificate", async () => {
   );
   await user.click(within(dialog).getByRole("button", { name: "Update" }));
 
-  // The message lacks the cluster name, the modal reads the global window.name.
-  await expectToast(/certificate updated/, "success");
+  await expectToast("Cluster c1 certificate updated", "success");
   expect(JSON.parse(api.calls(route)[0].body ?? "")).toEqual({
     cluster_certificate: "CERT",
     cluster_certificate_key: "KEY",
@@ -239,8 +238,7 @@ describe("bulk action", () => {
       "target: iqn.2026-11.example:disk\nport: 3260",
     );
 
-    // The message lacks the cluster name, the modal reads the global window.name.
-    await expectToast(/Bulk action completed on cluster/, "success");
+    await expectToast("Bulk action completed on cluster c1", "success");
     expect(JSON.parse(api.calls(route)[0].body ?? "")).toEqual({
       action: "add_iscsi_storage_target",
       arguments: { target: "iqn.2026-11.example:disk", port: 3260 },
