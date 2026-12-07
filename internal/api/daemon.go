@@ -2012,13 +2012,16 @@ func (d *Daemon) localMemberName(ctx context.Context) string {
 }
 
 // serverEnvironment returns the environment of this member, which is shown to trusted clients.
+// A member without a known name reports its cluster address as name.
 func (d *Daemon) serverEnvironment() api.ServerEnvironment {
 	if !d.env.Clustered() {
 		return api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter}
 	}
 
-	// The in memory raft node avoids the database, which might be unreachable without quorum.
-	name := config.GetLocalNetwork().ClusterAddress
+	address := config.GetLocalNetwork().ClusterAddress
+
+	// Read the name from the in-memory Raft node. The database might be unreachable without quorum.
+	name := address
 	if d.membershipSvc != nil && d.membershipSvc.Gateway() != nil {
 		node := d.membershipSvc.Gateway().RaftNode()
 		if node != nil && node.Name != "" {
@@ -2026,7 +2029,7 @@ func (d *Daemon) serverEnvironment() api.ServerEnvironment {
 		}
 	}
 
-	return api.ServerEnvironment{ServerClustered: true, ServerName: name}
+	return api.ServerEnvironment{ServerClustered: true, ServerName: name, ServerAddress: address}
 }
 
 // isClusterMemberRequest reports whether r is sent by another cluster member.

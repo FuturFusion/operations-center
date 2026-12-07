@@ -10,11 +10,11 @@ import QueryError from "components/QueryError";
 import { formatDateTime } from "util/date";
 
 interface Props {
-  // Name of the member serving the UI.
-  localMember: string;
+  // Cluster address of the member serving the UI. Its name might not be known.
+  localAddress: string;
 }
 
-const OCClusterMembers: FC<Props> = ({ localMember }) => {
+const OCClusterMembers: FC<Props> = ({ localAddress }) => {
   const {
     data: members = [],
     error,
@@ -45,7 +45,7 @@ const OCClusterMembers: FC<Props> = ({ localMember }) => {
           content: (
             <>
               {member.name}{" "}
-              {member.name === localMember && (
+              {member.address === localAddress && (
                 <Badge bg="secondary" title="Member serving this page">
                   this member
                 </Badge>
@@ -90,7 +90,7 @@ const OCClusterMembers: FC<Props> = ({ localMember }) => {
                   <OCClusterMoveFilesBtn member={member} members={members} />,
                   <OCClusterRemoveMemberBtn
                     member={member}
-                    isLocal={member.name === localMember}
+                    isLocal={member.address === localAddress}
                   />,
                 ],
               ]}

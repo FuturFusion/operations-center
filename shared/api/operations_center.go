@@ -52,10 +52,16 @@ type ServerEnvironment struct {
 	// Example: true
 	ServerClustered bool `json:"server_clustered" yaml:"server_clustered"`
 
-	// Name of the cluster member answering the request, "operations-center" if not clustered
+	// Name of the cluster member answering the request, "operations-center" if not clustered.
+	// A member reports its cluster address, if its name is not known yet.
 	// Read only: true
 	// Example: oc01
 	ServerName string `json:"server_name" yaml:"server_name"`
+
+	// Cluster address of the member answering the request, empty if not clustered
+	// Read only: true
+	// Example: 192.0.2.11:8443
+	ServerAddress string `json:"server_address" yaml:"server_address"`
 }
 
 // ServerTrusted represents a server configuration for a trusted client

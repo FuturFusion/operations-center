@@ -6157,6 +6157,12 @@ definitions:
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     ServerEnvironment:
         properties:
+            server_address:
+                description: Cluster address of the member answering the request, empty if not clustered
+                example: 192.0.2.11:8443
+                readOnly: true
+                type: string
+                x-go-name: ServerAddress
             server_clustered:
                 description: Whether the server is a member of an Operations Center cluster
                 example: true
@@ -6164,7 +6170,9 @@ definitions:
                 type: boolean
                 x-go-name: ServerClustered
             server_name:
-                description: Name of the cluster member answering the request, "operations-center" if not clustered
+                description: |-
+                    Name of the cluster member answering the request, "operations-center" if not clustered.
+                    A member reports its cluster address, if its name is not known yet.
                 example: oc01
                 readOnly: true
                 type: string

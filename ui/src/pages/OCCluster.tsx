@@ -54,7 +54,7 @@ const OCCluster = () => {
     {
       key: "members",
       title: "Members",
-      content: <OCClusterMembers localMember={environment.server_name} />,
+      content: <OCClusterMembers localAddress={environment.server_address} />,
     },
     {
       key: "tokens",

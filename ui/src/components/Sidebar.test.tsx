@@ -27,7 +27,11 @@ test.each([
   (clustered, name, wantText, wantTitle) => {
     renderWithProviders(<Sidebar />, {
       settings: {
-        environment: { server_clustered: clustered, server_name: name },
+        environment: {
+          server_clustered: clustered,
+          server_name: name,
+          server_address: clustered ? "192.0.2.11:8443" : "",
+        },
       },
       queryData: [[["os-check"], false]],
     });

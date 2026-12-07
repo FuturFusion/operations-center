@@ -12,6 +12,7 @@ export interface Settings {
 export interface ServerEnvironment {
   server_clustered: boolean;
   server_name: string;
+  server_address: string;
 }
 
 export interface ApplicationVersionData {

@@ -26,7 +26,11 @@ const member = (name: string, extra: Partial<OCClusterMember> = {}) => ({
   ...extra,
 });
 
-const renderOCCluster = (clustered: boolean, tab = "") => {
+const renderOCCluster = (
+  clustered: boolean,
+  tab = "",
+  serverName = clustered ? "m2" : "operations-center",
+) => {
   return renderWithProviders(
     <Routes>
       <Route path="/ui/oc-cluster" element={<OCCluster />} />
@@ -37,33 +41,42 @@ const renderOCCluster = (clustered: boolean, tab = "") => {
       settings: {
         environment: {
           server_clustered: clustered,
-          server_name: clustered ? "m2" : "operations-center",
+          server_name: serverName,
+          server_address: clustered ? "m2.example.com:8443" : "",
         },
       },
     },
   );
 };
 
-test("lists the members and marks the leader and the member serving the page", async () => {
-  mockFetch({
-    [getMembers]: ok([
-      member("m1", { leader: true }),
-      member("m2"),
-      member("m3", { offline: true }),
-    ]),
-  });
+test.each([
+  { name: "with its name", serverName: "m2" },
+  { name: "with its address as name", serverName: "m2.example.com:8443" },
+])(
+  "lists the members and marks the leader and the member serving the page $name",
+  async ({ serverName }) => {
+    mockFetch({
+      [getMembers]: ok([
+        member("m1", { leader: true }),
+        member("m2"),
+        member("m3", { offline: true }),
+      ]),
+    });
 
-  renderOCCluster(true);
+    renderOCCluster(true, "", serverName);
 
-  // The address is unique, unlike the name, which the address contains.
-  const row = async (name: string) =>
-    (await screen.findByText(`${name}.example.com:8443`)).closest("tr")!;
+    // The address is unique, unlike the name, which the address contains.
+    const row = async (name: string) =>
+      (await screen.findByText(`${name}.example.com:8443`)).closest("tr")!;
 
-  expect(within(await row("m1")).getByText("leader")).toBeInTheDocument();
-  expect(within(await row("m2")).getByText("this member")).toBeInTheDocument();
-  expect(within(await row("m3")).getByText("Offline")).toBeInTheDocument();
-  expect(screen.getAllByText("this member")).toHaveLength(1);
-});
+    expect(within(await row("m1")).getByText("leader")).toBeInTheDocument();
+    expect(
+      within(await row("m2")).getByText("this member"),
+    ).toBeInTheDocument();
+    expect(within(await row("m3")).getByText("Offline")).toBeInTheDocument();
+    expect(screen.getAllByText("this member")).toHaveLength(1);
+  },
+);
 
 test.each<{
   name: string;
@@ -77,6 +90,7 @@ test.each<{
       environment: {
         server_clustered: false,
         server_name: "operations-center",
+        server_address: "",
       },
     },
     routes: {},

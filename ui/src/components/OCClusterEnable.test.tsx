@@ -9,7 +9,11 @@ test("enables clustering and waits until the server answers clustered", async ()
     ["POST /1.0/membership/:enable"]: ok(),
     ["GET /1.0"]: ok({
       auth: "tls",
-      environment: { server_clustered: true, server_name: "oc01" },
+      environment: {
+        server_clustered: true,
+        server_name: "oc01",
+        server_address: "192.0.2.11:8443",
+      },
     }),
   });
 
@@ -19,6 +23,7 @@ test("enables clustering and waits until the server answers clustered", async ()
       environment: {
         server_clustered: false,
         server_name: "operations-center",
+        server_address: "",
       },
     },
   });
