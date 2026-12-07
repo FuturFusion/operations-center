@@ -133,27 +133,43 @@ test("reports a failed creation", async () => {
   expect(pathname()).toBe("/ui/provisioning/clusters/create");
 });
 
-test("creates a cluster from a template", async () => {
+test("requires a template", async () => {
   const { user, api } = renderPage("/ui/provisioning/clusters/create/template");
 
   await fillRequired(user);
-  expect(screen.queryByLabelText("Services config")).not.toBeInTheDocument();
-
   await user.click(screen.getByRole("button", { name: "Create" }));
+
   expect(await screen.findByText("Template is required")).toBeInTheDocument();
   expect(api.calls(create)).toHaveLength(0);
+});
 
+test("creates a cluster from a template", async () => {
+  const { user, api, pathname } = renderPage(
+    "/ui/provisioning/clusters/create/template",
+  );
+
+  await fillRequired(user);
+  expect(screen.queryByLabelText("Services config")).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText("Templates"), "db");
   await user.click(screen.getByLabelText("Variables"));
   await user.paste("region: eu");
   await user.click(screen.getByRole("button", { name: "Create" }));
 
   await expectToast("Cluster c1 created", "success");
-  expect(body(api)).toMatchObject({
-    cluster_template: "db",
-    cluster_template_variable_values: { region: "eu" },
+  expect(pathname()).toBe("/ui/provisioning/clusters-view/clusters");
+  expect(body(api)).toEqual({
+    name: "c1",
+    connection_url: "https://c1:8443",
+    channel: "",
+    description: "",
+    properties: {},
+    server_names: ["s1", "s2"],
+    server_type: "incus",
     services_config: {},
     application_seed_config: {},
+    cluster_template: "db",
+    cluster_template_variable_values: { region: "eu" },
+    config: { rolling_restart: { post_restore_delay: "", restore_mode: "" } },
   });
 });
 
