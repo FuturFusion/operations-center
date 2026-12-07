@@ -12229,6 +12229,546 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 			assertErr: assertInconsistent("LVM configuration mismatch, found multiple systems with system_id 1", ""),
 		},
 		{
+			name: "error - service LVM watchdog timeout mismatch",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 60, // mismatch
+							SkipDiscards:    true,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found io_timeout 5, watchdog_timeout 30, skip_discards true (one) and io_timeout 5, watchdog_timeout 60, skip_discards true (two)", servicesConfigMismatchHint),
+		},
+		{
+			name: "error - service LVM io timeout mismatch",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       10, // mismatch
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found io_timeout 5, watchdog_timeout 30, skip_discards true (one) and io_timeout 10, watchdog_timeout 30, skip_discards true (two)", servicesConfigMismatchHint),
+		},
+		{
+			name: "error - service LVM skip discards mismatch",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    false, // mismatch
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found io_timeout 5, watchdog_timeout 30, skip_discards true (one) and io_timeout 5, watchdog_timeout 30, skip_discards false (two)", servicesConfigMismatchHint),
+		},
+		{
+			name: "error - service LVM default timeouts are equal to explicit defaults - system ID conflict",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       0,
+							WatchdogTimeout: 0,
+							SkipDiscards:    false,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1, // system ID conflict
+							IOTimeout:       10,
+							WatchdogTimeout: 60,
+							SkipDiscards:    false,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found multiple systems with system_id 1", ""),
+		},
+		{
 			name: "error - client.GetOSServiceMultipath - reference",
 			servers: []provisioning.Server{
 				{

@@ -1572,7 +1572,16 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 				return fmt.Errorf(`Failed to enable OS service "lvm" on %q: %w`, server.Name, err)
 			}
 
-			lvmConfig.Config.SystemID = int(server.ID)
+			lvmConfig = cfg
+		}
+
+		// The shared sanlock lockspaces need the same timeouts on all members.
+		// Compare skip_discards too, so all members handle freed space the same way.
+		referenceSettings := comparableLVMSettings(referenceLVMConfig.Config)
+		settings := comparableLVMSettings(lvmConfig.Config)
+		if referenceSettings != settings {
+			return inconsistent("LVM configuration mismatch, found %s (%s) and %s (%s)", referenceSettings, servers[0].Name, settings, server.Name).
+				WithHintf("%s", servicesConfigMismatchHint)
 		}
 
 		if slices.Contains(seenSystemIDs, lvmConfig.Config.SystemID) {
@@ -4612,4 +4621,40 @@ func (s *clusterService) GetClusterArtifactArchiveByName(ctx context.Context, cl
 	}
 
 	return rc, size, nil
+}
+
+// IncusOS does not write a timeout of 0. sanlock then uses these defaults.
+const (
+	sanlockDefaultIOTimeout       = 10
+	sanlockDefaultWatchdogTimeout = 60
+)
+
+type lvmSettings struct {
+	ioTimeout       int
+	watchdogTimeout int
+	skipDiscards    bool
+}
+
+func (l lvmSettings) String() string {
+	return fmt.Sprintf("io_timeout %d, watchdog_timeout %d, skip_discards %t", l.ioTimeout, l.watchdogTimeout, l.skipDiscards)
+}
+
+// comparableLVMSettings returns the LVM settings that must match on all cluster
+// members. It replaces a timeout of 0 with the sanlock default.
+func comparableLVMSettings(lvmConfig incusosapi.ServiceLVMConfig) lvmSettings {
+	settings := lvmSettings{
+		ioTimeout:       lvmConfig.IOTimeout,
+		watchdogTimeout: lvmConfig.WatchdogTimeout,
+		skipDiscards:    lvmConfig.SkipDiscards,
+	}
+
+	if settings.ioTimeout == 0 {
+		settings.ioTimeout = sanlockDefaultIOTimeout
+	}
+
+	if settings.watchdogTimeout == 0 {
+		settings.watchdogTimeout = sanlockDefaultWatchdogTimeout
+	}
+
+	return settings
 }

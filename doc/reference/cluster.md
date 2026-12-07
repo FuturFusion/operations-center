@@ -92,6 +92,11 @@ service needs to be enabled on an added server, the value is determined by
 Operations Center for each added server individually, otherwise the `system_id`
 of the added server is kept as is.
 
+When servers are added, Operations Center checks that the LVM settings
+`io_timeout`, `watchdog_timeout` and `skip_discards` are the same on all cluster
+members. A timeout of `0` is equal to the default timeout of `sanlock`: `10` for
+`io_timeout` and `60` for `watchdog_timeout`.
+
 The `listen_address` of the `linstor` service and the `tunnel_address` of the
 `ovn` service are member dependent, if they are set to a concrete IP address.
 For those, the address of the added server is used, which is taken from the
