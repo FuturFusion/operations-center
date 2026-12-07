@@ -33,6 +33,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 // isFile checks if a path is a regular file.
@@ -863,6 +865,40 @@ func mustWaitUpdatesReady(ctx context.Context, t *testing.T) {
 	t.Logf("Updates present Operations Center after %ds", count)
 
 	printUpdateList(t)
+}
+
+// mustWaitNoPendingUpdates waits until no update is pending in Operations
+// Center, so all the update files are downloaded. oc is the command prefix of
+// the CLI. The test is failed on error.
+func mustWaitNoPendingUpdates(ctx context.Context, t *testing.T, oc string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(ctx, strechedTimeout(15*time.Minute))
+	defer cancel()
+
+	count := 0
+	for {
+		resp := mustRunQuiet(t, `%s provisioning update list -f json | jq -r '[ .[] | select(.update_status == "%s") ] | length'`, oc, api.UpdateStatusPending)
+		pending := strings.TrimSpace(resp.Output())
+		if pending == "0" {
+			break
+		}
+
+		if count%10 == 0 {
+			t.Logf("Waiting %ds on %s pending updates in Operations Center", count, pending)
+		}
+
+		count++
+
+		select {
+		case <-ctx.Done():
+			t.Fatalf("Context done while %s updates are pending: %v", pending, ctx.Err())
+
+		case <-time.After(1 * time.Second):
+		}
+	}
+
+	t.Logf("No pending updates in Operations Center after %ds", count)
 }
 
 func mustWaitIncusOSReady(ctx context.Context, t *testing.T, names []string) {
