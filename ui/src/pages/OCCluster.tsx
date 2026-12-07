@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { fetchSettings } from "api/server";
 import Breadcrumbs from "components/Breadcrumbs";
+import QueryError from "components/QueryError";
 import SystemClusterConfiguration from "components/SystemClusterConfiguration";
 import TabView from "components/TabView";
 import OCClusterMembers from "pages/OCClusterMembers";
@@ -12,7 +13,11 @@ const OCCluster = () => {
   const navigate = useNavigate();
   const { activeTab } = useParams<{ activeTab: string }>();
 
-  const { data: settings, isLoading } = useQuery({
+  const {
+    data: settings,
+    error,
+    isLoading,
+  } = useQuery({
     queryKey: ["settings"],
     queryFn: fetchSettings,
   });
@@ -21,9 +26,22 @@ const OCCluster = () => {
     return <div>Loading...</div>;
   }
 
+  if (error) {
+    return <QueryError error={error} label="the server state" />;
+  }
+
   const environment = settings?.environment;
 
-  if (!environment?.server_clustered) {
+  // The server returns the environment only to trusted clients.
+  if (!environment) {
+    return (
+      <div className="p-3">
+        The cluster state is not available. Log in again.
+      </div>
+    );
+  }
+
+  if (!environment.server_clustered) {
     return (
       <div className="p-3">
         This Operations Center is not clustered. Clustering is enabled in{" "}

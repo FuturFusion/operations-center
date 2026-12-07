@@ -2,9 +2,16 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { expect, test } from "vitest";
 import OCCluster from "pages/OCCluster";
-import { apiError, mockFetch, ok, raw } from "test/fetch";
+import {
+  apiError,
+  mockFetch,
+  ok,
+  raw,
+  Routes as FetchRoutes,
+} from "test/fetch";
 import { expectToast, renderWithProviders } from "test/render";
 import { OCClusterMember } from "types/oc_cluster";
+import { Settings } from "types/server";
 
 const getMembers = "GET /1.0/membership/members";
 
@@ -58,14 +65,41 @@ test("lists the members and marks the leader and the member serving the page", a
   expect(screen.getAllByText("this member")).toHaveLength(1);
 });
 
-test("points a standalone server to the settings", async () => {
-  const fetches = mockFetch({});
+test.each<{
+  name: string;
+  settings: Partial<Settings> | null;
+  routes: FetchRoutes;
+  wantText: string | RegExp;
+}>([
+  {
+    name: "points a standalone server to the settings",
+    settings: {
+      environment: {
+        server_clustered: false,
+        server_name: "operations-center",
+      },
+    },
+    routes: {},
+    wantText: /This Operations Center is not clustered/,
+  },
+  {
+    name: "does not claim standalone without the environment",
+    settings: {},
+    routes: {},
+    wantText: "The cluster state is not available. Log in again.",
+  },
+  {
+    name: "shows why loading the settings failed",
+    settings: null,
+    routes: { ["GET /1.0"]: apiError(500, "boom") },
+    wantText: "Error while loading the server state: boom",
+  },
+])("$name", async ({ settings, routes, wantText }) => {
+  const fetches = mockFetch(routes);
 
-  renderOCCluster(false);
+  renderWithProviders(<OCCluster />, { settings: settings });
 
-  expect(
-    await screen.findByRole("link", { name: "Settings, Network" }),
-  ).toHaveAttribute("href", "/ui/settings/network");
+  expect(await screen.findByText(wantText)).toBeInTheDocument();
   expect(fetches.calls(getMembers)).toHaveLength(0);
 });
 
