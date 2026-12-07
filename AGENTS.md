@@ -21,7 +21,7 @@
  - User facing errors are reported with `domain.NewErrorf`, which carries the kind, the message for the user and optionally a reason, a hint and details.
  - An error is either returned or logged, never both. A failed request is logged once by the response middleware.
  - See `doc/development/error-handling.md` for the conventions.
- - `make lint` runs `cmd/domain-errors`, which reports the places not following them. An error, which is internal by design, says so with a `//domain-errors:internal <why>` comment on the line above.
+ - `make lint` runs `cmd/tools/domain-errors`, which reports the places not following them. An error, which is internal by design, says so with a `//domain-errors:internal <why>` comment on the line above.
 
 # Testing / validation
 

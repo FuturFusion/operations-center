@@ -12,8 +12,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/tools/go/packages"
 
-	"github.com/FuturFusion/operations-center/cmd/generate-expr/expr"
-	"github.com/FuturFusion/operations-center/cmd/generate-expr/lex"
+	"github.com/FuturFusion/operations-center/cmd/tools/generate-expr/expr"
+	"github.com/FuturFusion/operations-center/cmd/tools/generate-expr/lex"
 )
 
 func generateCmd() *cobra.Command {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/FuturFusion/operations-center/cmd/domain-errors/scan"
+	"github.com/FuturFusion/operations-center/cmd/tools/domain-errors/scan"
 )
 
 // finding is one place, which does not follow the conventions.
@@ -76,7 +76,7 @@ func check(result *scan.Result) []finding {
 
 	for _, unknown := range result.UnknownConstructs {
 		add(unknown.Pos, "unknown-domain-construct",
-			"domain.%s is a %s the checker does not know about, so the errors it builds pass every rule unchecked. Teach cmd/domain-errors/scan about it.",
+			"domain.%s is a %s the checker does not know about, so the errors it builds pass every rule unchecked. Teach cmd/tools/domain-errors/scan about it.",
 			unknown.Name, unknown.What)
 	}
 

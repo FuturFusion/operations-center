@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/FuturFusion/operations-center/cmd/domain-errors/scan"
+	"github.com/FuturFusion/operations-center/cmd/tools/domain-errors/scan"
 )
 
 func main() {
