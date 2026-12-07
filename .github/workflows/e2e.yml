@@ -166,6 +166,10 @@ jobs:
         run: |
           mkdir -p "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"
           rm -f "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.log "${OPERATIONS_CENTER_E2E_TEST_TMP_DIR}"/*.out
+          # The very long lines of the E2E test output time out the regex of the
+          # "go" problem matcher of setup-go. Then GitHub drops the matcher.
+          # The "Summarize" steps report the failed tests instead.
+          echo "::remove-matcher owner=go::"
 
       - name: Run End-to-End Tests with a standalone Operations Center
         if: needs.authorize.outputs.standalone == 'true'
