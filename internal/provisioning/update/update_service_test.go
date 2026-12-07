@@ -535,11 +535,12 @@ func TestUpdateService_Prune_fileTargets(t *testing.T) {
 	remoteIncomplete := provisioning.Update{UUID: uuidgen.FromPattern(t, "3"), Status: api.UpdateStatusReady, MemberID: 2}
 	remotePending := provisioning.Update{UUID: uuidgen.FromPattern(t, "4"), Status: api.UpdateStatusPending, MemberID: 2}
 	unreachableReady := provisioning.Update{UUID: uuidgen.FromPattern(t, "5"), Status: api.UpdateStatusReady, MemberID: 3}
+	unreachablePending := provisioning.Update{UUID: uuidgen.FromPattern(t, "6"), Status: api.UpdateStatusPending, MemberID: 3}
 
 	var deletedRows []uuid.UUID
 	repo := &repoMock.UpdateRepoMock{
 		GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
-			return provisioning.Updates{localReady, remoteReady, remoteIncomplete, remotePending, unreachableReady}, nil
+			return provisioning.Updates{localReady, remoteReady, remoteIncomplete, remotePending, unreachableReady, unreachablePending}, nil
 		},
 		DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
 			deletedRows = append(deletedRows, id)
@@ -569,6 +570,10 @@ func TestUpdateService_Prune_fileTargets(t *testing.T) {
 		},
 		DeleteFilesFunc: func(ctx context.Context, update provisioning.Update) error {
 			remoteDeleted = append(remoteDeleted, update.UUID)
+			if update.MemberID == 3 {
+				return domain.ErrUnavailable
+			}
+
 			return nil
 		},
 	}
@@ -577,11 +582,10 @@ func TestUpdateService_Prune_fileTargets(t *testing.T) {
 	t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
 
 	err := updateSvc.Prune(t.Context())
-	require.NoError(t, err)
+	require.NoError(t, err, "expect an unavailable member not to fail the prune")
 
-	// The updates of the unreachable member are kept.
-	require.ElementsMatch(t, []uuid.UUID{remoteIncomplete.UUID, remotePending.UUID}, deletedRows)
-	require.ElementsMatch(t, []uuid.UUID{remoteIncomplete.UUID, remotePending.UUID}, remoteDeleted)
+	require.ElementsMatch(t, []uuid.UUID{remoteIncomplete.UUID, remotePending.UUID, unreachablePending.UUID}, deletedRows, "expect the ready updates of the unreachable member to be kept and its pending updates to be removed")
+	require.ElementsMatch(t, []uuid.UUID{remoteIncomplete.UUID, remotePending.UUID, unreachablePending.UUID}, remoteDeleted, "expect the files of the removed updates to be deleted, also on the unreachable member")
 }
 
 func TestUpdateService_GetAll(t *testing.T) {
