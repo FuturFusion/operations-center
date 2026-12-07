@@ -1947,6 +1947,7 @@ func debugf(format string, args ...any) {
 const (
 	debugJournalSinceGrace = 1 * time.Minute
 	debugJournalMaxLines   = 50000
+	debugKernelMaxLines    = 1000
 )
 
 func onTestFailDebugOutput(t *testing.T, tmpDir string) func() {
@@ -2025,6 +2026,21 @@ func onTestFailDebugOutput(t *testing.T, tmpDir string) func() {
 					err = os.WriteFile(consoleFilename, []byte(ansiEscapeSequence.ReplaceAllString(consoleResp.Output(), "")), 0o600)
 					if err != nil {
 						t.Errorf("Failed to write incus %q console log to %q: %v", instance, consoleFilename, err)
+					}
+				}
+
+				// Show where I/O errors come from. Not every guest has ZFS,
+				// so a failing zpool does not fail the command.
+				storageFilename := filepath.Join(tmpDir, fmt.Sprintf("incus_%s_storage_%s.log", instance, timestamp))
+				fmt.Printf("incus %q storage diagnostics saved in %q\n", instance, storageFilename)
+
+				storageResp := runDebug(runQuietWithContext, `incus exec %s -- bash -c "journalctl -k -b -p warning --no-pager -n %d 2>&1; echo '=== zpool status ==='; zpool status -v 2>&1 || true"`, instance, debugKernelMaxLines)
+				if !storageResp.Success() {
+					t.Logf("Failed to get the storage diagnostics of %q: %s", instance, storageResp.Error())
+				} else {
+					err = os.WriteFile(storageFilename, storageResp.output.Bytes(), 0o600)
+					if err != nil {
+						t.Errorf("Failed to write incus %q storage diagnostics to %q: %v", instance, storageFilename, err)
 					}
 				}
 
