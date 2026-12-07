@@ -18,3 +18,32 @@ test.each(["oidc", "tls", "untrusted"])(
     }
   },
 );
+
+test.each([
+  [true, "oc01", "Member: oc01", "oc01 · Operations Center"],
+  [false, "operations-center", null, "Operations Center"],
+])(
+  "shows the member serving the page and the OC cluster menu only if clustered (%s)",
+  (clustered, name, wantText, wantTitle) => {
+    renderWithProviders(<Sidebar />, {
+      settings: {
+        environment: {
+          server_clustered: clustered,
+          server_name: name,
+          server_address: clustered ? "192.0.2.11:8443" : "",
+        },
+      },
+      queryData: [[["os-check"], false]],
+    });
+
+    if (wantText) {
+      expect(screen.getByText(wantText)).toBeInTheDocument();
+      expect(screen.getByText("OC cluster")).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(/^Member:/)).not.toBeInTheDocument();
+      expect(screen.queryByText("OC cluster")).not.toBeInTheDocument();
+    }
+
+    expect(document.title).toBe(wantTitle);
+  },
+);

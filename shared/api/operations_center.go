@@ -42,3 +42,35 @@ type ServerUntrusted struct {
 	// Example: 1.0.0
 	ServerVersion string `json:"server_version" yaml:"server_version"`
 }
+
+// ServerEnvironment represents the read-only environment of the server answering the request.
+//
+// swagger:model
+type ServerEnvironment struct {
+	// Whether the server is a member of an Operations Center cluster
+	// Read only: true
+	// Example: true
+	ServerClustered bool `json:"server_clustered" yaml:"server_clustered"`
+
+	// Name of the cluster member answering the request, "operations-center" if not clustered.
+	// A member reports its cluster address, if its name is not known yet.
+	// Read only: true
+	// Example: oc01
+	ServerName string `json:"server_name" yaml:"server_name"`
+
+	// Cluster address of the member answering the request, empty if not clustered
+	// Read only: true
+	// Example: 192.0.2.11:8443
+	ServerAddress string `json:"server_address" yaml:"server_address"`
+}
+
+// ServerTrusted represents a server configuration for a trusted client
+//
+// swagger:model
+type ServerTrusted struct {
+	ServerUntrusted `yaml:",inline"`
+
+	// Environment of the server, only returned to trusted clients
+	// Read only: true
+	Environment *ServerEnvironment `json:"environment,omitempty" yaml:"environment,omitempty"`
+}

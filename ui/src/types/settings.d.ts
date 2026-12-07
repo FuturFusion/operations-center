@@ -45,6 +45,10 @@ export interface SystemSecurityACME {
   provider_resolvers: string[];
 }
 
+export interface SystemCluster {
+  offline_threshold_seconds: number;
+}
+
 export interface SystemSettings {
   log_level: string;
   log_levels: Record<string, string>;

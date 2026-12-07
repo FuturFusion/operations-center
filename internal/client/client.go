@@ -408,16 +408,16 @@ func (c OperationsCenterClient) DoHTTP(req *http.Request) (*http.Response, error
 	return c.httpClient.Do(req)
 }
 
-func (c OperationsCenterClient) GetAPIServerInfo(ctx context.Context) (api.ServerUntrusted, error) {
+func (c OperationsCenterClient) GetAPIServerInfo(ctx context.Context) (api.ServerTrusted, error) {
 	response, err := c.DoRequest(ctx, http.MethodGet, "", url.Values{}, nil)
 	if err != nil {
-		return api.ServerUntrusted{}, err
+		return api.ServerTrusted{}, err
 	}
 
-	serverInfo := api.ServerUntrusted{}
+	serverInfo := api.ServerTrusted{}
 	err = json.Unmarshal(response.Metadata, &serverInfo)
 	if err != nil {
-		return api.ServerUntrusted{}, err
+		return api.ServerTrusted{}, err
 	}
 
 	return serverInfo, nil
