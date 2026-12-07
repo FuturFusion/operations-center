@@ -21,8 +21,9 @@ type update struct {
 }
 
 var (
-	_ provisioning.UpdateRepo    = &update{}
-	_ memberfiles.FileTargetRepo = &update{}
+	_ provisioning.UpdateRepo           = &update{}
+	_ memberfiles.FileTargetRepo        = &update{}
+	_ memberfiles.PendingFileTargetRepo = &update{}
 )
 
 func NewUpdate(db sqlite.DBTX) *update {
@@ -189,27 +190,51 @@ func (u update) GetUpdatesByAssignedChannelName(ctx context.Context, name string
 // GetUnitsByTarget returns the files of the ready updates stored on the member memberID.
 func (u update) GetUnitsByTarget(ctx context.Context, memberID int64) ([]memberfiles.Unit, error) {
 	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
-		var units []memberfiles.Unit
+		return u.unitsByTarget(ctx, memberID, api.UpdateStatusReady)
+	})
+}
 
-		err := query.Scan(ctx, transaction.GetDBTX(ctx, u.db), `SELECT id, uuid FROM updates WHERE member_id = ? AND status = ?`, func(scan func(dest ...any) error) error {
-			var unit memberfiles.Unit
-
-			err := scan(&unit.ID, &unit.Name)
-			if err != nil {
-				return err
-			}
-
-			unit.Store = memberfiles.StoreUpdates
-			units = append(units, unit)
-
-			return nil
-		}, memberID, api.UpdateStatusReady)
+// DeletePendingUnitsByTarget deletes the pending updates of the member memberID and returns their files.
+// The next refresh downloads these updates again.
+func (u update) DeletePendingUnitsByTarget(ctx context.Context, memberID int64) ([]memberfiles.Unit, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
+		units, err := u.unitsByTarget(ctx, memberID, api.UpdateStatusPending)
 		if err != nil {
 			return nil, err
 		}
 
+		for _, unit := range units {
+			_, err = transaction.GetDBTX(ctx, u.db).ExecContext(ctx, `DELETE FROM updates WHERE id = ?`, unit.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
+
 		return units, nil
 	})
+}
+
+func (u update) unitsByTarget(ctx context.Context, memberID int64, status api.UpdateStatus) ([]memberfiles.Unit, error) {
+	var units []memberfiles.Unit
+
+	err := query.Scan(ctx, transaction.GetDBTX(ctx, u.db), `SELECT id, uuid FROM updates WHERE member_id = ? AND status = ?`, func(scan func(dest ...any) error) error {
+		var unit memberfiles.Unit
+
+		err := scan(&unit.ID, &unit.Name)
+		if err != nil {
+			return err
+		}
+
+		unit.Store = memberfiles.StoreUpdates
+		units = append(units, unit)
+
+		return nil
+	}, memberID, status)
+	if err != nil {
+		return nil, err
+	}
+
+	return units, nil
 }
 
 // SetUnitTarget records that the member memberID stores the files of the update unit.

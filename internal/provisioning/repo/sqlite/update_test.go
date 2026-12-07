@@ -204,3 +204,143 @@ func TestUpdateDatabaseActions(t *testing.T) {
 	require.Len(t, updates, 1)
 	require.ElementsMatch(t, []string{"test-channel"}, updates[0].Channels)
 }
+
+func TestUpdateDatabaseActions_DeletePendingUnitsByTarget(t *testing.T) {
+	t.Parallel()
+
+	newUpdate := func(id string, status api.UpdateStatus, memberID int64) provisioning.Update {
+		return provisioning.Update{
+			UUID:             uuid.MustParse(id),
+			Version:          "1",
+			PublishedAt:      time.Date(2025, 5, 11, 4, 16, 36, 0, time.UTC),
+			Severity:         images.UpdateSeverityNone,
+			Origin:           "linuxcontainers.org",
+			Channels:         []string{},
+			UpstreamChannels: []string{"stable"},
+			Status:           status,
+			URL:              "/1",
+			MemberID:         memberID,
+		}
+	}
+
+	localPending := newUpdate(`00000000-0000-0000-0000-000000000001`, api.UpdateStatusPending, 1)
+	remotePending := newUpdate(`00000000-0000-0000-0000-000000000002`, api.UpdateStatusPending, 2)
+	remoteReady := newUpdate(`00000000-0000-0000-0000-000000000003`, api.UpdateStatusReady, 2)
+
+	tests := []struct {
+		name     string
+		memberID int64
+
+		wantDropped   []string
+		wantRemaining []uuid.UUID
+	}{
+		{
+			name:     "the pending updates of the member are deleted",
+			memberID: 2,
+
+			wantDropped:   []string{remotePending.UUID.String()},
+			wantRemaining: []uuid.UUID{localPending.UUID, remoteReady.UUID},
+		},
+		{
+			name:     "a member without pending updates keeps all updates",
+			memberID: 3,
+
+			wantDropped:   nil,
+			wantRemaining: []uuid.UUID{localPending.UUID, remotePending.UUID, remoteReady.UUID},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			db, err := cowsqltest.Open(t)
+			require.NoError(t, err)
+
+			t.Cleanup(func() {
+				err = db.Close()
+				require.NoError(t, err)
+			})
+
+			tx := transaction.Enable(db)
+			stmts, err := entities.PrepareStmts(tx.(transaction.Preparer), false)
+			require.NoError(t, err)
+
+			ctx := entities.WithPreparedStmts(t.Context(), stmts)
+
+			_, err = db.ExecContext(ctx, `INSERT INTO cluster_members (id, name, description, address, schema) VALUES (2, 'm2', '', '192.0.2.2:8443', 1), (3, 'm3', '', '192.0.2.3:8443', 1)`)
+			require.NoError(t, err)
+
+			update := sqlite.NewUpdate(tx)
+			for _, u := range []provisioning.Update{localPending, remotePending, remoteReady} {
+				err = update.Upsert(ctx, u)
+				require.NoError(t, err)
+			}
+
+			// Run test
+			dropped, err := update.DeletePendingUnitsByTarget(ctx, tc.memberID)
+
+			// Assert
+			require.NoError(t, err, "the error of the deletion")
+
+			var droppedNames []string
+			for _, unit := range dropped {
+				require.Equal(t, memberfiles.StoreUpdates, unit.Store, "the store of the dropped unit")
+				droppedNames = append(droppedNames, unit.Name)
+			}
+
+			require.Equal(t, tc.wantDropped, droppedNames, "the files of the deleted updates")
+
+			remaining, err := update.GetAllUUIDs(ctx)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tc.wantRemaining, remaining, "the updates kept in the repository")
+		})
+	}
+}
+
+func TestUpdateDatabaseActions_memberRemoval(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	db, err := cowsqltest.Open(t)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		err = db.Close()
+		require.NoError(t, err)
+	})
+
+	tx := transaction.Enable(db)
+	stmts, err := entities.PrepareStmts(tx.(transaction.Preparer), false)
+	require.NoError(t, err)
+
+	ctx := entities.WithPreparedStmts(t.Context(), stmts)
+
+	_, err = db.ExecContext(ctx, `INSERT INTO cluster_members (id, name, description, address, schema) VALUES (2, 'm2', '', '192.0.2.2:8443', 1)`)
+	require.NoError(t, err)
+
+	update := sqlite.NewUpdate(tx)
+	err = update.Upsert(ctx, provisioning.Update{
+		UUID:             uuid.MustParse(`00000000-0000-0000-0000-000000000001`),
+		Version:          "1",
+		PublishedAt:      time.Date(2025, 5, 11, 4, 16, 36, 0, time.UTC),
+		Severity:         images.UpdateSeverityNone,
+		Origin:           "linuxcontainers.org",
+		Channels:         []string{},
+		UpstreamChannels: []string{"stable"},
+		Status:           api.UpdateStatusPending,
+		URL:              "/1",
+		MemberID:         2,
+	})
+	require.NoError(t, err)
+
+	// Run test
+	_, err = db.ExecContext(ctx, `DELETE FROM cluster_members WHERE id = 2`)
+	require.NoError(t, err)
+
+	// Assert
+	remaining, err := update.GetAllUUIDs(ctx)
+	require.NoError(t, err)
+	require.Empty(t, remaining, "the removal of a member deletes its updates, so the next refresh downloads its pending updates again")
+}
