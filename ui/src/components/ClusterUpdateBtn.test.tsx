@@ -134,12 +134,25 @@ test("updates the selected applications of the cluster", async () => {
 });
 
 test("offers no application update, if none is needed", async () => {
-  const { dialog } = await openUpdate(ok(), ok([]));
+  const { dialog, queryClient } = await openUpdate(
+    ok(),
+    ok([
+      {
+        name: "s1",
+        cluster: "c1",
+        version_data: {
+          applications: [{ name: "incus", needs_update: false }],
+        },
+      },
+      servers[2],
+    ]),
+  );
 
   await waitFor(() => {
     expect(
-      within(dialog).queryByText("Loading the applications ..."),
-    ).not.toBeInTheDocument();
+      queryClient.getQueryState(["servers", ""])?.status,
+      "Expect the servers to be loaded",
+    ).toBe("success");
   });
   expect(
     within(dialog).getByLabelText("Individual applications"),
