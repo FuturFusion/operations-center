@@ -135,12 +135,12 @@ func prepareServerAsOCImagesClient(ctx context.Context, t *testing.T, tmpDir str
 	require.NoError(t, restartInstanceWithContext(ctx, t, name))
 
 	t.Logf("Waiting for %s to be ready after restart with updated CA certificates", name)
+	err = waitAgentRunningRetryBootHang(ctx, t, name, strechedTimeout(5*time.Minute))
+	require.NoError(t, err)
+
 	func() {
 		timeoutCtx, cancel := context.WithTimeout(ctx, strechedTimeout(5*time.Minute))
 		defer cancel()
-
-		err = waitAgentRunningWithContext(timeoutCtx, t, name)
-		require.NoError(t, err)
 
 		err = waitExpectedLogWithContext(timeoutCtx, t, name, "incus-osd", "System is ready", false)
 		require.NoError(t, err)

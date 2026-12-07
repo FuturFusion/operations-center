@@ -560,7 +560,8 @@ func installOperationsCenterVMs(ctx context.Context, t *testing.T, names []strin
 	stop := timeTrack(t)
 	defer stop()
 
-	timeout := 15*time.Minute + time.Duration(len(installed))*instanceCreationStagger
+	// Leave room for one more wait for the agent after a boot hang.
+	timeout := 20*time.Minute + time.Duration(len(installed))*instanceCreationStagger
 	if !concurrentSetup {
 		timeout = time.Duration(int(timeout) * len(installed))
 	}
@@ -1018,13 +1019,15 @@ func createIncusOSInstances(ctx context.Context, t *testing.T, isos map[string]s
 	stop := timeTrack(t)
 	defer stop()
 
-	timeout := 20*time.Minute + time.Duration(len(names))*3*time.Minute
+	// Leave room for one more wait for the agent after a boot hang, both
+	// during and after the installation.
+	timeout := 30*time.Minute + time.Duration(len(names))*3*time.Minute
 	if !concurrentSetup {
 		timeout = time.Duration(int(timeout) * len(names))
 	}
 
 	// Leave room for one reinstall from scratch, see below.
-	timeout += 25 * time.Minute
+	timeout += 30 * time.Minute
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, strechedTimeout(timeout))
 	defer cancel()
@@ -1132,9 +1135,7 @@ func createIncusOSInstances(ctx context.Context, t *testing.T, isos map[string]s
 			}
 
 			t.Logf("Waiting for %s to be ready", name)
-			agentWaitCtx, cancel := context.WithTimeout(errgrpctx, strechedTimeout(5*time.Minute))
-			err = waitAgentRunningWithContext(agentWaitCtx, t, name)
-			cancel()
+			err = waitAgentRunningRetryBootHang(errgrpctx, t, name, strechedTimeout(5*time.Minute))
 			if err != nil {
 				return err
 			}
@@ -1213,9 +1214,7 @@ func installIncusOSInstance(ctx context.Context, t *testing.T, name string, incu
 	}
 
 	t.Logf("Waiting for %s to complete installation", name)
-	agentWaitCtx, cancel := context.WithTimeout(ctx, strechedTimeout(5*time.Minute))
-	err = waitAgentRunningWithContext(agentWaitCtx, t, name)
-	cancel()
+	err = waitAgentRunningRetryBootHang(ctx, t, name, strechedTimeout(5*time.Minute))
 	if err != nil {
 		return err
 	}
