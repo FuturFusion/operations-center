@@ -674,7 +674,64 @@ func waitAgentRunningWithContext(ctx context.Context, t *testing.T, vm string, a
 		return fmt.Errorf("Failed to wait for incus agent on %q after %s, last instance status %q, incus-osd failed to start on it earlier (%w): %s", vm, time.Since(start).String(), lastStatus, startupErrSeen, lastErr)
 	}
 
-	return fmt.Errorf("Failed to wait for incus agent on %q after %s, last instance status %q: %s", vm, time.Since(start).String(), lastStatus, lastErr)
+	return fmt.Errorf("Failed to wait for incus agent on %q after %s, last instance status %q: %w: %s", vm, time.Since(start).String(), lastStatus, errAgentWaitTimedOut, lastErr)
+}
+
+// errAgentWaitTimedOut is wrapped by the error of waitAgentRunningWithContext,
+// if the agent did not start before the context was done.
+var errAgentWaitTimedOut = errors.New("timed out")
+
+// waitAgentRunningRetryBootHang waits up to timeout for the incus agent of the
+// VM after a start or restart. Sometimes the boot of IncusOS hangs on the
+// nested CI runner and the agent never starts. In this case, the VM is force
+// restarted once, and the wait is repeated with the same timeout.
+func waitAgentRunningRetryBootHang(ctx context.Context, t *testing.T, vm string, timeout time.Duration) error {
+	t.Helper()
+
+	err := waitAgentRunningTimeout(ctx, t, vm, timeout)
+	if !isBootHang(ctx, t, vm, err) {
+		return err
+	}
+
+	t.Logf("Boot hang on %q, the agent did not start while the instance is running, force restarting it once: %v", vm, err)
+
+	// Collect the debug information again, if the retry fails too.
+	forgetVMDebugInfo(vm)
+
+	restartErr := forceRestartInstanceWithContext(ctx, t, vm)
+	if restartErr != nil {
+		return fmt.Errorf("Failed to force restart %q after a boot hang (%w): %w", vm, err, restartErr)
+	}
+
+	retryErr := waitAgentRunningTimeout(ctx, t, vm, timeout)
+	if retryErr != nil {
+		return fmt.Errorf("Failed to wait for incus agent on %q after a force restart because of a boot hang (%w): %w", vm, err, retryErr)
+	}
+
+	return nil
+}
+
+func waitAgentRunningTimeout(ctx context.Context, t *testing.T, vm string, timeout time.Duration) error {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	return waitAgentRunningWithContext(ctx, t, vm)
+}
+
+// isBootHang reports whether err is a timeout of the wait for the agent, while
+// the instance is still running and ctx is not done yet.
+func isBootHang(ctx context.Context, t *testing.T, vm string, err error) bool {
+	t.Helper()
+
+	if !errors.Is(err, errAgentWaitTimedOut) || ctx.Err() != nil {
+		return false
+	}
+
+	status, statusErr := instanceStatusWithContext(ctx, t, vm)
+
+	return statusErr == nil && status == instanceStatusRunning
 }
 
 // mustWaitExpectedLog waits for the wanted content to appear in the logs
@@ -909,7 +966,8 @@ func mustWaitIncusOSReady(ctx context.Context, t *testing.T, names []string) {
 		logTimeout   = 5 * time.Minute
 	)
 
-	timeout := agentTimeout + logTimeout
+	// Leave room for one more wait for the agent after a boot hang.
+	timeout := 2*agentTimeout + logTimeout
 	if !concurrentSetup {
 		timeout = time.Duration(int(timeout) * len(names))
 	}
@@ -935,10 +993,7 @@ func mustWaitIncusOSReady(ctx context.Context, t *testing.T, names []string) {
 
 			t.Logf("Waiting for %s to be ready", name)
 
-			agentWaitCtx, cancel := context.WithTimeout(errgrpctx, strechedTimeout(agentTimeout))
-			err = waitAgentRunningWithContext(agentWaitCtx, t, name)
-			cancel()
-
+			err = waitAgentRunningRetryBootHang(errgrpctx, t, name, strechedTimeout(agentTimeout))
 			if err != nil {
 				return err
 			}
@@ -1553,6 +1608,25 @@ func restartInstanceWithContext(ctx context.Context, t *testing.T, name string) 
 	t.Helper()
 
 	err := stopInstanceWithContext(ctx, t, name)
+	if err != nil {
+		return err
+	}
+
+	return startInstanceWithContext(ctx, t, name)
+}
+
+// forceRestartInstanceWithContext stops the given instance without waiting
+// for a clean shutdown and starts it again. Use it for an instance that does
+// not react to a clean shutdown, for example because its boot hangs.
+func forceRestartInstanceWithContext(ctx context.Context, t *testing.T, name string) error {
+	t.Helper()
+
+	err := retryStorageCmdWithContext(ctx, t, fmt.Sprintf("force stop instance %q", name), `incus stop --force %s`, name)
+	if err != nil {
+		return err
+	}
+
+	err = waitInstanceStopped(ctx, t, name)
 	if err != nil {
 		return err
 	}
