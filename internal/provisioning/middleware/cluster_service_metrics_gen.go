@@ -554,6 +554,20 @@ func (_d ClusterServiceWithMetrics) UpdateCertificate(ctx context.Context, name 
 	return _d.base.UpdateCertificate(ctx, name, certificatePEM, keyPEM)
 }
 
+// UpdateLVMConfig implements provisioning.ClusterService.
+func (_d ClusterServiceWithMetrics) UpdateLVMConfig(ctx context.Context, clusterName string, lvmConfig provisioning.ClusterBulkUpdateLVMConfig) (err error) {
+	if !metricsComponentClusterService.Enabled() {
+		return _d.base.UpdateLVMConfig(ctx, clusterName, lvmConfig)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentClusterService, "UpdateLVMConfig", _since, err)
+	}()
+
+	return _d.base.UpdateLVMConfig(ctx, clusterName, lvmConfig)
+}
+
 // UpdateSystemKernel implements provisioning.ClusterService.
 func (_d ClusterServiceWithMetrics) UpdateSystemKernel(ctx context.Context, clusterName string, kerneConfig provisioning.ServerSystemKernel) (err error) {
 	if !metricsComponentClusterService.Enabled() {

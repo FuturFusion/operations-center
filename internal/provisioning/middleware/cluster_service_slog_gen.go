@@ -1216,6 +1216,38 @@ func (_d ClusterServiceWithSlog) UpdateCertificate(ctx context.Context, name str
 	return _d._base.UpdateCertificate(ctx, name, certificatePEM, keyPEM)
 }
 
+// UpdateLVMConfig implements provisioning.ClusterService.
+func (_d ClusterServiceWithSlog) UpdateLVMConfig(ctx context.Context, clusterName string, lvmConfig provisioning.ClusterBulkUpdateLVMConfig) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("clusterName", clusterName),
+			slog.Any("lvmConfig", lvmConfig),
+		)
+	}
+	log.DebugContext(ctx, "=> calling UpdateLVMConfig")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method UpdateLVMConfig returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method UpdateLVMConfig finished")
+		}
+	}()
+	return _d._base.UpdateLVMConfig(ctx, clusterName, lvmConfig)
+}
+
 // UpdateSystemKernel implements provisioning.ClusterService.
 func (_d ClusterServiceWithSlog) UpdateSystemKernel(ctx context.Context, clusterName string, kerneConfig provisioning.ServerSystemKernel) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

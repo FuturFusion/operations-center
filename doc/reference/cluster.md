@@ -95,7 +95,9 @@ of the added server is kept as is.
 When servers are added, Operations Center checks that the LVM settings
 `io_timeout`, `watchdog_timeout` and `skip_discards` are the same on all cluster
 members. A timeout of `0` is equal to the default timeout of `sanlock`: `10` for
-`io_timeout` and `60` for `watchdog_timeout`.
+`io_timeout` and `60` for `watchdog_timeout`. To align `skip_discards` on the
+existing cluster members, use the cluster bulk action `update_lvm_config`.
+Change `io_timeout` and `watchdog_timeout` directly on the servers.
 
 The `listen_address` of the `linstor` service and the `tunnel_address` of the
 `ovn` service are member dependent, if they are set to a concrete IP address.
@@ -247,6 +249,7 @@ bulk operations:
 
 * Adding or removing a vlan tags from network interfaces
 * Adding or removing a storage target for iSCSI/NVME/multipath services
+* Updating the LVM service configuration
 * Deploying of secondary application
 * Updating of system settings:
    * Kernel
@@ -385,5 +388,13 @@ for the list of supported applications.
   "transport": "tcp",
   "address": "",
   "port": 1234
+}
+```
+
+`update_lvm_config`:
+
+```json
+{
+  "skip_discards": true
 }
 ```
