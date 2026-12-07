@@ -93,6 +93,34 @@ func putField(t *testing.T, m *member, path string, name string, value any) {
 	m.mustAPI(t, http.MethodPut, path, object)
 }
 
+// lowerCaseLoadKeys returns value with the keys of all "load" objects in lower case.
+func lowerCaseLoadKeys(value any) any {
+	switch v := value.(type) {
+	case []any:
+		for i := range v {
+			v[i] = lowerCaseLoadKeys(v[i])
+		}
+
+	case map[string]any:
+		for key, item := range v {
+			load, ok := item.(map[string]any)
+			if key != "load" || !ok {
+				v[key] = lowerCaseLoadKeys(item)
+				continue
+			}
+
+			lowered := make(map[string]any, len(load))
+			for loadKey, loadValue := range load {
+				lowered[strings.ToLower(loadKey)] = loadValue
+			}
+
+			v[key] = lowered
+		}
+	}
+
+	return value
+}
+
 // checksum returns the SHA-256 of the file name below the var dir of m.
 func checksum(t *testing.T, m *member, name string) string {
 	t.Helper()
@@ -152,6 +180,10 @@ func TestUpgradeFromSQLite(t *testing.T) {
 	// The new release starts on the same directory.
 	m.binary = binary
 	m.start(t)
+
+	// Incus v7.7 added JSON tags to the load of the server resources.
+	// The values stay the same. Only the keys in the API response are now in lower case.
+	before["/1.0/provisioning/servers?recursion=1"] = lowerCaseLoadKeys(before["/1.0/provisioning/servers?recursion=1"])
 
 	for _, path := range lists {
 		require.Equal(t, before[path], metadata(t, m, path), path)
