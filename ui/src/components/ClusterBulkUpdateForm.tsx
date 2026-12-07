@@ -43,6 +43,9 @@ const ClusterBulkUpdateForm: FC<Props> = ({ formik }) => {
             <option key="" value="remove_multipath_storage_target">
               Remove a multipath LUN
             </option>
+            <option key="" value="update_lvm_config">
+              Apply LVM configuration
+            </option>
             <option key="" value="add_application">
               Install an application
             </option>
