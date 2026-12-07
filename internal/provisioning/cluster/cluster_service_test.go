@@ -9537,7 +9537,7 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 		clientGetOSServiceCeph      []queue.Item[incusosapi.ServiceCeph]
 		clientGetOSServiceLinstor   []queue.Item[incusosapi.ServiceLinstor]
 		clientGetOSServiceOVN       []queue.Item[incusosapi.ServiceOVN]
-		clientUpdateOSServiceErrs   queue.Errs
+		clientUpdateOSService       []queue.Item[incusosapi.ServiceLVM] // Value is the expected service config.
 
 		assertErr require.ErrorAssertionFunc
 	}{
@@ -9987,7 +9987,11 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 				{
 					Value: incusosapi.ServiceLVM{
 						Config: incusosapi.ServiceLVMConfig{
-							Enabled: true,
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
 						},
 					},
 				},
@@ -10004,8 +10008,19 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 				{Value: incusosapi.ServiceISCSI{}},
 				{Value: incusosapi.ServiceISCSI{}},
 			},
-			clientUpdateOSServiceErrs: queue.Errs{
-				nil,
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// two gets the LVM settings of the reference and its own system_id.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
 			},
 			clientGetOSServiceMultipath: []queue.Item[incusosapi.ServiceMultipath]{
 				// one (reference)
@@ -12070,8 +12085,16 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 					},
 				},
 			},
-			clientUpdateOSServiceErrs: queue.Errs{
-				boom.Error,
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+					Err: boom.Error,
+				},
 			},
 
 			assertErr: boom.ErrorIs,
@@ -16288,7 +16311,10 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 					return queue.Pop(t, &tc.clientGetOSServiceOVN)
 				},
 				UpdateOSServiceFunc: func(ctx context.Context, server provisioning.Server, name string, config any) error {
-					return tc.clientUpdateOSServiceErrs.Pop(t)
+					wantConfig, err := queue.Pop(t, &tc.clientUpdateOSService)
+					require.Equal(t, "lvm", name, "only the lvm service is updated")
+					require.Equal(t, wantConfig, config, "the lvm settings of the cluster are applied")
+					return err
 				},
 			}
 
@@ -16318,7 +16344,7 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 			require.Empty(t, tc.clientGetOSServiceCeph)
 			require.Empty(t, tc.clientGetOSServiceLinstor)
 			require.Empty(t, tc.clientGetOSServiceOVN)
-			require.Empty(t, tc.clientUpdateOSServiceErrs)
+			require.Empty(t, tc.clientUpdateOSService)
 		})
 	}
 }

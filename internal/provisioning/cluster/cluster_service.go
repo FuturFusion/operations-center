@@ -1559,10 +1559,13 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 				return inconsistent(`Failed to enable OS service "lvm" on %q: can not enable LVM on servers with internal ID > 2000`, server.Name)
 			}
 
-			cfg := map[string]any{
-				"enabled":   true,
-				"system_id": server.ID,
+			// Copy the LVM settings of the first member. The timeouts and
+			// skip_discards must match.
+			cfg := incusosapi.ServiceLVM{
+				Config: referenceLVMConfig.Config,
 			}
+
+			cfg.Config.SystemID = int(server.ID)
 
 			err = s.client.UpdateOSService(ctx, server, "lvm", cfg)
 			if err != nil {

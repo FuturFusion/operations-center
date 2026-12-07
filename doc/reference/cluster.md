@@ -82,6 +82,10 @@ Without the copy, you must configure the services on the added servers
 manually. The configuration must be consistent with the existing cluster
 members.
 
+One exception is the LVM service. If the existing cluster members use LVM and
+an added server does not, Operations Center enables LVM on the added server. It
+uses the LVM settings of an existing cluster member.
+
 The configuration of the `lvm`, `iscsi`, `multipath`, `nvme`, `ceph`, `linstor`
 and `ovn` services is copied. The LVM `system_id` is never copied. If the LVM
 service needs to be enabled on an added server, the value is determined by
