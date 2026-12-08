@@ -88,6 +88,20 @@ func (_d FlasherPortWithMetrics) OpenSeededImage(ctx context.Context, cacheID st
 	return _d.base.OpenSeededImage(ctx, cacheID, fingerprintID)
 }
 
+// PrepareSeededImage implements provisioning.FlasherPort.
+func (_d FlasherPortWithMetrics) PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (fingerprintID string, err error) {
+	if !metricsComponentFlasherPort.Enabled() {
+		return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentFlasherPort, "PrepareSeededImage", _since, err)
+	}()
+
+	return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+}
+
 // RemoveSeededImageRecords implements provisioning.FlasherPort.
 func (_d FlasherPortWithMetrics) RemoveSeededImageRecords(ctx context.Context, cachePrefix string) (err error) {
 	if !metricsComponentFlasherPort.Enabled() {
