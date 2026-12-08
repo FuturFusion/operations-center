@@ -881,3 +881,271 @@ func TestImageCache_symlinkOutsideOfRoot(t *testing.T) {
 		})
 	}
 }
+
+func TestFlasher_GenerateSeededImage_interrupted(t *testing.T) {
+	t.Parallel()
+
+	stalledRead := func(closed *atomic.Int64) provisioning.SeedImageSource {
+		return func(ctx context.Context) (io.ReadCloser, error) {
+			return &stalledReadCloser{ctx: ctx, closed: closed}, nil
+		}
+	}
+
+	stalledOpen := func(*atomic.Int64) provisioning.SeedImageSource {
+		return func(ctx context.Context) (io.ReadCloser, error) {
+			<-ctx.Done()
+
+			return nil, ctx.Err()
+		}
+	}
+
+	// A source can return a reader after its context ends.
+	lateOpen := func(closed *atomic.Int64) provisioning.SeedImageSource {
+		return func(ctx context.Context) (io.ReadCloser, error) {
+			<-ctx.Done()
+
+			return &stalledReadCloser{ctx: ctx, closed: closed}, nil
+		}
+	}
+
+	tests := []struct {
+		name      string
+		source    func(closed *atomic.Int64) provisioning.SeedImageSource
+		interrupt func(flasher *Flasher) error
+
+		wantDuration time.Duration
+		wantClosed   int64
+	}{
+		{
+			name:      "reading the source makes no progress",
+			source:    stalledRead,
+			interrupt: func(*Flasher) error { return nil },
+
+			wantDuration: sourceStallTimeout,
+			wantClosed:   1,
+		},
+		{
+			name:      "opening the source makes no progress",
+			source:    stalledOpen,
+			interrupt: func(*Flasher) error { return nil },
+
+			wantDuration: sourceStallTimeout,
+			wantClosed:   0,
+		},
+		{
+			name:      "the source is opened after the timeout",
+			source:    lateOpen,
+			interrupt: func(*Flasher) error { return nil },
+
+			wantDuration: sourceStallTimeout,
+			wantClosed:   1,
+		},
+		{
+			name:   "stop",
+			source: stalledRead,
+			interrupt: func(flasher *Flasher) error {
+				return flasher.BeginStop(context.Background())
+			},
+
+			wantDuration: 0,
+			wantClosed:   1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				// Setup
+				flasher := testFlasher(t)
+				id := fingerprintID(t, flasher, "fingerprint")
+
+				var closed atomic.Int64
+
+				generated := make(chan error, 1)
+				opened := make(chan error, 1)
+
+				start := time.Now()
+
+				// Run test
+				go func() {
+					_, _, err := flasher.GenerateSeededImage(t.Context(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, tc.source(&closed))
+					generated <- err
+				}()
+
+				synctest.Wait()
+
+				go func() {
+					_, _, err := flasher.OpenSeededImage(t.Context(), testCacheID, id)
+					opened <- err
+				}()
+
+				synctest.Wait()
+
+				interruptErr := tc.interrupt(flasher)
+				generateErr, openErr := <-generated, <-opened
+				duration := time.Since(start)
+				stopErr := flasher.Stop(t.Context())
+
+				// Assert
+				require.NoError(t, interruptErr)
+				require.NoError(t, stopErr)
+				errassert.RetryableError(t, generateErr)
+				require.ErrorIs(t, generateErr, domain.ErrUnavailable)
+				require.ErrorIs(t, openErr, domain.ErrUnavailable, "expect the waiting request not to generate the image again")
+				require.Equal(t, tc.wantDuration, duration)
+				require.Equal(t, tc.wantClosed, closed.Load(), "expect an open source to be closed")
+				require.Nil(t, flasher.cache.generating(testCacheID, id))
+				requireNoLeftovers(t, flasher, true)
+			})
+		})
+	}
+}
+
+func TestFlasher_Stop(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		// Setup
+		flasher := testFlasher(t)
+		release := make(chan struct{})
+		source := &gatedReadCloser{ReadCloser: gzipSource(t, testContent), release: release, err: nil}
+		generated := make(chan error, 1)
+		rejected := &countingReadCloser{ReadCloser: gzipSource(t, testContent)}
+
+		generateImage := func(source io.ReadCloser) error {
+			_, _, err := flasher.GenerateSeededImage(context.Background(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
+
+			return err
+		}
+
+		go func() {
+			generated <- generateImage(source)
+		}()
+
+		synctest.Wait()
+
+		stopCtx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		// Run test
+		timeoutErr := flasher.Stop(stopCtx)
+
+		close(release)
+
+		stopErr := flasher.Stop(t.Context())
+		generateErr := <-generated
+		rejectedErr := generateImage(rejected)
+		uncachedErr := errors.Join((&Flasher{}).BeginStop(t.Context()), (&Flasher{}).Stop(t.Context()))
+
+		// Assert
+		require.ErrorIs(t, timeoutErr, context.DeadlineExceeded, "expect the wait for the running generation to be bounded")
+		require.NoError(t, stopErr)
+		require.ErrorIs(t, generateErr, domain.ErrUnavailable)
+		require.ErrorIs(t, rejectedErr, domain.ErrUnavailable, "expect no new generation after stop")
+		require.Zero(t, rejected.reads.Load(), "expect the rejected source not to be opened")
+		require.NoError(t, uncachedErr, "expect nothing to stop without a cache")
+	})
+}
+
+func TestFlasher_GenerateSeededImage_panic(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		source func(closed *atomic.Int64) provisioning.SeedImageSource
+
+		wantClosed int64
+	}{
+		{
+			name: "opening the source",
+			source: func(*atomic.Int64) provisioning.SeedImageSource {
+				return func(context.Context) (io.ReadCloser, error) { panic("boom") }
+			},
+
+			wantClosed: 0,
+		},
+		{
+			name: "reading the source",
+			source: func(closed *atomic.Int64) provisioning.SeedImageSource {
+				return sourceOf(&panicReadCloser{closed: closed})
+			},
+
+			wantClosed: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var closed atomic.Int64
+
+			flasher := testFlasher(t)
+
+			// Run test
+			require.Panics(t, func() {
+				_, _, _ = flasher.GenerateSeededImage(t.Context(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, tc.source(&closed))
+			})
+
+			stopErr := flasher.Stop(t.Context())
+
+			// Assert
+			require.NoError(t, stopErr, "expect the generation to have ended")
+			require.Nil(t, flasher.cache.generating(testCacheID, fingerprintID(t, flasher, "fingerprint")), "expect the generation to be released")
+			require.Equal(t, tc.wantClosed, closed.Load(), "expect an open source to be closed")
+		})
+	}
+}
+
+type stalledReadCloser struct {
+	ctx    context.Context
+	closed *atomic.Int64
+}
+
+func (s *stalledReadCloser) Read([]byte) (int, error) {
+	<-s.ctx.Done()
+
+	return 0, s.ctx.Err()
+}
+
+func (s *stalledReadCloser) Close() error {
+	s.closed.Add(1)
+
+	return nil
+}
+
+type panicReadCloser struct {
+	closed *atomic.Int64
+}
+
+func (p *panicReadCloser) Read([]byte) (int, error) {
+	panic("boom")
+}
+
+func (p *panicReadCloser) Close() error {
+	p.closed.Add(1)
+
+	return nil
+}
+
+// gatedReadCloser ignores its context. Its reads wait for release and return
+// err, if it is set.
+type gatedReadCloser struct {
+	io.ReadCloser
+
+	release <-chan struct{}
+	err     error
+}
+
+func (g *gatedReadCloser) Read(p []byte) (int, error) {
+	<-g.release
+
+	if g.err != nil {
+		return 0, g.err
+	}
+
+	return g.ReadCloser.Read(p)
+}

@@ -554,10 +554,14 @@ func (d *Daemon) Start(ctx context.Context) error {
 		ErrorLog:    errorLogger,
 	}
 
+	// Requests might wait for the generation of a seed image, so cancel it before the API stops.
+	d.shutdownFuncs = append(d.shutdownFuncs, imageFlasher.BeginStop)
+
 	d.shutdownFuncs = append(d.shutdownFuncs, d.server.Shutdown)
 
 	// Once no request is served anymore, the background tasks the requests started are stopped.
 	d.shutdownFuncs = append(d.shutdownFuncs, d.serverBackgroundTasks.Stop)
+	d.shutdownFuncs = append(d.shutdownFuncs, imageFlasher.Stop)
 
 	group, errgroupCtx := errgroup.WithContext(context.Background())
 	d.errgroup = group

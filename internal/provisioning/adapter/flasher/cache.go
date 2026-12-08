@@ -66,6 +66,11 @@ type imageCache struct {
 	// usage reports the space situation of the filesystem holding the cache.
 	usage cacheUsageFunc
 
+	background *background
+
+	// sourceTimeout is sourceStallTimeout, unless a test changes it.
+	sourceTimeout time.Duration
+
 	// beforeAcquire is called before the generation of an image is acquired. It
 	// is only set by tests, to drive the window between the cache miss and the
 	// generation being acquired.
@@ -74,8 +79,8 @@ type imageCache struct {
 	mu      sync.Mutex
 	entries map[string]*cacheEntry
 
-	// generations counts per cache prefix, how often the images have been
-	// removed on request.
+	// generations contains the cache generation per cache prefix. It counts how
+	// often the images have been removed on request.
 	generations map[string]uint64
 }
 
@@ -85,10 +90,47 @@ type seedImageConfig struct {
 	FingerprintID string `json:"fingerprint_id"`
 }
 
+// imageGeneration lets other callers wait for the generation of an image.
+type imageGeneration struct {
+	// done is closed as soon as the generation ended, successfully or not.
+	done chan struct{}
+
+	// err is set before done is closed if the image is unavailable for now. A
+	// waiting caller must not generate the image itself in this case.
+	err error
+}
+
+func (g *imageGeneration) wait(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+
+	case <-g.done:
+		return g.err
+	}
+}
+
+type seedImage struct {
+	public  bool
+	cacheID string
+
+	// generation is the cache generation, not an imageGeneration. An old value
+	// prevents storing the image.
+	generation uint64
+
+	fingerprintID string
+	offset        int64
+	tarball       []byte
+	source        provisioning.SeedImageSource
+}
+
+func (i seedImage) key() string {
+	return cacheKey(i.public, i.cacheID, i.fingerprintID)
+}
+
 type cacheEntry struct {
-	// generating is non nil while a caller is generating the image and is closed
-	// as soon as it is done, successfully or not.
-	generating chan struct{}
+	// generating is non nil while a caller is generating the image.
+	generating *imageGeneration
 
 	// lastAccess is the time the image has been handed out for the last time.
 	// It is zero for an entry, which has not been accessed since the last
@@ -101,6 +143,8 @@ func newImageCache(root *os.Root) *imageCache {
 		root:          root,
 		entries:       map[string]*cacheEntry{},
 		generations:   map[string]uint64{},
+		background:    newBackground(),
+		sourceTimeout: sourceStallTimeout,
 		beforeAcquire: func() {},
 	}
 
@@ -156,7 +200,7 @@ func (f *Flasher) SeedImageCacheGeneration(_ context.Context, cachePrefix string
 // it is stored already, and returns it as a seekable stream.
 //
 // generation is the value of SeedImageCacheGeneration read before the token
-// seed. The call fails, if the images have been removed since then.
+// seed. The call fails if the images have been removed since then.
 //
 // public tells whether the image may be served to a request naming it, which is
 // only true for an image generated for a public token seed. An image generated
@@ -164,94 +208,154 @@ func (f *Flasher) SeedImageCacheGeneration(_ context.Context, cachePrefix string
 // without the request having been authorized for it.
 //
 // The call blocks until the image is stored. Concurrent calls for the same
-// image generate it only once. source is only opened, if the image has to be
-// generated.
+// image generate it only once. source is only opened if the image has to be
+// generated. The generation ends with ctx or on shutdown.
 func (f *Flasher) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
-	if f.cache == nil {
-		return nil, provisioning.SeedImageInfo{}, errors.New("Seed image cache is not configured")
-	}
-
-	if !cacheIDRegexp.MatchString(cacheID) {
-		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Invalid seed image cache ID %q", cacheID)
-	}
-
-	// The seed tarball is deterministic for a given configuration and cheap to
-	// build compared to the image, so the image can be named before it is known,
-	// whether it has to be generated at all.
-	offset, tarball, err := f.seedTarball(ctx, id, seedConfig)
+	image, err := f.newSeedImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
 	if err != nil {
 		return nil, provisioning.SeedImageInfo{}, err
 	}
 
-	fingerprintID := seedImageFingerprintID(fingerprint, tarball)
+	return f.openOrGenerate(ctx, image)
+}
 
+func (f *Flasher) openOrGenerate(ctx context.Context, image seedImage) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
 	for {
 		// A waiting caller must not generate the image again, if it has been
 		// removed in the meantime.
-		if f.cache.generation(cacheID) != generation {
-			return nil, provisioning.SeedImageInfo{}, errSeedImageStale(fingerprintID)
-		}
-
-		image, info, err := f.cache.open(ctx, public, cacheID, fingerprintID)
-		if err == nil {
-			return image, info, nil
-		}
-
+		content, info, err := f.openCurrent(ctx, image)
 		if !errors.Is(err, errCacheMiss) {
-			return nil, provisioning.SeedImageInfo{}, err
+			return content, info, err
 		}
 
-		wait, release := f.cache.acquire(public, cacheID, fingerprintID)
-		if release == nil {
-			// The very same image is already being generated, wait for it
-			// instead of generating it a second time.
-			select {
-			case <-ctx.Done():
-				return nil, provisioning.SeedImageInfo{}, ctx.Err()
-
-			case <-wait:
-			}
-
-			continue
+		other, release := f.cache.acquire(image.key())
+		if release != nil {
+			return f.generateForRequest(ctx, image, release)
 		}
 
-		image, info, err = func() (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
-			defer release()
-
-			image, info, err := f.cache.open(ctx, public, cacheID, fingerprintID)
-			if err == nil {
-				return image, info, nil
-			}
-
-			if !errors.Is(err, errCacheMiss) {
-				return nil, provisioning.SeedImageInfo{}, err
-			}
-
-			err = f.generate(ctx, public, cacheID, generation, fingerprintID, offset, tarball, source)
-			if err != nil {
-				return nil, provisioning.SeedImageInfo{}, err
-			}
-
-			image, info, err = f.cache.open(ctx, public, cacheID, fingerprintID)
-			if err != nil {
-				return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to open the just generated cached seed image: %w", err)
-			}
-
-			return image, info, nil
-		}()
+		// The very same image is already being generated, wait for it
+		// instead of generating it a second time.
+		err = other.wait(ctx)
 		if err != nil {
 			return nil, provisioning.SeedImageInfo{}, err
 		}
-
-		return image, info, nil
 	}
+}
+
+// BeginStop cancels all generations and rejects new ones. Callers waiting for a
+// generation get an error. It does not wait, see Stop.
+func (f *Flasher) BeginStop(_ context.Context) error {
+	if f.cache != nil {
+		f.cache.background.beginStop()
+	}
+
+	return nil
+}
+
+// Stop does the same as BeginStop and waits for the generations to end, at most
+// until ctx is done.
+func (f *Flasher) Stop(ctx context.Context) error {
+	if f.cache == nil {
+		return nil
+	}
+
+	return f.cache.background.stop(ctx)
+}
+
+// newSeedImage builds the seed tarball and the ID of the image generated from
+// fingerprint and the tarball.
+//
+// The seed tarball is deterministic for a given configuration and cheap to
+// build compared to the image. So the image can be named before it is known,
+// whether it has to be generated at all.
+func (f *Flasher) newSeedImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (seedImage, error) {
+	if f.cache == nil {
+		return seedImage{}, errors.New("Seed image cache is not configured")
+	}
+
+	if !cacheIDRegexp.MatchString(cacheID) {
+		return seedImage{}, fmt.Errorf("Invalid seed image cache ID %q", cacheID)
+	}
+
+	offset, tarball, err := f.seedTarball(ctx, id, seedConfig)
+	if err != nil {
+		return seedImage{}, err
+	}
+
+	return seedImage{
+		public:        public,
+		cacheID:       cacheID,
+		generation:    generation,
+		fingerprintID: seedImageFingerprintID(fingerprint, tarball),
+		offset:        offset,
+		tarball:       tarball,
+		source:        source,
+	}, nil
+}
+
+func (f *Flasher) openCurrent(ctx context.Context, image seedImage) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+	// Do not return an image if its cache generation is old.
+	if f.cache.generation(image.cacheID) != image.generation {
+		return nil, provisioning.SeedImageInfo{}, errSeedImageStale(image.fingerprintID)
+	}
+
+	return f.cache.open(ctx, image.public, image.cacheID, image.fingerprintID)
+}
+
+func (f *Flasher) generateForRequest(ctx context.Context, image seedImage, release func(err error)) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, err error) {
+	workCtx, done, err := f.cache.background.start(ctx)
+	if err != nil {
+		release(err)
+		return nil, provisioning.SeedImageInfo{}, err
+	}
+
+	// Release the generation also on a panic, the HTTP server recovers it.
+	defer done()
+	defer func() {
+		// The end of this request must not fail the waiting callers. Opening the
+		// source can report it as an unavailable member.
+		if ctx.Err() != nil {
+			release(nil)
+			return
+		}
+
+		release(err)
+	}()
+
+	return f.generateAcquired(workCtx, image)
+}
+
+// generateAcquired generates the image, after the caller acquired its
+// generation. It returns the image right away, if it has been stored in the
+// meantime.
+func (f *Flasher) generateAcquired(ctx context.Context, image seedImage) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, err error) {
+	// Report why the generation has been canceled.
+	defer func() { err = withCause(ctx, err) }()
+
+	content, info, err := f.cache.open(ctx, image.public, image.cacheID, image.fingerprintID)
+	if !errors.Is(err, errCacheMiss) {
+		return content, info, err
+	}
+
+	err = f.generate(ctx, image)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, err
+	}
+
+	content, info, err = f.cache.open(ctx, image.public, image.cacheID, image.fingerprintID)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to open the just generated cached seed image: %w", err)
+	}
+
+	return content, info, nil
 }
 
 // OpenSeededImage returns the generated image addressed by cacheID and
 // fingerprintID as a seekable stream.
 //
 // It only ever hands out an image generated for a public token seed.
-// An image being generated right now is waited for.
+// If the image is being generated, the call waits. If the generation ends with
+// an unavailable error, the call returns that error.
 //
 // A file does not prove that the token seed is still public. The caller must
 // check the access in the database first.
@@ -266,7 +370,7 @@ func (f *Flasher) OpenSeededImage(ctx context.Context, cacheID string, fingerpri
 	}
 
 	for {
-		wait := f.cache.generating(true, cacheID, fingerprintID)
+		wait := f.cache.generating(cacheID, fingerprintID)
 
 		image, info, err := f.cache.open(ctx, true, cacheID, fingerprintID)
 		if err == nil {
@@ -282,11 +386,9 @@ func (f *Flasher) OpenSeededImage(ctx context.Context, cacheID string, fingerpri
 				WithDetail("fingerprint", fingerprintID)
 		}
 
-		select {
-		case <-ctx.Done():
-			return nil, provisioning.SeedImageInfo{}, ctx.Err()
-
-		case <-wait:
+		err = wait.wait(ctx)
+		if err != nil {
+			return nil, provisioning.SeedImageInfo{}, err
 		}
 	}
 }
@@ -356,20 +458,23 @@ func (f *Flasher) PruneCache(ctx context.Context, ttl time.Duration) error {
 }
 
 // generate writes the seeded image to the cache.
-func (f *Flasher) generate(ctx context.Context, public bool, cacheID string, generation uint64, fingerprintID string, offset int64, tarball []byte, openSource provisioning.SeedImageSource) (err error) {
-	source, err := openSource(ctx)
+func (f *Flasher) generate(ctx context.Context, image seedImage) (err error) {
+	source, err := openSource(ctx, image.source, f.cache.sourceTimeout)
 	if err != nil {
 		return fmt.Errorf("Failed to open the source of the seeded image: %w", err)
 	}
 
-	image, err := seededImage(source, offset, tarball)
+	defer func() {
+		err = errors.Join(err, source.Close())
+	}()
+
+	content, err := seededImage(source, image.offset, image.tarball)
 	if err != nil {
-		return errors.Join(fmt.Errorf("Failed to generate seeded image: %w", err), source.Close())
+		return fmt.Errorf("Failed to generate seeded image: %w", err)
 	}
 
-	// Closing the generated image also closes source.
 	defer func() {
-		err = errors.Join(err, image.Close())
+		err = errors.Join(err, content.Close())
 	}()
 
 	err = f.cache.checkFreeSpace(seedImageSizeUpperBound)
@@ -377,44 +482,54 @@ func (f *Flasher) generate(ctx context.Context, public bool, cacheID string, gen
 		return err
 	}
 
-	return f.cache.write(ctx, public, cacheID, generation, fingerprintID, image)
+	return f.cache.write(ctx, image.public, image.cacheID, image.generation, image.fingerprintID, content)
 }
 
-// acquire either returns a channel to wait on, because another caller is
-// generating the image already, or a function to release the generation with,
-// because the caller has taken it over.
-func (c *imageCache) acquire(public bool, cacheID string, fingerprintID string) (wait <-chan struct{}, release func()) {
+// acquire either returns the generation to wait for, because another caller is
+// generating the image already, or a function to release the generation with
+// its result, because the caller has taken it over.
+func (c *imageCache) acquire(key string) (other *imageGeneration, release func(err error)) {
 	c.beforeAcquire()
-
-	key := cacheKey(public, cacheID, fingerprintID)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	entry := c.entry(key)
+
+	if entry.generating != nil {
+		return entry.generating, nil
+	}
+
+	generating := &imageGeneration{done: make(chan struct{})}
+	entry.generating = generating
+
+	return nil, func(err error) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+
+		if errors.Is(err, domain.ErrUnavailable) {
+			generating.err = err
+		}
+
+		entry.generating = nil
+		close(generating.done)
+	}
+}
+
+// entry returns the entry of key and adds it, if it is missing. The caller must
+// hold the lock.
+func (c *imageCache) entry(key string) *cacheEntry {
 	entry, ok := c.entries[key]
 	if !ok {
 		entry = &cacheEntry{}
 		c.entries[key] = entry
 	}
 
-	if entry.generating != nil {
-		return entry.generating, nil
-	}
-
-	generating := make(chan struct{})
-	entry.generating = generating
-
-	return nil, func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-
-		entry.generating = nil
-		close(generating)
-	}
+	return entry
 }
 
-// generation returns the current generation of the images of the token seed,
-// that id belongs to. id is a cache ID or a cache prefix.
+// generation returns the current cache generation of the token seed that id
+// belongs to. id is a cache ID or a cache prefix.
 func (c *imageCache) generation(id string) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -436,14 +551,14 @@ func errSeedImageStale(fingerprintID string) error {
 		WithDetail("fingerprint", fingerprintID)
 }
 
-// generating returns a channel closed as soon as the image is done being
-// generated, or nil, if nobody is generating it. Unlike acquire it only reports
-// what is going on and never takes the generation over.
-func (c *imageCache) generating(public bool, cacheID string, fingerprintID string) <-chan struct{} {
+// generating returns the generation of the public image to wait for, or nil if
+// nobody is generating it. Unlike acquire it only reports what is going on and
+// never takes the generation over.
+func (c *imageCache) generating(cacheID string, fingerprintID string) *imageGeneration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	entry, ok := c.entries[cacheKey(public, cacheID, fingerprintID)]
+	entry, ok := c.entries[cacheKey(true, cacheID, fingerprintID)]
 	if !ok {
 		return nil
 	}
@@ -516,7 +631,7 @@ func (c *imageCache) write(ctx context.Context, public bool, cacheID string, gen
 		return fmt.Errorf("Failed to close partial file for cached seed image %q: %w", fingerprintID, err)
 	}
 
-	err = c.moveIntoPlace(partialName, public, cacheID, generation, fingerprintID)
+	err = c.moveIntoPlace(ctx, partialName, public, cacheID, generation, fingerprintID)
 	if err != nil {
 		return err
 	}
@@ -549,9 +664,9 @@ func (c *imageCache) used(ctx context.Context, public bool, cacheID string, fing
 	return c.records.Record(ctx, name, seedImageConfig{CacheID: cacheID, FingerprintID: fingerprintID})
 }
 
-// moveIntoPlace makes the generated image available, unless the images have
-// been removed since the caller has read generation.
-func (c *imageCache) moveIntoPlace(partialName string, public bool, cacheID string, generation uint64, fingerprintID string) error {
+// moveIntoPlace makes the generated image available, unless its cache generation
+// is old.
+func (c *imageCache) moveIntoPlace(ctx context.Context, partialName string, public bool, cacheID string, generation uint64, fingerprintID string) error {
 	// The lock is shared with removeByPrefix. Either the image is in place
 	// before the removal and gets removed, or it is rejected here.
 	c.mu.Lock()
@@ -561,7 +676,13 @@ func (c *imageCache) moveIntoPlace(partialName string, public bool, cacheID stri
 		return errSeedImageStale(fingerprintID)
 	}
 
-	err := c.root.Rename(partialName, c.imageFilename(public, cacheID, fingerprintID))
+	// The generation might have been canceled after the last read.
+	err := ctx.Err()
+	if err != nil {
+		return fmt.Errorf("Failed to store seed image %q: %w", fingerprintID, err)
+	}
+
+	err = c.root.Rename(partialName, c.imageFilename(public, cacheID, fingerprintID))
 	if err != nil {
 		return fmt.Errorf("Failed to move cached seed image %q into place: %w", fingerprintID, err)
 	}
@@ -570,7 +691,7 @@ func (c *imageCache) moveIntoPlace(partialName string, public bool, cacheID stri
 }
 
 // removeByPrefix removes the cached images with a name starting with prefix
-// from all namespaces and starts a new generation for prefix.
+// from all namespaces and starts a new cache generation for prefix.
 func (c *imageCache) removeByPrefix(prefix string) error {
 	// The lock is held all the way, see moveIntoPlace.
 	c.mu.Lock()
@@ -831,13 +952,7 @@ func (c *imageCache) touch(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	entry, ok := c.entries[key]
-	if !ok {
-		entry = &cacheEntry{}
-		c.entries[key] = entry
-	}
-
-	entry.lastAccess = time.Now()
+	c.entry(key).lastAccess = time.Now()
 }
 
 // cacheKey identifies one cached image, both in the entries map and, with the
@@ -892,8 +1007,6 @@ func (c *imageCache) checkFreeSpace(requiredSize int64) error {
 	return nil
 }
 
-// contextReader aborts a read, as soon as the context is done, so that a client
-// going away does not leave a multi gigabyte copy running.
 type contextReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -907,6 +1020,7 @@ func newContextReader(ctx context.Context, r io.Reader) *contextReader {
 }
 
 func (c *contextReader) Read(p []byte) (int, error) {
+	// Stop a large copy before the next read if the generation was canceled.
 	err := c.ctx.Err()
 	if err != nil {
 		return 0, err
