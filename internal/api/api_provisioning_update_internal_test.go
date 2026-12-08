@@ -89,6 +89,10 @@ func Test_updateHandler_updatesRefreshPost(t *testing.T) {
 
 			handler := &updateHandler{
 				service: service,
+				leaderContext: func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+					ctx, cancel := context.WithCancel(ctx)
+					return ctx, cancel, true
+				},
 			}
 
 			req := httptest.NewRequest(http.MethodPost, tc.target, http.NoBody)
