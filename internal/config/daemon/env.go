@@ -32,8 +32,8 @@ func initInternalConfig() {
 // env var. If the env var has a value indicating true ("1", "t", "T", "true",
 // "TRUE", "True"), true is returned. False is returned otherwise.
 //
-// If true, all background tasks are disabled. This is mainly useful during
-// development or for integration tests.
+// If true, the tasks from backgroundTasks do not run. Other tasks can still run,
+// such as seed_image_generation. Use this for development or integration tests.
 func IsBackgroundTasksDisabled() bool {
 	return globalInternalConfig.Load().IsBackgroundTasksDisabled
 }

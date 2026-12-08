@@ -2134,8 +2134,6 @@ func (s *serverService) runDeploymentCancel(ctx context.Context, _ *slog.Logger,
 	return nil, err
 }
 
-// attachDeploymentMedia generates the installation media, attaches it and
-// registers it as the boot device for the next boot.
 func (s *serverService) attachDeploymentMedia(ctx context.Context, _ *slog.Logger, server provisioning.Server, _ deploymentStateDefinition) (func(*provisioning.ServerDeployment), error) {
 	deployment := server.StatusInternal.Deployment
 	request := deployment.Request
@@ -3183,6 +3181,14 @@ func (s *serverService) recordDeploymentFailure(ctx context.Context, log *slog.L
 
 	deployment := server.StatusInternal.Deployment
 	if !deployment.IsActive() {
+		return nil
+	}
+
+	// The next run starts the pending cancellation, so do not fail the
+	// deployment. The cancel phase needs the retry limit below.
+	if deployment.CancelRequested && !deploymentStates[deployment.State].cancelPhase {
+		log.WarnContext(ctx, "Deployment step failed, the cancellation is pending", logger.Err(stepErr))
+
 		return nil
 	}
 

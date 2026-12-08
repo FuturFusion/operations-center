@@ -1,6 +1,7 @@
 package provisioning
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/base64"
@@ -178,6 +179,14 @@ type SeedImageInfo struct {
 	Size    int64
 	ModTime time.Time
 }
+
+// SeedImageSource opens the update file a seed image is generated from. Each
+// call returns a new reader from the start of the file. A call can happen after
+// the function that received the source returns.
+//
+// The caller must keep ctx active while it reads and must close the reader.
+// Canceling ctx ends remote reads. It might not interrupt a local read.
+type SeedImageSource func(ctx context.Context) (io.ReadCloser, error)
 
 type TokenImage struct {
 	// Content is the image itself. It is the caller's responsibility to close it.

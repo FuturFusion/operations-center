@@ -211,6 +211,7 @@ type bmcWorld struct {
 	biosTaskStuck                 bool
 	powerOffErrs                  queue.Errs
 	attachMediaErrs               queue.Errs
+	prepareImageErrs              queue.Errs
 	enableSecureBootErrs          queue.Errs
 	secureBootVerifyErrs          queue.Errs
 	secureBootVerifyBroken        bool
@@ -1175,8 +1176,13 @@ func setupDeploymentWorld(t *testing.T, ctx context.Context, cfg deploymentWorld
 				},
 			}, nil
 		},
-		ResolveTokenSeedImageIDFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
-			return "fingerprint-1", nil
+		PrepareTokenSeedImageFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
+			world.mu.Lock()
+			defer world.mu.Unlock()
+
+			world.calls["PrepareTokenSeedImage"]++
+
+			return "fingerprint-1", world.prepareImageErrs.PopOrNil(t)
 		},
 	}
 

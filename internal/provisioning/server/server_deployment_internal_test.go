@@ -1922,7 +1922,7 @@ func Test_deploymentStatesAreAllDispatched(t *testing.T) {
 		GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 			return nil, boom.Error
 		},
-		ResolveTokenSeedImageIDFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
+		PrepareTokenSeedImageFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
 			return "", boom.Error
 		},
 	}
@@ -2512,6 +2512,76 @@ func Test_serverService_recordDeploymentFailure_unknownRetryFrom(t *testing.T) {
 
 	require.Equal(t, api.ServerDeploymentStateFailed, deployment.State, "a step, that has no state to go back to, fails the deployment instead of leaving it in no state at all")
 	require.Equal(t, api.ServerDeploymentStateVerifyBIOS, deployment.FailedState)
+}
+
+func Test_serverService_recordDeploymentFailure_cancelRequested(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		state api.ServerDeploymentState
+
+		wantState       api.ServerDeploymentState
+		wantFailedState api.ServerDeploymentState
+		wantUpdates     int
+	}{
+		{
+			name:  "preparation leaves the cancellation to the next run",
+			state: api.ServerDeploymentStateAttachMedia,
+
+			wantState:       api.ServerDeploymentStateAttachMedia,
+			wantFailedState: "",
+			wantUpdates:     0,
+		},
+		{
+			name:  "cancel phase fails the deployment",
+			state: api.ServerDeploymentStateCancel,
+
+			wantState:       api.ServerDeploymentStateFailed,
+			wantFailedState: api.ServerDeploymentStateCancel,
+			wantUpdates:     1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			deployment := &provisioning.ServerDeployment{
+				State:           tc.state,
+				StartedAt:       deploymentTestNow,
+				StateEnteredAt:  deploymentTestNow,
+				CancelRequested: true,
+			}
+
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &provisioning.Server{
+						Name:           "one",
+						Status:         api.ServerStatusDeploying,
+						StatusInternal: provisioning.ServerStatusInternal{Deployment: deployment},
+					}, nil
+				},
+				UpdateFunc: func(ctx context.Context, in provisioning.Server) error {
+					return nil
+				},
+			}
+
+			serverSvc := New(repo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
+				WithNow(func() time.Time { return deploymentTestNow }),
+			)
+
+			// Run test
+			err := serverSvc.recordDeploymentFailure(t.Context(), slog.Default(), "one", deploymentStates[tc.state], context.Canceled)
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, tc.wantState, deployment.State)
+			require.Equal(t, tc.wantFailedState, deployment.FailedState)
+			require.Len(t, repo.UpdateCalls(), tc.wantUpdates)
+		})
+	}
 }
 
 func Test_keptSecureBootCertificates_additional(t *testing.T) {

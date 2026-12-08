@@ -272,7 +272,7 @@ func (_d TokenServiceWithMetrics) PreparePreSeededImage(ctx context.Context, id 
 }
 
 // PrepareTokenSeedImage implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (err error) {
+func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (fingerprintID string, err error) {
 	if !metricsComponentTokenService.Enabled() {
 		return _d.base.PrepareTokenSeedImage(ctx, id, name, imageType, architecture, channel)
 	}
@@ -311,20 +311,6 @@ func (_d TokenServiceWithMetrics) RenameTokenSeed(ctx context.Context, id uuid.U
 	}()
 
 	return _d.base.RenameTokenSeed(ctx, id, oldName, newName, force)
-}
-
-// ResolveTokenSeedImageID implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) ResolveTokenSeedImageID(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (fingerprintID string, err error) {
-	if !metricsComponentTokenService.Enabled() {
-		return _d.base.ResolveTokenSeedImageID(ctx, id, name, imageType, architecture, channel)
-	}
-
-	_since := time.Now()
-	defer func() {
-		metrics.ObserveCall(metricsComponentTokenService, "ResolveTokenSeedImageID", _since, err)
-	}()
-
-	return _d.base.ResolveTokenSeedImageID(ctx, id, name, imageType, architecture, channel)
 }
 
 // SetServerService implements provisioning.TokenService.

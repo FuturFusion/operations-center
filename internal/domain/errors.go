@@ -104,6 +104,16 @@ func IsNotSettledError(err error) bool {
 	return errors.As(err, &notSettledErr)
 }
 
+// RetryableIfTemporary marks err as retryable if ctx ended or if the cause of
+// err is temporary.
+func RetryableIfTemporary(ctx context.Context, err error) error {
+	if ctx.Err() != nil || errors.Is(err, ErrUnavailable) {
+		return NewRetryableErr(err)
+	}
+
+	return RetryableWrapper()(err)
+}
+
 // Incus client returns connection errors with "Unable to connect to" prefix
 // see: https://github.com/lxc/incus/blob/07852cf61699581d05649eab55b02bc7aff7e68f/shared/tls/tls.go#L19
 // The original error can not be matched other than string comparison.
