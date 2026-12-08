@@ -28,10 +28,22 @@ func DeleteStores(varRoot *os.Root) error {
 	return errors.Join(errs...)
 }
 
-// unknownFileMinAge is the minimum age of an unknown file before it is removed.
-const unknownFileMinAge = time.Minute
+// Covers file systems with timestamps of one second. A larger margin keeps files
+// written right before a quick restart.
+const unknownFileMargin = time.Second
 
-// DeleteUnknownFiles deletes the files in root whose path is not listed in known, and any directories left empty.
+var processStart = time.Now()
+
+func writtenBeforeStart(entry fs.DirEntry) bool {
+	info, err := entry.Info()
+
+	return err == nil && info.ModTime().Before(processStart.Add(-unknownFileMargin))
+}
+
+// DeleteUnknownFiles deletes the files in root whose path is not listed in known.
+// It also deletes the directories left empty.
+// It keeps the entries modified less than a second before this process started.
+// A file system with coarse timestamps can date a file written right now, for example by an upload, slightly earlier.
 func DeleteUnknownFiles(root *os.Root, known map[string]bool) error {
 	var dirs []string
 	err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
@@ -48,16 +60,14 @@ func DeleteUnknownFiles(root *os.Root, known map[string]bool) error {
 		}
 
 		if entry.IsDir() {
-			dirs = append(dirs, name)
+			if writtenBeforeStart(entry) {
+				dirs = append(dirs, name)
+			}
+
 			return nil
 		}
 
-		if known[name] {
-			return nil
-		}
-
-		info, err := entry.Info()
-		if err != nil || time.Since(info.ModTime()) < unknownFileMinAge {
+		if known[name] || !writtenBeforeStart(entry) {
 			return nil
 		}
 

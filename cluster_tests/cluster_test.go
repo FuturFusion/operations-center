@@ -728,7 +728,6 @@ func TestCluster(t *testing.T) {
 		c.members[1].mustAPI(t, http.MethodDelete, "/1.0/provisioning/clusters/two", nil)
 		require.True(t, fileTarget.hasFile(filePath))
 
-		fileTarget.ageFile(t, filePath)
 		fileTarget.start(t)
 		c.waitForOnline(t, fileTarget)
 		require.False(t, fileTarget.hasFile(filePath))

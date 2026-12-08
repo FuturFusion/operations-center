@@ -166,8 +166,10 @@ func TestLocalArtifact_Prune(t *testing.T) {
 	require.NoError(t, err)
 
 	old := time.Now().Add(-time.Hour)
-	err = os.Chtimes(unknownFile, old, old)
-	require.NoError(t, err)
+	for _, name := range []string{unknownFile, filepath.Dir(unknownFile), filepath.Dir(filepath.Dir(unknownFile))} {
+		err = os.Chtimes(name, old, old)
+		require.NoError(t, err)
+	}
 
 	err = artifactRepo.Prune(t.Context())
 	require.NoError(t, err)
