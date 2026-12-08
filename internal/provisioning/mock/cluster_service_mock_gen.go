@@ -93,6 +93,9 @@ var _ provisioning.ClusterService = &ClusterServiceMock{}
 //			GetEndpointFunc: func(ctx context.Context, name string) (provisioning.Endpoint, error) {
 //				panic("mock out the GetEndpoint method")
 //			},
+//			GetRecordByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+//				panic("mock out the GetRecordByName method")
+//			},
 //			IsInstanceLifecycleOperationPermittedFunc: func(ctx context.Context, name string) bool {
 //				panic("mock out the IsInstanceLifecycleOperationPermitted method")
 //			},
@@ -216,6 +219,9 @@ type ClusterServiceMock struct {
 
 	// GetEndpointFunc mocks the GetEndpoint method.
 	GetEndpointFunc func(ctx context.Context, name string) (provisioning.Endpoint, error)
+
+	// GetRecordByNameFunc mocks the GetRecordByName method.
+	GetRecordByNameFunc func(ctx context.Context, name string) (*provisioning.Cluster, error)
 
 	// IsInstanceLifecycleOperationPermittedFunc mocks the IsInstanceLifecycleOperationPermitted method.
 	IsInstanceLifecycleOperationPermittedFunc func(ctx context.Context, name string) bool
@@ -454,6 +460,13 @@ type ClusterServiceMock struct {
 			// Name is the name argument value.
 			Name string
 		}
+		// GetRecordByName holds details about calls to the GetRecordByName method.
+		GetRecordByName []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Name is the name argument value.
+			Name string
+		}
 		// IsInstanceLifecycleOperationPermitted holds details about calls to the IsInstanceLifecycleOperationPermitted method.
 		IsInstanceLifecycleOperationPermitted []struct {
 			// Ctx is the ctx argument value.
@@ -618,6 +631,7 @@ type ClusterServiceMock struct {
 	lockGetClusterArtifactByName              sync.RWMutex
 	lockGetClusterArtifactFileByName          sync.RWMutex
 	lockGetEndpoint                           sync.RWMutex
+	lockGetRecordByName                       sync.RWMutex
 	lockIsInstanceLifecycleOperationPermitted sync.RWMutex
 	lockLaunchClusterReboot                   sync.RWMutex
 	lockLaunchClusterUpdate                   sync.RWMutex
@@ -1486,6 +1500,42 @@ func (mock *ClusterServiceMock) GetEndpointCalls() []struct {
 	mock.lockGetEndpoint.RLock()
 	calls = mock.calls.GetEndpoint
 	mock.lockGetEndpoint.RUnlock()
+	return calls
+}
+
+// GetRecordByName calls GetRecordByNameFunc.
+func (mock *ClusterServiceMock) GetRecordByName(ctx context.Context, name string) (*provisioning.Cluster, error) {
+	if mock.GetRecordByNameFunc == nil {
+		panic("ClusterServiceMock.GetRecordByNameFunc: method is nil but ClusterService.GetRecordByName was just called")
+	}
+	callInfo := struct {
+		Ctx  context.Context
+		Name string
+	}{
+		Ctx:  ctx,
+		Name: name,
+	}
+	mock.lockGetRecordByName.Lock()
+	mock.calls.GetRecordByName = append(mock.calls.GetRecordByName, callInfo)
+	mock.lockGetRecordByName.Unlock()
+	return mock.GetRecordByNameFunc(ctx, name)
+}
+
+// GetRecordByNameCalls gets all the calls that were made to GetRecordByName.
+// Check the length with:
+//
+//	len(mockedClusterService.GetRecordByNameCalls())
+func (mock *ClusterServiceMock) GetRecordByNameCalls() []struct {
+	Ctx  context.Context
+	Name string
+} {
+	var calls []struct {
+		Ctx  context.Context
+		Name string
+	}
+	mock.lockGetRecordByName.RLock()
+	calls = mock.calls.GetRecordByName
+	mock.lockGetRecordByName.RUnlock()
 	return calls
 }
 
