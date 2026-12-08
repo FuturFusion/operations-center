@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -253,9 +254,9 @@ func TestTokenService_preparedSeedImageAccess(t *testing.T) {
 
 			w.duringGeneration = func() { tc.duringPrepare(t, w) }
 
-			fingerprintID, err := w.oldLeader.svc.ResolveTokenSeedImageID(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel)
+			fingerprintID, err := w.oldLeader.svc.PrepareTokenSeedImage(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel)
 			require.NoError(t, err)
-			require.NoError(t, w.oldLeader.svc.PrepareTokenSeedImage(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel))
+			w.waitForPreparedImage(t)
 			require.Len(t, w.oldLeader.cachedImages(t), 1, "member A stores the prepared image")
 
 			tc.afterPrepare(t, w)
@@ -569,6 +570,25 @@ func (w *seedImageWorld) wantContent(err error) string {
 	}
 
 	return w.imageContent
+}
+
+// waitForPreparedImage waits until member A stored the image, which it
+// prepares in the background, and recorded it.
+func (w *seedImageWorld) waitForPreparedImage(t *testing.T) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		entries, err := os.ReadDir(filepath.Join(w.oldLeader.cacheDir, "public"))
+		if err != nil || !slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+			return strings.HasSuffix(entry.Name(), ".img")
+		}) {
+			return false
+		}
+
+		medias, err := w.records.repo.GetAllWithFilter(t.Context(), provisioning.MediaFilter{})
+
+		return err == nil && len(medias) > 0
+	}, 10*time.Second, 10*time.Millisecond, "member A prepares the image in the background")
 }
 
 func (m *seedImageMember) cachedImages(t *testing.T) []string {

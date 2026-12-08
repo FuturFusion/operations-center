@@ -272,7 +272,7 @@ func (_d TokenServiceWithMetrics) PreparePreSeededImage(ctx context.Context, id 
 }
 
 // PrepareTokenSeedImage implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (err error) {
+func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (fingerprintID string, err error) {
 	if !metricsComponentTokenService.Enabled() {
 		return _d.base.PrepareTokenSeedImage(ctx, id, name, imageType, architecture, channel)
 	}

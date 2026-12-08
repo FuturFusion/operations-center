@@ -77,7 +77,7 @@ var _ provisioning.TokenService = &TokenServiceMock{}
 //			PreparePreSeededImageFunc: func(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, seedConfig provisioning.TokenImageSeedConfigs) (uuid.UUID, error) {
 //				panic("mock out the PreparePreSeededImage method")
 //			},
-//			PrepareTokenSeedImageFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) error {
+//			PrepareTokenSeedImageFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
 //				panic("mock out the PrepareTokenSeedImage method")
 //			},
 //			PreparedTokenSeedImageHolderFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (int64, bool, error) {
@@ -157,7 +157,7 @@ type TokenServiceMock struct {
 	PreparePreSeededImageFunc func(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, seedConfig provisioning.TokenImageSeedConfigs) (uuid.UUID, error)
 
 	// PrepareTokenSeedImageFunc mocks the PrepareTokenSeedImage method.
-	PrepareTokenSeedImageFunc func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) error
+	PrepareTokenSeedImageFunc func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error)
 
 	// PreparedTokenSeedImageHolderFunc mocks the PreparedTokenSeedImageHolder method.
 	PreparedTokenSeedImageHolderFunc func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (int64, bool, error)
@@ -1127,7 +1127,7 @@ func (mock *TokenServiceMock) PreparePreSeededImageCalls() []struct {
 }
 
 // PrepareTokenSeedImage calls PrepareTokenSeedImageFunc.
-func (mock *TokenServiceMock) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) error {
+func (mock *TokenServiceMock) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
 	if mock.PrepareTokenSeedImageFunc == nil {
 		panic("TokenServiceMock.PrepareTokenSeedImageFunc: method is nil but TokenService.PrepareTokenSeedImage was just called")
 	}

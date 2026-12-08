@@ -574,23 +574,28 @@ func (s *tokenService) ResolveTokenSeedImageID(ctx context.Context, id uuid.UUID
 	return s.flasher.SeedImageFingerprintID(ctx, source.fingerprint, id, source.seeds)
 }
 
-// PrepareTokenSeedImage generates the pre-seeded image for a public token seed
-// and stores it, so that later requests can reuse it without generating it
-// again.
-func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) error {
+// PrepareTokenSeedImage returns the ID of the image for a public token seed. It
+// starts the generation in the background, unless the image is stored or already
+// being prepared.
+//
+// A request with this ID waits for the generation. This allows a BMC to request
+// the image before the generation completes.
+func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
 	generation := s.flasher.SeedImageCacheGeneration(ctx, provisioning.SeedImageCachePrefix(id, name))
 
 	tokenSeed, err := s.publicTokenSeedForImage(ctx, id, name, imageType, architecture)
 	if err != nil {
-		return err
+		return "", domain.RetryableIfTemporary(ctx, err)
 	}
 
-	content, _, err := s.generateSeedImage(ctx, generation, id, name, *tokenSeed, imageType, architecture, channel)
+	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
 	if err != nil {
-		return err
+		return "", domain.RetryableIfTemporary(ctx, err)
 	}
 
-	return content.Close()
+	cacheID := provisioning.SeedImageCacheID(id, name, tokenSeed.ImageRevision, imageType, architecture, channel)
+
+	return s.flasher.PrepareSeededImage(ctx, cacheID, generation, source.fingerprint, id, source.seeds, tokenSeed.Public, s.seedImageSource(source.updateUUID, source.filename))
 }
 
 // GetPreparedTokenSeedImage returns the pre-seeded image addressed by

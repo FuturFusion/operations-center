@@ -1309,13 +1309,10 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 
 				slog.InfoContext(ctx, "Preparation of installation media triggered", slog.String("name", msg.Server))
 
-				err := tokenSvc.PrepareTokenSeedImage(ctx, msg.TokenUUID, msg.Seed, msg.ImageType, msg.Architecture, msg.Channel)
+				_, err := tokenSvc.PrepareTokenSeedImage(ctx, msg.TokenUUID, msg.Seed, msg.ImageType, msg.Architecture, msg.Channel)
 				if err != nil {
 					slog.WarnContext(ctx, "Failed to prepare installation media", logger.Err(err), slog.String("name", msg.Server))
-					return
 				}
-
-				slog.InfoContext(ctx, "Preparation of installation media completed", slog.String("name", msg.Server))
 			}()
 
 		case lifecycle.BMCVirtualMediaOperationAttach:
