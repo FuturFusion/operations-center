@@ -2207,7 +2207,8 @@ func (m *membership) handoverRole(ctx context.Context) error {
 			Address: localClusterAddress,
 		}
 
-		c, err := m.MemberClient(leader)
+		var c client.OperationsCenterClient
+		c, err = m.MemberClient(leader)
 		if err != nil {
 			return err
 		}
