@@ -1,0 +1,184 @@
+{"Action":"start"}
+{"Action":"run","Test":"TestPass"}
+{"Action":"output","Test":"TestPass","Output":"=== RUN   TestPass\n"}
+{"Action":"output","Test":"TestPass","Output":"--- PASS: TestPass (0.00s)\n"}
+{"Action":"pass","Test":"TestPass"}
+{"Action":"run","Test":"TestPlainError"}
+{"Action":"output","Test":"TestPlainError","Output":"=== RUN   TestPlainError\n"}
+{"Action":"output","Test":"TestPlainError","Output":"    x_test.go:16: not a testify assertion\n"}
+{"Action":"output","Test":"TestPlainError","Output":"--- FAIL: TestPlainError (0.00s)\n"}
+{"Action":"fail","Test":"TestPlainError"}
+{"Action":"run","Test":"TestLongMessage"}
+{"Action":"output","Test":"TestLongMessage","Output":"=== RUN   TestLongMessage\n"}
+{"Action":"output","Test":"TestLongMessage","Output":"    x_test.go:20: \n"}
+{"Action":"output","Test":"TestLongMessage","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:20\n"}
+{"Action":"output","Test":"TestLongMessage","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestLongMessage","Output":"        \t            \texpected: 1\n"}
+{"Action":"output","Test":"TestLongMessage","Output":"        \t            \tactual  : 2\n"}
+{"Action":"output","Test":"TestLongMessage","Output":"        \tTest:       \tTestLongMessage\n"}
+{"Action":"output","Test":"TestLongMessage","Output":"        \tMessages:   \txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"Action":"output","Test":"TestLongMessage","Output":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"Action":"output","Test":"TestLongMessage","Output":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"Action":"output","Test":"TestLongMessage","Output":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"Action":"output","Test":"TestLongMessage","Output":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"}
+{"Action":"output","Test":"TestLongMessage","Output":"--- FAIL: TestLongMessage (0.00s)\n"}
+{"Action":"fail","Test":"TestLongMessage"}
+{"Action":"run","Test":"TestParentOwn"}
+{"Action":"output","Test":"TestParentOwn","Output":"=== RUN   TestParentOwn\n"}
+{"Action":"output","Test":"TestParentOwn","Output":"    x_test.go:24: \n"}
+{"Action":"output","Test":"TestParentOwn","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:24\n"}
+{"Action":"output","Test":"TestParentOwn","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParentOwn","Output":"        \t            \texpected: 3\n"}
+{"Action":"output","Test":"TestParentOwn","Output":"        \t            \tactual  : 4\n"}
+{"Action":"output","Test":"TestParentOwn","Output":"        \tTest:       \tTestParentOwn\n"}
+{"Action":"output","Test":"TestParentOwn","Output":"        \tMessages:   \tcheck the parent\n"}
+{"Action":"run","Test":"TestParentOwn/sub"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"=== RUN   TestParentOwn/sub\n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"    x_test.go:26: \n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:26\n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"        \t            \texpected: 5\n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"        \t            \tactual  : 6\n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"        \tTest:       \tTestParentOwn/sub\n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"        \tMessages:   \tcheck the subtest\n"}
+{"Action":"output","Test":"TestParentOwn","Output":"--- FAIL: TestParentOwn (0.00s)\n"}
+{"Action":"output","Test":"TestParentOwn/sub","Output":"    --- FAIL: TestParentOwn/sub (0.00s)\n"}
+{"Action":"fail","Test":"TestParentOwn/sub"}
+{"Action":"fail","Test":"TestParentOwn"}
+{"Action":"run","Test":"TestParentOnlySub"}
+{"Action":"output","Test":"TestParentOnlySub","Output":"=== RUN   TestParentOnlySub\n"}
+{"Action":"run","Test":"TestParentOnlySub/sub"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"=== RUN   TestParentOnlySub/sub\n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"    x_test.go:32: \n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:32\n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"        \t            \texpected: 7\n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"        \t            \tactual  : 8\n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"        \tTest:       \tTestParentOnlySub/sub\n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"        \tMessages:   \tcheck the only subtest\n"}
+{"Action":"output","Test":"TestParentOnlySub","Output":"--- FAIL: TestParentOnlySub (0.00s)\n"}
+{"Action":"output","Test":"TestParentOnlySub/sub","Output":"    --- FAIL: TestParentOnlySub/sub (0.00s)\n"}
+{"Action":"fail","Test":"TestParentOnlySub/sub"}
+{"Action":"fail","Test":"TestParentOnlySub"}
+{"Action":"run","Test":"TestEventually"}
+{"Action":"output","Test":"TestEventually","Output":"=== RUN   TestEventually\n"}
+{"Action":"output","Test":"TestEventually","Output":"    x_test.go:37: \n"}
+{"Action":"output","Test":"TestEventually","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:38\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t\t\t\t/opt/hostedtoolcache/go/1.26.10/x64/src/runtime/asm_amd64.s:1771\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \texpected: \"ready\"\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \tactual  : \"pending\"\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \tDiff:\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t--- Expected\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t+++ Actual\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t@@ -1 +1 @@\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t-ready\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \t            \t+pending\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \tMessages:   \tcheck the state\n"}
+{"Action":"output","Test":"TestEventually","Output":"    x_test.go:37: \n"}
+{"Action":"output","Test":"TestEventually","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:37\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \tError:      \tCondition never satisfied\n"}
+{"Action":"output","Test":"TestEventually","Output":"        \tTest:       \tTestEventually\n"}
+{"Action":"output","Test":"TestEventually","Output":"--- FAIL: TestEventually (0.05s)\n"}
+{"Action":"fail","Test":"TestEventually"}
+{"Action":"run","Test":"TestParallelA"}
+{"Action":"output","Test":"TestParallelA","Output":"=== RUN   TestParallelA\n"}
+{"Action":"output","Test":"TestParallelA","Output":"=== PAUSE TestParallelA\n"}
+{"Action":"pause","Test":"TestParallelA"}
+{"Action":"run","Test":"TestParallelB"}
+{"Action":"output","Test":"TestParallelB","Output":"=== RUN   TestParallelB\n"}
+{"Action":"output","Test":"TestParallelB","Output":"=== PAUSE TestParallelB\n"}
+{"Action":"pause","Test":"TestParallelB"}
+{"Action":"cont","Test":"TestParallelA"}
+{"Action":"output","Test":"TestParallelA","Output":"=== CONT  TestParallelA\n"}
+{"Action":"cont","Test":"TestParallelB"}
+{"Action":"output","Test":"TestParallelB","Output":"=== CONT  TestParallelB\n"}
+{"Action":"output","Test":"TestParallelB","Output":"    x_test.go:50: \n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:50\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t\t\t\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:55\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \texpected: \"a\\na\\na\\n\"\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \tactual  : \"c\\nc\\nc\\n\"\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \tDiff:\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t--- Expected\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+++ Actual\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t@@ -1,4 +1,4 @@\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t \n"}
+{"Action":"output","Test":"TestParallelA","Output":"    x_test.go:50: \n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:50\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t\t\t\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:54\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \texpected: \"a\\na\\na\\n\"\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \tactual  : \"b\\nb\\nb\\n\"\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \tDiff:\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t--- Expected\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+++ Actual\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t@@ -1,4 +1,4 @@\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t \n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tTest:       \tTestParallelA\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tMessages:   \tcheck b\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tTest:       \tTestParallelB\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tMessages:   \tcheck c\n"}
+{"Action":"output","Test":"TestParallelA","Output":"    x_test.go:50: \n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:50\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t\t\t\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:54\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \texpected: \"a\\na\\na\\n\"\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \tactual  : \"b\\nb\\nb\\n\"\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \tDiff:\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t--- Expected\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+++ Actual\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t@@ -1,4 +1,4 @@\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t+b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \t            \t \n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tTest:       \tTestParallelA\n"}
+{"Action":"output","Test":"TestParallelA","Output":"        \tMessages:   \tcheck b\n"}
+{"Action":"output","Test":"TestParallelA","Output":"--- FAIL: TestParallelA (0.00s)\n"}
+{"Action":"fail","Test":"TestParallelA"}
+{"Action":"output","Test":"TestParallelB","Output":"    x_test.go:50: \n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tError Trace:\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:50\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t\t\t\t/home/runner/work/operations-center/operations-center/e2e_tests/x_test.go:55\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tError:      \tNot equal: \n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \texpected: \"a\\na\\na\\n\"\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \tactual  : \"c\\nc\\nc\\n\"\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \tDiff:\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t--- Expected\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+++ Actual\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t@@ -1,4 +1,4 @@\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t-a\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t+c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \t            \t \n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tTest:       \tTestParallelB\n"}
+{"Action":"output","Test":"TestParallelB","Output":"        \tMessages:   \tcheck c\n"}
+{"Action":"output","Test":"TestParallelB","Output":"--- FAIL: TestParallelB (0.00s)\n"}
+{"Action":"fail","Test":"TestParallelB"}
+{"Action":"output","Output":"FAIL\n"}
+{"Action":"output","Output":"FAIL\tgithub.com/FuturFusion/operations-center/e2e_tests\t0.056s\n"}
+{"Action":"output","Output":"FAIL\n"}
+{"Action":"fail"}

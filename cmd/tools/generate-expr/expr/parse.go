@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/FuturFusion/operations-center/cmd/generate-expr/lex"
+	"github.com/FuturFusion/operations-center/cmd/tools/generate-expr/lex"
 )
 
 type Parser struct {

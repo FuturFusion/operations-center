@@ -59,7 +59,7 @@ transaction. Only the outermost call commits and retries.
   `transaction.DoAndReturn` or `transaction.ForceTx`. Get the database handle
   inside the function with `transaction.GetDBTX`. A statement outside a
   transaction is never retried. It fails on a busy database.
-* For generated inventory repositories, change the template in `cmd/generate-inventory`
+* For generated inventory repositories, change the template in `cmd/tools/generate-inventory`
   and run `go generate ./...`.
 * The function must not have side effects. Each attempt must start from the
   same state. Do not do any of these inside the function:
@@ -280,8 +280,8 @@ change can not overwrite it.
 1. Add the notification in `notify.go`. Use `AddListenerWithErr`, so a failed
    listener reverts the change.
 1. Add a migration in `legacy.go`, if the option existed in an older format.
-1. Update the inventory templates in `cmd/generate-inventory` and
-   `cmd/populate-db`.
+1. Update the inventory templates in `cmd/tools/generate-inventory` and
+   `cmd/tools/populate-db`.
 1. For a new section, add the section constant, the getter, the updater and
    the ETag section. The API needs `GET` and `PUT` with an ETag and a `412`
    response. Update the client, the CLI, the UI and the API documentation

@@ -12,9 +12,7 @@ exclude:
   - internal/*/*/mock/**
 
   # Tooling
-  - cmd/domain-errors
-  - cmd/generate-*
-  - cmd/populate-db
+  - cmd/tools
   - internal/sql/dbschema/seed
   - scripts
 

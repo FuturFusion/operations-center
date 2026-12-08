@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/FuturFusion/operations-center/cmd/domain-errors/scan"
+	"github.com/FuturFusion/operations-center/cmd/tools/domain-errors/scan"
 )
 
 func TestCheck(t *testing.T) {
@@ -120,7 +120,7 @@ func TestScanKnowsEveryDomainConstruct(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Empty(t, result.UnknownConstructs,
-		"the domain package gained a way of building an error, which cmd/domain-errors/scan does not read")
+		"the domain package gained a way of building an error, which cmd/tools/domain-errors/scan does not read")
 }
 
 func TestCheckIgnoreDirective(t *testing.T) {

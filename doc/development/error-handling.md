@@ -196,11 +196,11 @@ assertErr: func(tt require.TestingT, err error, a ...any) {
 
 ## Enforcement
 
-`make lint` runs `cmd/domain-errors`, which reports the places, that do not
+`make lint` runs `cmd/tools/domain-errors`, which reports the places, that do not
 follow these conventions, and fails the build. Run it on its own with:
 
 ```sh
-go run ./cmd/domain-errors ./...
+go run ./cmd/tools/domain-errors ./...
 ```
 
 It resolves the kinds and the reasons through the type information, so it sees

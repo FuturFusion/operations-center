@@ -168,7 +168,7 @@ var globalTargets = []struct {
 	},
 	{
 		TemplateName: "populate_db.gotmpl",
-		TargetName:   "cmd/populate-db/main_gen.go",
+		TargetName:   "cmd/tools/populate-db/main_gen.go",
 	},
 	{
 		TemplateName: "seed_config.gotmpl",
