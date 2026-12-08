@@ -1384,7 +1384,7 @@ func (s *clusterService) copyServicesConfigFromClusterMember(ctx context.Context
 
 const servicesConfigMismatchHint = "Configure the service on all servers or copy the services configuration from an existing cluster member."
 
-const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers."
+const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers. An older IncusOS version ignores LVM settings it does not support. If an added server does not keep the copied settings, update IncusOS on this server."
 
 func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, servers []provisioning.Server, reverter *revert.Reverter) error {
 	inconsistent := func(format string, a ...any) *domain.Error {
@@ -1590,7 +1590,18 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 				}
 			})
 
-			lvmConfig = cfg
+			// Older IncusOS versions ignore unknown settings. Read the config back,
+			// so the comparison below uses the settings the server applied.
+			lvmConfig, err = s.client.GetOSServiceLVM(ctx, server)
+			if err != nil {
+				return fmt.Errorf("Failed to get LVM service configuration for server %q: %w", server.Name, err)
+			}
+
+			wantSettings := comparableLVMSettings(cfg.Config)
+			appliedSettings := comparableLVMSettings(lvmConfig.Config)
+			if wantSettings != appliedSettings {
+				return inconsistent("Server %q did not apply the LVM settings %s, found %s. Its IncusOS version does not support them", server.Name, wantSettings, appliedSettings)
+			}
 		}
 
 		// The shared sanlock lockspaces need the same timeouts on all members.

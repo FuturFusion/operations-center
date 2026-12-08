@@ -9516,7 +9516,7 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 	t.Parallel()
 
 	const servicesConfigMismatchHint = "Configure the service on all servers or copy the services configuration from an existing cluster member."
-	const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers."
+	const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers. An older IncusOS version ignores LVM settings it does not support. If an added server does not keep the copied settings, update IncusOS on this server."
 
 	assertInconsistent := func(message string, hint string) require.ErrorAssertionFunc {
 		return func(tt require.TestingT, err error, a ...any) {
@@ -10001,6 +10001,18 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 					Value: incusosapi.ServiceLVM{
 						Config: incusosapi.ServiceLVMConfig{
 							Enabled: false,
+						},
+					},
+				},
+				// two, read back after LVM is enabled.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
 						},
 					},
 				},
@@ -16951,6 +16963,15 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 						},
 					},
 				},
+				// two, read back after LVM is enabled.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+				},
 			},
 			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
 				// LVM is enabled on two.
@@ -17082,6 +17103,15 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 						},
 					},
 				},
+				// two, read back after LVM is enabled.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 3,
+						},
+					},
+				},
 				// three, already uses system_id 3.
 				{
 					Value: incusosapi.ServiceLVM{
@@ -17114,6 +17144,223 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 			},
 
 			assertErr: assertInconsistent("LVM configuration mismatch, found multiple systems with system_id 3", ""),
+		},
+		{
+			name: "error - read back client.GetOSServiceLVM - revert enabled LVM",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   2,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     1,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+				// two, read back after LVM is enabled.
+				{Err: boom.Error},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// LVM is enabled on two.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     2,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// The failed read back reverts two to its previous config.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+			},
+
+			assertErr: boom.ErrorIs,
+		},
+		{
+			name: "error - added server drops skip_discards - revert enabled LVM",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   2,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     1,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+				// two, read back after LVM is enabled. Old IncusOS drops skip_discards.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+				},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// LVM is enabled on two.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     2,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// The mismatch reverts two to its previous config.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent(`Server "two" did not apply the LVM settings io_timeout 10, watchdog_timeout 60, skip_discards true, found io_timeout 10, watchdog_timeout 60, skip_discards false. Its IncusOS version does not support them`, ""),
 		},
 		{
 			name: "error - LVM system_id conflict detected before LVM is enabled",
