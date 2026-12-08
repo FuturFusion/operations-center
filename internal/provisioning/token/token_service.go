@@ -555,25 +555,6 @@ func (s *tokenService) GetSeekableTokenImageFromTokenSeed(ctx context.Context, i
 	}, nil
 }
 
-// ResolveTokenSeedImageID returns the ID identifying the pre-seeded image a
-// token seed currently resolves to, without generating it.
-//
-// It establishes the address the image is served under, so it insists on the
-// token seed being public.
-func (s *tokenService) ResolveTokenSeedImageID(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (string, error) {
-	tokenSeed, err := s.publicTokenSeedForImage(ctx, id, name, imageType, architecture)
-	if err != nil {
-		return "", err
-	}
-
-	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
-	if err != nil {
-		return "", err
-	}
-
-	return s.flasher.SeedImageFingerprintID(ctx, source.fingerprint, id, source.seeds)
-}
-
 // PrepareTokenSeedImage returns the ID of the image for a public token seed. It
 // starts the generation in the background, unless the image is stored or already
 // being prepared.
