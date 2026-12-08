@@ -1,12 +1,12 @@
 {{- range $item := .IncusPreseed.ClusterGroups -}}
 resource "incus_cluster_group" "{{ .Name }}" {
-  name        = "{{ .Name }}"
-  description = "{{ .Description }}"
+  name        = "{{ tfString .Name }}"
+  description = "{{ tfString .Description }}"
 
   config = {
     {{- range $key, $value := .Config }}
       {{- $indent := repeat (int (sub (maxKeyLength $item.Config) (len $key))) " " }}
-    "{{ $key }}"{{ $indent }} = "{{ tfString $value }}",
+    "{{ tfString $key }}"{{ $indent }} = "{{ tfString $value }}",
     {{- end }}
   }
 
@@ -15,9 +15,9 @@ resource "incus_cluster_group" "{{ .Name }}" {
 {{- $clusterGroupName := .Name }}
 {{- range .Members }}
 
-resource "incus_cluster_group_member" "{{ printf "%s_%s" $clusterGroupName . }}" {
+resource "incus_cluster_group_member" "{{ clusterGroupMemberLabel $clusterGroupName . }}" {
   cluster_group = incus_cluster_group.{{ $clusterGroupName }}.name
-  member        = {{ . }}
+  member        = "{{ tfString . }}"
 }
 {{- end }}
 
@@ -29,7 +29,7 @@ resource "null_resource" "post_cluster_groups" {
     incus_cluster_group.{{ .Name }},
 {{- $clusterGroupName := .Name }}
 {{- range .Members }}
-    incus_cluster_group_member.{{ printf "%s_%s" $clusterGroupName . }},
+    incus_cluster_group_member.{{ clusterGroupMemberLabel $clusterGroupName . }},
 {{- end }}
 {{- end }}
   ]
