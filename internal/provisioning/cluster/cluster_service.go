@@ -2426,22 +2426,12 @@ func (s *clusterService) GetAllNamesWithFilter(ctx context.Context, filter provi
 }
 
 func (s *clusterService) GetByName(ctx context.Context, name string) (*provisioning.Cluster, error) {
-	if name == "" {
-		return nil, domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Cluster name cannot be empty")
-	}
-
 	var cluster *provisioning.Cluster
 	err := transaction.Do(ctx, func(ctx context.Context) error {
 		var err error
-		cluster, err = s.repo.GetByName(ctx, name)
+		cluster, err = s.GetRecordByName(ctx, name)
 		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				return domain.NewErrorf(domain.ErrNotFound, "", "Cluster %q not found", name).
-					WithDetail("cluster", name).
-					WithCause(err)
-			}
-
-			return fmt.Errorf("Failed to get cluster %q by name: %w", name, err)
+			return err
 		}
 
 		err = s.getClusterUpdateStatus(ctx, name, &cluster.UpdateStatus)
@@ -2453,6 +2443,26 @@ func (s *clusterService) GetByName(ctx context.Context, name string) (*provision
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	return cluster, nil
+}
+
+// GetRecordByName returns the stored cluster, without the update status, which only the leader knows.
+func (s *clusterService) GetRecordByName(ctx context.Context, name string) (*provisioning.Cluster, error) {
+	if name == "" {
+		return nil, domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Cluster name cannot be empty")
+	}
+
+	cluster, err := s.repo.GetByName(ctx, name)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.NewErrorf(domain.ErrNotFound, "", "Cluster %q not found", name).
+				WithDetail("cluster", name).
+				WithCause(err)
+		}
+
+		return nil, fmt.Errorf("Failed to get cluster %q by name: %w", name, err)
 	}
 
 	return cluster, nil
