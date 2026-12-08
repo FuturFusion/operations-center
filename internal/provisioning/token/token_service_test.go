@@ -2904,14 +2904,17 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 
 					return 7
 				},
-				GenerateSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+				GenerateSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
 					gotCacheID = cacheID
 					gotGeneration = generation
 					gotFingerprint = fingerprint
 
-					if source != nil {
-						_ = source.Close()
+					rc, err := source(ctx)
+					if err != nil {
+						return nil, provisioning.SeedImageInfo{}, err
 					}
+
+					_ = rc.Close()
 
 					if tc.flasherErr != nil {
 						return nil, provisioning.SeedImageInfo{}, tc.flasherErr

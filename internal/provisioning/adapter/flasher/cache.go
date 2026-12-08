@@ -164,15 +164,9 @@ func (f *Flasher) SeedImageCacheGeneration(_ context.Context, cachePrefix string
 // without the request having been authorized for it.
 //
 // The call blocks until the image is stored. Concurrent calls for the same
-// image generate it only once. source is closed in all cases.
-func (f *Flasher) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, err error) {
-	// source is only consumed, if the image has to be generated.
-	defer func() {
-		if source != nil {
-			err = errors.Join(err, source.Close())
-		}
-	}()
-
+// image generate it only once. source is only opened, if the image has to be
+// generated.
+func (f *Flasher) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
 	if f.cache == nil {
 		return nil, provisioning.SeedImageInfo{}, errors.New("Seed image cache is not configured")
 	}
@@ -233,12 +227,7 @@ func (f *Flasher) GenerateSeededImage(ctx context.Context, cacheID string, gener
 				return nil, provisioning.SeedImageInfo{}, err
 			}
 
-			generateSource := source
-
-			// generate takes ownership of the source and closes it.
-			source = nil
-
-			err = f.generate(ctx, public, cacheID, generation, fingerprintID, offset, tarball, generateSource)
+			err = f.generate(ctx, public, cacheID, generation, fingerprintID, offset, tarball, source)
 			if err != nil {
 				return nil, provisioning.SeedImageInfo{}, err
 			}
@@ -366,8 +355,13 @@ func (f *Flasher) PruneCache(ctx context.Context, ttl time.Duration) error {
 	return f.cache.prune(ctx, ttl)
 }
 
-// generate writes the seeded image to the cache. It closes source.
-func (f *Flasher) generate(ctx context.Context, public bool, cacheID string, generation uint64, fingerprintID string, offset int64, tarball []byte, source io.ReadCloser) (err error) {
+// generate writes the seeded image to the cache.
+func (f *Flasher) generate(ctx context.Context, public bool, cacheID string, generation uint64, fingerprintID string, offset int64, tarball []byte, openSource provisioning.SeedImageSource) (err error) {
+	source, err := openSource(ctx)
+	if err != nil {
+		return fmt.Errorf("Failed to open the source of the seeded image: %w", err)
+	}
+
 	image, err := seededImage(source, offset, tarball)
 	if err != nil {
 		return errors.Join(fmt.Errorf("Failed to generate seeded image: %w", err), source.Close())

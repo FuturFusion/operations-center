@@ -28,7 +28,7 @@ var _ provisioning.FlasherPort = &FlasherPortMock{}
 //			GenerateCompressedSeededImageFunc: func(ctx context.Context, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (io.ReadCloser, error) {
 //				panic("mock out the GenerateCompressedSeededImage method")
 //			},
-//			GenerateSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+//			GenerateSeededImageFunc: func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
 //				panic("mock out the GenerateSeededImage method")
 //			},
 //			GetProviderConfigFunc: func(ctx context.Context, tokenID uuid.UUID) (*api.TokenProviderConfig, error) {
@@ -63,7 +63,7 @@ type FlasherPortMock struct {
 	GenerateCompressedSeededImageFunc func(ctx context.Context, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (io.ReadCloser, error)
 
 	// GenerateSeededImageFunc mocks the GenerateSeededImage method.
-	GenerateSeededImageFunc func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (io.ReadSeekCloser, provisioning.SeedImageInfo, error)
+	GenerateSeededImageFunc func(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error)
 
 	// GetProviderConfigFunc mocks the GetProviderConfig method.
 	GetProviderConfigFunc func(ctx context.Context, tokenID uuid.UUID) (*api.TokenProviderConfig, error)
@@ -116,7 +116,7 @@ type FlasherPortMock struct {
 			// Public is the public argument value.
 			Public bool
 			// Source is the source argument value.
-			Source io.ReadCloser
+			Source provisioning.SeedImageSource
 		}
 		// GetProviderConfig holds details about calls to the GetProviderConfig method.
 		GetProviderConfig []struct {
@@ -232,7 +232,7 @@ func (mock *FlasherPortMock) GenerateCompressedSeededImageCalls() []struct {
 }
 
 // GenerateSeededImage calls GenerateSeededImageFunc.
-func (mock *FlasherPortMock) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+func (mock *FlasherPortMock) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
 	if mock.GenerateSeededImageFunc == nil {
 		panic("FlasherPortMock.GenerateSeededImageFunc: method is nil but FlasherPort.GenerateSeededImage was just called")
 	}
@@ -244,7 +244,7 @@ func (mock *FlasherPortMock) GenerateSeededImage(ctx context.Context, cacheID st
 		ID          uuid.UUID
 		SeedConfig  provisioning.TokenImageSeedConfigs
 		Public      bool
-		Source      io.ReadCloser
+		Source      provisioning.SeedImageSource
 	}{
 		Ctx:         ctx,
 		CacheID:     cacheID,
@@ -273,7 +273,7 @@ func (mock *FlasherPortMock) GenerateSeededImageCalls() []struct {
 	ID          uuid.UUID
 	SeedConfig  provisioning.TokenImageSeedConfigs
 	Public      bool
-	Source      io.ReadCloser
+	Source      provisioning.SeedImageSource
 } {
 	var calls []struct {
 		Ctx         context.Context
@@ -283,7 +283,7 @@ func (mock *FlasherPortMock) GenerateSeededImageCalls() []struct {
 		ID          uuid.UUID
 		SeedConfig  provisioning.TokenImageSeedConfigs
 		Public      bool
-		Source      io.ReadCloser
+		Source      provisioning.SeedImageSource
 	}
 	mock.lockGenerateSeededImage.RLock()
 	calls = mock.calls.GenerateSeededImage

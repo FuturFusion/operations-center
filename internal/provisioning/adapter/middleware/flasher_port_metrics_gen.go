@@ -47,7 +47,7 @@ func (_d FlasherPortWithMetrics) GenerateCompressedSeededImage(ctx context.Conte
 }
 
 // GenerateSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithMetrics) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source io.ReadCloser) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+func (_d FlasherPortWithMetrics) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
 	if !metricsComponentFlasherPort.Enabled() {
 		return _d.base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
 	}

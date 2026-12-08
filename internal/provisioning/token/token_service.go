@@ -839,14 +839,22 @@ func (s *tokenService) generateSeedImage(ctx context.Context, generation uint64,
 // generateSeedImageFromSource generates the pre-seeded image for a token seed
 // from source, unless it is stored already, and returns it.
 func (s *tokenService) generateSeedImageFromSource(ctx context.Context, generation uint64, id uuid.UUID, name string, tokenSeed provisioning.TokenSeed, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, source seedImageSource) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
-	filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, source.updateUUID, source.filename)
-	if err != nil {
-		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to get file %q form latest update %q: %w", source.filename, source.updateUUID.String(), err)
-	}
-
 	cacheID := provisioning.SeedImageCacheID(id, name, tokenSeed.ImageRevision, imageType, architecture, channel)
 
-	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, source.fingerprint, id, source.seeds, tokenSeed.Public, filereader)
+	return s.flasher.GenerateSeededImage(ctx, cacheID, generation, source.fingerprint, id, source.seeds, tokenSeed.Public, s.seedImageSource(source.updateUUID, source.filename))
+}
+
+// seedImageSource returns the file of the update as the source of an image. The
+// file might be streamed from another cluster member.
+func (s *tokenService) seedImageSource(updateUUID uuid.UUID, filename string) provisioning.SeedImageSource {
+	return func(ctx context.Context) (io.ReadCloser, error) {
+		filereader, _, err := s.updateSvc.GetUpdateFileByFilename(ctx, updateUUID, filename)
+		if err != nil {
+			return nil, fmt.Errorf("Failed to get file %q from latest update %q: %w", filename, updateUUID.String(), err)
+		}
+
+		return filereader, nil
+	}
 }
 
 func (s *tokenService) getPreSeedImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (_ io.ReadCloser, err error) {
