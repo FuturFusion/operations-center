@@ -1263,7 +1263,9 @@ func apiShutdownFuncs(server *http.Server, stopBackgroundTasks func(ctx context.
 	return []func(ctx context.Context) error{
 		// Requests might wait for the generation of a seed image, so cancel it before the API stops.
 		imageFlasher.BeginStop,
-		server.Shutdown,
+		func(ctx context.Context) error {
+			return shutdownServer(ctx, server)
+		},
 		// Once no request is served anymore, the background tasks the requests started are stopped.
 		stopBackgroundTasks,
 		imageFlasher.Stop,
@@ -3148,6 +3150,24 @@ func (d *Daemon) incusOSSelfPoll(ctx context.Context, serverSvc provisioning.Ser
 	}
 
 	return nil
+}
+
+// serverShutdownTimeout is the time the running requests get to finish on shutdown.
+var serverShutdownTimeout = 10 * time.Second
+
+// shutdownServer waits for the running requests and cuts them off after serverShutdownTimeout, so the remaining shutdown steps keep their time.
+func shutdownServer(ctx context.Context, server *http.Server) error {
+	shutdownCtx, cancel := context.WithTimeout(ctx, serverShutdownTimeout)
+	defer cancel()
+
+	err := server.Shutdown(shutdownCtx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+
+	slog.WarnContext(ctx, "Closing the requests still running on shutdown")
+
+	return server.Close()
 }
 
 func (d *Daemon) Stop(ctx context.Context) error {
