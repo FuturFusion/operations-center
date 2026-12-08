@@ -61,6 +61,20 @@ func (_d ClusterClientPortWithMetrics) GetClusterJoinToken(ctx context.Context, 
 	return _d.base.GetClusterJoinToken(ctx, endpoint, memberName)
 }
 
+// GetClusterMemberStatuses implements provisioning.ClusterClientPort.
+func (_d ClusterClientPortWithMetrics) GetClusterMemberStatuses(ctx context.Context, endpoint provisioning.Endpoint) (statuses map[string]string, err error) {
+	if !metricsComponentClusterClientPort.Enabled() {
+		return _d.base.GetClusterMemberStatuses(ctx, endpoint)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentClusterClientPort, "GetClusterMemberStatuses", _since, err)
+	}()
+
+	return _d.base.GetClusterMemberStatuses(ctx, endpoint)
+}
+
 // GetClusterNodeNames implements provisioning.ClusterClientPort.
 func (_d ClusterClientPortWithMetrics) GetClusterNodeNames(ctx context.Context, endpoint provisioning.Endpoint) (nodeNames []string, err error) {
 	if !metricsComponentClusterClientPort.Enabled() {
