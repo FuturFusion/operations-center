@@ -52,7 +52,9 @@ func ocClusterRemoveAndRejoinMember(ctx context.Context, t *testing.T, tmpDir st
 	members := mustTrustOperationsCenterMembers(ctx, t, tmpDir, names)
 
 	// Move only moves ready updates. Files of a pending update stay on the
-	// removed member and fail the assertion of the move.
+	// removed member and fail the assertion of the move. A new leader prunes
+	// interrupted downloads and refreshes only later, so refresh before waiting.
+	mustRunWithTimeout(t, `%s provisioning update refresh --wait`, 15*time.Minute, members[0].oc)
 	mustWaitNoPendingUpdates(ctx, t, members[0].oc)
 
 	assertClusterTokensListAndDelete(t, members[0])
