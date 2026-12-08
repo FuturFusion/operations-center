@@ -2352,9 +2352,9 @@ func RoleChangeError(err error) error {
 		return err
 	}
 
-	// The cowsql client reports a lost leadership only as text.
+	// The cowsql client reports a lost leadership and an unconfirmed role change only as text.
 	text := strings.ToLower(err.Error())
-	transient := errors.Is(err, cowsqlmembership.ErrNotLeader) || cowsqlmembership.IsClusterBusyErr(err) || strings.Contains(text, "not leader") || strings.Contains(text, "leadership lost")
+	transient := errors.Is(err, cowsqlmembership.ErrNotLeader) || cowsqlmembership.IsClusterBusyErr(err) || strings.Contains(text, "not leader") || strings.Contains(text, "leadership lost") || strings.Contains(text, "timeout waiting for configuration change")
 	if !transient {
 		return err
 	}
