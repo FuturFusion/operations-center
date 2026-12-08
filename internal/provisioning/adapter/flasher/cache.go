@@ -105,6 +105,14 @@ type imageGeneration struct {
 	// err is set before done is closed if the image is unavailable for now. A
 	// waiting caller must not generate the image itself in this case.
 	err error
+
+	// result is the result of a generation in the background. It is set before
+	// done is closed.
+	result error
+
+	// resultCallers counts the callers that return result. If there is none, the
+	// generation logs result. imageCache.mu protects it.
+	resultCallers int
 }
 
 func (g *imageGeneration) wait(ctx context.Context) error {
@@ -196,15 +204,16 @@ func seedImageFingerprintID(fingerprint string, tarball []byte) string {
 	return provisioning.SeedImageFingerprintID(fingerprint + "\x00" + base64.RawURLEncoding.EncodeToString(tarballSum[:]))
 }
 
-// SeedImageCacheGeneration returns the current generation of the cached images
+// SeedImageCacheGeneration returns the current cache generation of the images
 // with a cache ID starting with cachePrefix. RemoveSeededImages starts a new
-// generation.
+// cache generation.
 //
-// A caller reads the generation before it reads the token seed and passes it to
-// GenerateSeededImage. This stops a generation on this member early, if the
-// token seed changed in the meantime. It is not an access check: other members
-// do not see the generation. The image revision in the cache ID and the check
-// in the database decide about the access.
+// Read the cache generation before the token seed. Pass it to
+// GenerateSeededImage, PrepareSeededImage or RegenerateSeededImage. This stops
+// a generation on this member early, if the token seed changed in the
+// meantime. It is not an access check: other members do not see the cache
+// generation. The image revision in the cache ID and the check in the database
+// decide about the access.
 func (f *Flasher) SeedImageCacheGeneration(_ context.Context, cachePrefix string) uint64 {
 	if f.cache == nil {
 		return 0
@@ -282,7 +291,7 @@ func (f *Flasher) PrepareSeededImage(ctx context.Context, cacheID string, genera
 		return "", err
 	}
 
-	err = f.prepare(ctx, image)
+	_, err = f.prepare(ctx, image, f.leaderWork, 0)
 	if err != nil {
 		return "", err
 	}
@@ -290,25 +299,65 @@ func (f *Flasher) PrepareSeededImage(ctx context.Context, cacheID string, genera
 	return image.fingerprintID, nil
 }
 
-// prepare starts the generation of the image in the background, unless it is
-// stored or being prepared already.
-func (f *Flasher) prepare(ctx context.Context, image seedImage) error {
+// RegenerateSeededImage generates a lost image again and returns it. It takes
+// the same arguments as GenerateSeededImage.
+//
+// The end of ctx only ends the wait of this call. It does not cancel the
+// generation in the background, so a later request can find the image. If this
+// generation fails, the call returns the error and does not generate the image
+// itself. If a request already generates the image, the generation in the
+// background waits for it and takes over if the image is still missing.
+//
+// Every member can generate a lost image again. If the member runs the leader
+// task when the work starts, the end of the term cancels the work. Otherwise,
+// only a shutdown cancels it. This also applies to a new leader that has not
+// started the task yet.
+func (f *Flasher) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (io.ReadSeekCloser, provisioning.SeedImageInfo, error) {
+	image, err := f.newSeedImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, err
+	}
+
+	prepared, err := f.prepare(ctx, image, f.memberWork, 1)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, err
+	}
+
+	if prepared != nil {
+		err = f.cache.waitForResult(ctx, prepared)
+		if err != nil {
+			return nil, provisioning.SeedImageInfo{}, err
+		}
+	}
+
+	return f.openOrGenerate(ctx, image)
+}
+
+// startWorkFunc returns the context for work, which outlives ctx, and the
+// function to call at the end of the work.
+type startWorkFunc func(ctx context.Context) (context.Context, func(), error)
+
+// prepare returns the generation in the background it started or joined, nil if
+// the image is stored. resultCallers is the number of callers that call
+// waitForResult for the returned generation.
+func (f *Flasher) prepare(ctx context.Context, image seedImage, startWork startWorkFunc, resultCallers int) (*imageGeneration, error) {
 	content, _, err := f.openCurrent(ctx, image)
 	if err == nil {
-		return content.Close()
+		return nil, content.Close()
 	}
 
 	if !errors.Is(err, errCacheMiss) {
-		return domain.RetryableIfTemporary(ctx, err)
+		return nil, domain.RetryableIfTemporary(ctx, err)
 	}
 
-	if f.cache.preparing(image.key()) {
-		return nil
+	prepared := f.cache.preparing(image.key(), resultCallers)
+	if prepared != nil {
+		return prepared, nil
 	}
 
-	workCtx, workDone, err := f.leaderWork(ctx)
+	workCtx, workDone, err := startWork(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Until the goroutine takes over, every return and panic has to clean up.
@@ -322,17 +371,17 @@ func (f *Flasher) prepare(ctx context.Context, image seedImage) error {
 
 	var source *sourceReader
 
-	previous, preparing, release := f.cache.follow(image.key())
-	if preparing {
+	previous, prepared, release := f.cache.follow(image.key(), resultCallers)
+	if prepared != nil && release == nil {
 		// Another caller was faster.
-		return nil
+		return prepared, nil
 	}
 
 	if release == nil {
 		// Without a request generating the image, its space is not in use yet.
 		err = f.cache.checkFreeSpace(seedImageSizeUpperBound)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		// Open the source before registering the generation. Once it is
@@ -341,15 +390,15 @@ func (f *Flasher) prepare(ctx context.Context, image seedImage) error {
 		source, err = openSource(ctx, workCtx, image.source, f.cache.sourceTimeout)
 		if err != nil {
 			// A server deployment tries again only after a retryable error.
-			return domain.RetryableIfTemporary(ctx, fmt.Errorf("Failed to open the source of the seeded image: %w", err))
+			return nil, domain.RetryableIfTemporary(ctx, fmt.Errorf("Failed to open the source of the seeded image: %w", err))
 		}
 
-		previous, release = f.cache.acquirePrepared(image.key())
+		previous, prepared, release = f.cache.acquirePrepared(image.key(), resultCallers)
 		if release == nil {
 			// Another caller was faster.
 			source.closeUnused(ctx)
 
-			return nil
+			return prepared, nil
 		}
 
 		if previous != nil {
@@ -365,18 +414,22 @@ func (f *Flasher) prepare(ctx context.Context, image seedImage) error {
 		var err error
 
 		defer workDone()
-		defer func() { release(err) }()
+		defer func() {
+			returned := release(err)
+			if err != nil && !returned {
+				slog.WarnContext(workCtx, "Failed to prepare seed image", logger.Err(err), slog.String("cache_id", image.cacheID), slog.String("fingerprint", image.fingerprintID))
+			}
+		}()
 
 		err = f.generatePrepared(workCtx, image, previous, source)
 		if err != nil {
-			slog.WarnContext(workCtx, "Failed to prepare seed image", logger.Err(err), slog.String("cache_id", image.cacheID), slog.String("fingerprint", image.fingerprintID))
 			return
 		}
 
 		slog.InfoContext(workCtx, "Seed image prepared", slog.String("cache_id", image.cacheID), slog.String("fingerprint", image.fingerprintID))
 	}()
 
-	return nil
+	return prepared, nil
 }
 
 // generatePrepared generates the image after previous ended, unless it is
@@ -428,6 +481,17 @@ func (f *Flasher) leaderWork(ctx context.Context) (context.Context, func(), erro
 		endTerm()
 		done()
 	}, nil
+}
+
+func (f *Flasher) memberWork(ctx context.Context) (context.Context, func(), error) {
+	workCtx, done, err := f.leaderWork(ctx)
+	if errors.Is(err, errNotLeader) {
+		// Without a leader context, only a shutdown cancels the work. This also
+		// applies to a new leader that has not started the leader task yet.
+		return f.cache.background.start(logger.DetachedContext(ctx))
+	}
+
+	return workCtx, done, err
 }
 
 // BeginStop cancels all generations and rejects new ones. Callers waiting for a
@@ -713,58 +777,58 @@ func (c *imageCache) acquire(key string) (other *imageGeneration, release func(e
 	}
 }
 
+// releasePreparedFunc releases a generation in the background with its result.
+// It reports whether a caller returns the result.
+type releasePreparedFunc func(err error) (returned bool)
+
 // follow registers a generation in the background that follows previous, the
-// one in progress. If preparing is true, another caller already registered one.
-// If it is false and release is nil, there is nothing to follow.
-func (c *imageCache) follow(key string) (previous *imageGeneration, preparing bool, release func(err error)) {
+// one in progress. If release is nil, prepared is the generation another caller
+// registered. If prepared is also nil, there is nothing to follow.
+func (c *imageCache) follow(key string, resultCallers int) (previous *imageGeneration, prepared *imageGeneration, release releasePreparedFunc) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	entry, ok := c.entries[key]
 	if !ok || entry.generating == nil {
-		return nil, false, nil
+		return nil, nil, nil
 	}
 
-	if entry.prepared != nil {
-		return nil, true, nil
-	}
-
-	return entry.generating, false, c.registerPrepared(entry)
+	return c.joinOrRegisterPrepared(entry, resultCallers)
 }
 
-// acquirePrepared registers a generation in the background. It returns the
-// generation in progress to wait for, nil if there is none, and the function to
-// release the new one. The function is nil if the image is being prepared
-// already.
-func (c *imageCache) acquirePrepared(key string) (previous *imageGeneration, release func(err error)) {
+// acquirePrepared registers a generation in the background. previous is the
+// generation in progress to wait for, nil if there is none. If release is nil,
+// prepared is the generation another caller registered.
+func (c *imageCache) acquirePrepared(key string, resultCallers int) (previous *imageGeneration, prepared *imageGeneration, release releasePreparedFunc) {
 	c.beforeAcquire()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	entry := c.entry(key)
-	if entry.prepared != nil {
-		return nil, nil
-	}
-
-	// Read it first, since registerPrepared might change it.
-	previous = entry.generating
-
-	return previous, c.registerPrepared(entry)
+	return c.joinOrRegisterPrepared(c.entry(key), resultCallers)
 }
 
 // The caller must hold the lock.
-func (c *imageCache) registerPrepared(entry *cacheEntry) (release func(err error)) {
-	prepared := &imageGeneration{done: make(chan struct{})}
+func (c *imageCache) joinOrRegisterPrepared(entry *cacheEntry, resultCallers int) (previous *imageGeneration, prepared *imageGeneration, release releasePreparedFunc) {
+	if entry.prepared != nil {
+		entry.prepared.resultCallers += resultCallers
+
+		return nil, entry.prepared, nil
+	}
+
+	previous = entry.generating
+	prepared = &imageGeneration{done: make(chan struct{}), resultCallers: resultCallers}
 	entry.prepared = prepared
 
 	if entry.generating == nil {
 		entry.generating = prepared
 	}
 
-	return func(err error) {
+	return previous, prepared, func(err error) bool {
 		c.mu.Lock()
 		defer c.mu.Unlock()
+
+		prepared.result = err
 
 		if errors.Is(err, domain.ErrUnavailable) {
 			prepared.err = err
@@ -778,16 +842,48 @@ func (c *imageCache) registerPrepared(entry *cacheEntry) (release func(err error
 		}
 
 		close(prepared.done)
+
+		return prepared.resultCallers > 0
 	}
 }
 
-func (c *imageCache) preparing(key string) bool {
+// preparing joins the generation in the background. It returns nil if there is
+// none.
+func (c *imageCache) preparing(key string, resultCallers int) *imageGeneration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	entry, ok := c.entries[key]
+	if !ok || entry.prepared == nil {
+		return nil
+	}
 
-	return ok && entry.prepared != nil
+	entry.prepared.resultCallers += resultCallers
+
+	return entry.prepared
+}
+
+func (c *imageCache) waitForResult(ctx context.Context, prepared *imageGeneration) error {
+	select {
+	case <-prepared.done:
+		return prepared.result
+
+	case <-ctx.Done():
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	select {
+	case <-prepared.done:
+		// The generation did not log the result, since it counted this caller.
+		return prepared.result
+
+	default:
+		prepared.resultCallers--
+
+		return context.Cause(ctx)
+	}
 }
 
 // The caller must hold the lock.

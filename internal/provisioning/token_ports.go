@@ -66,6 +66,7 @@ type FlasherPort interface {
 	SeedImageCacheGeneration(ctx context.Context, cachePrefix string) uint64
 	GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig TokenImageSeedConfigs, public bool, source SeedImageSource) (_ io.ReadSeekCloser, _ SeedImageInfo, _ error)
 	PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig TokenImageSeedConfigs, public bool, source SeedImageSource) (fingerprintID string, _ error)
+	RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig TokenImageSeedConfigs, public bool, source SeedImageSource) (_ io.ReadSeekCloser, _ SeedImageInfo, _ error)
 	OpenSeededImage(ctx context.Context, cacheID string, fingerprintID string) (_ io.ReadSeekCloser, _ SeedImageInfo, _ error)
 	SeededImageHolder(ctx context.Context, cacheID string, fingerprintID string) (memberID int64, available bool, _ error)
 	RemoveSeededImages(ctx context.Context, cachePrefix string) error
