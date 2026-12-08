@@ -1205,10 +1205,11 @@ func (m *membership) HandOverRole(ctx context.Context) error {
 	errs := m.stopLeaderTasks(ctx)
 
 	// Hand over the role unless this member is being reset.
+	// A failed handover is only logged, as the other members may still keep the quorum.
 	if m.global() != nil && !m.resetPending.Load() {
 		err := m.handoverRole(ctx)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("Failed to hand over cluster member role: %w", err))
+			slog.WarnContext(ctx, "Failed to hand over cluster member role", logger.Err(err))
 		}
 	}
 
