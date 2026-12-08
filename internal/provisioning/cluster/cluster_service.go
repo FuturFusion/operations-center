@@ -1013,7 +1013,7 @@ func (s *clusterService) AddServers(ctx context.Context, name string, serverName
 	}
 
 	// Check configuration consistency.
-	err = s.checkClusteringServerConsistency(ctx, append(currentClusterServers, additionalServers...))
+	err = s.checkClusteringServerConsistency(ctx, append(currentClusterServers, additionalServers...), servicesConfigReverter)
 	if err != nil {
 		return fmt.Errorf("Failed to check cluster consistency for %q including the additional servers (%s): %w", name, strings.Join(serverNames, ","), err)
 	}
@@ -1386,7 +1386,7 @@ const servicesConfigMismatchHint = "Configure the service on all servers or copy
 
 const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers."
 
-func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, servers []provisioning.Server) error {
+func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, servers []provisioning.Server, reverter *revert.Reverter) error {
 	inconsistent := func(format string, a ...any) *domain.Error {
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server configuration is inconsistent: "+format, a...)
 	}
@@ -1531,6 +1531,9 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 	}
 
 	// Compare LVM service configuration.
+	// Rollbacks still run after the client went away.
+	revertCtx := context.WithoutCancel(ctx)
+
 	seenSystemIDs := make([]int, 0, len(servers))
 	referenceLVMConfig, err := s.client.GetOSServiceLVM(ctx, servers[0])
 	if err != nil {
@@ -1569,10 +1572,23 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 
 			cfg.Config.SystemID = int(server.ID)
 
+			// Check before the change. Two hosts with the same system_id break the shared lockspaces.
+			if slices.Contains(seenSystemIDs, cfg.Config.SystemID) {
+				return inconsistent("LVM configuration mismatch, found multiple systems with system_id %d", cfg.Config.SystemID)
+			}
+
 			err = s.client.UpdateOSService(ctx, server, "lvm", cfg)
 			if err != nil {
 				return fmt.Errorf(`Failed to enable OS service "lvm" on %q: %w`, server.Name, err)
 			}
+
+			previousLVMConfig := incusosapi.ServiceLVM{Config: lvmConfig.Config}
+			reverter.Add(func() {
+				revertErr := s.client.UpdateOSService(revertCtx, server, "lvm", previousLVMConfig)
+				if revertErr != nil {
+					slog.ErrorContext(revertCtx, "Failed to revert previously enabled lvm service", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("service_config", previousLVMConfig))
+				}
+			})
 
 			lvmConfig = cfg
 		}
