@@ -247,3 +247,121 @@ func TestMover_Move(t *testing.T) {
 		})
 	}
 }
+
+// pendingFileTargets also records the units still being written on each member.
+type pendingFileTargets struct {
+	*fileTargets
+	pending   map[string]int64
+	deleteErr error
+}
+
+func (p *pendingFileTargets) DeletePendingUnitsByTarget(_ context.Context, memberID int64) ([]memberfiles.Unit, error) {
+	if p.deleteErr != nil {
+		return nil, p.deleteErr
+	}
+
+	var units []memberfiles.Unit
+	for name, target := range p.pending {
+		if target == memberID {
+			units = append(units, memberfiles.Unit{Store: "updates", Name: name})
+			delete(p.pending, name)
+		}
+	}
+
+	return units, nil
+}
+
+func TestMover_Move_pendingUnits(t *testing.T) {
+	t.Parallel()
+
+	const sourceID, targetID = 2, 3
+
+	tests := []struct {
+		name       string
+		delFailFor string
+		deleteErr  error
+
+		wantErr     require.ErrorAssertionFunc
+		wantPending map[string]int64
+		wantTargets map[string]int64
+		wantPulls   []string
+		wantDeletes []string
+	}{
+		{
+			name: "the pending units of the source are dropped",
+
+			wantErr:     require.NoError,
+			wantPending: map[string]int64{"unit-q": targetID},
+			wantTargets: map[string]int64{"unit-a": targetID},
+			wantPulls:   []string{"POST updates/unit-a"},
+			wantDeletes: []string{"DELETE updates/unit-p", "DELETE updates/unit-a"},
+		},
+		{
+			name:       "a dropped unit failing to delete on the source still moves",
+			delFailFor: "unit-p",
+
+			wantErr:     require.NoError,
+			wantPending: map[string]int64{"unit-q": targetID},
+			wantTargets: map[string]int64{"unit-a": targetID},
+			wantPulls:   []string{"POST updates/unit-a"},
+			wantDeletes: []string{"DELETE updates/unit-p", "DELETE updates/unit-a"},
+		},
+		{
+			name:      "a failing drop moves no files",
+			deleteErr: boom.Error,
+
+			wantErr:     boom.ErrorIs,
+			wantPending: map[string]int64{"unit-p": sourceID, "unit-q": targetID},
+			wantTargets: map[string]int64{"unit-a": sourceID},
+			wantPulls:   nil,
+			wantDeletes: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			source := &fileRequests{failFor: tc.delFailFor}
+			sourceServer := httptest.NewServer(http.HandlerFunc(source.handler))
+			t.Cleanup(sourceServer.Close)
+
+			target := &fileRequests{}
+			targetServer := httptest.NewServer(http.HandlerFunc(target.handler))
+			t.Cleanup(targetServer.Close)
+
+			cluster := moverCluster{
+				members: map[int64]cowsqldb.NodeInfo{
+					sourceID: {Name: "member02", Address: "192.0.2.2:8443", Heartbeat: time.Now()},
+					targetID: {Name: "member03", Address: "192.0.2.3:8443", Heartbeat: time.Now()},
+				},
+				urls: map[string]string{
+					"192.0.2.2:8443": sourceServer.URL,
+					"192.0.2.3:8443": targetServer.URL,
+				},
+			}
+
+			repo := &pendingFileTargets{
+				fileTargets: &fileTargets{
+					units:   []memberfiles.Unit{{Store: "updates", Name: "unit-a", ID: 1}},
+					targets: map[string]int64{"unit-a": sourceID},
+				},
+				pending:   map[string]int64{"unit-p": sourceID, "unit-q": targetID},
+				deleteErr: tc.deleteErr,
+			}
+
+			mover := memberfiles.NewMover(func() memberfiles.Cluster { return cluster }, repo)
+
+			// Run test
+			err := mover.Move(t.Context(), "member02", "member03")
+
+			// Assert
+			tc.wantErr(t, err, "the error of the move")
+			require.Equal(t, tc.wantPending, repo.pending, "the units still being written on each member")
+			require.Equal(t, tc.wantTargets, repo.targets, "the recorded member of each unit")
+			require.Equal(t, tc.wantPulls, target.requests, "the units the target pulled from the source")
+			require.Equal(t, tc.wantDeletes, source.requests, "the units deleted on the source")
+		})
+	}
+}

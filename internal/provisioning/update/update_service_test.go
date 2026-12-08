@@ -3719,12 +3719,27 @@ func TestUpdateService_Refresh(t *testing.T) {
 				},
 			}, nil)
 
+			// The download reads back the update it stored as pending.
+			upserted := map[uuid.UUID]provisioning.Update{}
 			repo := &repoMock.UpdateRepoMock{
 				GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
 					return tc.repoGetAllUpdates, tc.repoGetAllErr
 				},
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Update, error) {
+					update, ok := upserted[id]
+					if !ok {
+						return nil, domain.ErrNotFound
+					}
+
+					return &update, nil
+				},
 				UpsertFunc: func(ctx context.Context, update provisioning.Update) error {
-					return tc.repoUpsert.PopOrNil(t)
+					err := tc.repoUpsert.PopOrNil(t)
+					if err == nil {
+						upserted[update.UUID] = update
+					}
+
+					return err
 				},
 				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
 					return tc.repoDeleteByUUID.PopOrNil(t)
@@ -3820,6 +3835,305 @@ func TestUpdateService_Refresh(t *testing.T) {
 			require.Empty(t, tc.repoUpdateFilesDelete)
 			require.Empty(t, tc.repoUpdateFilesPruneFiles)
 			require.Empty(t, tc.sourceGetUpdateFileByFilename)
+		})
+	}
+}
+
+func TestUpdateService_Refresh_droppedDownload(t *testing.T) {
+	updateUUID := uuidgen.FromPattern(t, "01")
+
+	type row struct {
+		status   api.UpdateStatus
+		memberID int64
+	}
+
+	// drop simulates moving the files of this member, which deletes the pending update.
+	drop := func(rows map[uuid.UUID]provisioning.Update) {
+		delete(rows, updateUUID)
+	}
+
+	tests := []struct {
+		name string
+		// onCommit runs when the file filename is stored. It changes the rows like another member does.
+		onCommit                 func(rows map[uuid.UUID]provisioning.Update, filename string) error
+		repoGetByUUIDErr         error
+		repoUpdateFilesDeleteErr error
+
+		assertErr       require.ErrorAssertionFunc
+		wantStored      []string
+		wantRows        map[uuid.UUID]row
+		wantAssigned    []uuid.UUID
+		wantFileDeletes []uuid.UUID
+	}{
+		{
+			name: "a pending update becomes ready",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				return nil
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       require.NoError,
+			wantStored:      []string{"a", "b"},
+			wantRows:        map[uuid.UUID]row{updateUUID: {status: api.UpdateStatusReady, memberID: 1}},
+			wantAssigned:    []uuid.UUID{updateUUID},
+			wantFileDeletes: nil,
+		},
+		{
+			name: "an update dropped between two files stops the download",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				if filename == "a" {
+					drop(rows)
+				}
+
+				return nil
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       require.NoError,
+			wantStored:      []string{"a"},
+			wantRows:        map[uuid.UUID]row{},
+			wantAssigned:    nil,
+			wantFileDeletes: []uuid.UUID{updateUUID},
+		},
+		{
+			name: "an update dropped during the download ignores the failed file",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				drop(rows)
+				return boom.Error
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       require.NoError,
+			wantStored:      []string{"a"},
+			wantRows:        map[uuid.UUID]row{},
+			wantAssigned:    nil,
+			wantFileDeletes: []uuid.UUID{updateUUID},
+		},
+		{
+			name: "an update dropped after the last file is not recreated",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				if filename == "b" {
+					drop(rows)
+				}
+
+				return nil
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       require.NoError,
+			wantStored:      []string{"a", "b"},
+			wantRows:        map[uuid.UUID]row{},
+			wantAssigned:    nil,
+			wantFileDeletes: []uuid.UUID{updateUUID},
+		},
+		{
+			name: "an update downloaded by another member meanwhile keeps its new member",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				if filename == "b" {
+					update := rows[updateUUID]
+					update.MemberID = 2
+					rows[updateUUID] = update
+				}
+
+				return nil
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       require.NoError,
+			wantStored:      []string{"a", "b"},
+			wantRows:        map[uuid.UUID]row{updateUUID: {status: api.UpdateStatusPending, memberID: 2}},
+			wantAssigned:    nil,
+			wantFileDeletes: []uuid.UUID{updateUUID},
+		},
+		{
+			name: "an update stored as ready on this member meanwhile keeps its files",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				if filename == "b" {
+					update := rows[updateUUID]
+					update.Status = api.UpdateStatusReady
+					rows[updateUUID] = update
+				}
+
+				return nil
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       require.NoError,
+			wantStored:      []string{"a", "b"},
+			wantRows:        map[uuid.UUID]row{updateUUID: {status: api.UpdateStatusReady, memberID: 1}},
+			wantAssigned:    nil,
+			wantFileDeletes: nil,
+		},
+		{
+			name: "a failed download of a pending update fails the refresh",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				return boom.Error
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       boom.ErrorIs,
+			wantStored:      []string{"a"},
+			wantRows:        map[uuid.UUID]row{updateUUID: {status: api.UpdateStatusPending, memberID: 1}},
+			wantAssigned:    nil,
+			wantFileDeletes: nil,
+		},
+		{
+			name: "a failed deletion of the files of a dropped update fails the refresh",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				drop(rows)
+				return nil
+			},
+			repoGetByUUIDErr:         nil,
+			repoUpdateFilesDeleteErr: boom.Error,
+
+			assertErr:       boom.ErrorIs,
+			wantStored:      []string{"a"},
+			wantRows:        map[uuid.UUID]row{},
+			wantAssigned:    nil,
+			wantFileDeletes: []uuid.UUID{updateUUID},
+		},
+		{
+			name: "a failed read of the update fails the refresh",
+			onCommit: func(rows map[uuid.UUID]provisioning.Update, filename string) error {
+				return nil
+			},
+			repoGetByUUIDErr:         boom.Error,
+			repoUpdateFilesDeleteErr: nil,
+
+			assertErr:       boom.ErrorIs,
+			wantStored:      nil,
+			wantRows:        map[uuid.UUID]row{updateUUID: {status: api.UpdateStatusPending, memberID: 1}},
+			wantAssigned:    nil,
+			wantFileDeletes: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{
+				IsIncusOSFunc: func() bool {
+					return false
+				},
+			}, nil)
+
+			rows := map[uuid.UUID]provisioning.Update{}
+			var assigned []uuid.UUID
+			repo := &repoMock.UpdateRepoMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
+					return nil, nil
+				},
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Update, error) {
+					update, ok := rows[id]
+					if !ok {
+						return nil, domain.ErrNotFound
+					}
+
+					return &update, tc.repoGetByUUIDErr
+				},
+				UpsertFunc: func(ctx context.Context, update provisioning.Update) error {
+					rows[update.UUID] = update
+					return nil
+				},
+				AssignChannelsFunc: func(ctx context.Context, id uuid.UUID, channelNames []string) error {
+					assigned = append(assigned, id)
+					return nil
+				},
+			}
+
+			var stored []string
+			var fileDeletes []uuid.UUID
+			repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+				PutFunc: func(ctx context.Context, update provisioning.Update, filename string, content io.ReadCloser) (provisioning.CommitFunc, provisioning.CancelFunc, error) {
+					_, err := io.ReadAll(content)
+					require.NoError(t, err)
+
+					stored = append(stored, filename)
+
+					commit := func() error { return tc.onCommit(rows, filename) }
+					cancel := func() error { return nil }
+
+					return commit, cancel, nil
+				},
+				DeleteFunc: func(ctx context.Context, update provisioning.Update) error {
+					fileDeletes = append(fileDeletes, update.UUID)
+					return tc.repoUpdateFilesDeleteErr
+				},
+				UsageInformationFunc: func(ctx context.Context) (domain.UsageInformation, error) {
+					return usageInfoGiB(50, 10), nil
+				},
+			}
+
+			source := &adapterMock.UpdateSourcePortMock{
+				GetLatestFunc: func(ctx context.Context, limit int) (provisioning.Updates, error) {
+					return provisioning.Updates{
+						{
+							UUID:     updateUUID,
+							Version:  "1",
+							Status:   api.UpdateStatusUnknown,
+							Severity: images.UpdateSeverityNone,
+							Files: provisioning.UpdateFiles{
+								{Filename: "a", Size: 5},
+								{Filename: "b", Size: 5},
+							},
+						},
+					}, nil
+				},
+				GetUpdateFileByFilenameUnverifiedFunc: func(ctx context.Context, update provisioning.Update, filename string) (io.ReadCloser, int, error) {
+					return io.NopCloser(bytes.NewBufferString(`dummy`)), 5, nil
+				},
+			}
+
+			serverSvc := &serviceMock.ServerServiceMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+					return nil, nil
+				},
+			}
+
+			fileTargets := &adapterMock.UpdateFileTargetPortMock{
+				LocalMemberIDFunc: func(ctx context.Context) (int64, error) {
+					return 1, nil
+				},
+			}
+
+			certPEM, _, err := incustls.GenerateMemCert(true, false)
+			require.NoError(t, err)
+
+			err = config.UpdateUpdates(t.Context(), system.UpdatesPut{
+				Source:                      "https://updates.example.com",
+				SignatureVerificationRootCA: string(certPEM),
+				FilterExpression:            `true`,
+				FileFilterExpression:        `true`,
+				UpdatesDefaultChannel:       "stable",
+				ServerDefaultChannel:        "stable",
+			})
+			require.NoError(t, err)
+
+			updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, source, serverSvc, provisioningUpdate.WithFileTargets(fileTargets))
+			t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+			// Run test
+			err = updateSvc.Refresh(t.Context())
+
+			// Assert
+			tc.assertErr(t, err, "the error of the refresh")
+
+			gotRows := map[uuid.UUID]row{}
+			for id, update := range rows {
+				gotRows[id] = row{status: update.Status, memberID: update.MemberID}
+			}
+
+			require.Equal(t, tc.wantStored, stored, "the files stored by the download")
+			require.Equal(t, tc.wantRows, gotRows, "the status and the member of the updates in the repository")
+			require.Equal(t, tc.wantAssigned, assigned, "the updates assigned to channels")
+			require.Equal(t, tc.wantFileDeletes, fileDeletes, "the updates whose local files are deleted")
 		})
 	}
 }

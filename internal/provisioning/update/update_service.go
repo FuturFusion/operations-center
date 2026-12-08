@@ -877,35 +877,118 @@ func (s updateService) Refresh(ctx context.Context) error {
 			return err
 		}
 
-		for _, updateFile := range update.Files {
-			if ctx.Err() != nil {
-				return fmt.Errorf("Stop refresh, context cancelled: %w", context.Cause(ctx))
-			}
-
-			err := s.downloadFile(ctx, update, updateFile)
-			if err != nil {
-				return err
-			}
-		}
-
-		update.Status = api.UpdateStatusReady
-
-		err = transaction.Do(ctx, func(ctx context.Context) error {
-			err = s.repo.Upsert(ctx, update)
-			if err != nil {
-				return fmt.Errorf("Failed to persist the update %q in the repository: %w", update.UUID.String(), err)
-			}
-
-			err = s.repo.AssignChannels(ctx, update.UUID, update.Channels)
-			if err != nil {
-				return fmt.Errorf("Failed to assign default channel to new update %q: %w", update.UUID.String(), err)
-			}
-
-			return nil
-		})
+		err = s.downloadPending(ctx, localMemberID, update)
 		if err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+// downloadPending downloads the files of the pending update and marks it ready.
+// Moving the files of this member drops its pending updates. The download then stops and deletes its files.
+func (s updateService) downloadPending(ctx context.Context, localMemberID int64, update provisioning.Update) error {
+	for _, updateFile := range update.Files {
+		if ctx.Err() != nil {
+			return fmt.Errorf("Stop refresh, context cancelled: %w", context.Cause(ctx))
+		}
+
+		current, err := s.getPending(ctx, update.UUID)
+		if err != nil {
+			return err
+		}
+
+		if !s.isPendingOn(localMemberID, current) {
+			return s.abandonDownload(ctx, localMemberID, update, current)
+		}
+
+		downloadErr := s.downloadFile(ctx, update, updateFile)
+		if downloadErr == nil {
+			continue
+		}
+
+		// Dropping the update deletes its files, which also fails a running download.
+		current, err = s.getPending(ctx, update.UUID)
+		if err != nil {
+			return errors.Join(downloadErr, err)
+		}
+
+		if !s.isPendingOn(localMemberID, current) {
+			return s.abandonDownload(ctx, localMemberID, update, current)
+		}
+
+		return downloadErr
+	}
+
+	update.Status = api.UpdateStatusReady
+
+	var current *provisioning.Update
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		var err error
+		current, err = s.getPending(ctx, update.UUID)
+		if err != nil {
+			return err
+		}
+
+		// A dropped update is not recreated.
+		if !s.isPendingOn(localMemberID, current) {
+			return nil
+		}
+
+		err = s.repo.Upsert(ctx, update)
+		if err != nil {
+			return fmt.Errorf("Failed to persist the update %q in the repository: %w", update.UUID.String(), err)
+		}
+
+		err = s.repo.AssignChannels(ctx, update.UUID, update.Channels)
+		if err != nil {
+			return fmt.Errorf("Failed to assign default channel to new update %q: %w", update.UUID.String(), err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if !s.isPendingOn(localMemberID, current) {
+		return s.abandonDownload(ctx, localMemberID, update, current)
+	}
+
+	return nil
+}
+
+// getPending returns the update id from the repository, or nil if it no longer exists.
+func (s updateService) getPending(ctx context.Context, id uuid.UUID) (*provisioning.Update, error) {
+	update, err := s.repo.GetByUUID(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("Failed to get the update %q from the repository: %w", id.String(), err)
+	}
+
+	return update, nil
+}
+
+// isPendingOn reports whether this member still downloads update.
+func (s updateService) isPendingOn(localMemberID int64, update *provisioning.Update) bool {
+	return update != nil && update.Status == api.UpdateStatusPending && s.isLocal(localMemberID, *update)
+}
+
+// abandonDownload stops the download of a dropped update. It deletes the downloaded files, unless this member stores the update again.
+func (s updateService) abandonDownload(ctx context.Context, localMemberID int64, update provisioning.Update, current *provisioning.Update) error {
+	slog.InfoContext(ctx, "Stopping the download of an update, which is no longer pending on this member", slog.String("update", update.UUID.String()))
+
+	if current != nil && s.isLocal(localMemberID, *current) {
+		return nil
+	}
+
+	err := s.filesRepo.Delete(ctx, update)
+	if err != nil {
+		return fmt.Errorf("Failed to delete the files of the dropped update %q: %w", update.UUID.String(), err)
 	}
 
 	return nil
