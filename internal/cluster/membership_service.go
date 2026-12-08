@@ -2221,11 +2221,8 @@ func (m *membership) handoverRole(ctx context.Context) error {
 		}
 
 		// Give up right away on errors that won't resolve by retrying.
-		// The errors come back from the leader as text, usually wrapped in extra context and with
-		// inconsistent capitalization ("Not leader", "503 not leader", "not leader (10250)"), so
-		// case-insensitive substring matching is the best we can do.
-		errText := strings.ToLower(err.Error())
-		if !cowsqlmembership.IsClusterBusyErr(err) && !strings.Contains(errText, "not leader") && !strings.Contains(errText, "unable to connect") && !strings.Contains(errText, "client.timeout") {
+		var serverErr *client.ServerError
+		if errors.As(err, &serverErr) && !errors.Is(err, domain.ErrUnavailable) {
 			return err
 		}
 	}
@@ -2325,7 +2322,7 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 
 	target, nodes, err := cowsqlmembership.Handover(m.gateway, address)
 	if err != nil {
-		return err
+		return RoleChangeError(err)
 	}
 
 	if target == "" {
@@ -2335,7 +2332,7 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 	slog.InfoContext(ctx, "Promoting member during handover", slog.String("losing_address", address), slog.String("candidate_address", target))
 	err = m.changeMemberRole(ctx, target, nodes)
 	if err != nil {
-		return err
+		return RoleChangeError(err)
 	}
 
 	for i, raftNode := range nodes {
@@ -2346,7 +2343,25 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 
 	slog.InfoContext(ctx, "Demoting member during handover", slog.String("losing_address", address))
 
-	return m.changeMemberRole(ctx, address, nodes)
+	return RoleChangeError(m.changeMemberRole(ctx, address, nodes))
+}
+
+// RoleChangeError reports an error of a raft role change, which resolves once the cluster settles, as unavailable.
+func RoleChangeError(err error) error {
+	if err == nil || errors.Is(err, domain.ErrUnavailable) {
+		return err
+	}
+
+	// The cowsql client reports a lost leadership only as text.
+	text := strings.ToLower(err.Error())
+	transient := errors.Is(err, cowsqlmembership.ErrNotLeader) || cowsqlmembership.IsClusterBusyErr(err) || strings.Contains(text, "not leader") || strings.Contains(text, "leadership lost")
+	if !transient {
+		return err
+	}
+
+	return domain.NewErrorf(domain.ErrUnavailable, "", "The cluster member roles are changing").
+		WithHintf("Retry the request.").
+		WithCause(err)
 }
 
 // Rebalance promotes and demotes members until the raft roles match the
@@ -2442,6 +2457,14 @@ func (m *membership) changeMemberRole(ctx context.Context, address string, nodes
 	defer cancel()
 
 	_, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:assign", nil, b)
+
+	// A member, which doesn't answer, may be restarting.
+	var serverErr *client.ServerError
+	if err != nil && !errors.As(err, &serverErr) {
+		return domain.NewErrorf(domain.ErrUnavailable, "", "Cluster member %q is unreachable", address).
+			WithHintf("Retry the request.").
+			WithCause(err)
+	}
 
 	return err
 }

@@ -205,7 +205,7 @@ func (m *membershipHandler) assignPost(r *http.Request) response.Response {
 
 	err = cowsqlmembership.Assign(m.service.Gateway(), nodes)
 	if err != nil {
-		return response.SmartError(err)
+		return response.SmartError(clusterSvc.RoleChangeError(err))
 	}
 
 	return response.SyncResponse(true, nil)
