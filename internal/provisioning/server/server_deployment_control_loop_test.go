@@ -911,6 +911,32 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 			wantLastError:        "have not been applied",
 		},
 		{
+			name:        "success - the image can not be prepared during a change of the cluster leader",
+			forceReboot: true,
+			resolution:  deploymentTestResolution(),
+			worldOptions: []func(*bmcWorld){
+				func(w *bmcWorld) {
+					w.prepareImageErrs = slices.Repeat(queue.Errs{domain.NewRetryableErr(domain.ErrUnavailable)}, config.ServerDeploymentStepRetries)
+				},
+			},
+
+			wantStates:           deploymentStatesHappyPath(),
+			wantStatus:           api.ServerStatusPending,
+			wantStatusDetail:     api.ServerStatusDetailPendingRegistering,
+			wantFailedState:      "",
+			wantRetries:          0,
+			wantFallbackAttempts: 0,
+			wantLastError:        "",
+			assertWorld: func(t *testing.T, world *bmcWorld) {
+				t.Helper()
+
+				require.Empty(t, world.prepareImageErrs, "expect the preparation to be attempted again")
+				require.Equal(t, config.ServerDeploymentStepRetries+1, world.callCount("PrepareTokenSeedImage"))
+				require.Equal(t, 1, world.callCount("AttachMedia"), "expect nothing to be attached without a prepared image")
+				require.Empty(t, world.mediaInserted(), "expect the clean up to eject the installation media")
+			},
+		},
+		{
 			name:        "failure - the BMC rejects the media attachment for good",
 			forceReboot: true,
 			resolution:  deploymentTestResolution(),
