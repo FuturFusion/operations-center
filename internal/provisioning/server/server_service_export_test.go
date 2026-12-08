@@ -15,5 +15,5 @@ func WithSelfUpdateSignal(signal signals.Signal[provisioning.Server]) Option {
 // WaitBackgroundTasks waits for all currently running background tasks of the
 // service to complete.
 func (s *serverService) WaitBackgroundTasks() {
-	s.background.running.Wait()
+	s.background.Wait()
 }

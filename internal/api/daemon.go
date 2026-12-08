@@ -168,7 +168,7 @@ type Daemon struct {
 	replaceableAuthorizer *authz.Replaceable
 
 	// serverBackgroundTasks are the background tasks of the server service, stopped with the daemon.
-	serverBackgroundTasks *provisioningServer.BackgroundTasks
+	serverBackgroundTasks *task.Detached
 
 	// securityRetryCancel stops the background connection retries of the
 	// security infrastructure from the previous configuration.
@@ -253,7 +253,7 @@ func NewDaemon(ctx context.Context, env environment) *Daemon {
 		oidcVerifier:          &authnoidc.Verifier{},
 		authorizer:            &authorizer,
 		replaceableAuthorizer: replaceableAuthorizer,
-		serverBackgroundTasks: provisioningServer.NewBackgroundTasks(),
+		serverBackgroundTasks: task.NewDetached(),
 	}
 
 	// Until the security configuration is loaded, only the unix socket and the cluster members are trusted.
