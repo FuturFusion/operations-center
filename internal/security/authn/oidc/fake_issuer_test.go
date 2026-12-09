@@ -20,6 +20,18 @@ import (
 const (
 	testClientID = "operations-center"
 	testSubject  = "subject"
+
+	// unavailableRefreshToken makes the token endpoint fail without an OAuth error.
+	unavailableRefreshToken = "refresh-unavailable"
+
+	// serverErrorRefreshToken makes the token endpoint fail with the OAuth error server_error.
+	serverErrorRefreshToken = "refresh-server-error"
+
+	// singleUseRefreshToken is accepted only once, like issuers with refresh token rotation do.
+	singleUseRefreshToken = "refresh-single-use"
+
+	// blockingRefreshToken makes the token endpoint wait until tokenRelease is closed.
+	blockingRefreshToken = "refresh-blocking"
 )
 
 // fakeIssuer is a minimal OIDC issuer. mockoidc is not used as issuer,
@@ -32,6 +44,12 @@ type fakeIssuer struct {
 	// tokenResponses maps an authorization code or a refresh token to the
 	// response of the token endpoint. Unknown keys get a 400 response.
 	tokenResponses map[string]map[string]any
+	tokenCalls     atomic.Int32
+	usedTokens     sync.Map
+
+	// tokenStarted receives a value when a request for blockingRefreshToken arrives.
+	tokenStarted chan struct{}
+	tokenRelease chan struct{}
 
 	// discoveryFailures is the number of discovery requests to fail.
 	discoveryFailures atomic.Int32
@@ -49,6 +67,8 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 	iss := &fakeIssuer{
 		keypair:        keypair,
 		tokenResponses: map[string]map[string]any{},
+		tokenStarted:   make(chan struct{}, 1),
+		tokenRelease:   make(chan struct{}),
 	}
 
 	mux := http.NewServeMux()
@@ -102,6 +122,35 @@ func (iss *fakeIssuer) token(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+
+	iss.tokenCalls.Add(1)
+
+	if r.Form.Get("refresh_token") == unavailableRefreshToken {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	if r.Form.Get("refresh_token") == serverErrorRefreshToken {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "server_error"})
+		return
+	}
+
+	if r.Form.Get("refresh_token") == blockingRefreshToken {
+		select {
+		case iss.tokenStarted <- struct{}{}:
+		default:
+		}
+
+		<-iss.tokenRelease
+	}
+
+	if r.Form.Get("refresh_token") == singleUseRefreshToken {
+		_, used := iss.usedTokens.LoadOrStore(singleUseRefreshToken, struct{}{})
+		if used {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
+			return
+		}
 	}
 
 	response, ok := iss.tokenResponses[r.Form.Get("code")+r.Form.Get("refresh_token")]

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -352,6 +353,24 @@ func TestVerifier_Auth(t *testing.T) {
 
 			assertErr:   requireAuthError,
 			wantUser:    "",
+			wantCookies: map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""},
+		},
+		{
+			name:    "error - token endpoint unavailable",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": unavailableRefreshToken},
+
+			assertErr:   requireAuthError,
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - token endpoint answers server_error",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": serverErrorRefreshToken},
+
+			assertErr:   requireAuthError,
+			wantUser:    "",
 			wantCookies: map[string]string{},
 		},
 		{
@@ -404,24 +423,302 @@ func TestVerifier_Auth(t *testing.T) {
 func TestVerifier_Auth_refreshWithoutResponseWriter(t *testing.T) {
 	t.Parallel()
 
-	// Setup
 	iss := newFakeIssuer(t)
 	expired := iss.sign(t, jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()})
 	iss.tokenResponses["refresh-ok"] = map[string]any{"access_token": iss.sign(t, nil), "token_type": "Bearer", "refresh_token": "refresh-new"}
 
+	tests := []struct {
+		name         string
+		refreshToken string
+
+		assertErr require.ErrorAssertionFunc
+		wantUser  string
+	}{
+		{
+			name:         "success - refresh",
+			refreshToken: "refresh-ok",
+
+			assertErr: require.NoError,
+			wantUser:  testSubject,
+		},
+		{
+			name:         "error - refresh rejected by issuer",
+			refreshToken: "refresh-unknown",
+
+			assertErr: requireAuthError,
+			wantUser:  "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			verifier, err := NewVerifier(t.Context(), iss.URL, testClientID, "", "", "")
+			require.NoError(t, err, "create verifier")
+
+			req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+			req.AddCookie(&http.Cookie{Name: "oidc_access", Value: expired})
+			req.AddCookie(&http.Cookie{Name: "oidc_refresh", Value: tc.refreshToken})
+
+			// Run test
+			user, err := verifier.Auth(t.Context(), nil, req)
+
+			// Assert
+			tc.assertErr(t, err, "Auth must not need a response writer")
+			require.Equal(t, tc.wantUser, user, "user name")
+		})
+	}
+}
+
+func TestVerifier_Auth_parallelRefresh(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	const parallelRequests = 10
+
+	iss := newFakeIssuer(t)
+	expired := iss.sign(t, jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()})
+	refreshed := iss.sign(t, jwt.MapClaims{"sub": "refreshed"})
+	iss.tokenResponses[blockingRefreshToken] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "refresh_token": "refresh-new", "expires_in": 3600}
+
 	verifier, err := NewVerifier(t.Context(), iss.URL, testClientID, "", "", "")
 	require.NoError(t, err, "create verifier")
 
-	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: "oidc_access", Value: expired})
-	req.AddCookie(&http.Cookie{Name: "oidc_refresh", Value: "refresh-ok"})
+	recorders := make([]*httptest.ResponseRecorder, parallelRequests)
+	users := make([]string, parallelRequests)
+	errs := make([]error, parallelRequests)
 
 	// Run test
-	user, err := verifier.Auth(t.Context(), nil, req)
+	var started sync.WaitGroup
+	var wg sync.WaitGroup
+	for i := range parallelRequests {
+		started.Add(1)
+		wg.Go(func() {
+			req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+			req.AddCookie(&http.Cookie{Name: "oidc_access", Value: expired})
+			req.AddCookie(&http.Cookie{Name: "oidc_refresh", Value: blockingRefreshToken})
+			recorders[i] = httptest.NewRecorder()
+			started.Done()
+
+			users[i], errs[i] = verifier.Auth(t.Context(), recorders[i], req)
+		})
+	}
+
+	// Hold the first refresh at the issuer. The other requests must wait for it
+	// instead of starting their own refresh.
+	<-iss.tokenStarted
+	started.Wait()
+	time.Sleep(100 * time.Millisecond)
+	close(iss.tokenRelease)
+	wg.Wait()
 
 	// Assert
-	require.NoError(t, err, "refresh must work without a response writer")
-	require.Equal(t, testSubject, user, "user name from the refreshed token")
+	require.Equal(t, int32(1), iss.tokenCalls.Load(), "parallel requests refresh the token only once")
+	refreshCookies := make([]string, 0, parallelRequests)
+	for i := range parallelRequests {
+		cookies := responseCookies(recorders[i])
+		refreshCookies = append(refreshCookies, cookies["oidc_refresh"])
+
+		require.NoError(t, errs[i], "error of Auth of request %d", i)
+		require.Equal(t, "refreshed", users[i], "user name of request %d", i)
+		require.Equal(t, refreshed, cookies["oidc_access"], "access cookie of request %d", i)
+		// Requests that get the result from the cache get no refresh cookie.
+		require.Subset(t, map[string]string{"oidc_access": refreshed, "oidc_refresh": "refresh-new"}, cookies, "request %d must not clear or change other cookies", i)
+	}
+
+	require.Contains(t, refreshCookies, "refresh-new", "the request that refreshed sets the new refresh cookie")
+}
+
+func TestVerifier_Auth_refreshResultReuse(t *testing.T) {
+	t.Parallel()
+
+	iss := newFakeIssuer(t)
+	expired := iss.sign(t, jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()})
+	otherExpired := iss.sign(t, jwt.MapClaims{"sub": "other", "exp": time.Now().Add(-time.Hour).Unix()})
+	refreshed := iss.sign(t, jwt.MapClaims{"sub": "refreshed"})
+	iss.tokenResponses[singleUseRefreshToken] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "refresh_token": "refresh-new", "expires_in": 3600}
+
+	tests := []struct {
+		name              string
+		elapsed           time.Duration
+		secondAccessToken string
+
+		assertErr      require.ErrorAssertionFunc
+		wantUser       string
+		wantCookies    map[string]string
+		wantTokenCalls int32
+	}{
+		{
+			name:              "success - within the TTL the access token is reused",
+			elapsed:           refreshResultTTL - time.Second,
+			secondAccessToken: expired,
+
+			assertErr:      require.NoError,
+			wantUser:       "refreshed",
+			wantCookies:    map[string]string{"oidc_access": refreshed},
+			wantTokenCalls: 1,
+		},
+		{
+			name:              "error - after the TTL the issuer rejects the used token",
+			elapsed:           refreshResultTTL + time.Second,
+			secondAccessToken: expired,
+
+			assertErr:      requireAuthError,
+			wantUser:       "",
+			wantCookies:    map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""},
+			wantTokenCalls: 2,
+		},
+		{
+			name:              "error - the refresh token with another access token does not get the result",
+			elapsed:           0,
+			secondAccessToken: otherExpired,
+
+			assertErr:      requireAuthError,
+			wantUser:       "",
+			wantCookies:    map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""},
+			wantTokenCalls: 2,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Not parallel, the cases share the single use token of the issuer.
+
+			// Setup
+			iss.tokenCalls.Store(0)
+			iss.usedTokens.Clear()
+
+			verifier, err := NewVerifier(t.Context(), iss.URL, testClientID, "", "", "")
+			require.NoError(t, err, "create verifier")
+
+			newRequest := func(accessToken string) *http.Request {
+				req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+				req.AddCookie(&http.Cookie{Name: "oidc_access", Value: accessToken})
+				req.AddCookie(&http.Cookie{Name: "oidc_refresh", Value: singleUseRefreshToken})
+
+				return req
+			}
+
+			_, err = verifier.Auth(t.Context(), httptest.NewRecorder(), newRequest(expired))
+			require.NoError(t, err, "first refresh")
+
+			// Move the expiry back instead of waiting for it.
+			for key, result := range verifier.state.refreshResults {
+				result.expires = result.expires.Add(-tc.elapsed)
+				verifier.state.refreshResults[key] = result
+			}
+
+			rec := httptest.NewRecorder()
+
+			// Run test
+			user, err := verifier.Auth(t.Context(), rec, newRequest(tc.secondAccessToken))
+
+			// Assert
+			tc.assertErr(t, err, "error of Auth")
+			require.Equal(t, tc.wantUser, user, "user name")
+			require.Equal(t, tc.wantCookies, responseCookies(rec), "cookies set on the response")
+			require.Equal(t, tc.wantTokenCalls, iss.tokenCalls.Load(), "calls of the token endpoint")
+		})
+	}
+}
+
+func TestVerifier_Auth_parallelRefreshFirstRequestCanceled(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	iss := newFakeIssuer(t)
+	expired := iss.sign(t, jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()})
+	refreshed := iss.sign(t, jwt.MapClaims{"sub": "refreshed"})
+	iss.tokenResponses[blockingRefreshToken] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "refresh_token": "refresh-new", "expires_in": 3600}
+
+	verifier, err := NewVerifier(t.Context(), iss.URL, testClientID, "", "", "")
+	require.NoError(t, err, "create verifier")
+
+	newRequest := func() *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+		req.AddCookie(&http.Cookie{Name: "oidc_access", Value: expired})
+		req.AddCookie(&http.Cookie{Name: "oidc_refresh", Value: blockingRefreshToken})
+
+		return req
+	}
+
+	firstCtx, cancelFirst := context.WithCancel(t.Context())
+	firstRec := httptest.NewRecorder()
+	waitingRec := httptest.NewRecorder()
+	var firstUser, waitingUser string
+	var firstErr, waitingErr error
+
+	// Run test
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		firstUser, firstErr = verifier.Auth(firstCtx, firstRec, newRequest())
+	})
+
+	<-iss.tokenStarted
+	wg.Go(func() {
+		waitingUser, waitingErr = verifier.Auth(t.Context(), waitingRec, newRequest())
+	})
+
+	// Give the waiting request time to join the refresh. If it is late, it
+	// starts its own refresh, unless the first refresh ended and its result is
+	// in the cache. The assertions catch both.
+	time.Sleep(100 * time.Millisecond)
+	cancelFirst()
+	close(iss.tokenRelease)
+	wg.Wait()
+
+	// Assert
+	require.NoError(t, waitingErr, "error of Auth of the waiting request")
+	require.Equal(t, "refreshed", waitingUser, "user name of the waiting request")
+	require.Equal(t, refreshed, responseCookies(waitingRec)["oidc_access"], "access cookie of the waiting request")
+	require.NoError(t, firstErr, "error of Auth of the canceled request")
+	require.Equal(t, "refreshed", firstUser, "user name of the canceled request")
+	require.Equal(t, int32(1), iss.tokenCalls.Load(), "the canceled request does not end the shared refresh")
+}
+
+func TestVerifierState_storeRefresh(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		oldExpiresIn time.Duration
+
+		wantKeys []string
+	}{
+		{
+			name:         "expired result is deleted",
+			oldExpiresIn: -time.Second,
+
+			wantKeys: []string{"new"},
+		},
+		{
+			name:         "result within the TTL is kept",
+			oldExpiresIn: time.Second,
+
+			wantKeys: []string{"new", "old"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			state := &verifierState{
+				refreshResults: map[string]refreshResult{
+					"old": {accessToken: "access-old", expires: time.Now().Add(tc.oldExpiresIn)},
+				},
+			}
+
+			// Run test
+			state.storeRefresh("new", "access-new")
+
+			// Assert
+			require.Equal(t, tc.wantKeys, slices.Sorted(maps.Keys(state.refreshResults)), "keys of the stored results")
+		})
+	}
 }
 
 func TestVerifier_Auth_configuredAudience(t *testing.T) {

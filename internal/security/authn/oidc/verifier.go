@@ -2,8 +2,11 @@ package oidc
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,6 +20,8 @@ import (
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
+	"golang.org/x/oauth2"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
@@ -24,7 +29,15 @@ import (
 
 var Component = logger.RegisterComponent("security.authn.oidc")
 
-const defaultRetryInterval = 10 * time.Second
+const (
+	defaultRetryInterval = 10 * time.Second
+
+	// refreshResultTTL is how long the access token of a refresh is reused.
+	// Requests that started with the old tokens get the same new access token.
+	// Keep it short, because a reused result bypasses the refresh token
+	// rotation of the issuer.
+	refreshResultTTL = 10 * time.Second
+)
 
 // Verifier holds all information needed to verify an access token offline.
 type Verifier struct {
@@ -44,6 +57,19 @@ type Verifier struct {
 type verifierState struct {
 	mu                  sync.Mutex
 	accessTokenVerifier *op.AccessTokenVerifier
+
+	// Parallel requests carry the same refresh token. Many issuers accept a
+	// refresh token only once, so refresh it only once and share the result.
+	// Reuse the result for a short time, for requests that started with the
+	// old tokens.
+	refreshGroup   singleflight.Group
+	refreshMu      sync.Mutex
+	refreshResults map[string]refreshResult
+}
+
+type refreshResult struct {
+	accessToken string
+	expires     time.Time
 }
 
 // AuthError represents an authentication error.
@@ -101,8 +127,18 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		}
 
 		// Attempt the refresh.
-		tokens, err := rp.RefreshTokens[*oidc.IDTokenClaims](ctx, provider, cookie.Value, "", "")
+		tokens, err := o.refreshTokens(ctx, provider, token, cookie.Value)
 		if err != nil {
+			// The issuer rejected the refresh token. Clear the OIDC cookies.
+			// The next request is then anonymous and the UI offers the login.
+			// Keep the cookies on other errors. The issuer might only be unreachable for a short time.
+			var oidcErr *oidc.Error
+			if w != nil && errors.As(err, &oidcErr) && oidcErr.ErrorType == oidc.InvalidGrant {
+				expireCookie(w, authn.OIDCAccessCookieName)
+				expireCookie(w, "oidc_id")
+				expireCookie(w, "oidc_refresh")
+			}
+
 			return "", &AuthError{err}
 		}
 
@@ -167,6 +203,79 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return claims.Subject, nil
 }
 
+// refreshTokens shares one refresh between requests with the same tokens for
+// refreshResultTTL. Otherwise the issuer rejects the parallel refreshes and
+// their responses clear the new cookies.
+// The access token is part of the key. A stolen refresh token alone does not
+// get the result of the refresh.
+func (o *Verifier) refreshTokens(ctx context.Context, provider rp.RelyingParty, accessToken string, refreshToken string) (*oidc.Tokens[*oidc.IDTokenClaims], error) {
+	if o.state == nil {
+		return rp.RefreshTokens[*oidc.IDTokenClaims](ctx, provider, refreshToken, "", "")
+	}
+
+	hash := sha256.Sum256([]byte(accessToken + "\x00" + refreshToken))
+	key := string(hash[:])
+
+	result, err, _ := o.state.refreshGroup.Do(key, func() (any, error) {
+		// Check the cache inside Do. A request that checks it before Do can
+		// miss a refresh that ends just before its own Do starts.
+		accessToken, ok := o.state.cachedRefresh(key)
+		if ok {
+			// Without the new refresh token, a replay cannot extend the session.
+			return &oidc.Tokens[*oidc.IDTokenClaims]{Token: &oauth2.Token{AccessToken: accessToken}}, nil
+		}
+
+		// The waiting requests share the result. Do not let the cancellation
+		// of the first request fail them all.
+		tokens, err := rp.RefreshTokens[*oidc.IDTokenClaims](context.WithoutCancel(ctx), provider, refreshToken, "", "")
+		if err != nil {
+			return nil, err
+		}
+
+		o.state.storeRefresh(key, tokens.AccessToken)
+
+		return tokens, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	tokens, ok := result.(*oidc.Tokens[*oidc.IDTokenClaims])
+	if !ok {
+		return nil, fmt.Errorf("Unexpected type %T of the refreshed tokens", result)
+	}
+
+	return tokens, nil
+}
+
+func (s *verifierState) cachedRefresh(key string) (string, bool) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	result, ok := s.refreshResults[key]
+	if !ok || time.Now().After(result.expires) {
+		return "", false
+	}
+
+	return result.accessToken, true
+}
+
+func (s *verifierState) storeRefresh(key string, accessToken string) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	now := time.Now()
+	maps.DeleteFunc(s.refreshResults, func(_ string, result refreshResult) bool {
+		return now.After(result.expires)
+	})
+
+	if s.refreshResults == nil {
+		s.refreshResults = map[string]refreshResult{}
+	}
+
+	s.refreshResults[key] = refreshResult{accessToken: accessToken, expires: now.Add(refreshResultTTL)}
+}
+
 func (o *Verifier) Login(w http.ResponseWriter, r *http.Request) {
 	// Get the provider.
 	provider, err := o.getProvider(r)
@@ -195,41 +304,20 @@ func (o *Verifier) Logout(w http.ResponseWriter, r *http.Request) {
 		_, _ = rp.EndSession(r.Context(), provider, token, fmt.Sprintf("https://%s", r.Host), "", "", nil)
 	}
 
-	// Access token.
-	accessCookie := http.Cookie{
-		Name:     authn.OIDCAccessCookieName,
+	expireCookie(w, authn.OIDCAccessCookieName)
+	expireCookie(w, "oidc_id")
+	expireCookie(w, "oidc_refresh")
+}
+
+func expireCookie(w http.ResponseWriter, name string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     name,
 		Path:     "/",
 		Secure:   true,
 		HttpOnly: false,
 		SameSite: http.SameSiteStrictMode,
 		Expires:  time.Unix(0, 0),
-	}
-
-	http.SetCookie(w, &accessCookie)
-
-	// ID token.
-	idCookie := http.Cookie{
-		Name:     "oidc_id",
-		Path:     "/",
-		Secure:   true,
-		HttpOnly: false,
-		SameSite: http.SameSiteStrictMode,
-		Expires:  time.Unix(0, 0),
-	}
-
-	http.SetCookie(w, &idCookie)
-
-	// Refresh token.
-	refreshCookie := http.Cookie{
-		Name:     "oidc_refresh",
-		Path:     "/",
-		Secure:   true,
-		HttpOnly: false,
-		SameSite: http.SameSiteStrictMode,
-		Expires:  time.Unix(0, 0),
-	}
-
-	http.SetCookie(w, &refreshCookie)
+	})
 }
 
 func (o *Verifier) Callback(w http.ResponseWriter, r *http.Request) {
