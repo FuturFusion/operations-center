@@ -13,6 +13,7 @@ test("enables clustering and waits until the server answers clustered", async ()
         server_clustered: true,
         server_name: "oc01",
         server_address: "192.0.2.11:8443",
+        deployable_applications: [],
       },
     }),
   });
@@ -24,6 +25,7 @@ test("enables clustering and waits until the server answers clustered", async ()
         server_clustered: false,
         server_name: "operations-center",
         server_address: "",
+        deployable_applications: [],
       },
     },
   });
