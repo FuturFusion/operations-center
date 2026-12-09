@@ -41,8 +41,8 @@ var _ environment.Environment = &EnvironmentMock{}
 //			GetUnixSocketFunc: func() string {
 //				panic("mock out the GetUnixSocket method")
 //			},
-//			IsIncusOSFunc: func() bool {
-//				panic("mock out the IsIncusOS method")
+//			HasIncusOSStateDirFunc: func() bool {
+//				panic("mock out the HasIncusOSStateDir method")
 //			},
 //			LogDirFunc: func() string {
 //				panic("mock out the LogDir method")
@@ -84,8 +84,8 @@ type EnvironmentMock struct {
 	// GetUnixSocketFunc mocks the GetUnixSocket method.
 	GetUnixSocketFunc func() string
 
-	// IsIncusOSFunc mocks the IsIncusOS method.
-	IsIncusOSFunc func() bool
+	// HasIncusOSStateDirFunc mocks the HasIncusOSStateDir method.
+	HasIncusOSStateDirFunc func() bool
 
 	// LogDirFunc mocks the LogDir method.
 	LogDirFunc func() string
@@ -128,8 +128,8 @@ type EnvironmentMock struct {
 		// GetUnixSocket holds details about calls to the GetUnixSocket method.
 		GetUnixSocket []struct {
 		}
-		// IsIncusOS holds details about calls to the IsIncusOS method.
-		IsIncusOS []struct {
+		// HasIncusOSStateDir holds details about calls to the HasIncusOSStateDir method.
+		HasIncusOSStateDir []struct {
 		}
 		// LogDir holds details about calls to the LogDir method.
 		LogDir []struct {
@@ -153,7 +153,7 @@ type EnvironmentMock struct {
 	lockGetSecureBootPlatformKeyUpdate sync.RWMutex
 	lockGetToken                       sync.RWMutex
 	lockGetUnixSocket                  sync.RWMutex
-	lockIsIncusOS                      sync.RWMutex
+	lockHasIncusOSStateDir             sync.RWMutex
 	lockLogDir                         sync.RWMutex
 	lockRunDir                         sync.RWMutex
 	lockUserConfigDir                  sync.RWMutex
@@ -338,30 +338,30 @@ func (mock *EnvironmentMock) GetUnixSocketCalls() []struct {
 	return calls
 }
 
-// IsIncusOS calls IsIncusOSFunc.
-func (mock *EnvironmentMock) IsIncusOS() bool {
-	if mock.IsIncusOSFunc == nil {
-		panic("EnvironmentMock.IsIncusOSFunc: method is nil but Environment.IsIncusOS was just called")
+// HasIncusOSStateDir calls HasIncusOSStateDirFunc.
+func (mock *EnvironmentMock) HasIncusOSStateDir() bool {
+	if mock.HasIncusOSStateDirFunc == nil {
+		panic("EnvironmentMock.HasIncusOSStateDirFunc: method is nil but Environment.HasIncusOSStateDir was just called")
 	}
 	callInfo := struct {
 	}{}
-	mock.lockIsIncusOS.Lock()
-	mock.calls.IsIncusOS = append(mock.calls.IsIncusOS, callInfo)
-	mock.lockIsIncusOS.Unlock()
-	return mock.IsIncusOSFunc()
+	mock.lockHasIncusOSStateDir.Lock()
+	mock.calls.HasIncusOSStateDir = append(mock.calls.HasIncusOSStateDir, callInfo)
+	mock.lockHasIncusOSStateDir.Unlock()
+	return mock.HasIncusOSStateDirFunc()
 }
 
-// IsIncusOSCalls gets all the calls that were made to IsIncusOS.
+// HasIncusOSStateDirCalls gets all the calls that were made to HasIncusOSStateDir.
 // Check the length with:
 //
-//	len(mockedEnvironment.IsIncusOSCalls())
-func (mock *EnvironmentMock) IsIncusOSCalls() []struct {
+//	len(mockedEnvironment.HasIncusOSStateDirCalls())
+func (mock *EnvironmentMock) HasIncusOSStateDirCalls() []struct {
 } {
 	var calls []struct {
 	}
-	mock.lockIsIncusOS.RLock()
-	calls = mock.calls.IsIncusOS
-	mock.lockIsIncusOS.RUnlock()
+	mock.lockHasIncusOSStateDir.RLock()
+	calls = mock.calls.HasIncusOSStateDir
+	mock.lockHasIncusOSStateDir.RUnlock()
 	return calls
 }
 

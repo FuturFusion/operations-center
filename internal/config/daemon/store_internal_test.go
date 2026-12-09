@@ -19,8 +19,8 @@ import (
 // because the lock was released while validation was delegated.
 func Test_store_update_concurrent(t *testing.T) {
 	InitTest(t, &mock.EnvironmentMock{
-		ClusteredFunc: func() bool { return false },
-		IsIncusOSFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	// Stand in for the real validators, which do DB queries and HTTP requests and
@@ -84,8 +84,8 @@ func Test_store_update_concurrent(t *testing.T) {
 // Test_store_reload_concurrent ensures a reload reads the stored configuration only after a change in progress is committed.
 func Test_store_reload_concurrent(t *testing.T) {
 	InitTest(t, &mock.EnvironmentMock{
-		ClusteredFunc: func() bool { return false },
-		IsIncusOSFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	var dbMu sync.Mutex
@@ -140,8 +140,8 @@ func Test_store_reload_concurrent(t *testing.T) {
 // Test_store_reload_during_publish ensures a reload, as requested by another member, doesn't wait for this member's publish.
 func Test_store_reload_during_publish(t *testing.T) {
 	InitTest(t, &mock.EnvironmentMock{
-		ClusteredFunc: func() bool { return false },
-		IsIncusOSFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	publishing := make(chan struct{})

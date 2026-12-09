@@ -790,7 +790,7 @@ func TestSystemService_UpdateCertificate(t *testing.T) {
 
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return tc.clustered },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return true
 				},
 			}
@@ -1066,7 +1066,7 @@ func TestSystemService_TriggerCertificateRenew(t *testing.T) {
 			// Setup
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return true
 				},
 			}
@@ -1133,10 +1133,10 @@ func TestSystemService_TriggerCertificateRenew_membersOffline(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	env := &envMock.EnvironmentMock{
-		ClusteredFunc: func() bool { return false },
-		VarDirFunc:    func() string { return tmpDir },
-		CacheDirFunc:  func() string { return tmpDir },
-		IsIncusOSFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
+		VarDirFunc:             func() string { return tmpDir },
+		CacheDirFunc:           func() string { return tmpDir },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}
 
 	config.InitTest(t, env, nil)
@@ -1541,7 +1541,7 @@ func TestSystemService_UpdateNetworkConfig(t *testing.T) {
 			// Setup
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 			}
@@ -1604,7 +1604,7 @@ func TestSystemService_GetNetworkConfig(t *testing.T) {
 
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 			}
@@ -1744,7 +1744,7 @@ func TestSystemService_UpdateSecurityConfig(t *testing.T) {
 			// Setup
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 			}
@@ -1814,7 +1814,7 @@ func TestSystemService_UpdateSettingsConfig(t *testing.T) {
 			// Setup
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 			}
@@ -1845,8 +1845,8 @@ func (failingSharedPersister) PublishSharedConfig(context.Context, config.Shared
 
 func TestSystemService_UpdateSettingsConfig_sharedFails(t *testing.T) {
 	env := &envMock.EnvironmentMock{
-		ClusteredFunc: func() bool { return false },
-		IsIncusOSFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}
 
 	config.InitTest(t, env, nil)
@@ -1926,7 +1926,7 @@ dzfuFuN/tMIqY355bBYk3m6/UAIK5Pum/Q==
 			// Setup
 			env := &envMock.EnvironmentMock{
 				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 			}
@@ -1973,8 +1973,8 @@ func TestSystemService_UpdateClusterConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			env := &envMock.EnvironmentMock{
-				ClusteredFunc: func() bool { return false },
-				IsIncusOSFunc: func() bool { return false },
+				ClusteredFunc:          func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool { return false },
 			}
 
 			config.InitTest(t, env, nil)

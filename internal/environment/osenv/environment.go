@@ -47,8 +47,8 @@ type osEnvironment struct {
 	// somewhere else.
 	platformKeyUpdatePath string
 
-	// isIncusOS reports whether the host runs IncusOS. Tests replace it.
-	isIncusOS func() bool
+	// hasIncusOSStateDir reports whether the host provides the IncusOS API. Tests replace it.
+	hasIncusOSStateDir func() bool
 }
 
 var _ environment.Environment = osEnvironment{}
@@ -63,7 +63,7 @@ func New(applicationName, applicationEnvPrefix string) environment.Environment {
 		applicationName:       applicationName,
 		applicationEnvPrefix:  applicationEnvPrefix,
 		platformKeyUpdatePath: PlatformKeyUpdatePath,
-		isIncusOS:             IsIncusOS,
+		hasIncusOSStateDir:    HasIncusOSStateDir,
 
 		httpClient: &http.Client{
 			Transport: &http.Transport{
@@ -168,21 +168,23 @@ func (e osEnvironment) pathWithEnvOverride(prefixDir, suffixDir string) string {
 
 const IncusOSSocket = "/run/incus-os/unix.socket"
 
-// IsIncusOS checks if the host system is running IncusOS.
-func (e osEnvironment) IsIncusOS() bool {
-	if e.isIncusOS != nil {
-		return e.isIncusOS()
+// HasIncusOSStateDir reports whether the IncusOS state directory exists.
+// This is true for IncusOS and for systems based on it, like HypervisorOS.
+func (e osEnvironment) HasIncusOSStateDir() bool {
+	if e.hasIncusOSStateDir != nil {
+		return e.hasIncusOSStateDir()
 	}
 
-	return IsIncusOS()
+	return HasIncusOSStateDir()
 }
 
-func IsIncusOS() bool {
+// HasIncusOSStateDir reports whether the IncusOS state directory exists.
+func HasIncusOSStateDir() bool {
 	return file.PathExists("/var/lib/incus-os/")
 }
 
 func (e osEnvironment) GetToken(ctx context.Context) (string, error) {
-	if !e.IsIncusOS() {
+	if !e.HasIncusOSStateDir() {
 		return "", fmt.Errorf("Not an IncusOS system")
 	}
 
@@ -231,7 +233,7 @@ func (e osEnvironment) GetToken(ctx context.Context) (string, error) {
 func (e osEnvironment) GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error) {
 	certificates := incusosapi.InternalSecureBootCertificates{}
 
-	if !e.IsIncusOS() {
+	if !e.HasIncusOSStateDir() {
 		return certificates, fmt.Errorf("Not an IncusOS system")
 	}
 
@@ -287,7 +289,7 @@ const PlatformKeyUpdatePath = "/boot/loader/keys/auto/PK.auth"
 // the one signed by the platform key of IncusOS itself, which Operations Center
 // does not hold.
 func (e osEnvironment) GetSecureBootPlatformKeyUpdate(_ context.Context) ([]byte, error) {
-	if !e.IsIncusOS() {
+	if !e.HasIncusOSStateDir() {
 		return nil, fmt.Errorf("Not an IncusOS system")
 	}
 

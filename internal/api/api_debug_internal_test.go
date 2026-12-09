@@ -97,7 +97,7 @@ func Test_debugHandler_pprof(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &mock.EnvironmentMock{
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 				ClusteredFunc: func() bool { return false },

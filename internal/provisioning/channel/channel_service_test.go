@@ -322,7 +322,7 @@ func TestChannelService_Update(t *testing.T) {
 func TestChannelService_DeleteByName(t *testing.T) {
 	// Not parallel, the test modifies the global daemon config.
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 	t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
 

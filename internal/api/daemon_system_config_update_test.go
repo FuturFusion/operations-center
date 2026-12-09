@@ -56,7 +56,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 	openFGAEndpoint, openFGAStoreID := setupOpenFGA(t)
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {

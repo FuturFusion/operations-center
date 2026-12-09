@@ -110,10 +110,10 @@ func TestMembership_prepareServerCertificate_acme(t *testing.T) {
 			// Setup
 			dir := t.TempDir()
 			env := &envMock.EnvironmentMock{
-				VarDirFunc:    func() string { return dir },
-				CacheDirFunc:  func() string { return dir },
-				IsIncusOSFunc: func() bool { return false },
-				ClusteredFunc: func() bool { return false },
+				VarDirFunc:             func() string { return dir },
+				CacheDirFunc:           func() string { return dir },
+				HasIncusOSStateDirFunc: func() bool { return false },
+				ClusteredFunc:          func() bool { return false },
 			}
 
 			config.InitTest(t, env, nil)

@@ -30,7 +30,7 @@ type env interface {
 	CacheDir() string
 	UsrShareDir() string
 	GetUnixSocket() string
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)
