@@ -26,15 +26,18 @@ import {
 } from "react-icons/ri";
 import { useQuery } from "@tanstack/react-query";
 import logo from "../assets/logo.png";
+import { logout } from "api/oidc";
 import { isIncusOS } from "api/os";
 import { fetchSettings } from "api/server";
 import { MenuItem, NavItemLink } from "components/NavItemLink";
 import NotificationHistory from "components/NotificationHistory";
 import { useAuth } from "context/authContext";
+import { useNotification } from "context/notificationContext";
 
 const Sidebar = () => {
   const { isAuthenticated } = useAuth();
   const { pathname } = useLocation();
+  const { notify } = useNotification();
   const { data: settings = null } = useQuery({
     queryKey: ["settings"],
     queryFn: fetchSettings,
@@ -52,12 +55,6 @@ const Sidebar = () => {
       ? `${memberName} · Operations Center`
       : "Operations Center";
   }, [memberName]);
-
-  const logout = () => {
-    fetch("/oidc/logout").then(() => {
-      window.location.href = "/ui/";
-    });
-  };
 
   const { data: isRunningIncusOS = false } = useQuery({
     queryKey: ["os-check"],
@@ -453,7 +450,11 @@ const Sidebar = () => {
               </NavItemLink>
               <NavItemLink
                 onClick={() => {
-                  logout();
+                  logout().catch((error: Error) => {
+                    notify.error(
+                      `${error.message}. The session cookies were not cleared.`,
+                    );
+                  });
                 }}
               >
                 <MdLogout /> Logout

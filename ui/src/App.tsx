@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Routes, Route, useLocation } from "react-router";
-import { Container } from "react-bootstrap";
+import { Button, Container } from "react-bootstrap";
+import { logout } from "api/oidc";
 import ErrorBoundary from "components/ErrorBoundary";
 import Sidebar from "components/Sidebar";
 import Notification from "components/Notification";
@@ -10,6 +11,17 @@ import { routes } from "util/routes";
 function App() {
   const { isAuthenticated, isAuthLoading, authError } = useAuth();
   const { pathname } = useLocation();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<Error | null>(null);
+
+  const onLogout = () => {
+    setIsLoggingOut(true);
+    setLogoutError(null);
+    logout().catch((error: Error) => {
+      setLogoutError(error);
+      setIsLoggingOut(false);
+    });
+  };
 
   useEffect(() => {
     if (
@@ -30,7 +42,21 @@ function App() {
   if (authError) {
     return (
       <div className="p-3">
-        Error while connecting to Operations Center: {authError.message}
+        <p>Error while connecting to Operations Center: {authError.message}</p>
+        {/* A broken OIDC session can cause a 503. Only the server can clear
+            the HttpOnly session cookies. */}
+        <p>
+          If the error persists, log out to end the OIDC session. While the OIDC
+          issuer is unavailable, the login fails too.
+        </p>
+        <Button variant="secondary" onClick={onLogout} disabled={isLoggingOut}>
+          {isLoggingOut ? "Logging out..." : "Log out"}
+        </Button>
+        {logoutError && (
+          <p className="text-danger mt-2">
+            {logoutError.message}. The session cookies were not cleared.
+          </p>
+        )}
       </div>
     );
   }

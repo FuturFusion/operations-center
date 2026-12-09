@@ -1,6 +1,7 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import Sidebar from "components/Sidebar";
+import { mockFetch, raw } from "test/fetch";
 import { renderWithProviders } from "test/render";
 
 test.each(["oidc", "tls", "untrusted"])(
@@ -47,3 +48,16 @@ test.each([
     expect(document.title).toBe(wantTitle);
   },
 );
+
+test("reports a failed logout", async () => {
+  mockFetch({ "GET /oidc/logout": raw(502, "Bad Gateway") });
+  renderWithProviders(<Sidebar />, { queryData: [[["os-check"], false]] });
+
+  fireEvent.click(screen.getByText("Logout"));
+
+  expect(
+    await screen.findByText(
+      "Logout failed with status 502. The session cookies were not cleared.",
+    ),
+  ).toBeInTheDocument();
+});
