@@ -316,7 +316,10 @@ func (u *updateHandler) updatesRefreshPost(r *http.Request) response.Response {
 		defer stop()
 
 		err := u.service.Refresh(ctx)
-		if err != nil && ctx.Err() != nil && r.Context().Err() == nil {
+
+		// Refresh skips unreachable members. So it can return without error after the term ended.
+		// The leadership change did not cause other errors. Report them as they are.
+		if ctx.Err() != nil && r.Context().Err() == nil && (err == nil || errors.Is(err, context.Canceled)) {
 			return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "The refresh was interrupted by a leadership change").
 				WithHintf("Retry the request.").
 				WithCause(err))
