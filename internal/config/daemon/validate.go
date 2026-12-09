@@ -18,9 +18,9 @@ import (
 
 // validate performs the validation the config package owns itself. It is a pure
 // function: it reads no global state, takes no lock and performs no I/O.
-func validate(oldLocalCfg, newLocalCfg localConfig, isIncusOS bool, clustered bool) error {
+func validate(oldLocalCfg, newLocalCfg localConfig, hasIncusOSStateDir bool, clustered bool) error {
 	// Network configuration
-	err := validateNetworkConfig(oldLocalCfg.Network, newLocalCfg.Network, isIncusOS, clustered)
+	err := validateNetworkConfig(oldLocalCfg.Network, newLocalCfg.Network, hasIncusOSStateDir, clustered)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func validate(oldLocalCfg, newLocalCfg localConfig, isIncusOS bool, clustered bo
 	return nil
 }
 
-func validateShared(oldGlobalCfg, newGlobalCfg SharedConfig, isIncusOS bool) error {
+func validateShared(oldGlobalCfg, newGlobalCfg SharedConfig, hasIncusOSStateDir bool) error {
 	// Updates configuration
 	err := validateURI(newGlobalCfg.Updates.Source, false, false, true)
 	if err != nil {
@@ -118,7 +118,7 @@ func validateShared(oldGlobalCfg, newGlobalCfg SharedConfig, isIncusOS bool) err
 	// trusted client certificate to be present in order to have a fallback
 	// authentication method.
 	hasNoTrustedTLSClients := len(newGlobalCfg.Security.TrustedTLSClientCertFingerprints) == 0 && len(newGlobalCfg.Security.TrustedTLSClientCertificates) == 0
-	if isIncusOS && isTrustedTLSClientsChanged(oldGlobalCfg, newGlobalCfg) && hasNoTrustedTLSClients {
+	if hasIncusOSStateDir && isTrustedTLSClientsChanged(oldGlobalCfg, newGlobalCfg) && hasNoTrustedTLSClients {
 		return domain.NewValidationErrf(`Invalid config, "security.trusted_tls_client_cert_fingerprints" and "security.trusted_tls_client_certificates" properties can not both be empty when running on IncusOS`)
 	}
 
@@ -136,7 +136,7 @@ func validateShared(oldGlobalCfg, newGlobalCfg SharedConfig, isIncusOS bool) err
 func ValidateNetworkConfig(cfg system.NetworkLocal) error {
 	local := defaultStore.Load()
 
-	return validateNetworkConfig(local.Get().Network, cfg, local.env.IsIncusOS(), local.env.Clustered())
+	return validateNetworkConfig(local.Get().Network, cfg, local.env.HasIncusOSStateDir(), local.env.Clustered())
 }
 
 func ValidateSharedNetworkConfig(localCfg system.NetworkLocal, sharedCfg system.NetworkGlobal) error {
@@ -192,9 +192,9 @@ func validateNetworkConfigClusterAddress(oldCfg, newCfg system.NetworkLocal, clu
 	return nil
 }
 
-func validateNetworkConfig(oldLocalCfg, newLocalCfg system.NetworkLocal, isIncusOS bool, clustered bool) error {
+func validateNetworkConfig(oldLocalCfg, newLocalCfg system.NetworkLocal, hasIncusOSStateDir bool, clustered bool) error {
 	isRestServerAddressChanged := oldLocalCfg.RestServerAddress != newLocalCfg.RestServerAddress
-	if isIncusOS && isRestServerAddressChanged && newLocalCfg.RestServerAddress == "" {
+	if hasIncusOSStateDir && isRestServerAddressChanged && newLocalCfg.RestServerAddress == "" {
 		return domain.NewValidationErrf(`Invalid config, "network.rest_server_address" can not be empty when running on IncusOS`)
 	}
 

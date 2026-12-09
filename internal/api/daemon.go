@@ -137,7 +137,7 @@ type environment interface {
 	VarDir() string
 	CacheDir() string
 	UsrShareDir() string
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)
@@ -2235,7 +2235,7 @@ func (d *Daemon) backgroundTasks(
 	// Give IncusOS some time to apply seed data before actually starting to
 	// perform the refresh of the updates.
 	delayFirstUpdates := firstRunDelay(nil, 0)
-	if d.env.IsIncusOS() {
+	if d.env.HasIncusOSStateDir() {
 		delayFirstUpdates = firstRunDelay(func(ctx context.Context) {
 			slog.InfoContext(ctx, "Refresh updates delayed for 30s on IncusOS")
 		}, 30*time.Second)
@@ -2288,7 +2288,7 @@ func (d *Daemon) backgroundTasks(
 	// Give IncusOS some time to download update before starting to refresh
 	// image sources.
 	delayFirstImageSourcesRefresh := firstRunDelay(nil, 0)
-	if d.env.IsIncusOS() {
+	if d.env.HasIncusOSStateDir() {
 		delayFirstImageSourcesRefresh = firstRunDelay(func(ctx context.Context) {
 			slog.InfoContext(ctx, "Refresh image sources delayed for 10m on IncusOS")
 		}, 10*time.Minute)
@@ -2945,7 +2945,7 @@ func (d *Daemon) setupTCPListener(ctx context.Context, cfg apisystem.NetworkLoca
 // instance of Operations Center.
 // For this, the communication goes through the unix socket.
 func (d *Daemon) incusOSSelfRegister(ctx context.Context) error {
-	if !d.env.IsIncusOS() {
+	if !d.env.HasIncusOSStateDir() {
 		return nil
 	}
 
@@ -3021,7 +3021,7 @@ func incusOSClient() *http.Client {
 
 // incusOSDisableAutoReboot disables the auto-reboot after IncusOS updates, so cluster members reboot one at a time.
 func (d *Daemon) incusOSDisableAutoReboot(ctx context.Context) error {
-	if !d.env.IsIncusOS() || !d.env.Clustered() {
+	if !d.env.HasIncusOSStateDir() || !d.env.Clustered() {
 		return nil
 	}
 
@@ -3130,7 +3130,7 @@ func (d *Daemon) getLocalServer(ctx context.Context, serverSvc provisioning.Serv
 }
 
 func (d *Daemon) incusOSSelfPoll(ctx context.Context, serverSvc provisioning.ServerService) error {
-	if !d.env.IsIncusOS() {
+	if !d.env.HasIncusOSStateDir() {
 		return nil
 	}
 

@@ -13,9 +13,9 @@ import (
 func Test_Init_persistsOnlyOnChange(t *testing.T) {
 	dir := t.TempDir()
 	env := &mock.EnvironmentMock{
-		VarDirFunc:    func() string { return dir },
-		IsIncusOSFunc: func() bool { return false },
-		ClusteredFunc: func() bool { return false },
+		VarDirFunc:             func() string { return dir },
+		HasIncusOSStateDirFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
 	}
 
 	previousStore := defaultStore.Load()
@@ -159,9 +159,9 @@ func Test_saveToDisk_replacesSymlinkOutsideOfVarDir(t *testing.T) {
 func Test_Init_acmeEmailWithDisplayName(t *testing.T) {
 	dir := t.TempDir()
 	env := &mock.EnvironmentMock{
-		VarDirFunc:    func() string { return dir },
-		IsIncusOSFunc: func() bool { return false },
-		ClusteredFunc: func() bool { return false },
+		VarDirFunc:             func() string { return dir },
+		HasIncusOSStateDirFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
 	}
 
 	previousStore := defaultStore.Load()

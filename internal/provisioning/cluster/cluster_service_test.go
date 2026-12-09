@@ -4985,7 +4985,7 @@ func TestClusterService_Create(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool { return false },
 			}, nil)
 
 			requestCtx, cancelRequest := context.WithCancel(t.Context())
@@ -5175,7 +5175,7 @@ func TestClusterService_Create(t *testing.T) {
 func TestClusterService_Create_retry(t *testing.T) {
 	// Setup
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	retrytx.Register(t)
@@ -18668,7 +18668,7 @@ func TestDeleteAndFactoryResetByName(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool { return false },
 			}, nil)
 
 			err := config.UpdateSecurity(t.Context(), system.SecurityPut{
@@ -25631,7 +25631,7 @@ func requireCallSignalHandler(t *testing.T, called *bool) func(ctx context.Conte
 func TestClusterService_Create_CancelWhileWaitingForCertificate(t *testing.T) {
 	// Setup
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	err := config.UpdateSecurity(t.Context(), system.SecurityPut{})

@@ -32,9 +32,9 @@ func TestEnvironment_GetSecureBootPlatformKeyUpdate(t *testing.T) {
 	tests := []struct {
 		name string
 
-		isIncusOS bool
-		content   []byte
-		absent    bool
+		hasIncusOSStateDir bool
+		content            []byte
+		absent             bool
 
 		want      []byte
 		assertErr require.ErrorAssertionFunc
@@ -42,8 +42,8 @@ func TestEnvironment_GetSecureBootPlatformKeyUpdate(t *testing.T) {
 		{
 			name: "success",
 
-			isIncusOS: true,
-			content:   update,
+			hasIncusOSStateDir: true,
+			content:            update,
 
 			want:      update,
 			assertErr: require.NoError,
@@ -51,16 +51,16 @@ func TestEnvironment_GetSecureBootPlatformKeyUpdate(t *testing.T) {
 		{
 			name: "error - not an IncusOS system",
 
-			isIncusOS: false,
-			content:   update,
+			hasIncusOSStateDir: false,
+			content:            update,
 
 			assertErr: errassert.Contains("Not an IncusOS system"),
 		},
 		{
 			name: "error - the update is not on the EFI system partition",
 
-			isIncusOS: true,
-			absent:    true,
+			hasIncusOSStateDir: true,
+			absent:             true,
 
 			assertErr: errassert.Contains("Failed to read the IncusOS secure boot platform key update"),
 		},
@@ -69,8 +69,8 @@ func TestEnvironment_GetSecureBootPlatformKeyUpdate(t *testing.T) {
 			// built into a media, that leaves the server in setup mode.
 			name: "error - the update is empty",
 
-			isIncusOS: true,
-			content:   []byte{},
+			hasIncusOSStateDir: true,
+			content:            []byte{},
 
 			assertErr: errassert.Contains("is empty"),
 		},
@@ -88,7 +88,7 @@ func TestEnvironment_GetSecureBootPlatformKeyUpdate(t *testing.T) {
 
 			env := osEnvironment{
 				platformKeyUpdatePath: path,
-				isIncusOS:             func() bool { return tc.isIncusOS },
+				hasIncusOSStateDir:    func() bool { return tc.hasIncusOSStateDir },
 			}
 
 			got, err := env.GetSecureBootPlatformKeyUpdate(t.Context())
@@ -103,99 +103,99 @@ func TestEnvironment_GetToken(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		isIncusOS bool
-		status    int
-		body      io.Reader
-		doErr     error
+		name               string
+		hasIncusOSStateDir bool
+		status             int
+		body               io.Reader
+		doErr              error
 
 		wantRequest string
 		want        string
 		assertErr   require.ErrorAssertionFunc
 	}{
 		{
-			name:      "success",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader(`{"type": "sync", "metadata": "token"}`),
-			doErr:     nil,
+			name:               "success",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader(`{"type": "sync", "metadata": "token"}`),
+			doErr:              nil,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "token",
 			assertErr:   require.NoError,
 		},
 		{
-			name:      "error - not an IncusOS system",
-			isIncusOS: false,
-			status:    http.StatusOK,
-			body:      strings.NewReader(""),
-			doErr:     nil,
+			name:               "error - not an IncusOS system",
+			hasIncusOSStateDir: false,
+			status:             http.StatusOK,
+			body:               strings.NewReader(""),
+			doErr:              nil,
 
 			wantRequest: "",
 			want:        "",
 			assertErr:   errassert.Contains("Not an IncusOS system"),
 		},
 		{
-			name:      "error - request fails",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader(""),
-			doErr:     boom.Error,
+			name:               "error - request fails",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader(""),
+			doErr:              boom.Error,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "",
 			assertErr:   boom.ErrorIs,
 		},
 		{
-			name:      "error - body read fails",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      iotest.ErrReader(boom.Error),
-			doErr:     nil,
+			name:               "error - body read fails",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               iotest.ErrReader(boom.Error),
+			doErr:              nil,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "",
 			assertErr:   boom.ErrorIs,
 		},
 		{
-			name:      "error - status not OK and body not JSON",
-			isIncusOS: true,
-			status:    http.StatusInternalServerError,
-			body:      strings.NewReader("internal error"),
-			doErr:     nil,
+			name:               "error - status not OK and body not JSON",
+			hasIncusOSStateDir: true,
+			status:             http.StatusInternalServerError,
+			body:               strings.NewReader("internal error"),
+			doErr:              nil,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "",
 			assertErr:   errassert.Contains("Failed to fetch IncusOS token: 500 Internal Server Error: internal error"),
 		},
 		{
-			name:      "error - status OK and body not JSON",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader("not JSON"),
-			doErr:     nil,
+			name:               "error - status OK and body not JSON",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader("not JSON"),
+			doErr:              nil,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "",
 			assertErr:   errassert.Contains("Invalid response for IncusOS token"),
 		},
 		{
-			name:      "error - error response",
-			isIncusOS: true,
-			status:    http.StatusForbidden,
-			body:      strings.NewReader(`{"type": "error", "error": "not allowed"}`),
-			doErr:     nil,
+			name:               "error - error response",
+			hasIncusOSStateDir: true,
+			status:             http.StatusForbidden,
+			body:               strings.NewReader(`{"type": "error", "error": "not allowed"}`),
+			doErr:              nil,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "",
 			assertErr:   errassert.StatusErrorContains(http.StatusForbidden, "not allowed"),
 		},
 		{
-			name:      "error - metadata not a string",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader(`{"type": "sync", "metadata": 42}`),
-			doErr:     nil,
+			name:               "error - metadata not a string",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader(`{"type": "sync", "metadata": 42}`),
+			doErr:              nil,
 
 			wantRequest: "POST http://unix/internal/auth/:generate-token",
 			want:        "",
@@ -210,7 +210,7 @@ func TestEnvironment_GetToken(t *testing.T) {
 			// Setup
 			gotRequest := ""
 			env := osEnvironment{
-				isIncusOS: func() bool { return tc.isIncusOS },
+				hasIncusOSStateDir: func() bool { return tc.hasIncusOSStateDir },
 				httpClient: httpClientFunc(func(r *http.Request) (*http.Response, error) {
 					gotRequest = r.Method + " " + r.URL.String()
 					return &http.Response{StatusCode: tc.status, Status: fmt.Sprintf("%d %s", tc.status, http.StatusText(tc.status)), Body: io.NopCloser(tc.body)}, tc.doErr
@@ -232,99 +232,99 @@ func TestEnvironment_GetSecureBootCertificates(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		isIncusOS bool
-		status    int
-		body      io.Reader
-		doErr     error
+		name               string
+		hasIncusOSStateDir bool
+		status             int
+		body               io.Reader
+		doErr              error
 
 		wantRequest string
 		want        incusosapi.InternalSecureBootCertificates
 		assertErr   require.ErrorAssertionFunc
 	}{
 		{
-			name:      "success",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader(`{"type": "sync", "metadata": {"pk": "pk", "kek": ["kek"], "db": ["db"], "dbx": ["dbx"]}}`),
-			doErr:     nil,
+			name:               "success",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader(`{"type": "sync", "metadata": {"pk": "pk", "kek": ["kek"], "db": ["db"], "dbx": ["dbx"]}}`),
+			doErr:              nil,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{PK: "pk", KEK: []string{"kek"}, DB: []string{"db"}, DBX: []string{"dbx"}},
 			assertErr:   require.NoError,
 		},
 		{
-			name:      "error - not an IncusOS system",
-			isIncusOS: false,
-			status:    http.StatusOK,
-			body:      strings.NewReader(""),
-			doErr:     nil,
+			name:               "error - not an IncusOS system",
+			hasIncusOSStateDir: false,
+			status:             http.StatusOK,
+			body:               strings.NewReader(""),
+			doErr:              nil,
 
 			wantRequest: "",
 			want:        incusosapi.InternalSecureBootCertificates{},
 			assertErr:   errassert.Contains("Not an IncusOS system"),
 		},
 		{
-			name:      "error - request fails",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader(""),
-			doErr:     boom.Error,
+			name:               "error - request fails",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader(""),
+			doErr:              boom.Error,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{},
 			assertErr:   boom.ErrorIs,
 		},
 		{
-			name:      "error - body read fails",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      iotest.ErrReader(boom.Error),
-			doErr:     nil,
+			name:               "error - body read fails",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               iotest.ErrReader(boom.Error),
+			doErr:              nil,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{},
 			assertErr:   boom.ErrorIs,
 		},
 		{
-			name:      "error - status not OK and body not JSON",
-			isIncusOS: true,
-			status:    http.StatusInternalServerError,
-			body:      strings.NewReader("internal error"),
-			doErr:     nil,
+			name:               "error - status not OK and body not JSON",
+			hasIncusOSStateDir: true,
+			status:             http.StatusInternalServerError,
+			body:               strings.NewReader("internal error"),
+			doErr:              nil,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{},
 			assertErr:   errassert.Contains("Failed to fetch IncusOS secure boot certificates: 500 Internal Server Error: internal error"),
 		},
 		{
-			name:      "error - status OK and body not JSON",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader("not JSON"),
-			doErr:     nil,
+			name:               "error - status OK and body not JSON",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader("not JSON"),
+			doErr:              nil,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{},
 			assertErr:   errassert.Contains("Invalid response for IncusOS secure boot certificates"),
 		},
 		{
-			name:      "error - error response",
-			isIncusOS: true,
-			status:    http.StatusForbidden,
-			body:      strings.NewReader(`{"type": "error", "error": "not allowed"}`),
-			doErr:     nil,
+			name:               "error - error response",
+			hasIncusOSStateDir: true,
+			status:             http.StatusForbidden,
+			body:               strings.NewReader(`{"type": "error", "error": "not allowed"}`),
+			doErr:              nil,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{},
 			assertErr:   errassert.StatusErrorContains(http.StatusForbidden, "not allowed"),
 		},
 		{
-			name:      "error - metadata not an object",
-			isIncusOS: true,
-			status:    http.StatusOK,
-			body:      strings.NewReader(`{"type": "sync", "metadata": 42}`),
-			doErr:     nil,
+			name:               "error - metadata not an object",
+			hasIncusOSStateDir: true,
+			status:             http.StatusOK,
+			body:               strings.NewReader(`{"type": "sync", "metadata": 42}`),
+			doErr:              nil,
 
 			wantRequest: "GET http://unix/internal/secureboot",
 			want:        incusosapi.InternalSecureBootCertificates{},
@@ -339,7 +339,7 @@ func TestEnvironment_GetSecureBootCertificates(t *testing.T) {
 			// Setup
 			gotRequest := ""
 			env := osEnvironment{
-				isIncusOS: func() bool { return tc.isIncusOS },
+				hasIncusOSStateDir: func() bool { return tc.hasIncusOSStateDir },
 				httpClient: httpClientFunc(func(r *http.Request) (*http.Response, error) {
 					gotRequest = r.Method + " " + r.URL.String()
 					return &http.Response{StatusCode: tc.status, Status: fmt.Sprintf("%d %s", tc.status, http.StatusText(tc.status)), Body: io.NopCloser(tc.body)}, tc.doErr

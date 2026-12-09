@@ -33,7 +33,7 @@ func TestSystemCertificate(t *testing.T) {
 	ctx := context.Background()
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {
@@ -199,7 +199,7 @@ func TestSystemCleanCachePost(t *testing.T) {
 	ctx := context.Background()
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {

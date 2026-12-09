@@ -147,7 +147,7 @@ func TestServerService_bmcTaskMonitorHandover(t *testing.T) {
 		t.Helper()
 
 		config.InitTest(t, &envMock.EnvironmentMock{
-			IsIncusOSFunc: func() bool {
+			HasIncusOSStateDirFunc: func() bool {
 				return false
 			},
 			ClusteredFunc: func() bool { return false },

@@ -32,7 +32,7 @@ type InternalConfig struct {
 
 type enver interface {
 	VarDir() string
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
 	Clustered() bool
 }
 
@@ -45,7 +45,7 @@ var sharedStore atomic.Pointer[store[SharedConfig]]
 
 func sharedConfigValidator() validateFunc[SharedConfig] {
 	return func(ctx context.Context, currentLocalCfg localConfig, oldCfg, newCfg SharedConfig, env enver) error {
-		err := validateShared(oldCfg, newCfg, env.IsIncusOS())
+		err := validateShared(oldCfg, newCfg, env.HasIncusOSStateDir())
 		if err != nil {
 			return err
 		}
@@ -102,7 +102,7 @@ func LoadShared(ctx context.Context, cfg SharedConfig, persister SharedPersister
 
 	// Only the validation owned by the config package runs here, see Init.
 	localStore := defaultStore.Load()
-	err = validateShared(normalized, normalized, localStore.env.IsIncusOS())
+	err = validateShared(normalized, normalized, localStore.env.HasIncusOSStateDir())
 	if err != nil {
 		return fmt.Errorf("Failed to load shared config: %w", err)
 	}
@@ -238,7 +238,7 @@ func Init(env enver) error {
 	// which validate the settings they own are wired up after Init, and making
 	// their probes a prerequisite for the daemon to come up would keep an
 	// offline installation from starting at all.
-	err = validate(localCfg, localCfg, env.IsIncusOS(), env.Clustered())
+	err = validate(localCfg, localCfg, env.HasIncusOSStateDir(), env.Clustered())
 	if err != nil {
 		return fmt.Errorf("Failed to initialize global config: %w", err)
 	}
