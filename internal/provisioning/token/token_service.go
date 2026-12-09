@@ -32,6 +32,8 @@ type tokenService struct {
 
 	randomUUID func() (uuid.UUID, error)
 
+	deployableApplications []string
+
 	imagesMu sync.Mutex
 	images   map[uuid.UUID]imageRecord
 }
@@ -39,6 +41,14 @@ type tokenService struct {
 var _ provisioning.TokenService = &tokenService{}
 
 type Option func(s *tokenService)
+
+// WithDeployableApplications sets the primary applications, that the token
+// service accepts for images and token seeds. The first one is the default.
+func WithDeployableApplications(applications []string) Option {
+	return func(s *tokenService) {
+		s.deployableApplications = applications
+	}
+}
 
 func New(repo provisioning.TokenRepo, updateSvc provisioning.UpdateService, channelSvc provisioning.ChannelService, flasher provisioning.FlasherPort, client provisioning.TokenClientPort, opts ...Option) *tokenService {
 	tokenSvc := &tokenService{
@@ -50,6 +60,8 @@ func New(repo provisioning.TokenRepo, updateSvc provisioning.UpdateService, chan
 		randomUUID: uuid.NewRandom,
 		imagesMu:   sync.Mutex{},
 		images:     map[uuid.UUID]imageRecord{},
+
+		deployableApplications: domain.DeployablePrimaryApplications(),
 	}
 
 	for _, opt := range opts {
@@ -217,6 +229,11 @@ func (s *tokenService) PreparePreSeededImage(ctx context.Context, id uuid.UUID, 
 		return uuid.Nil, domain.NewValidationErrf("Invalid architecture")
 	}
 
+	err := seedConfig.ValidateApplications(s.deployableApplications)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
 	token, err := s.repo.GetByUUID(ctx, id)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("Unable to get token %s: %w", id.String(), err)
@@ -291,6 +308,11 @@ func (s *tokenService) CreateTokenSeed(ctx context.Context, tokenSeed provisioni
 		return provisioning.TokenSeed{}, fmt.Errorf("Validate token seed: %w", err)
 	}
 
+	err = tokenSeed.Seeds.ValidateApplications(s.deployableApplications)
+	if err != nil {
+		return provisioning.TokenSeed{}, err
+	}
+
 	// A token seed with the name of a deleted one must not reach its images.
 	tokenSeed.ImageRevision, err = s.newImageRevision()
 	if err != nil {
@@ -331,6 +353,11 @@ func (s *tokenService) UpdateTokenSeed(ctx context.Context, tokenSeed provisioni
 	err := tokenSeed.Validate()
 	if err != nil {
 		return fmt.Errorf("Validate token seed: %w", err)
+	}
+
+	err = tokenSeed.Seeds.ValidateApplications(s.deployableApplications)
+	if err != nil {
+		return err
 	}
 
 	// Each retry of the transaction uses the same revision.
@@ -845,6 +872,14 @@ func (s *tokenService) getPreSeedImage(ctx context.Context, id uuid.UUID, imageT
 }
 
 func (s *tokenService) resolvePreSeedImage(ctx context.Context, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (updateUUID uuid.UUID, filename string, _ provisioning.TokenImageSeedConfigs, err error) {
+	seeds.ApplyApplicationsDefault(s.deployableApplications[0])
+
+	// A stored token seed might predate the check of the applications.
+	err = seeds.ValidateApplications(s.deployableApplications)
+	if err != nil {
+		return uuid.Nil, "", seeds, err
+	}
+
 	if channel == "" {
 		channel = config.GetUpdates().UpdatesDefaultChannel
 	}
@@ -889,8 +924,6 @@ func (s *tokenService) resolvePreSeedImage(ctx context.Context, imageType api.Im
 			WithDetail("image_type", string(imageType)).
 			WithDetail("architecture", string(architecture))
 	}
-
-	seeds.ApplyApplicationsDefault()
 
 	seeds.Incus = api.SeedIncus{
 		Version:       "1",

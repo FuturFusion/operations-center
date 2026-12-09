@@ -138,6 +138,7 @@ type environment interface {
 	CacheDir() string
 	UsrShareDir() string
 	HasIncusOSStateDir() bool
+	IsIncusOS() bool
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)
@@ -146,6 +147,10 @@ type environment interface {
 
 type Daemon struct {
 	env environment
+
+	// deployableApplications are the primary applications, that Operations
+	// Center deploys. The first one is the default.
+	deployableApplications []string
 
 	varRoot   *os.Root
 	cacheRoot *os.Root
@@ -255,6 +260,13 @@ func NewDaemon(ctx context.Context, env environment) *Daemon {
 		replaceableAuthorizer: replaceableAuthorizer,
 		serverBackgroundTasks: provisioningServer.NewBackgroundTasks(),
 	}
+
+	d.deployableApplications = domain.DeployablePrimaryApplications()
+	if env.IsIncusOS() {
+		d.deployableApplications = domain.DeployablePrimaryApplicationsIncusOS()
+	}
+
+	slog.InfoContext(ctx, "Deployable applications", slog.Any("applications", d.deployableApplications))
 
 	// Until the security configuration is loaded, only the unix socket and the cluster members are trusted.
 	startingAuthenticator := authn.New([]authn.Auther{
@@ -1301,6 +1313,7 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 			channelSvc,
 			imageFlasher,
 			client,
+			provisioningToken.WithDeployableApplications(d.deployableApplications),
 		),
 	)
 
@@ -1356,6 +1369,7 @@ func (d *Daemon) setupServerService(
 		provisioningServer.WithOperationsCenterMembersContact(d.contactOperationsCenterMembers),
 		provisioningServer.WithOperationsCenterMemberCertificates(d.isClusterMemberCertificate),
 		provisioningServer.WithClustered(d.env.Clustered),
+		provisioningServer.WithDeployableApplications(d.deployableApplications),
 		provisioningServer.WithBIOSProfilePort(biosProfile),
 		provisioningServer.WithSeedImageProgressPort(seedImageProgress),
 		provisioningServer.WithSecureBootMediaPort(secureBootMedia, d.env, secureBootCatalog),
@@ -1450,6 +1464,7 @@ func (d *Daemon) setupClusterService(
 			terraformProvisioner,
 			inventoryAggregateSvc,
 			provisioningCluster.WithWarningEmitter(warningSvc),
+			provisioningCluster.WithDeployableApplications(d.deployableApplications),
 		),
 	), nil
 }

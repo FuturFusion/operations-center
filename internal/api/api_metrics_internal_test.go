@@ -136,6 +136,7 @@ func Test_metricsGet(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &mock.EnvironmentMock{
+				IsIncusOSFunc: func() bool { return false },
 				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},

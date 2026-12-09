@@ -74,6 +74,7 @@ func daemonSetup(t *testing.T) testDaemon {
 		UsrShareDirFunc: func() string {
 			return ""
 		},
+		IsIncusOSFunc: func() bool { return false },
 		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},

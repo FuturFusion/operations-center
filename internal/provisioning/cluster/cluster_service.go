@@ -41,6 +41,8 @@ import (
 )
 
 type clusterService struct {
+	deployableApplications []string
+
 	repo             provisioning.ClusterRepo
 	localartifact    provisioning.ClusterArtifactRepo
 	client           provisioning.ClusterClientPort
@@ -85,6 +87,15 @@ type clusterService struct {
 var _ provisioning.ClusterService = &clusterService{}
 
 type Option func(s *clusterService)
+
+// WithDeployableApplications sets the primary applications, that a factory
+// reset with a token seed accepts. The first one is the default, if the token
+// seed lists no application.
+func WithDeployableApplications(applications []string) Option {
+	return func(s *clusterService) {
+		s.deployableApplications = applications
+	}
+}
 
 func WithCreateRetryTimeout(timeout time.Duration) Option {
 	return func(s *clusterService) {
@@ -197,6 +208,8 @@ func New(
 		provisioner:      provisioner,
 		inventorySvc:     inventorySvc,
 		warning:          provisioning.LogWarningService{},
+
+		deployableApplications: domain.DeployablePrimaryApplications(),
 
 		createClusterConnectionTestTimeout:     30 * time.Second,
 		createClusterRetryTimeout:              200 * time.Millisecond,
@@ -2730,7 +2743,12 @@ func (s *clusterService) DeleteAndFactoryResetByName(ctx context.Context, name s
 		}
 
 		seed = tokenSeed.Seeds
-		seed.ApplyApplicationsDefault()
+		seed.ApplyApplicationsDefault(s.deployableApplications[0])
+
+		err = seed.ValidateApplications(s.deployableApplications)
+		if err != nil {
+			return err
+		}
 	}
 
 	if tokenID == nil {

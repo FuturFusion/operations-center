@@ -49,6 +49,7 @@ func TestOpenFGAOutage(t *testing.T) {
 	tcpBaseURL := "https://localhost:" + port
 
 	env := &mock.EnvironmentMock{
+		IsIncusOSFunc: func() bool { return false },
 		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},

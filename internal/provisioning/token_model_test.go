@@ -477,7 +477,7 @@ func TestTokenImageSeedConfigs_ApplyApplicationsDefault(t *testing.T) {
 				Version: "1",
 				Applications: []api.SeedApplication{
 					{
-						Name: "incus",
+						Name: "incus-lts-7.0",
 					},
 				},
 			},
@@ -493,7 +493,7 @@ func TestTokenImageSeedConfigs_ApplyApplicationsDefault(t *testing.T) {
 				Version: "1",
 				Applications: []api.SeedApplication{
 					{
-						Name: "incus",
+						Name: "incus-lts-7.0",
 					},
 				},
 			},
@@ -556,10 +556,69 @@ func TestTokenImageSeedConfigs_ApplyApplicationsDefault(t *testing.T) {
 			}
 
 			// Run test
-			seeds.ApplyApplicationsDefault()
+			seeds.ApplyApplicationsDefault("incus-lts-7.0")
 
 			// Assert
 			require.Equal(t, tc.wantApplications, seeds.Applications, "applications seed after applying the default")
+		})
+	}
+}
+
+func TestTokenImageSeedConfigs_ValidateApplications(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		applications []api.SeedApplication
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name:         "no applications",
+			applications: []api.SeedApplication{},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "deployable primary application and non-primary application",
+			applications: []api.SeedApplication{
+				{Name: "incus-lts-7.0"},
+				{Name: "debug"},
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "error - primary application not deployable",
+			applications: []api.SeedApplication{
+				{Name: "debug"},
+				{Name: "incus"},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+				require.ErrorContains(tt, err, `Application "incus" can not be deployed`, a...)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			seeds := provisioning.TokenImageSeedConfigs{
+				Applications: api.SeedApplications{
+					Version:      "1",
+					Applications: tc.applications,
+				},
+			}
+
+			// Run test
+			err := seeds.ValidateApplications([]string{"incus-lts-7.0", "migration-manager"})
+
+			// Assert
+			tc.assertErr(t, err, "applications %v", tc.applications)
 		})
 	}
 }

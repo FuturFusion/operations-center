@@ -1227,6 +1227,7 @@ func TestAuthentication(t *testing.T) {
 	tests = slices.Concat(tests, adminRouteTests, contentTypeTests)
 
 	env := &mock.EnvironmentMock{
+		IsIncusOSFunc: func() bool { return false },
 		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},

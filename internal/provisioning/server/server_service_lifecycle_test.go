@@ -3315,7 +3315,7 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 				},
 			}
 
-			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{})
+			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{}, provisioningServer.WithDeployableApplications(domain.DeployablePrimaryApplicationsIncusOS()))
 
 			// Run test
 			err = serverSvc.FactoryResetByName(t.Context(), tc.argName, tc.argTokenID, tc.argTokenSeedName, false)
@@ -3325,6 +3325,103 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			require.Len(t, client.SystemFactoryResetCalls(), tc.wantSystemFactoryResetCalls, "SystemFactoryReset call count")
 			for _, call := range client.SystemFactoryResetCalls() {
 				require.Equal(t, tc.wantApplicationsSeed, call.Seeds.Applications, "applications seed sent to the factory reset")
+			}
+		})
+	}
+}
+
+func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
+	tests := []struct {
+		name                   string
+		deployableApplications []string
+		seedApplications       []api.SeedApplication
+
+		assertErr                   require.ErrorAssertionFunc
+		wantSystemFactoryResetCalls int
+		wantApplications            []api.SeedApplication
+	}{
+		{
+			name:                   "success - default application if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			seedApplications:       nil,
+
+			assertErr:                   require.NoError,
+			wantSystemFactoryResetCalls: 1,
+			wantApplications:            []api.SeedApplication{{Name: "incus-lts-7.0"}},
+		},
+		{
+			name:                   "success - incus on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			seedApplications:       []api.SeedApplication{{Name: "incus"}},
+
+			assertErr:                   require.NoError,
+			wantSystemFactoryResetCalls: 1,
+			wantApplications:            []api.SeedApplication{{Name: "incus"}},
+		},
+		{
+			name:                   "error - stored token seed with incus if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			seedApplications:       []api.SeedApplication{{Name: "incus"}},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+				require.ErrorContains(tt, err, `Application "incus" can not be deployed by this Operations Center`, a...)
+			},
+			wantSystemFactoryResetCalls: 0,
+			wantApplications:            nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{}, nil)
+
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &provisioning.Server{Name: "server01", Type: api.ServerTypeIncus}, nil
+				},
+				DeleteByNameFunc: func(ctx context.Context, name string) error {
+					return nil
+				},
+			}
+
+			client := &adapterMock.ServerClientPortMock{
+				PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+					return nil
+				},
+				SystemFactoryResetFunc: func(ctx context.Context, endpoint provisioning.Endpoint, allowTPMResetFailure bool, seeds provisioning.TokenImageSeedConfigs, providerConfig api.TokenProviderConfig) error {
+					return nil
+				},
+			}
+
+			tokenSvc := &svcMock.TokenServiceMock{
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{
+						Seeds: provisioning.TokenImageSeedConfigs{
+							Applications: api.SeedApplications{
+								Version:      "1",
+								Applications: tc.seedApplications,
+							},
+						},
+					}, nil
+				},
+				GetTokenProviderConfigFunc: func(ctx context.Context, id uuid.UUID) (*api.TokenProviderConfig, error) {
+					return &api.TokenProviderConfig{}, nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{}, provisioningServer.WithDeployableApplications(tc.deployableApplications))
+
+			// Run test
+			err := serverSvc.FactoryResetByName(t.Context(), "server01", new(uuidgen.FromPattern(t, "1")), new("some_seed"), false)
+
+			// Assert
+			tc.assertErr(t, err)
+			calls := client.SystemFactoryResetCalls()
+			require.Len(t, calls, tc.wantSystemFactoryResetCalls, "SystemFactoryReset call count")
+			for _, call := range calls {
+				require.Equal(t, tc.wantApplications, call.Seeds.Applications.Applications, "applications sent to the factory reset")
 			}
 		})
 	}

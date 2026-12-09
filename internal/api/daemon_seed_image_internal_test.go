@@ -32,6 +32,7 @@ func TestSeedImageGenerationTask_backgroundTasksDisabled(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	env := &mock.EnvironmentMock{
+		IsIncusOSFunc:          func() bool { return false },
 		HasIncusOSStateDirFunc: func() bool { return false },
 		GetUnixSocketFunc:      func() string { return filepath.Join(tmpDir, "unix.socket") },
 		VarDirFunc:             func() string { return tmpDir },
