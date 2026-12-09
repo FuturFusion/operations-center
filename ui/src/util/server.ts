@@ -22,6 +22,34 @@ export const IncusServerTypeString = {
 
 export type ServerTypeKey = keyof typeof ServerTypeString;
 
+// Returns the options of the primary application select. The current value
+// stays an option, so editing an existing seed does not change it silently.
+export const primaryApplicationOptions = (
+  deployable: string[],
+  current: string,
+): string[] => {
+  const options = ["", ...deployable];
+  if (!options.includes(current)) {
+    options.push(current);
+  }
+
+  return options;
+};
+
+// Returns the label of a primary application option. It marks a value, that
+// the server rejects, so the user knows to change it.
+export const primaryApplicationLabel = (
+  deployable: string[],
+  option: string,
+): string => {
+  const label = ServerTypeString[option as ServerTypeKey] ?? option;
+  if (option === "" || deployable.includes(option)) {
+    return label;
+  }
+
+  return `${label} (not deployable)`;
+};
+
 // Returns the version of the primary application, preferring the friendly one.
 export const primaryApplicationVersion = (server: Server): string => {
   const application = server.version_data?.applications?.find(

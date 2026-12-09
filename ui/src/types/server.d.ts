@@ -13,6 +13,7 @@ export interface ServerEnvironment {
   server_clustered: boolean;
   server_name: string;
   server_address: string;
+  deployable_applications: string[];
 }
 
 export interface ApplicationVersionData {
