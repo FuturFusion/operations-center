@@ -46,13 +46,13 @@ jobs:
           node-version: 22.x
 
       - name: UI - Install dependencies
-        uses: borales/actions-yarn@v5
+        uses: borales/actions-yarn@v6
         with:
           cmd: install
           dir: ui
 
       - name: UI - Build
-        uses: borales/actions-yarn@v5
+        uses: borales/actions-yarn@v6
         with:
           cmd: build
           dir: ui
