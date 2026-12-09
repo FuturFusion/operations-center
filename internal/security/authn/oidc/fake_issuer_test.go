@@ -35,6 +35,9 @@ const (
 	// plainBadRequestRefreshToken makes the token endpoint fail with a body that is not an OAuth error.
 	plainBadRequestRefreshToken = "refresh-plain-bad-request"
 
+	// jwksOutageRefreshToken makes the JWKS endpoint fail after the refresh.
+	jwksOutageRefreshToken = "refresh-jwks-outage"
+
 	// singleUseRefreshToken is accepted only once, like issuers with refresh token rotation do.
 	singleUseRefreshToken = "refresh-single-use"
 
@@ -62,6 +65,8 @@ type fakeIssuer struct {
 	// discoveryFailures is the number of discovery requests to fail.
 	discoveryFailures atomic.Int32
 	discoveryCalls    atomic.Int32
+
+	jwksDown atomic.Bool
 
 	endSessionHints sync.Map
 }
@@ -115,6 +120,11 @@ func (iss *fakeIssuer) discovery(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (iss *fakeIssuer) jwks(w http.ResponseWriter, _ *http.Request) {
+	if iss.jwksDown.Load() {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
 	body, err := iss.keypair.JWKS()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -153,6 +163,10 @@ func (iss *fakeIssuer) token(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Get("refresh_token") == plainBadRequestRefreshToken {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
+	}
+
+	if r.Form.Get("refresh_token") == jwksOutageRefreshToken {
+		iss.jwksDown.Store(true)
 	}
 
 	if r.Form.Get("refresh_token") == blockingRefreshToken {

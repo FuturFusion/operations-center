@@ -188,6 +188,11 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		// Validate the refreshed token.
 		claims, err = o.VerifyAccessToken(ctx, tokens.AccessToken)
 		if err != nil {
+			// Keep the new refresh token. The issuer might not accept the old one anymore.
+			if w != nil && tokens.RefreshToken != "" {
+				http.SetCookie(w, &http.Cookie{Name: "oidc_refresh", Value: tokens.RefreshToken, Path: "/", Secure: true, HttpOnly: false, SameSite: http.SameSiteStrictMode})
+			}
+
 			return "", refreshError(withVerifyError(err, verifyErr))
 		}
 

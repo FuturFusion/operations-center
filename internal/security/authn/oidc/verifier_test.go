@@ -587,6 +587,34 @@ func TestVerifier_Auth_refreshWithoutResponseWriter(t *testing.T) {
 	}
 }
 
+func TestVerifier_Auth_refreshedTokenWithoutKeys(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	iss := newFakeIssuer(t)
+	expired := iss.sign(t, jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()})
+	// The unknown key makes the verifier fetch the keys again.
+	refreshed := newFakeIssuer(t).sign(t, jwt.MapClaims{"iss": iss.URL})
+	iss.tokenResponses[jwksOutageRefreshToken] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "refresh_token": "refresh-new", "expires_in": 3600}
+
+	verifier, err := NewVerifier(t.Context(), iss.URL, testClientID, "", "", "")
+	require.NoError(t, err, "create verifier")
+
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	req.AddCookie(&http.Cookie{Name: "oidc_access", Value: expired})
+	req.AddCookie(&http.Cookie{Name: "oidc_refresh", Value: jwksOutageRefreshToken})
+
+	rec := httptest.NewRecorder()
+
+	// Run test
+	user, err := verifier.Auth(t.Context(), rec, req)
+
+	// Assert
+	requireAuthErrorIs(domain.ErrUnavailable)(t, err, "the keys of the issuer are unavailable")
+	require.Empty(t, user, "user name")
+	require.Equal(t, map[string]string{"oidc_refresh": "refresh-new"}, responseCookies(rec), "the new refresh token is stored, because the issuer might not accept the old one anymore")
+}
+
 func TestVerifier_Auth_parallelRefresh(t *testing.T) {
 	t.Parallel()
 
