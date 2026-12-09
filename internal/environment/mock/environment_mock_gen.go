@@ -47,6 +47,9 @@ var _ environment.Environment = &EnvironmentMock{}
 //			LogDirFunc: func() string {
 //				panic("mock out the LogDir method")
 //			},
+//			OSFunc: func() environment.OS {
+//				panic("mock out the OS method")
+//			},
 //			RunDirFunc: func() string {
 //				panic("mock out the RunDir method")
 //			},
@@ -89,6 +92,9 @@ type EnvironmentMock struct {
 
 	// LogDirFunc mocks the LogDir method.
 	LogDirFunc func() string
+
+	// OSFunc mocks the OS method.
+	OSFunc func() environment.OS
 
 	// RunDirFunc mocks the RunDir method.
 	RunDirFunc func() string
@@ -134,6 +140,9 @@ type EnvironmentMock struct {
 		// LogDir holds details about calls to the LogDir method.
 		LogDir []struct {
 		}
+		// OS holds details about calls to the OS method.
+		OS []struct {
+		}
 		// RunDir holds details about calls to the RunDir method.
 		RunDir []struct {
 		}
@@ -155,6 +164,7 @@ type EnvironmentMock struct {
 	lockGetUnixSocket                  sync.RWMutex
 	lockHasIncusOSStateDir             sync.RWMutex
 	lockLogDir                         sync.RWMutex
+	lockOS                             sync.RWMutex
 	lockRunDir                         sync.RWMutex
 	lockUserConfigDir                  sync.RWMutex
 	lockUsrShareDir                    sync.RWMutex
@@ -389,6 +399,33 @@ func (mock *EnvironmentMock) LogDirCalls() []struct {
 	mock.lockLogDir.RLock()
 	calls = mock.calls.LogDir
 	mock.lockLogDir.RUnlock()
+	return calls
+}
+
+// OS calls OSFunc.
+func (mock *EnvironmentMock) OS() environment.OS {
+	if mock.OSFunc == nil {
+		panic("EnvironmentMock.OSFunc: method is nil but Environment.OS was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockOS.Lock()
+	mock.calls.OS = append(mock.calls.OS, callInfo)
+	mock.lockOS.Unlock()
+	return mock.OSFunc()
+}
+
+// OSCalls gets all the calls that were made to OS.
+// Check the length with:
+//
+//	len(mockedEnvironment.OSCalls())
+func (mock *EnvironmentMock) OSCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockOS.RLock()
+	calls = mock.calls.OS
+	mock.lockOS.RUnlock()
 	return calls
 }
 
