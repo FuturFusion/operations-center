@@ -2032,7 +2032,7 @@ func (d *Daemon) localMemberName(ctx context.Context) string {
 // A member without a known name reports its cluster address as name.
 func (d *Daemon) serverEnvironment() api.ServerEnvironment {
 	if !d.env.Clustered() {
-		return api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter}
+		return api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter, DeployableApplications: d.deployableApplications}
 	}
 
 	address := config.GetLocalNetwork().ClusterAddress
@@ -2046,7 +2046,7 @@ func (d *Daemon) serverEnvironment() api.ServerEnvironment {
 		}
 	}
 
-	return api.ServerEnvironment{ServerClustered: true, ServerName: name, ServerAddress: address}
+	return api.ServerEnvironment{ServerClustered: true, ServerName: name, ServerAddress: address, DeployableApplications: d.deployableApplications}
 }
 
 // isClusterMemberRequest reports whether r is sent by another cluster member.

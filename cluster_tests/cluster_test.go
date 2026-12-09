@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	membershipapi "github.com/FuturFusion/operations-center/internal/cluster/api"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/shared/api"
 	apisystem "github.com/FuturFusion/operations-center/shared/api/system"
@@ -448,7 +449,7 @@ func TestCluster(t *testing.T) {
 		for _, m := range c.members {
 			var server api.ServerTrusted
 			require.NoError(t, m.mustGet(t, "/1.0", &server))
-			require.Equal(t, &api.ServerEnvironment{ServerClustered: true, ServerName: m.name, ServerAddress: m.address}, server.Environment, m.name)
+			require.Equal(t, &api.ServerEnvironment{ServerClustered: true, ServerName: m.name, ServerAddress: m.address, DeployableApplications: domain.DeployablePrimaryApplications()}, server.Environment, m.name)
 		}
 	})
 
