@@ -62,6 +62,11 @@ type ServerEnvironment struct {
 	// Read only: true
 	// Example: 192.0.2.11:8443
 	ServerAddress string `json:"server_address" yaml:"server_address"`
+
+	// Primary applications, that Operations Center deploys. The first one is the default.
+	// Read only: true
+	// Example: ["incus-lts-7.0", "migration-manager", "operations-center"]
+	DeployableApplications []string `json:"deployable_applications" yaml:"deployable_applications"`
 }
 
 // ServerTrusted represents a server configuration for a trusted client
