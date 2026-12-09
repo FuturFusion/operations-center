@@ -23,6 +23,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
@@ -32,12 +33,55 @@ var Component = logger.RegisterComponent("security.authn.oidc")
 const (
 	defaultRetryInterval = 10 * time.Second
 
+	// oauthTemporarilyUnavailable is an OAuth error type without a constant in the oidc package.
+	oauthTemporarilyUnavailable = "temporarily_unavailable"
+
 	// refreshResultTTL is how long the access token of a refresh is reused.
 	// Requests that started with the old tokens get the same new access token.
 	// Keep it short, because a reused result bypasses the refresh token
 	// rotation of the issuer.
 	refreshResultTTL = 10 * time.Second
 )
+
+// issuerHTTPClient sends all requests to the issuer. It marks failed requests,
+// so Auth can tell an outage of the issuer from rejected tokens. A 429 counts
+// as an outage, because a login fails too while the issuer limits requests.
+var issuerHTTPClient = &http.Client{
+	Transport: issuerTransport{base: http.DefaultTransport},
+	Timeout:   30 * time.Second,
+}
+
+type issuerTransport struct {
+	base http.RoundTripper
+}
+
+func (t issuerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil {
+		return nil, issuerRequestError{err: err}
+	}
+
+	if resp.StatusCode >= http.StatusInternalServerError || resp.StatusCode == http.StatusTooManyRequests {
+		_ = resp.Body.Close()
+		return nil, issuerRequestError{err: fmt.Errorf("OIDC issuer answered with %q", resp.Status)}
+	}
+
+	return resp, nil
+}
+
+// issuerRequestError is a request to the issuer that failed in the transport,
+// with a server error status or with 429.
+type issuerRequestError struct {
+	err error
+}
+
+func (e issuerRequestError) Error() string {
+	return e.err.Error()
+}
+
+func (e issuerRequestError) Unwrap() error {
+	return e.err
+}
 
 // Verifier holds all information needed to verify an access token offline.
 type Verifier struct {
@@ -112,40 +156,39 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		token = cookie.Value
 	}
 
-	claims, err := o.VerifyAccessToken(ctx, token)
-	if err != nil {
+	claims, verifyErr := o.VerifyAccessToken(ctx, token)
+	if verifyErr != nil {
 		// See if we can refresh the access token.
 		cookie, cookieErr := r.Cookie("oidc_refresh")
 		if cookieErr != nil {
-			return "", &AuthError{err}
+			return "", authError(verifyErr)
 		}
 
 		// Get the provider.
 		provider, err := o.getProvider(r)
 		if err != nil {
-			return "", &AuthError{err}
+			return "", &AuthError{issuerUnavailable(withVerifyError(err, verifyErr))}
 		}
 
 		// Attempt the refresh.
 		tokens, err := o.refreshTokens(ctx, provider, token, cookie.Value)
 		if err != nil {
-			// The issuer rejected the refresh token. Clear the OIDC cookies.
+			// If the issuer rejected the refresh token, clear the OIDC cookies.
 			// The next request is then anonymous and the UI offers the login.
-			// Keep the cookies on other errors. The issuer might only be unreachable for a short time.
-			var oidcErr *oidc.Error
-			if w != nil && errors.As(err, &oidcErr) && oidcErr.ErrorType == oidc.InvalidGrant {
+			// Keep the cookies on other errors. An outage must not end the session.
+			if w != nil && rejectsRefreshToken(err) {
 				expireCookie(w, authn.OIDCAccessCookieName)
 				expireCookie(w, "oidc_id")
 				expireCookie(w, "oidc_refresh")
 			}
 
-			return "", &AuthError{err}
+			return "", refreshError(withVerifyError(err, verifyErr))
 		}
 
 		// Validate the refreshed token.
 		claims, err = o.VerifyAccessToken(ctx, tokens.AccessToken)
 		if err != nil {
-			return "", &AuthError{err}
+			return "", refreshError(withVerifyError(err, verifyErr))
 		}
 
 		// If we have a ResponseWriter, refresh the cookies.
@@ -309,6 +352,71 @@ func (o *Verifier) Logout(w http.ResponseWriter, r *http.Request) {
 	expireCookie(w, "oidc_refresh")
 }
 
+func issuerUnavailable(err error) error {
+	return domain.NewErrorf(domain.ErrUnavailable, "", "The OIDC issuer is unavailable").WithCause(err)
+}
+
+// authError reports an outage of the issuer and a rejected client as
+// unavailable. In both cases a login fails too, so the UI must not offer it.
+func authError(err error) *AuthError {
+	var requestErr issuerRequestError
+	var oidcErr *oidc.Error
+	switch {
+	case errors.As(err, &requestErr):
+		return &AuthError{issuerUnavailable(err)}
+
+	// The transport already handles 5xx answers. This covers issuers that
+	// send these errors with a 4xx status.
+	case errors.As(err, &oidcErr) && (oidcErr.ErrorType == oidc.ServerError || oidcErr.ErrorType == oauthTemporarilyUnavailable):
+		return &AuthError{issuerUnavailable(err)}
+
+	case errors.As(err, &oidcErr) && (oidcErr.ErrorType == oidc.InvalidClient || oidcErr.ErrorType == oidc.UnauthorizedClient):
+		return &AuthError{domain.NewErrorf(domain.ErrUnavailable, "", "The OIDC issuer rejects the client").WithHintf("Check the OIDC configuration of the issuer and of Operations Center.").WithCause(err)}
+	}
+
+	return &AuthError{err}
+}
+
+// refreshError reports only a rejected refresh token as unauthorized. Any
+// other failure of the refresh comes from the issuer or the configuration.
+// A login fails then too, so the UI must not offer it.
+func refreshError(err error) *AuthError {
+	if rejectsRefreshToken(err) {
+		return &AuthError{err}
+	}
+
+	authErr := authError(err)
+	if errors.Is(authErr, domain.ErrUnavailable) {
+		return authErr
+	}
+
+	return &AuthError{domain.NewErrorf(domain.ErrUnavailable, "", "The OIDC token refresh failed").WithHintf("Check the OIDC configuration of the issuer and of Operations Center.").WithCause(err)}
+}
+
+// rejectsRefreshToken reports if the issuer rejected the refresh token.
+// RFC 6749 asks for invalid_grant, but some issuers send another OAuth error.
+// An OAuth error about the issuer itself or about the client does not count.
+func rejectsRefreshToken(err error) bool {
+	var oidcErr *oidc.Error
+	if !errors.As(err, &oidcErr) {
+		return false
+	}
+
+	switch oidcErr.ErrorType {
+	case oidc.ServerError, oauthTemporarilyUnavailable, oidc.InvalidClient, oidc.UnauthorizedClient:
+		return false
+	}
+
+	return true
+}
+
+// withVerifyError keeps the reason why the access token was rejected. The log
+// then shows why the refresh was needed. Only err is wrapped, so the
+// classification of the error depends on the refresh alone.
+func withVerifyError(err error, verifyErr error) error {
+	return fmt.Errorf("%w (refresh after the access token was rejected: %v)", err, verifyErr)
+}
+
 func expireCookie(w http.ResponseWriter, name string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
@@ -449,6 +557,7 @@ func (o *Verifier) getProvider(r *http.Request) (rp.RelyingParty, error) {
 		rp.WithCookieHandler(cookieHandler),
 		rp.WithVerifierOpts(rp.WithIssuedAtOffset(5 * time.Second)),
 		rp.WithPKCE(cookieHandler),
+		rp.WithHTTPClient(issuerHTTPClient),
 	}
 
 	provider, err := rp.NewRelyingPartyOIDC(r.Context(), o.issuer, o.clientID, "", fmt.Sprintf("https://%s/oidc/callback", r.Host), o.scopes, options...)
@@ -537,12 +646,12 @@ func CheckConnectivity(ctx context.Context, issuer string) error {
 
 // getAccessTokenVerifier calls the OIDC discovery endpoint in order to get the issuer's remote keys which are needed to create an access token verifier.
 func getAccessTokenVerifier(ctx context.Context, issuer string) (*op.AccessTokenVerifier, error) {
-	discoveryConfig, err := client.Discover(ctx, issuer, http.DefaultClient)
+	discoveryConfig, err := client.Discover(ctx, issuer, issuerHTTPClient)
 	if err != nil {
 		return nil, fmt.Errorf("Failed calling OIDC discovery endpoint: %w", err)
 	}
 
-	keySet := rp.NewRemoteKeySet(http.DefaultClient, discoveryConfig.JwksURI)
+	keySet := rp.NewRemoteKeySet(issuerHTTPClient, discoveryConfig.JwksURI)
 
 	return op.NewAccessTokenVerifier(issuer, keySet), nil
 }

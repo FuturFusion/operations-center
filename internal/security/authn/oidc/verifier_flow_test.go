@@ -141,7 +141,7 @@ func TestVerifierAuth(t *testing.T) {
 
 			assertErr:   requireAuthError,
 			wantUser:    "",
-			wantCookies: []string{},
+			wantCookies: []string{"oidc_access", "oidc_id", "oidc_refresh"},
 		},
 		{
 			name:   "error - configured claim missing",

@@ -1,15 +1,20 @@
 package authn_test
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 )
 
 type trustedAuther struct{}
@@ -249,6 +254,14 @@ func TestAuthenticator_Middleware_contentType(t *testing.T) {
 type headerAuther struct{}
 
 func (headerAuther) Auth(_ http.ResponseWriter, r *http.Request) (bool, string, string, error) {
+	switch r.Header.Get("X-Error") {
+	case "rejected":
+		return false, "", "", errors.New("credentials rejected")
+
+	case "unavailable":
+		return false, "", "", domain.NewErrorf(domain.ErrUnavailable, "", "Issuer is unavailable")
+	}
+
 	return r.Header.Get("X-Trusted") != "", "user", "test", nil
 }
 
@@ -261,6 +274,8 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 	withTrusted := func(r *http.Request) { r.Header.Set("X-Trusted", "1") }
 	withForwardedAddress := func(r *http.Request) { r.Header.Set(authn.HeaderForwardedAddress, "192.0.2.1:1234") }
 	withoutCredentials := func(*http.Request) {}
+	withRejectedCredentials := func(r *http.Request) { r.Header.Set("X-Error", "rejected") }
+	withUnavailableIssuer := func(r *http.Request) { r.Header.Set("X-Error", "unavailable") }
 	withClientCertificate := func(r *http.Request) {
 		r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{{}}}
 	}
@@ -398,6 +413,26 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			wantBody:       unauthorizedBody,
 		},
 		{
+			name:                     "started - authentication required - rejected credentials",
+			opts:                     nil,
+			isAuthenticationRequired: authenticationRequired,
+			middlewareOpts:           nil,
+			prepareRequest:           withRejectedCredentials,
+
+			wantStatusCode: http.StatusUnauthorized,
+			wantBody:       `"error_code":401,"error":"credentials rejected"`,
+		},
+		{
+			name:                     "started - authentication required - issuer unavailable",
+			opts:                     nil,
+			isAuthenticationRequired: authenticationRequired,
+			middlewareOpts:           nil,
+			prepareRequest:           withUnavailableIssuer,
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       `"error_code":503,"error":"Issuer is unavailable"`,
+		},
+		{
 			name:                     "started - authentication exempt - client certificate",
 			opts:                     nil,
 			isAuthenticationRequired: authenticationExempt,
@@ -466,4 +501,99 @@ func TestAuthenticator_Replace_concurrent(t *testing.T) {
 	w := httptest.NewRecorder()
 	handler(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	require.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+type errAuther struct {
+	err error
+}
+
+func (a errAuther) Auth(http.ResponseWriter, *http.Request) (bool, string, string, error) {
+	return false, "", "", a.err
+}
+
+func TestAuthenticator_Middleware_authFailureLogLevel(t *testing.T) {
+	t.Parallel()
+
+	unavailable := func(cause error) error {
+		return domain.NewErrorf(domain.ErrUnavailable, "", "Issuer is unavailable").WithCause(cause)
+	}
+
+	keepRequest := func(context.CancelFunc) {}
+	cancelRequest := func(cancel context.CancelFunc) { cancel() }
+
+	tests := []struct {
+		name          string
+		authErr       error
+		cancelRequest func(cancel context.CancelFunc)
+
+		wantStatusCode int
+		wantLogRecord  string
+	}{
+		{
+			name:          "rejected credentials",
+			authErr:       errors.New("credentials rejected"),
+			cancelRequest: keepRequest,
+
+			wantStatusCode: http.StatusUnauthorized,
+			wantLogRecord:  " WRN Authentication failed",
+		},
+		{
+			name:          "issuer unavailable",
+			authErr:       unavailable(errors.New("connection refused")),
+			cancelRequest: keepRequest,
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantLogRecord:  " ERR Authentication failed",
+		},
+		{
+			name:          "issuer unavailable - client closed the request",
+			authErr:       unavailable(context.Canceled),
+			cancelRequest: cancelRequest,
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantLogRecord:  " WRN Authentication failed",
+		},
+		{
+			name:          "issuer unavailable - canceled by the server",
+			authErr:       unavailable(context.Canceled),
+			cancelRequest: keepRequest,
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantLogRecord:  " ERR Authentication failed",
+		},
+		{
+			name:          "issuer unavailable - client closed the request - other cause",
+			authErr:       unavailable(errors.New("connection refused")),
+			cancelRequest: cancelRequest,
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantLogRecord:  " ERR Authentication failed",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx, cancel := context.WithCancel(logger.ContextWithTestLogger(t, logBuf, false, false))
+			defer cancel()
+
+			authenticator := authn.New([]authn.Auther{errAuther{err: tc.authErr}})
+			handler := authenticator.Middleware()(func(http.ResponseWriter, *http.Request) {})
+
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/1.0", http.NoBody)
+			tc.cancelRequest(cancel)
+
+			w := httptest.NewRecorder()
+
+			// Run test
+			handler(w, r)
+
+			// Assert
+			require.Equal(t, tc.wantStatusCode, w.Code, "unexpected status code, body: %s", w.Body.String())
+			require.Contains(t, logBuf.String(), tc.wantLogRecord, "unexpected log record, log: %s", logBuf.String())
+		})
+	}
 }

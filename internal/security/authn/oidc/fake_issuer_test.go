@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,8 +25,15 @@ const (
 	// unavailableRefreshToken makes the token endpoint fail without an OAuth error.
 	unavailableRefreshToken = "refresh-unavailable"
 
-	// serverErrorRefreshToken makes the token endpoint fail with the OAuth error server_error.
-	serverErrorRefreshToken = "refresh-server-error"
+	// rateLimitedRefreshToken makes the token endpoint answer 429 without an OAuth error.
+	rateLimitedRefreshToken = "refresh-rate-limited"
+
+	// oauthErrorRefreshTokenPrefix makes the token endpoint fail with the
+	// OAuth error after the prefix, for example "refresh-oauth-error:server_error".
+	oauthErrorRefreshTokenPrefix = "refresh-oauth-error:"
+
+	// plainBadRequestRefreshToken makes the token endpoint fail with a body that is not an OAuth error.
+	plainBadRequestRefreshToken = "refresh-plain-bad-request"
 
 	// singleUseRefreshToken is accepted only once, like issuers with refresh token rotation do.
 	singleUseRefreshToken = "refresh-single-use"
@@ -131,8 +139,19 @@ func (iss *fakeIssuer) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.Form.Get("refresh_token") == serverErrorRefreshToken {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "server_error"})
+	if r.Form.Get("refresh_token") == rateLimitedRefreshToken {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+
+	errorType, isOAuthError := strings.CutPrefix(r.Form.Get("refresh_token"), oauthErrorRefreshTokenPrefix)
+	if isOAuthError {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": errorType})
+		return
+	}
+
+	if r.Form.Get("refresh_token") == plainBadRequestRefreshToken {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
 

@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/response"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -121,9 +123,14 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 			for _, auther := range current.authers {
 				trusted, username, protocol, err = auther.Auth(w, r)
 				if err != nil {
-					slog.WarnContext(logCtx, "Authentication failed", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+					slog.Log(logCtx, authFailureLogLevel(ctx, err), "Authentication failed", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
 
-					err = response.Unauthorized(err).Render(w)
+					resp := response.Unauthorized(err)
+					if errors.Is(err, domain.ErrUnavailable) {
+						resp = response.Unavailable(err)
+					}
+
+					err = resp.Render(w)
 					if err != nil {
 						slog.WarnContext(logCtx, "Render error response failed", logger.Err(err))
 					}
@@ -228,4 +235,19 @@ func forwardedCertificate(r *http.Request) (*x509.Certificate, error) {
 	}
 
 	return cert, nil
+}
+
+// authFailureLogLevel logs an unavailable authentication backend as an error.
+// Only an administrator can fix it. The failure of a client is a warning, also
+// if the client closed the request while the backend was asked.
+func authFailureLogLevel(ctx context.Context, err error) slog.Level {
+	if !errors.Is(err, domain.ErrUnavailable) {
+		return slog.LevelWarn
+	}
+
+	if errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+		return slog.LevelWarn
+	}
+
+	return slog.LevelError
 }

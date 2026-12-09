@@ -17,6 +17,8 @@ import (
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
+
+	"github.com/FuturFusion/operations-center/internal/domain"
 )
 
 func TestCheckTokenBinding(t *testing.T) {
@@ -124,6 +126,28 @@ func requireAuthErrorIs(target error) require.ErrorAssertionFunc {
 	}
 }
 
+func requireAuthErrorWithMessage(target error, message string) require.ErrorAssertionFunc {
+	return func(t require.TestingT, err error, msgAndArgs ...any) {
+		requireAuthErrorIs(target)(t, err, msgAndArgs...)
+		require.Equal(t, message, domain.UserMessage(err), msgAndArgs...)
+	}
+}
+
+func requireAuthErrorIsNot(target error) require.ErrorAssertionFunc {
+	return func(t require.TestingT, err error, msgAndArgs ...any) {
+		requireAuthError(t, err, msgAndArgs...)
+		require.NotErrorIs(t, err, target, msgAndArgs...)
+	}
+}
+
+// The error of the refresh keeps the reason why the access token was rejected.
+func requireRefreshAfterExpired(assertErr require.ErrorAssertionFunc) require.ErrorAssertionFunc {
+	return func(t require.TestingT, err error, msgAndArgs ...any) {
+		assertErr(t, err, msgAndArgs...)
+		require.ErrorContains(t, err, oidc.ErrExpired.Error(), msgAndArgs...)
+	}
+}
+
 func requireNotAuthError(t require.TestingT, err error, msgAndArgs ...any) {
 	var authErr *AuthError
 	require.Error(t, err, msgAndArgs...)
@@ -161,6 +185,7 @@ func TestVerifier_Auth(t *testing.T) {
 	iss.tokenResponses["refresh-ok"] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "refresh_token": "refresh-new", "expires_in": 3600}
 	iss.tokenResponses["refresh-keep"] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "expires_in": 3600}
 	iss.tokenResponses["refresh-other-client"] = map[string]any{"access_token": otherClient, "token_type": "Bearer", "expires_in": 3600}
+	iss.tokenResponses["refresh-bad-id-token"] = map[string]any{"access_token": refreshed, "token_type": "Bearer", "id_token": "not-a-token", "expires_in": 3600}
 
 	tests := []struct {
 		name          string
@@ -351,7 +376,7 @@ func TestVerifier_Auth(t *testing.T) {
 			issuer:  iss.URL,
 			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": "refresh-unknown"},
 
-			assertErr:   requireAuthError,
+			assertErr:   requireRefreshAfterExpired(requireAuthErrorIsNot(domain.ErrUnavailable)),
 			wantUser:    "",
 			wantCookies: map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""},
 		},
@@ -360,16 +385,88 @@ func TestVerifier_Auth(t *testing.T) {
 			issuer:  iss.URL,
 			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": unavailableRefreshToken},
 
-			assertErr:   requireAuthError,
+			assertErr:   requireRefreshAfterExpired(requireAuthErrorIs(domain.ErrUnavailable)),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - token endpoint rate limited",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": rateLimitedRefreshToken},
+
+			assertErr:   requireAuthErrorIs(domain.ErrUnavailable),
 			wantUser:    "",
 			wantCookies: map[string]string{},
 		},
 		{
 			name:    "error - token endpoint answers server_error",
 			issuer:  iss.URL,
-			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": serverErrorRefreshToken},
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": oauthErrorRefreshTokenPrefix + "server_error"},
 
-			assertErr:   requireAuthError,
+			assertErr:   requireAuthErrorIs(domain.ErrUnavailable),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - token endpoint answers temporarily_unavailable",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": oauthErrorRefreshTokenPrefix + "temporarily_unavailable"},
+
+			assertErr:   requireAuthErrorIs(domain.ErrUnavailable),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - token endpoint answers invalid_client",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": oauthErrorRefreshTokenPrefix + "invalid_client"},
+
+			assertErr:   requireAuthErrorWithMessage(domain.ErrUnavailable, "The OIDC issuer rejects the client"),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - token endpoint answers unauthorized_client",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": oauthErrorRefreshTokenPrefix + "unauthorized_client"},
+
+			assertErr:   requireAuthErrorWithMessage(domain.ErrUnavailable, "The OIDC issuer rejects the client"),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - token endpoint answers invalid_request",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": oauthErrorRefreshTokenPrefix + "invalid_request"},
+
+			assertErr:   requireRefreshAfterExpired(requireAuthErrorIsNot(domain.ErrUnavailable)),
+			wantUser:    "",
+			wantCookies: map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""},
+		},
+		{
+			name:    "error - token endpoint answers invalid_token",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": oauthErrorRefreshTokenPrefix + "invalid_token"},
+
+			assertErr:   requireRefreshAfterExpired(requireAuthErrorIsNot(domain.ErrUnavailable)),
+			wantUser:    "",
+			wantCookies: map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""},
+		},
+		{
+			name:    "error - token endpoint answers bad request without OAuth error",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": plainBadRequestRefreshToken},
+
+			assertErr:   requireAuthErrorWithMessage(domain.ErrUnavailable, "The OIDC token refresh failed"),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - refreshed ID token invalid",
+			issuer:  iss.URL,
+			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": "refresh-bad-id-token"},
+
+			assertErr:   requireAuthErrorWithMessage(domain.ErrUnavailable, "The OIDC token refresh failed"),
 			wantUser:    "",
 			wantCookies: map[string]string{},
 		},
@@ -378,7 +475,25 @@ func TestVerifier_Auth(t *testing.T) {
 			issuer:  iss.URL,
 			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": "refresh-other-client"},
 
-			assertErr:   requireAuthError,
+			assertErr:   requireAuthErrorWithMessage(domain.ErrUnavailable, "The OIDC token refresh failed"),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:          "error - issuer unreachable with bearer token",
+			issuer:        deadIssuer,
+			authorization: "Bearer " + withEmail,
+
+			assertErr:   requireAuthErrorIs(domain.ErrUnavailable),
+			wantUser:    "",
+			wantCookies: map[string]string{},
+		},
+		{
+			name:    "error - issuer unreachable without refresh token",
+			issuer:  deadIssuer,
+			cookies: map[string]string{"oidc_access": expired},
+
+			assertErr:   requireAuthErrorIs(domain.ErrUnavailable),
 			wantUser:    "",
 			wantCookies: map[string]string{},
 		},
@@ -387,7 +502,7 @@ func TestVerifier_Auth(t *testing.T) {
 			issuer:  deadIssuer,
 			cookies: map[string]string{"oidc_access": expired, "oidc_refresh": "refresh-ok"},
 
-			assertErr:   requireAuthError,
+			assertErr:   requireAuthErrorIs(domain.ErrUnavailable),
 			wantUser:    "",
 			wantCookies: map[string]string{},
 		},
