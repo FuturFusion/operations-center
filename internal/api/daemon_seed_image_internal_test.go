@@ -19,6 +19,7 @@ import (
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
+	hostenv "github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/flasher"
@@ -32,6 +33,7 @@ func TestSeedImageGenerationTask_backgroundTasksDisabled(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	env := &mock.EnvironmentMock{
+		OSFunc:                 func() hostenv.OS { return hostenv.OSOther },
 		HasIncusOSStateDirFunc: func() bool { return false },
 		GetUnixSocketFunc:      func() string { return filepath.Join(tmpDir, "unix.socket") },
 		VarDirFunc:             func() string { return tmpDir },

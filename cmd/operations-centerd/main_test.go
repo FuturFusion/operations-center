@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
 	"github.com/FuturFusion/operations-center/internal/version"
@@ -71,6 +72,7 @@ network:
 		GetUnixSocketFunc: func() string {
 			return filepath.Join(tmpDir, "unix.socket")
 		},
+		OSFunc: func() environment.OS { return environment.OSOther },
 		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
@@ -209,6 +211,7 @@ func TestMain0RunDaemonStartError(t *testing.T) {
 				GetUnixSocketFunc: func() string {
 					return tc.unixSocket
 				},
+				OSFunc: func() environment.OS { return environment.OSOther },
 				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},

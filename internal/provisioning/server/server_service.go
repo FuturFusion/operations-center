@@ -44,6 +44,8 @@ import (
 const rebootStatusUpdateGracePeriod = 30 * time.Second
 
 type serverService struct {
+	deployableApplications []string
+
 	repo             provisioning.ServerRepo
 	client           provisioning.ServerClientPort
 	bmcServerClients map[api.BMCAPIType]provisioning.BMCServerClientPort
@@ -97,6 +99,15 @@ type serverService struct {
 var _ provisioning.ServerService = &serverService{}
 
 type Option func(s *serverService)
+
+// WithDeployableApplications sets the primary applications, that a factory
+// reset with a token seed accepts. The first one is the default, if the token
+// seed lists no application.
+func WithDeployableApplications(applications []string) Option {
+	return func(s *serverService) {
+		s.deployableApplications = applications
+	}
+}
 
 // WithBackgroundTasks lets the tasks of the service run in background, so its owner can stop them.
 func WithBackgroundTasks(tasks *task.Detached) Option {
@@ -278,6 +289,8 @@ func New(
 		channelSvc:       channelSvc,
 		updateSvc:        updateSvc,
 		warning:          provisioning.LogWarningService{},
+
+		deployableApplications: domain.DeployablePrimaryApplications(),
 
 		deploymentControlLoopRuns: map[string]*deploymentRun{},
 
@@ -2161,7 +2174,12 @@ func (s *serverService) FactoryResetByName(ctx context.Context, name string, tok
 		}
 
 		seed = tokenSeed.Seeds
-		seed.ApplyApplicationsDefault()
+		seed.ApplyApplicationsDefault(s.deployableApplications[0])
+
+		err = seed.ValidateApplications(s.deployableApplications)
+		if err != nil {
+			return err
+		}
 	}
 
 	if tokenID == nil {

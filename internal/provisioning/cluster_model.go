@@ -102,6 +102,8 @@ func (c Cluster) ValidateCreate() error {
 		return domain.NewValidationErrf("Invalid cluster, list of server names can not be empty")
 	}
 
+	// Cluster create accepts every server type, also incus on HypervisorOS.
+	// TODO: Revisit. Operations Center may only manage servers with the same OS as itself in the future.
 	if c.ServerType == api.ServerTypeUnknown || c.ServerType == "" {
 		return domain.NewValidationErrf("Invalid cluster definition, server type can not be %q", c.ServerType)
 	}
