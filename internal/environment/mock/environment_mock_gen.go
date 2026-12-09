@@ -44,6 +44,12 @@ var _ environment.Environment = &EnvironmentMock{}
 //			HasIncusOSStateDirFunc: func() bool {
 //				panic("mock out the HasIncusOSStateDir method")
 //			},
+//			IsHypervisorOSFunc: func() bool {
+//				panic("mock out the IsHypervisorOS method")
+//			},
+//			IsIncusOSFunc: func() bool {
+//				panic("mock out the IsIncusOS method")
+//			},
 //			LogDirFunc: func() string {
 //				panic("mock out the LogDir method")
 //			},
@@ -86,6 +92,12 @@ type EnvironmentMock struct {
 
 	// HasIncusOSStateDirFunc mocks the HasIncusOSStateDir method.
 	HasIncusOSStateDirFunc func() bool
+
+	// IsHypervisorOSFunc mocks the IsHypervisorOS method.
+	IsHypervisorOSFunc func() bool
+
+	// IsIncusOSFunc mocks the IsIncusOS method.
+	IsIncusOSFunc func() bool
 
 	// LogDirFunc mocks the LogDir method.
 	LogDirFunc func() string
@@ -131,6 +143,12 @@ type EnvironmentMock struct {
 		// HasIncusOSStateDir holds details about calls to the HasIncusOSStateDir method.
 		HasIncusOSStateDir []struct {
 		}
+		// IsHypervisorOS holds details about calls to the IsHypervisorOS method.
+		IsHypervisorOS []struct {
+		}
+		// IsIncusOS holds details about calls to the IsIncusOS method.
+		IsIncusOS []struct {
+		}
 		// LogDir holds details about calls to the LogDir method.
 		LogDir []struct {
 		}
@@ -154,6 +172,8 @@ type EnvironmentMock struct {
 	lockGetToken                       sync.RWMutex
 	lockGetUnixSocket                  sync.RWMutex
 	lockHasIncusOSStateDir             sync.RWMutex
+	lockIsHypervisorOS                 sync.RWMutex
+	lockIsIncusOS                      sync.RWMutex
 	lockLogDir                         sync.RWMutex
 	lockRunDir                         sync.RWMutex
 	lockUserConfigDir                  sync.RWMutex
@@ -362,6 +382,60 @@ func (mock *EnvironmentMock) HasIncusOSStateDirCalls() []struct {
 	mock.lockHasIncusOSStateDir.RLock()
 	calls = mock.calls.HasIncusOSStateDir
 	mock.lockHasIncusOSStateDir.RUnlock()
+	return calls
+}
+
+// IsHypervisorOS calls IsHypervisorOSFunc.
+func (mock *EnvironmentMock) IsHypervisorOS() bool {
+	if mock.IsHypervisorOSFunc == nil {
+		panic("EnvironmentMock.IsHypervisorOSFunc: method is nil but Environment.IsHypervisorOS was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockIsHypervisorOS.Lock()
+	mock.calls.IsHypervisorOS = append(mock.calls.IsHypervisorOS, callInfo)
+	mock.lockIsHypervisorOS.Unlock()
+	return mock.IsHypervisorOSFunc()
+}
+
+// IsHypervisorOSCalls gets all the calls that were made to IsHypervisorOS.
+// Check the length with:
+//
+//	len(mockedEnvironment.IsHypervisorOSCalls())
+func (mock *EnvironmentMock) IsHypervisorOSCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockIsHypervisorOS.RLock()
+	calls = mock.calls.IsHypervisorOS
+	mock.lockIsHypervisorOS.RUnlock()
+	return calls
+}
+
+// IsIncusOS calls IsIncusOSFunc.
+func (mock *EnvironmentMock) IsIncusOS() bool {
+	if mock.IsIncusOSFunc == nil {
+		panic("EnvironmentMock.IsIncusOSFunc: method is nil but Environment.IsIncusOS was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockIsIncusOS.Lock()
+	mock.calls.IsIncusOS = append(mock.calls.IsIncusOS, callInfo)
+	mock.lockIsIncusOS.Unlock()
+	return mock.IsIncusOSFunc()
+}
+
+// IsIncusOSCalls gets all the calls that were made to IsIncusOS.
+// Check the length with:
+//
+//	len(mockedEnvironment.IsIncusOSCalls())
+func (mock *EnvironmentMock) IsIncusOSCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockIsIncusOS.RLock()
+	calls = mock.calls.IsIncusOS
+	mock.lockIsIncusOS.RUnlock()
 	return calls
 }
 
