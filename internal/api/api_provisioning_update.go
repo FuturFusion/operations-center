@@ -299,19 +299,37 @@ func (u *updateHandler) updatesRefreshPost(r *http.Request) response.Response {
 		return response.SmartError(provisioning.ErrUpdateSourceNotConfigured)
 	}
 
+	// The refresh ends with the leadership term of this member, also on shutdown.
+	ctx, done, ok := u.leaderContext(r.Context())
+	if !ok {
+		return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "This member is not the cluster leader"))
+	}
+
 	if wait {
-		err := u.service.Refresh(r.Context())
+		defer done()
+
+		// The refresh also ends when the client goes away.
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		stop := context.AfterFunc(r.Context(), cancel)
+		defer stop()
+
+		err := u.service.Refresh(ctx)
+
+		// Refresh skips unreachable members. So it can return without error after the term ended.
+		// The leadership change did not cause other errors. Report them as they are.
+		if ctx.Err() != nil && r.Context().Err() == nil && (err == nil || errors.Is(err, context.Canceled)) {
+			return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "The refresh was interrupted by a leadership change").
+				WithHintf("Retry the request.").
+				WithCause(err))
+		}
+
 		if err != nil {
 			return response.SmartError(err)
 		}
 
 		return response.EmptySyncResponse
-	}
-
-	// The refresh ends with the leadership term of this member, also on shutdown.
-	ctx, done, ok := u.leaderContext(r.Context())
-	if !ok {
-		return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "This member is not the cluster leader"))
 	}
 
 	go func() {

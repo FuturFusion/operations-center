@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,50 +17,95 @@ import (
 
 func Test_updateHandler_updatesRefreshPost(t *testing.T) {
 	tests := []struct {
-		name              string
-		source            string
-		target            string
-		serviceRefreshErr error
+		name           string
+		source         string
+		target         string
+		serviceRefresh func(ctx context.Context, endTerm func()) error
 
 		wantRefreshCalls        int
 		wantStatusCode          int
 		wantResponseBodyContain string
 	}{
 		{
-			name:              "success - wait",
-			source:            "https://updates.example.com",
-			target:            "/:refresh?wait=true",
-			serviceRefreshErr: nil,
+			name:           "success - wait",
+			source:         "https://updates.example.com",
+			target:         "/:refresh?wait=true",
+			serviceRefresh: refreshReturns(nil),
 
 			wantRefreshCalls:        1,
 			wantStatusCode:          http.StatusOK,
 			wantResponseBodyContain: `"status":"Success"`,
 		},
 		{
-			name:              "error - wait - service.Refresh",
-			source:            "https://updates.example.com",
-			target:            "/:refresh?wait=true",
-			serviceRefreshErr: boom.Error,
+			name:           "error - wait - service.Refresh",
+			source:         "https://updates.example.com",
+			target:         "/:refresh?wait=true",
+			serviceRefresh: refreshReturns(boom.Error),
 
 			wantRefreshCalls:        1,
 			wantStatusCode:          http.StatusInternalServerError,
 			wantResponseBodyContain: `"error_code":500`,
 		},
 		{
-			name:              "error - wait - no update source configured",
-			source:            "",
-			target:            "/:refresh?wait=true",
-			serviceRefreshErr: nil,
+			name:   "error - wait - leadership term ends and service.Refresh skips the canceled calls",
+			source: "https://updates.example.com",
+			target: "/:refresh?wait=true",
+			serviceRefresh: func(ctx context.Context, endTerm func()) error {
+				endTerm()
+				<-ctx.Done()
+
+				return nil
+			},
+
+			wantRefreshCalls:        1,
+			wantStatusCode:          http.StatusServiceUnavailable,
+			wantResponseBodyContain: "The refresh was interrupted by a leadership change",
+		},
+		{
+			name:   "error - wait - leadership term ends and service.Refresh is canceled",
+			source: "https://updates.example.com",
+			target: "/:refresh?wait=true",
+			serviceRefresh: func(ctx context.Context, endTerm func()) error {
+				endTerm()
+				<-ctx.Done()
+
+				return fmt.Errorf("Failed to refresh: %w", ctx.Err())
+			},
+
+			wantRefreshCalls:        1,
+			wantStatusCode:          http.StatusServiceUnavailable,
+			wantResponseBodyContain: "The refresh was interrupted by a leadership change",
+		},
+		{
+			name:   "error - wait - leadership term ends and service.Refresh fails for another reason",
+			source: "https://updates.example.com",
+			target: "/:refresh?wait=true",
+			serviceRefresh: func(ctx context.Context, endTerm func()) error {
+				endTerm()
+				<-ctx.Done()
+
+				return boom.Error
+			},
+
+			wantRefreshCalls:        1,
+			wantStatusCode:          http.StatusInternalServerError,
+			wantResponseBodyContain: `"error_code":500`,
+		},
+		{
+			name:           "error - wait - no update source configured",
+			source:         "",
+			target:         "/:refresh?wait=true",
+			serviceRefresh: refreshReturns(nil),
 
 			wantRefreshCalls:        0,
 			wantStatusCode:          http.StatusBadRequest,
 			wantResponseBodyContain: "No update source is configured",
 		},
 		{
-			name:              "error - background - no update source configured",
-			source:            "",
-			target:            "/:refresh",
-			serviceRefreshErr: nil,
+			name:           "error - background - no update source configured",
+			source:         "",
+			target:         "/:refresh",
+			serviceRefresh: refreshReturns(nil),
 
 			wantRefreshCalls:        0,
 			wantStatusCode:          http.StatusBadRequest,
@@ -81,14 +127,26 @@ func Test_updateHandler_updatesRefreshPost(t *testing.T) {
 			err := config.UpdateUpdates(t.Context(), updatesCfg)
 			require.NoError(t, err)
 
+			term, endTerm := context.WithCancel(context.Background())
+			defer endTerm()
+
 			service := &provisioningMock.UpdateServiceMock{
 				RefreshFunc: func(ctx context.Context) error {
-					return tc.serviceRefreshErr
+					return tc.serviceRefresh(ctx, endTerm)
 				},
 			}
 
 			handler := &updateHandler{
 				service: service,
+				leaderContext: func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+					leaderCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+					stop := context.AfterFunc(term, cancel)
+
+					return leaderCtx, func() {
+						stop()
+						cancel()
+					}, true
+				},
 			}
 
 			req := httptest.NewRequest(http.MethodPost, tc.target, http.NoBody)
@@ -103,5 +161,11 @@ func Test_updateHandler_updatesRefreshPost(t *testing.T) {
 			require.Equal(t, tc.wantStatusCode, rec.Code, "unexpected status code")
 			require.Contains(t, rec.Body.String(), tc.wantResponseBodyContain, "unexpected response body")
 		})
+	}
+}
+
+func refreshReturns(err error) func(ctx context.Context, endTerm func()) error {
+	return func(ctx context.Context, endTerm func()) error {
+		return err
 	}
 }

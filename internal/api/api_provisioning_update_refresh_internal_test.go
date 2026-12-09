@@ -21,6 +21,7 @@ func Test_updatesRefreshPost_leaderTerm(t *testing.T) {
 	tests := []struct {
 		name     string
 		isLeader bool
+		wait     bool
 
 		wantStatus int
 	}{
@@ -29,6 +30,13 @@ func Test_updatesRefreshPost_leaderTerm(t *testing.T) {
 			isLeader: true,
 
 			wantStatus: http.StatusAccepted,
+		},
+		{
+			name:     "the leader refreshes while the client waits",
+			isLeader: true,
+			wait:     true,
+
+			wantStatus: http.StatusServiceUnavailable,
 		},
 		{
 			name: "a member without a leadership term refuses the refresh",
@@ -89,13 +97,38 @@ func Test_updatesRefreshPost_leaderTerm(t *testing.T) {
 
 			rec := httptest.NewRecorder()
 
+			target := "/:refresh"
+			if tc.wait {
+				target += "?wait=true"
+			}
+
 			// Run test
-			req := httptest.NewRequest(http.MethodPost, "/:refresh", nil)
+			req := httptest.NewRequest(http.MethodPost, target, nil)
 			req.Header.Set("Content-Type", "application/json")
-			serveMux.ServeHTTP(rec, req)
+
+			served := make(chan struct{})
+			go func() {
+				serveMux.ServeHTTP(rec, req)
+				close(served)
+			}()
+
+			// The refresh with wait only returns once the leadership term ends.
+			if tc.wait {
+				ctx := <-refreshing
+				require.NoError(t, ctx.Err())
+
+				endTerm()
+				<-done
+			}
+
+			<-served
 
 			// Assert
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
+
+			if tc.wait {
+				return
+			}
 
 			if !tc.isLeader {
 				require.Empty(t, service.RefreshCalls())
