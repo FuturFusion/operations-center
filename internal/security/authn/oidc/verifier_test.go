@@ -531,6 +531,7 @@ func TestVerifier_Auth(t *testing.T) {
 			tc.assertErr(t, err, "error of Auth")
 			require.Equal(t, tc.wantUser, user, "user name")
 			require.Equal(t, tc.wantCookies, responseCookies(rec), "cookies set on the response")
+			requireHTTPOnlyCookies(t, rec)
 		})
 	}
 }
@@ -613,6 +614,7 @@ func TestVerifier_Auth_refreshedTokenWithoutKeys(t *testing.T) {
 	requireAuthErrorIs(domain.ErrUnavailable)(t, err, "the keys of the issuer are unavailable")
 	require.Empty(t, user, "user name")
 	require.Equal(t, map[string]string{"oidc_refresh": "refresh-new"}, responseCookies(rec), "the new refresh token is stored, because the issuer might not accept the old one anymore")
+	requireHTTPOnlyCookies(t, rec)
 }
 
 func TestVerifier_Auth_parallelRefresh(t *testing.T) {
@@ -662,6 +664,7 @@ func TestVerifier_Auth_parallelRefresh(t *testing.T) {
 	refreshCookies := make([]string, 0, parallelRequests)
 	for i := range parallelRequests {
 		cookies := responseCookies(recorders[i])
+		requireHTTPOnlyCookies(t, recorders[i])
 		refreshCookies = append(refreshCookies, cookies["oidc_refresh"])
 
 		require.NoError(t, errs[i], "error of Auth of request %d", i)
@@ -762,6 +765,7 @@ func TestVerifier_Auth_refreshResultReuse(t *testing.T) {
 			tc.assertErr(t, err, "error of Auth")
 			require.Equal(t, tc.wantUser, user, "user name")
 			require.Equal(t, tc.wantCookies, responseCookies(rec), "cookies set on the response")
+			requireHTTPOnlyCookies(t, rec)
 			require.Equal(t, tc.wantTokenCalls, iss.tokenCalls.Load(), "calls of the token endpoint")
 		})
 	}
@@ -996,6 +1000,7 @@ func TestVerifier_Logout(t *testing.T) {
 
 			// Assert
 			require.Equal(t, map[string]string{"oidc_access": "", "oidc_id": "", "oidc_refresh": ""}, responseCookies(rec), "all OIDC cookies are cleared")
+			requireHTTPOnlyCookies(t, rec)
 			for _, cookie := range rec.Result().Cookies() {
 				require.True(t, cookie.Expires.Equal(time.Unix(0, 0)), "cookie %q must expire", cookie.Name)
 			}
@@ -1080,6 +1085,7 @@ func TestVerifier_Login(t *testing.T) {
 			require.Equal(t, tc.wantLocation, location.String(), "redirect location without query")
 			require.Equal(t, tc.wantQuery, query, "query parameters of the redirect")
 			require.ElementsMatch(t, tc.wantCookieNames, slices.Collect(maps.Keys(responseCookies(rec))), "names of the cookies set on the response")
+			requireHTTPOnlyCookies(t, rec)
 		})
 	}
 }
@@ -1186,6 +1192,7 @@ func TestVerifier_Callback(t *testing.T) {
 			require.Equal(t, tc.wantStatus, rec.Code, "status code, body: %s", rec.Body.String())
 			require.Equal(t, tc.wantLocation, rec.Header().Get("Location"), "redirect location")
 			require.Equal(t, tc.wantCookies, responseCookies(rec), "cookies set on the response")
+			requireHTTPOnlyCookies(t, rec)
 		})
 	}
 }

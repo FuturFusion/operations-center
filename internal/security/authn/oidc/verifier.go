@@ -190,7 +190,7 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		if err != nil {
 			// Keep the new refresh token. The issuer might not accept the old one anymore.
 			if w != nil && tokens.RefreshToken != "" {
-				http.SetCookie(w, &http.Cookie{Name: "oidc_refresh", Value: tokens.RefreshToken, Path: "/", Secure: true, HttpOnly: false, SameSite: http.SameSiteStrictMode})
+				http.SetCookie(w, &http.Cookie{Name: "oidc_refresh", Value: tokens.RefreshToken, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			}
 
 			return "", refreshError(withVerifyError(err, verifyErr))
@@ -204,7 +204,7 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 				Value:    tokens.AccessToken,
 				Path:     "/",
 				Secure:   true,
-				HttpOnly: false,
+				HttpOnly: true,
 				SameSite: http.SameSiteStrictMode,
 			}
 
@@ -217,7 +217,7 @@ func (o *Verifier) Auth(ctx context.Context, w http.ResponseWriter, r *http.Requ
 					Value:    tokens.RefreshToken,
 					Path:     "/",
 					Secure:   true,
-					HttpOnly: false,
+					HttpOnly: true,
 					SameSite: http.SameSiteStrictMode,
 				}
 
@@ -427,7 +427,7 @@ func expireCookie(w http.ResponseWriter, name string) {
 		Name:     name,
 		Path:     "/",
 		Secure:   true,
-		HttpOnly: false,
+		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
 		Expires:  time.Unix(0, 0),
 	})
@@ -448,7 +448,7 @@ func (o *Verifier) Callback(w http.ResponseWriter, r *http.Request) {
 			Value:    tokens.AccessToken,
 			Path:     "/",
 			Secure:   true,
-			HttpOnly: false,
+			HttpOnly: true,
 			SameSite: http.SameSiteStrictMode,
 		}
 
@@ -461,7 +461,7 @@ func (o *Verifier) Callback(w http.ResponseWriter, r *http.Request) {
 				Value:    tokens.RefreshToken,
 				Path:     "/",
 				Secure:   true,
-				HttpOnly: false,
+				HttpOnly: true,
 				SameSite: http.SameSiteStrictMode,
 			}
 
@@ -475,7 +475,7 @@ func (o *Verifier) Callback(w http.ResponseWriter, r *http.Request) {
 				Value:    tokens.IDToken,
 				Path:     "/",
 				Secure:   true,
-				HttpOnly: false,
+				HttpOnly: true,
 				SameSite: http.SameSiteStrictMode,
 			}
 

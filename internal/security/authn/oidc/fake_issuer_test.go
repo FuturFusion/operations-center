@@ -247,6 +247,15 @@ func unreachableIssuer(t *testing.T) string {
 	return "http://127.0.0.1:" + testingnet.FreePort(t, "127.0.0.1")
 }
 
+// requireHTTPOnlyCookies fails if a script in the browser can read a cookie of the response.
+func requireHTTPOnlyCookies(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+
+	for _, cookie := range rec.Result().Cookies() {
+		require.True(t, cookie.HttpOnly, "cookie %q must be HttpOnly", cookie.Name)
+	}
+}
+
 func responseCookies(rec *httptest.ResponseRecorder) map[string]string {
 	cookies := map[string]string{}
 	for _, cookie := range rec.Result().Cookies() {
