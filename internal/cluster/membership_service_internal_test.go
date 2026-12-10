@@ -170,3 +170,28 @@ func TestMembership_StartLeaderTasks(t *testing.T) {
 	require.NoError(t, m.Stop(t.Context()))
 	require.Equal(t, int32(1), bgTask.stops.Load())
 }
+
+func TestMembership_lockRoles(t *testing.T) {
+	m := &membership{}
+
+	// A free lock is taken.
+	require.True(t, m.lockRoles(t.Context()))
+	m.rolesMu.Unlock()
+
+	// A held lock is not taken in time, and is released again once the waiter gets it.
+	m.rolesMu.Lock()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	require.False(t, m.lockRoles(ctx))
+	m.rolesMu.Unlock()
+
+	require.Eventually(t, func() bool {
+		if !m.rolesMu.TryLock() {
+			return false
+		}
+
+		m.rolesMu.Unlock()
+		return true
+	}, time.Second, 10*time.Millisecond)
+}

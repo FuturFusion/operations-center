@@ -2132,6 +2132,9 @@ const handoverRequestTimeout = 10 * time.Second
 // handoverRoleTimeout limits the role handover of a leaving member, leaving the rest of the 30s shutdown to the other steps.
 const handoverRoleTimeout = 20 * time.Second
 
+// roleChangesWaitTimeout limits how long a stopping leader waits for its running role changes before it transfers the leadership.
+const roleChangesWaitTimeout = 5 * time.Second
+
 func (m *membership) handoverRole(ctx context.Context) error {
 	// Give the handover its own timeout, since the shutdown may have used up the deadline.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverRoleTimeout)
@@ -2186,10 +2189,7 @@ func (m *membership) handoverRole(ctx context.Context) error {
 
 		if leader == localClusterAddress {
 			log.InfoContext(ctx, "Transferring leadership")
-			transferCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err = m.Gateway().TransferLeadership(transferCtx)
-			cancel()
-
+			err = m.handOverLeadership(ctx)
 			if errors.Is(err, cowsqlmembership.ErrNoOnlineVoter) {
 				log.InfoContext(ctx, "No other online voter to transfer leadership to")
 				return nil
@@ -2240,6 +2240,49 @@ func (m *membership) handoverRole(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// handOverLeadership transfers the leadership of this stopping member to another voter.
+// It waits for the role changes this member runs as leader, so the next leader doesn't decide on them at the same time.
+func (m *membership) handOverLeadership(ctx context.Context) error {
+	lockCtx, cancel := context.WithTimeout(ctx, roleChangesWaitTimeout)
+	locked := m.lockRoles(lockCtx)
+	cancel()
+
+	if locked {
+		defer m.rolesMu.Unlock()
+	} else {
+		// A stopping member hands over its leadership in any case.
+		slog.WarnContext(ctx, "Transferring leadership while role changes are still running")
+	}
+
+	transferCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	return m.Gateway().TransferLeadership(transferCtx)
+}
+
+// lockRoles waits for rolesMu in turn with the other waiters until ctx ends. It reports whether it holds the lock.
+func (m *membership) lockRoles(ctx context.Context) bool {
+	locked := make(chan struct{})
+	go func() {
+		m.rolesMu.Lock()
+		close(locked)
+	}()
+
+	select {
+	case <-locked:
+		return true
+
+	case <-ctx.Done():
+		// Release the lock once the waiting goroutine gets it.
+		go func() {
+			<-locked
+			m.rolesMu.Unlock()
+		}()
+
+		return false
+	}
 }
 
 func (m *membership) onClusterHeartbeat(ctx context.Context, gateway cowsqlcluster.Gateway, localDB LocalRaftRepo, globalDB GlobalRaftRepo, heartbeatData *cowsqlheartbeat.APIHeartbeat, isLeader bool, unavailableMembers []string) {
