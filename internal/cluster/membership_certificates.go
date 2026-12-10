@@ -13,10 +13,10 @@ import (
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
-	"github.com/FuturFusion/operations-center/internal/security/acme"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/warning"
 	"github.com/FuturFusion/operations-center/shared/api"
+	apisystem "github.com/FuturFusion/operations-center/shared/api/system"
 )
 
 // prepareServerCertificate replaces the server certificate with a self-signed one before this member becomes clustered.
@@ -26,7 +26,7 @@ func (m *membership) prepareServerCertificate(ctx context.Context, requestACMECl
 
 	if requestACMEClusterCertificate {
 		// If ACME is not configured or fails, the cluster certificate is self-signed until the next renewal.
-		newCert, err := acme.UpdateCertificate(ctx, m.openACMERoot, config.GetSecurity().ACME, nil, true)
+		newCert, err := m.requestACMEClusterCertificate(ctx)
 		if err != nil {
 			// The warning stays until the ACME renewal succeeds.
 			m.warnings.Emit(ctx, warning.NewWarningFromError(api.WarningTypeACMECertificateUpdateFailed, warning.ScopeACMECertificateUpdate, err, "Failed to get an ACME cluster certificate, using a self-signed one"))
@@ -90,6 +90,16 @@ func (m *membership) prepareServerCertificate(ctx context.Context, requestACMECl
 	m.serverCert.Store(newCert)
 
 	return revert, nil
+}
+
+// requestACMEClusterCertificate returns nil without an error if ACME is not configured.
+func (m *membership) requestACMEClusterCertificate(ctx context.Context) (*apisystem.CertificatePost, error) {
+	cfg := config.GetSecurity().ACME
+	if !config.IsACMEEnabled(cfg) {
+		return nil, nil
+	}
+
+	return m.acme.RequestCertificate(ctx, cfg)
 }
 
 // takePendingClusterCertificate returns the cluster certificate prepared by prepareServerCertificate, if any.

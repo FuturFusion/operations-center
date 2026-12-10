@@ -5,6 +5,7 @@ package middleware
 
 import (
 	"context"
+	"crypto/x509"
 	"time"
 
 	"github.com/FuturFusion/operations-center/internal/provisioning"
@@ -97,6 +98,20 @@ func (_d ServerClientPortWithMetrics) GetProviderConfig(ctx context.Context, ser
 	}()
 
 	return _d.base.GetProviderConfig(ctx, server)
+}
+
+// GetPublicCertificate implements provisioning.ServerClientPort.
+func (_d ServerClientPortWithMetrics) GetPublicCertificate(ctx context.Context, publicURL string) (certificate *x509.Certificate, err error) {
+	if !metricsComponentServerClientPort.Enabled() {
+		return _d.base.GetPublicCertificate(ctx, publicURL)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerClientPort, "GetPublicCertificate", _since, err)
+	}()
+
+	return _d.base.GetPublicCertificate(ctx, publicURL)
 }
 
 // GetResources implements provisioning.ServerClientPort.

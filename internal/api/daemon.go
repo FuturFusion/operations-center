@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -44,11 +43,12 @@ import (
 	clusterEntities "github.com/FuturFusion/operations-center/internal/cluster/repo/sqlite/entities"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
-	internalenvironment "github.com/FuturFusion/operations-center/internal/environment"
+	internalenvironment "github.com/FuturFusion/operations-center/internal/environment/osenv"
 	"github.com/FuturFusion/operations-center/internal/image"
 	"github.com/FuturFusion/operations-center/internal/image/adapter/imagefiletarget"
 	imageAdapterMiddleware "github.com/FuturFusion/operations-center/internal/image/adapter/middleware"
 	"github.com/FuturFusion/operations-center/internal/image/adapter/simplestreams"
+	imageXZ "github.com/FuturFusion/operations-center/internal/image/adapter/xz"
 	imageServiceMiddleware "github.com/FuturFusion/operations-center/internal/image/middleware"
 	imageLocalfs "github.com/FuturFusion/operations-center/internal/image/repo/localfs"
 	imageRepoMiddleware "github.com/FuturFusion/operations-center/internal/image/repo/middleware"
@@ -87,7 +87,6 @@ import (
 	provisioningServer "github.com/FuturFusion/operations-center/internal/provisioning/server"
 	provisioningToken "github.com/FuturFusion/operations-center/internal/provisioning/token"
 	provisioningUpdate "github.com/FuturFusion/operations-center/internal/provisioning/update"
-	"github.com/FuturFusion/operations-center/internal/security/acme"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	authnmiddleware "github.com/FuturFusion/operations-center/internal/security/authn/middleware"
 	authnoidc "github.com/FuturFusion/operations-center/internal/security/authn/oidc"
@@ -106,6 +105,7 @@ import (
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 	internalTx "github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/system"
+	systemACME "github.com/FuturFusion/operations-center/internal/system/adapter/acme"
 	systemServiceMiddleware "github.com/FuturFusion/operations-center/internal/system/middleware"
 	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
 	systemRepoMiddleware "github.com/FuturFusion/operations-center/internal/system/repo/middleware"
@@ -801,7 +801,7 @@ func (d *Daemon) setupClusterMembershipService(ctx context.Context, localDB *clu
 	}
 
 	// The raft repos aren't wrapped with slog, they run every transaction of the daemon.
-	svc, err := clusteringSvc.NewClusterMembershipService(ctx, d.openACMERoot, d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
+	svc, err := clusteringSvc.NewClusterMembershipService(ctx, systemACME.New(d.openACMERoot), d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1100,6 +1100,9 @@ func (d *Daemon) setupIncusImageService(db dbdriver.DBTX) (image.ImageIncusServi
 			),
 			imageAdapterMiddleware.NewSimplestreamsPortWithSlog(
 				simplestreams.New(),
+			),
+			imageAdapterMiddleware.NewXZPortWithSlog(
+				imageXZ.New(),
 			),
 			image.WithFileTargets(
 				imageAdapterMiddleware.NewImageFileTargetPortWithSlog(
@@ -1481,14 +1484,8 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system
 			),
 			// Do not wrap with slog. This repo handles the private key of the server.
 			systemLocalfs.NewCertificate(d.varRoot, systemLocalfs.WithClustered(d.env.Clustered)),
-			func(
-				ctx context.Context,
-				cfg apisystem.SecurityACME,
-				current *x509.Certificate,
-				force bool,
-			) (*apisystem.CertificatePost, error) {
-				return acme.UpdateCertificate(ctx, d.openACMERoot, cfg, current, force)
-			},
+			// Do not wrap with slog. The port handles the private key of the server and provider credentials.
+			systemACME.New(d.openACMERoot),
 			system.WithClusterCertificateUpdater(func(ctx context.Context, certificatePEM string, keyPEM string) error {
 				return d.membershipSvc.UpdateClusterCertificate(ctx, certificatePEM, keyPEM)
 			}),
@@ -3089,7 +3086,7 @@ func incusOSRequest(ctx context.Context, client *http.Client, method string, url
 
 func validateServerCertificate(server provisioning.Server, acmeCfg apisystem.SecurityACME) (valid bool, _ error) {
 	// ACME renews late in the validity period. A fixed threshold warns before the renewal starts.
-	if server.Type == api.ServerTypeOperationsCenter && acme.IsEnabled(acmeCfg) {
+	if server.Type == api.ServerTypeOperationsCenter && config.IsACMEEnabled(acmeCfg) {
 		return certificate.ValidateLifetime(*server.Certificate, config.ACMECertificateExpiryWarningLifetimeRatio)
 	}
 

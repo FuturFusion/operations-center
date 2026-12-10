@@ -45,6 +45,7 @@ components:
   # Pure utilities. No I/O. Every component may import them.
   util_pure:
     in:
+      - internal/environment
       - internal/security/tls
       - internal/sql/dump
       # not 100% pure, but accepted
@@ -58,15 +59,10 @@ components:
       - internal/util/ptr
       - internal/util/structs
       - internal/version
-      # TODO: used in pure fashion, but should be cleaned up
-      - internal/util/archive/**
-      # TODO: not pure, needs to be refactored
-      - internal/security/acme
 
   util:
     in:
-      # TODO: internal/environment: needs refactor, since it exposes the interface and the implementation.
-      - internal/environment
+      - internal/environment/osenv
       - internal/security/signature/**
       - internal/util/**
 

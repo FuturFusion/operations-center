@@ -26,6 +26,7 @@ image:
 - `image.incus_image_source_repo`
 - `image.incus_image_source_service`
 - `image.simplestreams_port`
+- `image.xz_port`
 
 inventory:
 
@@ -118,6 +119,7 @@ runtime:
 
 system:
 
+- `system.acme_port`
 - `system.cache_repo`
 - `system.certificate_repo`
 - `system.system_service`

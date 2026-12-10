@@ -13,7 +13,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
-	"github.com/FuturFusion/operations-center/internal/environment"
+	"github.com/FuturFusion/operations-center/internal/environment/osenv"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -101,7 +101,7 @@ func (c *cmdServerSystemStorageEdit) run(cmd *cobra.Command, args []string) erro
 	name := args[0]
 
 	// If stdin isn't a terminal, read text from it.
-	if !termios.IsTerminal(environment.GetStdinFd()) {
+	if !termios.IsTerminal(osenv.GetStdinFd()) {
 		return editor.FromReader(
 			os.Stdin,
 			func(newdata api.ServerSystemStorage) error {
