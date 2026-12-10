@@ -2173,6 +2173,12 @@ func (m *membership) handoverRole(ctx context.Context) error {
 
 			case <-time.After(time.Second):
 			}
+
+			// An earlier request may have succeeded after it timed out.
+			if m.handedOver(ctx, localClusterAddress) {
+				log.InfoContext(ctx, "Cluster member role is already handed over")
+				return nil
+			}
 		}
 
 		// Find the cluster leader, which may change between attempts.
@@ -2240,6 +2246,26 @@ func (m *membership) handoverRole(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// handedOver reports whether this member with the given address is a spare already.
+func (m *membership) handedOver(ctx context.Context, address string) bool {
+	// Without a leader, the search for it would use up the time for the handover.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	servers, err := leaderCluster(ctx, m.gateway)
+	if err != nil {
+		return false
+	}
+
+	return isSpare(servers, address)
+}
+
+func isSpare(servers []cowsqlclient.NodeInfo, address string) bool {
+	return slices.ContainsFunc(servers, func(server cowsqlclient.NodeInfo) bool {
+		return server.Address == address && server.Role == cowsqlclient.Spare
+	})
 }
 
 // handOverLeadership transfers the leadership of this stopping member to another voter.

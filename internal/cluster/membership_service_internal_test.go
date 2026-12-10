@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	cowsqlclient "github.com/cowsql/go-cowsql/client"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
@@ -194,4 +195,64 @@ func TestMembership_lockRoles(t *testing.T) {
 		m.rolesMu.Unlock()
 		return true
 	}, time.Second, 10*time.Millisecond)
+}
+
+func TestIsSpare(t *testing.T) {
+	tests := []struct {
+		name    string
+		servers []cowsqlclient.NodeInfo
+
+		want bool
+	}{
+		{
+			name: "spare",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 1, Address: "10.0.0.1:7443", Role: cowsqlclient.Voter},
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.Spare},
+			},
+
+			want: true,
+		},
+		{
+			name: "voter",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.Voter},
+			},
+
+			want: false,
+		},
+		{
+			name: "stand-by",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.StandBy},
+			},
+
+			want: false,
+		},
+		{
+			name: "other member is spare",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 1, Address: "10.0.0.1:7443", Role: cowsqlclient.Spare},
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.Voter},
+			},
+
+			want: false,
+		},
+		{
+			name:    "not in the configuration",
+			servers: nil,
+
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := isSpare(tc.servers, "10.0.0.2:7443")
+
+			require.Equal(t, tc.want, got, "spare state of member 10.0.0.2:7443")
+		})
+	}
 }
