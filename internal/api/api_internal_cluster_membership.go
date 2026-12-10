@@ -97,7 +97,8 @@ func registerInternalClusterMembershipHandler(
 	requireClusterDB := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if service.Gateway().Cluster() == nil {
-				_ = response.SmartError(api.StatusErrorf(http.StatusTooEarly, "Cluster database is still initializing")).Render(w)
+				_ = response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "Cluster database is still initializing").
+					WithHintf("Retry the request.")).Render(w)
 				return
 			}
 
