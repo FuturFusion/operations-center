@@ -257,7 +257,8 @@ update-openfga:
 .PHONY: update-gomod
 update-gomod:
 	$(GO) get -t -v -u ./...
-	$(GO) mod tidy --go=1.26.7
+	$(GO) get github.com/spf13/pflag@v1.0.10
+	$(GO) mod tidy --go=1.26.10
 	$(GO) get toolchain@none
 
 .PHONY: update-api

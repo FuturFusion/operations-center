@@ -159,6 +159,7 @@ type ExprOsapiSystemNetworkBond struct {
 	FirewallRules     []ExprOsapiSystemNetworkFirewallRule `json:"firewall_rules,omitempty"      yaml:"firewall_rules,omitempty" expr:"firewall_rules"`
 	Hwaddr            string                               `json:"hwaddr,omitempty"              yaml:"hwaddr,omitempty" expr:"hwaddr"`
 	LLDP              bool                                 `json:"lldp,omitempty"                yaml:"lldp,omitempty" expr:"lldp"`
+	LLDPReceiveOnly   bool                                 `json:"lldp_receive_only,omitempty"   yaml:"lldp_receive_only,omitempty" expr:"lldp_receive_only"`
 	Members           []string                             `json:"members,omitempty"             yaml:"members,omitempty" expr:"members"`
 	Mode              string                               `json:"mode"                          yaml:"mode" expr:"mode"`
 	MTU               int                                  `json:"mtu,omitempty"                 yaml:"mtu,omitempty" expr:"mtu"`
@@ -196,6 +197,7 @@ type ExprOsapiSystemNetworkConfig struct {
 	Bonds                      []ExprOsapiSystemNetworkBond      `json:"bonds,omitempty"      yaml:"bonds,omitempty" expr:"bonds"`
 	VLANs                      []ExprOsapiSystemNetworkVLAN      `json:"vlans,omitempty"      yaml:"vlans,omitempty" expr:"vlans"`
 	Wireguard                  []ExprOsapiSystemNetworkWireguard `json:"wireguard,omitempty"  yaml:"wireguard,omitempty" expr:"wireguard"`
+	Loopbacks                  []ExprOsapiSystemNetworkLoopback  `json:"loopbacks,omitempty"  yaml:"loopbacks,omitempty" expr:"loopbacks"`
 }
 
 type ExprOsapiSystemNetworkDNS struct {
@@ -207,14 +209,17 @@ type ExprOsapiSystemNetworkDNS struct {
 }
 
 type ExprOsapiSystemNetworkEthernet struct {
+	Advertise              []string `json:"advertise,omitempty"                yaml:"advertise,omitempty" expr:"advertise"`
 	DisableEnergyEfficient bool     `json:"disable_energy_efficient,omitempty" yaml:"disable_energy_efficient,omitempty" expr:"disable_energy_efficient"`
 	DisableGRO             bool     `json:"disable_gro,omitempty"              yaml:"disable_gro,omitempty" expr:"disable_gro"`
 	DisableGSO             bool     `json:"disable_gso,omitempty"              yaml:"disable_gso,omitempty" expr:"disable_gso"`
 	DisableIPv4TSO         bool     `json:"disable_ipv4_tso,omitempty"         yaml:"disable_ipv4_tso,omitempty" expr:"disable_ipv4_tso"`
 	DisableIPv6TSO         bool     `json:"disable_ipv6_tso,omitempty"         yaml:"disable_ipv6_tso,omitempty" expr:"disable_ipv6_tso"`
+	HalfDuplex             bool     `json:"half_duplex,omitempty"              yaml:"half_duplex,omitempty" expr:"half_duplex"`
 	RxBufferSize           string   `json:"rx_buffer_size,omitempty"           yaml:"rx_buffer_size,omitempty" expr:"rx_buffer_size"`
 	RxJumboBufferSize      string   `json:"rx_jumbo_buffer_size,omitempty"     yaml:"rx_jumbo_buffer_size,omitempty" expr:"rx_jumbo_buffer_size"`
 	RxMiniBufferSize       string   `json:"rx_mini_buffer_size,omitempty"      yaml:"rx_mini_buffer_size,omitempty" expr:"rx_mini_buffer_size"`
+	Speed                  int      `json:"speed,omitempty"                    yaml:"speed,omitempty" expr:"speed"`
 	TxBufferSize           string   `json:"tx_buffer_size,omitempty"           yaml:"tx_buffer_size,omitempty" expr:"tx_buffer_size"`
 	WakeOnLAN              bool     `json:"wakeonlan,omitempty"                yaml:"wakeonlan,omitempty" expr:"wakeonlan"`
 	WakeOnLANModes         []string `json:"wakeonlan_modes,omitempty"          yaml:"wakeonlan_modes,omitempty" expr:"wakeonlan_modes"`
@@ -235,6 +240,7 @@ type ExprOsapiSystemNetworkInterface struct {
 	FirewallRules     []ExprOsapiSystemNetworkFirewallRule `json:"firewall_rules,omitempty"      yaml:"firewall_rules,omitempty" expr:"firewall_rules"`
 	Hwaddr            string                               `json:"hwaddr"                        yaml:"hwaddr" expr:"hwaddr"`
 	LLDP              bool                                 `json:"lldp,omitempty"                yaml:"lldp,omitempty" expr:"lldp"`
+	LLDPReceiveOnly   bool                                 `json:"lldp_receive_only,omitempty"   yaml:"lldp_receive_only,omitempty" expr:"lldp_receive_only"`
 	MTU               int                                  `json:"mtu,omitempty"                 yaml:"mtu,omitempty" expr:"mtu"`
 	Name              string                               `json:"name"                          yaml:"name" expr:"name"`
 	RequiredForOnline string                               `json:"required_for_online,omitempty" yaml:"required_for_online,omitempty" expr:"required_for_online"`
@@ -273,10 +279,24 @@ type ExprOsapiSystemNetworkLACPState struct {
 }
 
 type ExprOsapiSystemNetworkLLDPState struct {
-	ChassisID string `json:"chassis_id"     yaml:"chassis_id" expr:"chassis_id"`
-	Name      string `json:"name"           yaml:"name" expr:"name"`
-	PortID    string `json:"port_id"        yaml:"port_id" expr:"port_id"`
-	Port      string `json:"port,omitempty" yaml:"port,omitempty" expr:"port"`
+	Capabilities []string `json:"capabilities,omitempty" yaml:"capabilities,omitempty" expr:"capabilities"`
+	ChassisID    string   `json:"chassis_id"             yaml:"chassis_id" expr:"chassis_id"`
+	Description  string   `json:"description,omitempty"  yaml:"description,omitempty" expr:"description"`
+	Name         string   `json:"name"                   yaml:"name" expr:"name"`
+	PortID       string   `json:"port_id"                yaml:"port_id" expr:"port_id"`
+	Port         string   `json:"port,omitempty"         yaml:"port,omitempty" expr:"port"`
+	VLAN         int      `json:"vlan,omitempty"         yaml:"vlan,omitempty" expr:"vlan"`
+}
+
+type ExprOsapiSystemNetworkLoopback struct {
+	Addresses []string                           `json:"addresses,omitempty" yaml:"addresses,omitempty" expr:"addresses"`
+	DNS       *ExprOsapiSystemNetworkLoopbackDNS `json:"dns,omitempty"       yaml:"dns,omitempty" expr:"dns"`
+	Name      string                             `json:"name"                yaml:"name" expr:"name"`
+}
+
+type ExprOsapiSystemNetworkLoopbackDNS struct {
+	Nameservers   []string `json:"nameservers,omitempty"    yaml:"nameservers,omitempty" expr:"nameservers"`
+	SearchDomains []string `json:"search_domains,omitempty" yaml:"search_domains,omitempty" expr:"search_domains"`
 }
 
 type ExprOsapiSystemNetworkProxy struct {
@@ -384,17 +404,25 @@ type ExprOsapiSystemSecuritySecureBootCertificate struct {
 	Issuer      string `json:"issuer"      yaml:"issuer" expr:"issuer"`
 }
 
+type ExprOsapiSystemSecuritySecureBootEnrollment struct {
+	Type          string `json:"type"           yaml:"type" expr:"type"`
+	Fingerprint   string `json:"fingerprint"    yaml:"fingerprint" expr:"fingerprint"`
+	File          string `json:"file"           yaml:"file" expr:"file"`
+	SignatureGUID string `json:"signature_guid" yaml:"signature_guid" expr:"signature_guid"`
+}
+
 type ExprOsapiSystemSecurityState struct {
-	EncryptedVolumes                []ExprOsapiSystemSecurityEncryptedVolume       `incusos:"-"                               json:"encrypted_volumes"                  yaml:"encrypted_volumes" expr:"encrypted_volumes"`
+	EncryptedVolumes                []ExprOsapiSystemSecurityEncryptedVolume       `incusos:"-"                               json:"encrypted_volumes"                        yaml:"encrypted_volumes" expr:"encrypted_volumes"`
 	EncryptionRecoveryKeysRetrieved bool                                           `json:"encryption_recovery_keys_retrieved" yaml:"encryption_recovery_keys_retrieved" expr:"encryption_recovery_keys_retrieved"`
-	DriveRecoveryKeys               map[string]string                              `incusos:"-"                               json:"drive_recovery_keys,omitempty"      yaml:"drive_recovery_keys,omitempty" expr:"drive_recovery_keys"`
-	PoolRecoveryKeys                map[string]string                              `incusos:"-"                               json:"pool_recovery_keys"                 yaml:"pool_recovery_keys" expr:"pool_recovery_keys"`
-	SecureBootCertificates          []ExprOsapiSystemSecuritySecureBootCertificate `incusos:"-"                               json:"secure_boot_certificates"           yaml:"secure_boot_certificates" expr:"secure_boot_certificates"`
-	SecureBootEnabled               bool                                           `incusos:"-"                               json:"secure_boot_enabled"                yaml:"secure_boot_enabled" expr:"secure_boot_enabled"`
-	SystemStateIsTrusted            bool                                           `incusos:"-"                               json:"system_state_is_trusted"            yaml:"system_state_is_trusted" expr:"system_state_is_trusted"`
-	SystemStateStatus               string                                         `incusos:"-"                               json:"system_state_status"                yaml:"system_state_status" expr:"system_state_status"`
-	TPMStatus                       osapi.TPMStatus                                `incusos:"-"                               json:"tpm_status"                         yaml:"tpm_status" expr:"tpm_status"`
-	TPMPublicKey                    string                                         `incusos:"-"                               json:"tpm_public_key,omitempty"           yaml:"tpm_public_key,omitempty" expr:"tpm_public_key"`
+	DriveRecoveryKeys               map[string]string                              `incusos:"-"                               json:"drive_recovery_keys,omitempty"            yaml:"drive_recovery_keys,omitempty" expr:"drive_recovery_keys"`
+	PoolRecoveryKeys                map[string]string                              `incusos:"-"                               json:"pool_recovery_keys"                       yaml:"pool_recovery_keys" expr:"pool_recovery_keys"`
+	SecureBootCertificates          []ExprOsapiSystemSecuritySecureBootCertificate `incusos:"-"                               json:"secure_boot_certificates"                 yaml:"secure_boot_certificates" expr:"secure_boot_certificates"`
+	SecureBootEnabled               bool                                           `incusos:"-"                               json:"secure_boot_enabled"                      yaml:"secure_boot_enabled" expr:"secure_boot_enabled"`
+	SecureBootPendingEnrollment     *ExprOsapiSystemSecuritySecureBootEnrollment   `incusos:"-"                               json:"secure_boot_pending_enrollment,omitempty" yaml:"secure_boot_pending_enrollment,omitempty" expr:"secure_boot_pending_enrollment"`
+	SystemStateIsTrusted            bool                                           `incusos:"-"                               json:"system_state_is_trusted"                  yaml:"system_state_is_trusted" expr:"system_state_is_trusted"`
+	SystemStateStatus               string                                         `incusos:"-"                               json:"system_state_status"                      yaml:"system_state_status" expr:"system_state_status"`
+	TPMStatus                       osapi.TPMStatus                                `incusos:"-"                               json:"tpm_status"                               yaml:"tpm_status" expr:"tpm_status"`
+	TPMPublicKey                    string                                         `incusos:"-"                               json:"tpm_public_key,omitempty"                 yaml:"tpm_public_key,omitempty" expr:"tpm_public_key"`
 }
 
 type ExprOsapiSystemStorage struct {
@@ -450,7 +478,7 @@ type ExprOsapiSystemStoragePool struct {
 	Devices                   []string                               `json:"devices"           yaml:"devices" expr:"devices"`
 	Cache                     []string                               `json:"cache,omitempty"   yaml:"cache,omitempty" expr:"cache"`
 	Log                       []string                               `json:"log,omitempty"     yaml:"log,omitempty" expr:"log"`
-	Special                   *ExprOsapiSystemStoragePoolSpecial     `json:"special,omitempty" yaml:"special" expr:"special"`
+	Special                   *ExprOsapiSystemStoragePoolSpecial     `json:"special,omitempty" yaml:"special,omitempty" expr:"special"`
 	Managed                   bool                                   `json:"managed"                       yaml:"managed" expr:"managed"`
 	State                     string                                 `json:"state"                         yaml:"state" expr:"state"`
 	LastScrub                 *ExprOsapiSystemStoragePoolScrubStatus `json:"last_scrub,omitempty"          yaml:"last_scrub,omitempty" expr:"last_scrub"`
@@ -467,11 +495,11 @@ type ExprOsapiSystemStoragePool struct {
 }
 
 type ExprOsapiSystemStoragePoolScrubStatus struct {
-	State     osapi.SystemStoragePoolScrubState `json:"state" expr:"state"`
-	StartTime time.Time                         `json:"start_time" expr:"start_time"`
-	EndTime   time.Time                         `json:"end_time" expr:"end_time"`
-	Progress  string                            `json:"progress" expr:"progress"`
-	Errors    int                               `json:"errors" expr:"errors"`
+	State     osapi.SystemStoragePoolScrubState `json:"state"      yaml:"state" expr:"state"`
+	StartTime time.Time                         `json:"start_time" yaml:"start_time" expr:"start_time"`
+	EndTime   time.Time                         `json:"end_time"   yaml:"end_time" expr:"end_time"`
+	Progress  string                            `json:"progress"   yaml:"progress" expr:"progress"`
+	Errors    int                               `json:"errors"     yaml:"errors" expr:"errors"`
 }
 
 type ExprOsapiSystemStoragePoolSpecial struct {
@@ -481,10 +509,10 @@ type ExprOsapiSystemStoragePoolSpecial struct {
 }
 
 type ExprOsapiSystemStoragePoolTrimStatus struct {
-	State          osapi.SystemStoragePoolTrimState `json:"state" expr:"state"`
-	LastActionTime time.Time                        `json:"last_action_time" expr:"last_action_time"`
-	Progress       string                           `json:"progress" expr:"progress"`
-	Errors         int                              `json:"errors" expr:"errors"`
+	State          osapi.SystemStoragePoolTrimState `json:"state"            yaml:"state" expr:"state"`
+	LastActionTime time.Time                        `json:"last_action_time" yaml:"last_action_time" expr:"last_action_time"`
+	Progress       string                           `json:"progress"         yaml:"progress" expr:"progress"`
+	Errors         int                              `json:"errors"           yaml:"errors" expr:"errors"`
 }
 
 type ExprOsapiSystemStoragePoolVolume struct {
@@ -796,6 +824,7 @@ func ToExprOsapiSystemNetworkBond(s osapi.SystemNetworkBond) ExprOsapiSystemNetw
 		FirewallRules:     sliceConvert(s.FirewallRules, ToExprOsapiSystemNetworkFirewallRule),
 		Hwaddr:            s.Hwaddr,
 		LLDP:              s.LLDP,
+		LLDPReceiveOnly:   s.LLDPReceiveOnly,
 		Members:           s.Members,
 		Mode:              s.Mode,
 		MTU:               s.MTU,
@@ -839,6 +868,7 @@ func ToExprOsapiSystemNetworkConfig(s osapi.SystemNetworkConfig) ExprOsapiSystem
 		Bonds:                      sliceConvert(s.Bonds, ToExprOsapiSystemNetworkBond),
 		VLANs:                      sliceConvert(s.VLANs, ToExprOsapiSystemNetworkVLAN),
 		Wireguard:                  sliceConvert(s.Wireguard, ToExprOsapiSystemNetworkWireguard),
+		Loopbacks:                  sliceConvert(s.Loopbacks, ToExprOsapiSystemNetworkLoopback),
 	}
 }
 
@@ -854,14 +884,17 @@ func ToExprOsapiSystemNetworkDNS(s osapi.SystemNetworkDNS) ExprOsapiSystemNetwor
 
 func ToExprOsapiSystemNetworkEthernet(s osapi.SystemNetworkEthernet) ExprOsapiSystemNetworkEthernet {
 	return ExprOsapiSystemNetworkEthernet{
+		Advertise:              s.Advertise,
 		DisableEnergyEfficient: s.DisableEnergyEfficient,
 		DisableGRO:             s.DisableGRO,
 		DisableGSO:             s.DisableGSO,
 		DisableIPv4TSO:         s.DisableIPv4TSO,
 		DisableIPv6TSO:         s.DisableIPv6TSO,
+		HalfDuplex:             s.HalfDuplex,
 		RxBufferSize:           s.RxBufferSize,
 		RxJumboBufferSize:      s.RxJumboBufferSize,
 		RxMiniBufferSize:       s.RxMiniBufferSize,
+		Speed:                  s.Speed,
 		TxBufferSize:           s.TxBufferSize,
 		WakeOnLAN:              s.WakeOnLAN,
 		WakeOnLANModes:         s.WakeOnLANModes,
@@ -886,6 +919,7 @@ func ToExprOsapiSystemNetworkInterface(s osapi.SystemNetworkInterface) ExprOsapi
 		FirewallRules:     sliceConvert(s.FirewallRules, ToExprOsapiSystemNetworkFirewallRule),
 		Hwaddr:            s.Hwaddr,
 		LLDP:              s.LLDP,
+		LLDPReceiveOnly:   s.LLDPReceiveOnly,
 		MTU:               s.MTU,
 		Name:              s.Name,
 		RequiredForOnline: s.RequiredForOnline,
@@ -932,10 +966,28 @@ func ToExprOsapiSystemNetworkLACPState(s osapi.SystemNetworkLACPState) ExprOsapi
 
 func ToExprOsapiSystemNetworkLLDPState(s osapi.SystemNetworkLLDPState) ExprOsapiSystemNetworkLLDPState {
 	return ExprOsapiSystemNetworkLLDPState{
-		ChassisID: s.ChassisID,
+		Capabilities: s.Capabilities,
+		ChassisID:    s.ChassisID,
+		Description:  s.Description,
+		Name:         s.Name,
+		PortID:       s.PortID,
+		Port:         s.Port,
+		VLAN:         s.VLAN,
+	}
+}
+
+func ToExprOsapiSystemNetworkLoopback(s osapi.SystemNetworkLoopback) ExprOsapiSystemNetworkLoopback {
+	return ExprOsapiSystemNetworkLoopback{
+		Addresses: s.Addresses,
+		DNS:       toPtr(ToExprOsapiSystemNetworkLoopbackDNS(fromPtr(s.DNS))),
 		Name:      s.Name,
-		PortID:    s.PortID,
-		Port:      s.Port,
+	}
+}
+
+func ToExprOsapiSystemNetworkLoopbackDNS(s osapi.SystemNetworkLoopbackDNS) ExprOsapiSystemNetworkLoopbackDNS {
+	return ExprOsapiSystemNetworkLoopbackDNS{
+		Nameservers:   s.Nameservers,
+		SearchDomains: s.SearchDomains,
 	}
 }
 
@@ -1074,6 +1126,15 @@ func ToExprOsapiSystemSecuritySecureBootCertificate(s osapi.SystemSecuritySecure
 	}
 }
 
+func ToExprOsapiSystemSecuritySecureBootEnrollment(s osapi.SystemSecuritySecureBootEnrollment) ExprOsapiSystemSecuritySecureBootEnrollment {
+	return ExprOsapiSystemSecuritySecureBootEnrollment{
+		Type:          s.Type,
+		Fingerprint:   s.Fingerprint,
+		File:          s.File,
+		SignatureGUID: s.SignatureGUID,
+	}
+}
+
 func ToExprOsapiSystemSecurityState(s osapi.SystemSecurityState) ExprOsapiSystemSecurityState {
 	return ExprOsapiSystemSecurityState{
 		EncryptedVolumes:                sliceConvert(s.EncryptedVolumes, ToExprOsapiSystemSecurityEncryptedVolume),
@@ -1082,6 +1143,7 @@ func ToExprOsapiSystemSecurityState(s osapi.SystemSecurityState) ExprOsapiSystem
 		PoolRecoveryKeys:                s.PoolRecoveryKeys,
 		SecureBootCertificates:          sliceConvert(s.SecureBootCertificates, ToExprOsapiSystemSecuritySecureBootCertificate),
 		SecureBootEnabled:               s.SecureBootEnabled,
+		SecureBootPendingEnrollment:     toPtr(ToExprOsapiSystemSecuritySecureBootEnrollment(fromPtr(s.SecureBootPendingEnrollment))),
 		SystemStateIsTrusted:            s.SystemStateIsTrusted,
 		SystemStateStatus:               s.SystemStateStatus,
 		TPMStatus:                       s.TPMStatus,
