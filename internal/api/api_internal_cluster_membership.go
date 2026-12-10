@@ -204,7 +204,7 @@ func (m *membershipHandler) assignPost(r *http.Request) response.Response {
 		nodes[i].Name = raftNode.Name
 	}
 
-	err = cowsqlmembership.Assign(m.service.Gateway(), nodes)
+	err = clusterSvc.AssignRole(m.service.Gateway(), nodes)
 	if err != nil {
 		return response.SmartError(clusterSvc.RoleChangeError(err))
 	}

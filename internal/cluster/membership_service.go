@@ -2362,6 +2362,50 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 	return RoleChangeError(m.changeMemberRole(ctx, address, nodes))
 }
 
+// AssignRole assigns the role in nodes to this member.
+// A role the member has already is no error, since two leaders may request the same change during a leader change.
+func AssignRole(gateway cowsqlcluster.Gateway, nodes []cowsqldb.RaftNode) error {
+	err := cowsqlmembership.Assign(gateway, nodes)
+	if err == nil || !strings.Contains(err.Error(), "server role is not valid") {
+		return err
+	}
+
+	address := gateway.State().ClusterAddress()
+	i := slices.IndexFunc(nodes, func(node cowsqldb.RaftNode) bool {
+		return node.Address == address
+	})
+
+	if i < 0 {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	local, clientErr := gateway.RaftClient(ctx)
+	if clientErr != nil {
+		return err
+	}
+
+	defer func() {
+		_ = local.Close()
+	}()
+
+	servers, clientErr := local.Cluster(ctx)
+	if clientErr != nil {
+		return err
+	}
+
+	for _, server := range servers {
+		if server.ID == nodes[i].ID && server.Role == nodes[i].Role {
+			slog.WarnContext(ctx, "Ignoring a duplicate role change", slog.String("role", nodes[i].Role.String()), logger.Err(err))
+			return nil
+		}
+	}
+
+	return err
+}
+
 // RoleChangeError reports an error of a raft role change, which resolves once the cluster settles, as unavailable.
 func RoleChangeError(err error) error {
 	if err == nil || errors.Is(err, domain.ErrUnavailable) {
