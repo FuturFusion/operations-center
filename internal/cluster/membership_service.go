@@ -2454,10 +2454,15 @@ func (m *membership) changeMemberRole(ctx context.Context, address string, nodes
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	requestCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	_, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:assign", nil, b)
+	_, err = c.DoInternalRequest(requestCtx, http.MethodPost, "/membership/:assign", nil, b)
+
+	// Handle a context cancellation as an unrecoverable error.
+	if err != nil && ctx.Err() != nil {
+		return err
+	}
 
 	// A member, which doesn't answer, may be restarting.
 	var serverErr *client.ServerError
