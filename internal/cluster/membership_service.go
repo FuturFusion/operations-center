@@ -2221,9 +2221,10 @@ func (m *membership) handoverRole(ctx context.Context) error {
 			return nil
 		}
 
-		// Give up right away on errors that won't resolve by retrying.
-		var serverErr *client.ServerError
-		if errors.As(err, &serverErr) && !errors.Is(err, domain.ErrUnavailable) {
+		// Retry only on connection related errors.
+		var urlErr *url.Error
+		var netErr net.Error
+		if !errors.Is(err, domain.ErrUnavailable) && !errors.As(err, &urlErr) && !errors.As(err, &netErr) {
 			return err
 		}
 	}
@@ -2465,8 +2466,9 @@ func (m *membership) changeMemberRole(ctx context.Context, address string, nodes
 	}
 
 	// A member, which doesn't answer, may be restarting.
-	var serverErr *client.ServerError
-	if err != nil && !errors.As(err, &serverErr) {
+	var urlErr *url.Error
+	var netErr net.Error
+	if errors.As(err, &urlErr) || errors.As(err, &netErr) {
 		return domain.NewErrorf(domain.ErrUnavailable, "", "Cluster member %q is unreachable", address).
 			WithHintf("Retry the request.").
 			WithCause(err)
