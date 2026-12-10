@@ -2448,6 +2448,13 @@ func AssignRole(gateway cowsqlcluster.Gateway, nodes []cowsqldb.RaftNode) error 
 	for _, server := range servers {
 		if server.ID == nodes[i].ID && server.Role == nodes[i].Role {
 			slog.WarnContext(ctx, "Ignoring a duplicate role change", slog.String("role", nodes[i].Role.String()), logger.Err(err))
+
+			// Finish the steps Assign skips on the error. The first request may have failed before them.
+			gateway.SetRaftNode(&nodes[i])
+			if gateway.State().HasListener(ctx) == nil {
+				cowsqlmembership.NotifyHeartbeat(gateway)
+			}
+
 			return nil
 		}
 	}
