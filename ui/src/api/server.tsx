@@ -1,14 +1,32 @@
 import { APIResponse } from "types/response";
 import { BMCLogEvent, Server, Settings } from "types/server";
 import { Changelog } from "types/changelog";
-import { processResponse } from "util/response";
+import { APIError, processResponse } from "util/response";
+
+// The server answers 401 if it rejects the credentials, for example an ended
+// OIDC session. The user must log in again, like an untrusted user.
+const rejectedCredentials: Settings = {
+  api_status: "",
+  api_version: 0,
+  auth: "untrusted",
+  server_version: "",
+};
 
 export const fetchSettings = (): Promise<Settings> => {
   return new Promise((resolve, reject) => {
     fetch(`/1.0`)
       .then(processResponse)
       .then((data) => resolve(data.metadata))
-      .catch(reject);
+      .catch((error) => {
+        if (error instanceof APIError && error.code === 401) {
+          resolve(rejectedCredentials);
+          return;
+        }
+
+        // Show other errors. A 503 means a problem with the OIDC issuer or the
+        // configuration. A login fails then too.
+        reject(error);
+      });
   });
 };
 

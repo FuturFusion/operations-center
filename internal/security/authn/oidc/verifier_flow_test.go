@@ -26,6 +26,7 @@ func TestVerifierAuth(t *testing.T) {
 
 	m := startMockOIDC(t)
 	refreshToken := newRefreshToken(t, m, "refreshed-user")
+	revokedRefreshToken := newRevokedRefreshToken(t, m)
 
 	tests := []struct {
 		name    string
@@ -124,12 +125,23 @@ func TestVerifierAuth(t *testing.T) {
 			name: "error - refresh token rejected by issuer",
 			cookies: []*http.Cookie{
 				{Name: "oidc_access", Value: "invalid"},
+				{Name: "oidc_refresh", Value: revokedRefreshToken},
+			},
+
+			assertErr:   requireAuthError,
+			wantUser:    "",
+			wantCookies: []string{"oidc_access", "oidc_id", "oidc_refresh"},
+		},
+		{
+			name: "error - malformed refresh token",
+			cookies: []*http.Cookie{
+				{Name: "oidc_access", Value: "invalid"},
 				{Name: "oidc_refresh", Value: "invalid"},
 			},
 
 			assertErr:   requireAuthError,
 			wantUser:    "",
-			wantCookies: []string{},
+			wantCookies: []string{"oidc_access", "oidc_id", "oidc_refresh"},
 		},
 		{
 			name:   "error - configured claim missing",
@@ -344,6 +356,19 @@ func newRefreshToken(t *testing.T, m *mockoidc.MockOIDC, subject string) string 
 	m.QueueCode("refresh-" + subject)
 	session, err := m.SessionStore.NewSession("openid", "", &mockoidc.MockUser{Subject: subject}, "", "")
 	require.NoError(t, err)
+
+	token, err := session.RefreshToken(m.Config(), m.Keypair, m.Now())
+	require.NoError(t, err)
+
+	return token
+}
+
+// newRevokedRefreshToken returns a refresh token of a session the mock issuer does not know.
+// The mock issuer answers it with invalid_grant.
+func newRevokedRefreshToken(t *testing.T, m *mockoidc.MockOIDC) string {
+	t.Helper()
+
+	session := &mockoidc.Session{SessionID: "revoked", User: &mockoidc.MockUser{Subject: "revoked-user"}}
 
 	token, err := session.RefreshToken(m.Config(), m.Keypair, m.Now())
 	require.NoError(t, err)
