@@ -2405,6 +2405,21 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 	return RoleChangeError(m.changeMemberRole(ctx, address, nodes))
 }
 
+// leaderCluster returns the raft configuration of the leader.
+// The local view of a spare can be outdated, since the leader does not send log entries to spares.
+func leaderCluster(ctx context.Context, gateway cowsqlcluster.Gateway) ([]cowsqlclient.NodeInfo, error) {
+	leader, err := cowsqlclient.FindLeader(ctx, gateway.NodeStore(), cowsqlclient.WithDialFunc(gateway.RaftDial()))
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = leader.Close()
+	}()
+
+	return leader.Cluster(ctx)
+}
+
 // AssignRole assigns the role in nodes to this member.
 // A role the member has already is no error, since two leaders may request the same change during a leader change.
 func AssignRole(gateway cowsqlcluster.Gateway, nodes []cowsqldb.RaftNode) error {
@@ -2425,16 +2440,7 @@ func AssignRole(gateway cowsqlcluster.Gateway, nodes []cowsqldb.RaftNode) error 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	local, clientErr := gateway.RaftClient(ctx)
-	if clientErr != nil {
-		return err
-	}
-
-	defer func() {
-		_ = local.Close()
-	}()
-
-	servers, clientErr := local.Cluster(ctx)
+	servers, clientErr := leaderCluster(ctx, gateway)
 	if clientErr != nil {
 		return err
 	}
