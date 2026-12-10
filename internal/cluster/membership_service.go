@@ -2123,9 +2123,18 @@ func (m *membership) isLeader(ctx context.Context) error {
 	return nil
 }
 
+// handoverTimeout limits a role handover on the leader, which promotes a candidate and demotes the leaving member.
+const handoverTimeout = time.Minute
+
+// handoverRequestTimeout limits a single request of a leaving member to hand over its role.
+const handoverRequestTimeout = 10 * time.Second
+
+// handoverRoleTimeout limits the role handover of a leaving member, leaving the rest of the 30s shutdown to the other steps.
+const handoverRoleTimeout = 20 * time.Second
+
 func (m *membership) handoverRole(ctx context.Context) error {
 	// Give the handover its own timeout, since the shutdown may have used up the deadline.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverRoleTimeout)
 	defer cancel()
 
 	// If we aren't clustered, there's nothing to do.
@@ -2214,7 +2223,8 @@ func (m *membership) handoverRole(ctx context.Context) error {
 			return err
 		}
 
-		requestCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		// A request that hangs is retried, possibly with a new leader, within the time for the handover.
+		requestCtx, cancel := context.WithTimeout(ctx, handoverRequestTimeout)
 		_, err = c.DoInternalRequest(requestCtx, http.MethodPost, "/membership/:handover", nil, post)
 		cancel()
 		if err == nil {
@@ -2319,6 +2329,10 @@ func (m *membership) transferLeadership(ctx context.Context, name string) error 
 // Handover hands the raft role of the member with the given address over to
 // another member. It must be called on the leader.
 func (m *membership) Handover(ctx context.Context, address string) error {
+	// Finish the promotion and the demotion even if the caller gives up, so the cluster is not left with an extra voter.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverTimeout)
+	defer cancel()
+
 	m.rolesMu.Lock()
 	defer m.rolesMu.Unlock()
 
