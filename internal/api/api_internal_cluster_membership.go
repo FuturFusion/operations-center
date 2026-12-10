@@ -97,7 +97,8 @@ func registerInternalClusterMembershipHandler(
 	requireClusterDB := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if service.Gateway().Cluster() == nil {
-				_ = response.SmartError(api.StatusErrorf(http.StatusTooEarly, "Cluster database is still initializing")).Render(w)
+				_ = response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "Cluster database is still initializing").
+					WithHintf("Retry the request.")).Render(w)
 				return
 			}
 
@@ -203,9 +204,9 @@ func (m *membershipHandler) assignPost(r *http.Request) response.Response {
 		nodes[i].Name = raftNode.Name
 	}
 
-	err = cowsqlmembership.Assign(m.service.Gateway(), nodes)
+	err = clusterSvc.AssignRole(m.service.Gateway(), nodes)
 	if err != nil {
-		return response.SmartError(err)
+		return response.SmartError(clusterSvc.RoleChangeError(err))
 	}
 
 	return response.SyncResponse(true, nil)

@@ -1205,10 +1205,11 @@ func (m *membership) HandOverRole(ctx context.Context) error {
 	errs := m.stopLeaderTasks(ctx)
 
 	// Hand over the role unless this member is being reset.
+	// A failed handover is only logged, as the other members may still keep the quorum.
 	if m.global() != nil && !m.resetPending.Load() {
 		err := m.handoverRole(ctx)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("Failed to hand over cluster member role: %w", err))
+			slog.WarnContext(ctx, "Failed to hand over cluster member role", logger.Err(err))
 		}
 	}
 
@@ -2122,9 +2123,21 @@ func (m *membership) isLeader(ctx context.Context) error {
 	return nil
 }
 
+// handoverTimeout limits a role handover on the leader, which promotes a candidate and demotes the leaving member.
+const handoverTimeout = time.Minute
+
+// handoverRequestTimeout limits a single request of a leaving member to hand over its role.
+const handoverRequestTimeout = 10 * time.Second
+
+// handoverRoleTimeout limits the role handover of a leaving member, leaving the rest of the 30s shutdown to the other steps.
+const handoverRoleTimeout = 20 * time.Second
+
+// roleChangesWaitTimeout limits how long a stopping leader waits for its running role changes before it transfers the leadership.
+const roleChangesWaitTimeout = 5 * time.Second
+
 func (m *membership) handoverRole(ctx context.Context) error {
 	// Give the handover its own timeout, since the shutdown may have used up the deadline.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverRoleTimeout)
 	defer cancel()
 
 	// If we aren't clustered, there's nothing to do.
@@ -2160,6 +2173,12 @@ func (m *membership) handoverRole(ctx context.Context) error {
 
 			case <-time.After(time.Second):
 			}
+
+			// An earlier request may have succeeded after it timed out.
+			if m.handedOver(ctx, localClusterAddress) {
+				log.InfoContext(ctx, "Cluster member role is already handed over")
+				return nil
+			}
 		}
 
 		// Find the cluster leader, which may change between attempts.
@@ -2176,10 +2195,7 @@ func (m *membership) handoverRole(ctx context.Context) error {
 
 		if leader == localClusterAddress {
 			log.InfoContext(ctx, "Transferring leadership")
-			transferCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err = m.Gateway().TransferLeadership(transferCtx)
-			cancel()
-
+			err = m.handOverLeadership(ctx)
 			if errors.Is(err, cowsqlmembership.ErrNoOnlineVoter) {
 				log.InfoContext(ctx, "No other online voter to transfer leadership to")
 				return nil
@@ -2207,29 +2223,92 @@ func (m *membership) handoverRole(ctx context.Context) error {
 			Address: localClusterAddress,
 		}
 
-		c, err := m.MemberClient(leader)
+		var c client.OperationsCenterClient
+		c, err = m.MemberClient(leader)
 		if err != nil {
 			return err
 		}
 
-		requestCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		// A request that hangs is retried, possibly with a new leader, within the time for the handover.
+		requestCtx, cancel := context.WithTimeout(ctx, handoverRequestTimeout)
 		_, err = c.DoInternalRequest(requestCtx, http.MethodPost, "/membership/:handover", nil, post)
 		cancel()
 		if err == nil {
 			return nil
 		}
 
-		// Give up right away on errors that won't resolve by retrying.
-		// The errors come back from the leader as text, usually wrapped in extra context and with
-		// inconsistent capitalization ("Not leader", "503 not leader", "not leader (10250)"), so
-		// case-insensitive substring matching is the best we can do.
-		errText := strings.ToLower(err.Error())
-		if !cowsqlmembership.IsClusterBusyErr(err) && !strings.Contains(errText, "not leader") && !strings.Contains(errText, "unable to connect") && !strings.Contains(errText, "client.timeout") {
+		// Retry only on connection related errors.
+		var urlErr *url.Error
+		var netErr net.Error
+		if !errors.Is(err, domain.ErrUnavailable) && !errors.As(err, &urlErr) && !errors.As(err, &netErr) {
 			return err
 		}
 	}
 
 	return err
+}
+
+// handedOver reports whether this member with the given address is a spare already.
+func (m *membership) handedOver(ctx context.Context, address string) bool {
+	// Without a leader, the search for it would use up the time for the handover.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	servers, err := leaderCluster(ctx, m.gateway)
+	if err != nil {
+		return false
+	}
+
+	return isSpare(servers, address)
+}
+
+func isSpare(servers []cowsqlclient.NodeInfo, address string) bool {
+	return slices.ContainsFunc(servers, func(server cowsqlclient.NodeInfo) bool {
+		return server.Address == address && server.Role == cowsqlclient.Spare
+	})
+}
+
+// handOverLeadership transfers the leadership of this stopping member to another voter.
+// It waits for the role changes this member runs as leader, so the next leader doesn't decide on them at the same time.
+func (m *membership) handOverLeadership(ctx context.Context) error {
+	lockCtx, cancel := context.WithTimeout(ctx, roleChangesWaitTimeout)
+	locked := m.lockRoles(lockCtx)
+	cancel()
+
+	if locked {
+		defer m.rolesMu.Unlock()
+	} else {
+		// A stopping member hands over its leadership in any case.
+		slog.WarnContext(ctx, "Transferring leadership while role changes are still running")
+	}
+
+	transferCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	return m.Gateway().TransferLeadership(transferCtx)
+}
+
+// lockRoles waits for rolesMu in turn with the other waiters until ctx ends. It reports whether it holds the lock.
+func (m *membership) lockRoles(ctx context.Context) bool {
+	locked := make(chan struct{})
+	go func() {
+		m.rolesMu.Lock()
+		close(locked)
+	}()
+
+	select {
+	case <-locked:
+		return true
+
+	case <-ctx.Done():
+		// Release the lock once the waiting goroutine gets it.
+		go func() {
+			<-locked
+			m.rolesMu.Unlock()
+		}()
+
+		return false
+	}
 }
 
 func (m *membership) onClusterHeartbeat(ctx context.Context, gateway cowsqlcluster.Gateway, localDB LocalRaftRepo, globalDB GlobalRaftRepo, heartbeatData *cowsqlheartbeat.APIHeartbeat, isLeader bool, unavailableMembers []string) {
@@ -2319,12 +2398,16 @@ func (m *membership) transferLeadership(ctx context.Context, name string) error 
 // Handover hands the raft role of the member with the given address over to
 // another member. It must be called on the leader.
 func (m *membership) Handover(ctx context.Context, address string) error {
+	// Finish the promotion and the demotion even if the caller gives up, so the cluster is not left with an extra voter.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handoverTimeout)
+	defer cancel()
+
 	m.rolesMu.Lock()
 	defer m.rolesMu.Unlock()
 
 	target, nodes, err := cowsqlmembership.Handover(m.gateway, address)
 	if err != nil {
-		return err
+		return RoleChangeError(err)
 	}
 
 	if target == "" {
@@ -2334,7 +2417,7 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 	slog.InfoContext(ctx, "Promoting member during handover", slog.String("losing_address", address), slog.String("candidate_address", target))
 	err = m.changeMemberRole(ctx, target, nodes)
 	if err != nil {
-		return err
+		return RoleChangeError(err)
 	}
 
 	for i, raftNode := range nodes {
@@ -2345,7 +2428,82 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 
 	slog.InfoContext(ctx, "Demoting member during handover", slog.String("losing_address", address))
 
-	return m.changeMemberRole(ctx, address, nodes)
+	return RoleChangeError(m.changeMemberRole(ctx, address, nodes))
+}
+
+// leaderCluster returns the raft configuration of the leader.
+// The local view of a spare can be outdated, since the leader does not send log entries to spares.
+func leaderCluster(ctx context.Context, gateway cowsqlcluster.Gateway) ([]cowsqlclient.NodeInfo, error) {
+	leader, err := cowsqlclient.FindLeader(ctx, gateway.NodeStore(), cowsqlclient.WithDialFunc(gateway.RaftDial()))
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = leader.Close()
+	}()
+
+	return leader.Cluster(ctx)
+}
+
+// AssignRole assigns the role in nodes to this member.
+// A role the member has already is no error, since two leaders may request the same change during a leader change.
+func AssignRole(gateway cowsqlcluster.Gateway, nodes []cowsqldb.RaftNode) error {
+	err := cowsqlmembership.Assign(gateway, nodes)
+	if err == nil || !strings.Contains(err.Error(), "server role is not valid") {
+		return err
+	}
+
+	address := gateway.State().ClusterAddress()
+	i := slices.IndexFunc(nodes, func(node cowsqldb.RaftNode) bool {
+		return node.Address == address
+	})
+
+	if i < 0 {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	servers, clientErr := leaderCluster(ctx, gateway)
+	if clientErr != nil {
+		return err
+	}
+
+	for _, server := range servers {
+		if server.ID == nodes[i].ID && server.Role == nodes[i].Role {
+			slog.WarnContext(ctx, "Ignoring a duplicate role change", slog.String("role", nodes[i].Role.String()), logger.Err(err))
+
+			// Finish the steps Assign skips on the error. The first request may have failed before them.
+			gateway.SetRaftNode(&nodes[i])
+			if gateway.State().HasListener(ctx) == nil {
+				cowsqlmembership.NotifyHeartbeat(gateway)
+			}
+
+			return nil
+		}
+	}
+
+	return err
+}
+
+// RoleChangeError reports an error of a raft role change, which resolves once the cluster settles, as unavailable.
+func RoleChangeError(err error) error {
+	if err == nil || errors.Is(err, domain.ErrUnavailable) {
+		return err
+	}
+
+	// The cowsql client reports a lost leadership and an unconfirmed role change only as text.
+	text := strings.ToLower(err.Error())
+	transient := errors.Is(err, cowsqlmembership.ErrNotLeader) || cowsqlmembership.IsClusterBusyErr(err) || strings.Contains(text, "not leader") || strings.Contains(text, "leadership lost") || strings.Contains(text, "timeout waiting for configuration change")
+	if !transient {
+		return err
+	}
+
+	return domain.NewErrorf(domain.ErrUnavailable, "", "The cluster member roles are changing").
+		WithHintf("Retry the request.").
+		WithCause(err)
 }
 
 // Rebalance promotes and demotes members until the raft roles match the
@@ -2437,10 +2595,24 @@ func (m *membership) changeMemberRole(ctx context.Context, address string, nodes
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	requestCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	_, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:assign", nil, b)
+	_, err = c.DoInternalRequest(requestCtx, http.MethodPost, "/membership/:assign", nil, b)
+
+	// Handle a context cancellation as an unrecoverable error.
+	if err != nil && ctx.Err() != nil {
+		return err
+	}
+
+	// A member, which doesn't answer, may be restarting.
+	var urlErr *url.Error
+	var netErr net.Error
+	if errors.As(err, &urlErr) || errors.As(err, &netErr) {
+		return domain.NewErrorf(domain.ErrUnavailable, "", "Cluster member %q is unreachable", address).
+			WithHintf("Retry the request.").
+			WithCause(err)
+	}
 
 	return err
 }

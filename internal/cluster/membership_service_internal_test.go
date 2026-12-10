@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	cowsqlclient "github.com/cowsql/go-cowsql/client"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
@@ -169,4 +170,89 @@ func TestMembership_StartLeaderTasks(t *testing.T) {
 
 	require.NoError(t, m.Stop(t.Context()))
 	require.Equal(t, int32(1), bgTask.stops.Load())
+}
+
+func TestMembership_lockRoles(t *testing.T) {
+	m := &membership{}
+
+	// A free lock is taken.
+	require.True(t, m.lockRoles(t.Context()))
+	m.rolesMu.Unlock()
+
+	// A held lock is not taken in time, and is released again once the waiter gets it.
+	m.rolesMu.Lock()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	require.False(t, m.lockRoles(ctx))
+	m.rolesMu.Unlock()
+
+	require.Eventually(t, func() bool {
+		if !m.rolesMu.TryLock() {
+			return false
+		}
+
+		m.rolesMu.Unlock()
+		return true
+	}, time.Second, 10*time.Millisecond)
+}
+
+func TestIsSpare(t *testing.T) {
+	tests := []struct {
+		name    string
+		servers []cowsqlclient.NodeInfo
+
+		want bool
+	}{
+		{
+			name: "spare",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 1, Address: "10.0.0.1:7443", Role: cowsqlclient.Voter},
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.Spare},
+			},
+
+			want: true,
+		},
+		{
+			name: "voter",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.Voter},
+			},
+
+			want: false,
+		},
+		{
+			name: "stand-by",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.StandBy},
+			},
+
+			want: false,
+		},
+		{
+			name: "other member is spare",
+			servers: []cowsqlclient.NodeInfo{
+				{ID: 1, Address: "10.0.0.1:7443", Role: cowsqlclient.Spare},
+				{ID: 2, Address: "10.0.0.2:7443", Role: cowsqlclient.Voter},
+			},
+
+			want: false,
+		},
+		{
+			name:    "not in the configuration",
+			servers: nil,
+
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := isSpare(tc.servers, "10.0.0.2:7443")
+
+			require.Equal(t, tc.want, got, "spare state of member 10.0.0.2:7443")
+		})
+	}
 }

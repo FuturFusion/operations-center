@@ -1589,6 +1589,61 @@ func TestClusterHandover(t *testing.T) {
 		c.waitForRoles(t, map[string]int{"voter": 3, "stand-by": 1})
 	})
 
+	t.Run("the leader and another voter stopped at once hand over their roles", func(t *testing.T) {
+		for attempt := range 2 {
+			leader := c.leader(t)
+
+			var voter *member
+			for _, member := range leader.members(t) {
+				if member.Name != leader.name && slices.Equal(member.Roles, []string{"voter"}) {
+					voter = c.byName(t, member.Name)
+					break
+				}
+			}
+
+			require.NotNil(t, voter)
+			stopping := []*member{leader, voter}
+			offsets := []int64{leader.logSize(), voter.logSize()}
+
+			var wg sync.WaitGroup
+			for _, m := range stopping {
+				wg.Go(m.stop)
+			}
+
+			wg.Wait()
+
+			for i, m := range stopping {
+				log := readFrom(filepath.Join(m.dir, "daemon.log"), offsets[i])
+				require.Contains(t, log, "Daemon shutdown completed successfully", "attempt %d, member %s", attempt, m.name)
+				require.NotContains(t, log, "Failed to hand over", "attempt %d, member %s", attempt, m.name)
+			}
+
+			// The two running members keep the quorum.
+			var running *member
+			for _, m := range c.others(leader) {
+				if m != voter {
+					running = m
+					break
+				}
+			}
+
+			writes := 0
+			c.waitFor(t, "a write through a running member", func() bool {
+				writes++
+				_, err := running.tryAPI(http.MethodPost, "/1.0/provisioning/channels", map[string]string{"name": fmt.Sprintf("handover-%d-%d", attempt, writes)})
+
+				return err == nil
+			})
+
+			for _, m := range stopping {
+				m.start(t)
+				c.waitForOnline(t, m)
+			}
+
+			c.waitForRoles(t, map[string]int{"voter": 3, "stand-by": 1})
+		}
+	})
+
 	t.Run("a stopped voter hands over its role to the stand-by member", func(t *testing.T) {
 		leader := c.leader(t)
 
