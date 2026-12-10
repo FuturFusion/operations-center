@@ -415,8 +415,9 @@ func (m *member) logSize() int64 {
 	return fi.Size()
 }
 
-func (m *member) logTail() string {
-	return lastLines(readFrom(filepath.Join(m.dir, "daemon.log"), 0), 50)
+// logTail returns the last lines of the log of the member, which it wrote after offset.
+func (m *member) logTail(offset int64) string {
+	return lastLines(readFrom(filepath.Join(m.dir, "daemon.log"), offset), 50)
 }
 
 func readFrom(filename string, offset int64) string {
