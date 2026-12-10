@@ -36,6 +36,12 @@ import (
 type testCluster struct {
 	root    string
 	members []*member
+
+	// created are all members of the test, including the removed ones, so their logs are kept for a failure.
+	created []*member
+
+	// logged is set, once a failed subtest printed the logs of the members.
+	logged bool
 }
 
 // testEnvironment returns the daemon, the address and the first port of the members, skipping the test unless the cluster tests are enabled.
@@ -79,9 +85,9 @@ func newTestCluster(t *testing.T) *testCluster {
 	c := &testCluster{root: root}
 
 	t.Cleanup(func() {
-		for _, m := range c.members {
-			if t.Failed() {
-				t.Logf("Log of %s:\n%s", m.name, m.logTail())
+		for _, m := range c.created {
+			if t.Failed() && !c.logged {
+				t.Logf("Log of %s:\n%s", m.name, m.logTail(0))
 			}
 
 			m.kill()
@@ -95,6 +101,42 @@ func newTestCluster(t *testing.T) *testCluster {
 	})
 
 	return c
+}
+
+// logOnFailure prints the logs the members write during the subtest t, if t fails.
+func (c *testCluster) logOnFailure(t *testing.T) {
+	t.Helper()
+
+	offsets := make(map[*member]int64, len(c.created))
+	for _, m := range c.created {
+		offsets[m] = m.logSize()
+	}
+
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+
+		c.logged = true
+		for _, m := range c.created {
+			tail := m.logTail(offsets[m])
+			if tail == "" {
+				continue
+			}
+
+			t.Logf("Log of %s during the subtest:\n%s", m.name, tail)
+		}
+	})
+}
+
+// newMember returns a new member below the root of the cluster. The cleanup of the cluster stops it.
+func (c *testCluster) newMember(t *testing.T, binary string, name string, address string) *member {
+	t.Helper()
+
+	m := newMember(t, binary, c.root, name, address)
+	c.created = append(c.created, m)
+
+	return m
 }
 
 func setupCluster(t *testing.T) *testCluster {
@@ -112,7 +154,7 @@ func setupClusterOf(t *testing.T, n int) *testCluster {
 	c := newTestCluster(t)
 	for i := range n {
 		address := net.JoinHostPort(ip, strconv.Itoa(basePort+i))
-		c.members = append(c.members, newMember(t, binary, c.root, fmt.Sprintf("m%d", i+1), address))
+		c.members = append(c.members, c.newMember(t, binary, fmt.Sprintf("m%d", i+1), address))
 	}
 
 	first := c.members[0]
@@ -429,6 +471,8 @@ func TestCluster(t *testing.T) {
 	c := setupCluster(t)
 
 	t.Run("all members are voters", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		members := c.members[0].members(t)
 		require.Len(t, members, 3)
 
@@ -439,12 +483,16 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("all members share the client keypair", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for _, m := range c.members[1:] {
 			require.Equal(t, c.members[0].clientCertificate(t), m.clientCertificate(t), m.name)
 		}
 	})
 
 	t.Run("every member reports its own name and address to trusted clients", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for _, m := range c.members {
 			var server api.ServerTrusted
 			require.NoError(t, m.mustGet(t, "/1.0", &server))
@@ -453,6 +501,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("the address of Operations Center defaults to the cluster address of the first member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for _, m := range c.members {
 			resp := m.mustAPI(t, http.MethodGet, "/1.0/system/network", nil)
 
@@ -463,6 +513,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a member stays reachable, while its https listener covers its cluster address", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		m := c.members[1]
 
 		setRestServerAddress := func(address string) {
@@ -497,6 +549,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a clustered member refuses enabling and joining itself", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		clusterKeypair := func(m *member) string {
 			certificate, err := os.ReadFile(filepath.Join(m.dir, "cluster.crt"))
 			require.NoError(t, err)
@@ -536,6 +590,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("the cluster stays available, while a member is down", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for _, m := range c.members {
 			m.kill()
 
@@ -551,6 +607,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a stopped leader hands over its role and closes the database", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		offset := leader.logSize()
 
@@ -575,6 +633,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("files are read through any member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		filePath, apiPath := uploadImage(t, c.members[1], "one", "20260101")
 		fileTarget := c.fileTarget(t, filePath)
 
@@ -604,6 +664,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("requests for the files of a member, which is down, are refused", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		filePath, apiPath := uploadImage(t, c.members[2], "two", "20260202")
 		fileTarget := c.fileTarget(t, filePath)
 		other := c.others(fileTarget)[0]
@@ -626,6 +688,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("update files are read through any member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		const updateUUID = "2d6c7b0e-3f1a-4e5b-9c8d-7a6b5c4d3e2f"
 
 		fileTarget := c.members[1]
@@ -640,6 +704,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("removing all updates deletes their files on every member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		updateUUIDs := make([]string, 0, len(c.members))
 		for i := range c.members {
 			updateUUIDs = append(updateUUIDs, fmt.Sprintf("5b1e9a3c-7d2f-4c6b-8e0a-1f3d5c7b9e%02x", i))
@@ -666,6 +732,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("cluster artifacts survive renames and are deleted on all members", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		m := c.members[0]
 
 		const clusterUUID = "7b1a7c3e-6c1d-4a51-9d39-1f0c1d7c2a01"
@@ -734,6 +802,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("every member has its own server record", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		records := func() map[string]api.Server {
 			var servers []api.Server
 
@@ -795,6 +865,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("forwarded requests keep the identity of their client", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		leader.mustAPI(t, http.MethodPost, "/1.0/provisioning/tokens", map[string]any{"uses_remaining": 10, "expire_at": time.Now().Add(time.Hour)})
@@ -860,6 +932,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("updates checking the ETag are handled by the leader through any member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		via := c.others(leader)[0]
 
@@ -882,6 +956,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("only cluster members manage the membership and the files of a member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		var security map[string]any
@@ -924,6 +1000,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a client can not keep the leader from forwarding to the member storing the files", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		others := c.others(leader)
 		holder, client := others[0], others[1]
@@ -939,6 +1017,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a request forwarded to a member, which is no longer the leader, is not forwarded again", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		others := c.others(leader)
 		sender, receiver := others[0], others[1]
@@ -958,6 +1038,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("changes during an election are refused as unavailable", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		other := c.others(leader)[0]
 
@@ -1028,6 +1110,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a join token is only consumed with its secret", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		leader.mustAPI(t, http.MethodPost, "/1.0/membership/tokens", map[string]string{"server_name": "joiner", "expiry": "1h"})
@@ -1067,6 +1151,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("shared config changes are reverted, if a member does not apply them", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		paused := c.others(leader)[1]
 
@@ -1105,6 +1191,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("secure boot media is served by any member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		holder := c.others(leader)[0]
 
@@ -1134,6 +1222,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("prepared seed images are only served while their token seed is public", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		via := c.others(leader)[0]
 		holder := c.others(leader)[1]
@@ -1211,6 +1301,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a member, which missed a shared config change, does not overwrite it", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		stale := c.others(leader)[1]
 
@@ -1263,6 +1355,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("concurrent shared config changes through different members", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		a, b := c.others(leader)[0], c.others(leader)[1]
 
@@ -1350,6 +1444,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("the offline threshold is shared by the members", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		via := c.others(c.leader(t))[0]
 
 		threshold := func(m *member) int {
@@ -1372,6 +1468,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a member down during a certificate renewal adopts the certificate on startup", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		down := c.others(leader)[1]
 
@@ -1420,6 +1518,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("cluster member hosts are taken down one at a time", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		down := c.others(leader)[1]
 		target := c.others(leader)[0]
@@ -1440,6 +1540,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a file target is only removed after moving its files", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		filePath, apiPath := uploadImage(t, c.members[0], "three", "20260303")
 		fileTarget := c.fileTarget(t, filePath)
 		target := c.others(fileTarget)[0]
@@ -1502,6 +1604,8 @@ func TestCluster(t *testing.T) {
 	})
 
 	t.Run("a forced removal loses the files of the member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		filePath, apiPath := uploadImage(t, c.members[0], "four", "20260404")
 		fileTarget := c.fileTarget(t, filePath)
 		other := c.others(fileTarget)[0]
@@ -1545,6 +1649,8 @@ func TestClusterHandover(t *testing.T) {
 	c := setupClusterOf(t, 4)
 
 	t.Run("a killed voter is demoted and the stand-by member is promoted", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		var killed *member
@@ -1590,6 +1696,8 @@ func TestClusterHandover(t *testing.T) {
 	})
 
 	t.Run("a stopped voter hands over its role to the stand-by member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		var leaving *member
@@ -1624,6 +1732,8 @@ func TestClusterHandover(t *testing.T) {
 	})
 
 	t.Run("an unreachable member is removed without leaving anything behind", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		var down *member
 		for _, m := range c.members {
 			if m.cmd == nil {
@@ -1735,14 +1845,17 @@ func TestClusterMembership(t *testing.T) {
 	c := setupClusterOf(t, 5)
 
 	binary, ip, basePort := testEnvironment(t)
-	joiner := newMember(t, binary, c.root, "m6", net.JoinHostPort(ip, strconv.Itoa(basePort+5)))
-	t.Cleanup(joiner.kill)
+	joiner := c.newMember(t, binary, "m6", net.JoinHostPort(ip, strconv.Itoa(basePort+5)))
 
 	t.Run("members beyond three voters are stand-by members", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		c.waitForRoles(t, map[string]int{"voter": 3, "stand-by": 2})
 	})
 
 	t.Run("a malformed join token is refused as invalid", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		joiner.start(t)
 
 		resp := joiner.api(t, http.MethodPost, "/1.0/membership/:join", map[string]string{
@@ -1759,6 +1872,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("a server managing servers joins by force only, which discards them", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		joiner.mustAPI(t, http.MethodPost, "/1.0/provisioning/servers", map[string]string{"name": "kept", "channel": "stable"})
 
 		// The check comes before the token is looked at.
@@ -1783,6 +1898,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("a member joining a cluster with three voters is a stand-by member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for _, member := range c.members[0].members(t) {
 			if member.Name == joiner.name {
 				require.Equal(t, []string{"stand-by"}, member.Roles)
@@ -1791,6 +1908,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("the files of all stores move to another member and are served by all members", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		imagePath, imageAPIPath := uploadImage(t, c.others(leader)[0], "move", "20260505")
@@ -1847,6 +1966,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("files are not moved to the same member, an unknown member or an offline member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		others := c.others(leader)
 		source := others[0]
@@ -1882,6 +2003,8 @@ func TestClusterMembership(t *testing.T) {
 	var removed *member
 
 	t.Run("removing a voter promotes a stand-by member", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 
 		for _, member := range leader.members(t) {
@@ -1898,6 +2021,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("a removed member joins again", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		require.NotNil(t, removed, "the member removed by the previous test")
 
 		c.join(t, c.leader(t), removed)
@@ -1910,6 +2035,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("a leader removing itself hands over the leadership", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		others := c.others(leader)
 
@@ -1940,6 +2067,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("a cluster of two members has a single voter", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for len(c.members) > 2 {
 			leader := c.leader(t)
 			m := c.others(leader)[0]
@@ -1954,6 +2083,8 @@ func TestClusterMembership(t *testing.T) {
 	var lastRemoved *member
 
 	t.Run("removing the leader of a cluster of two members leaves the other member as the voter", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		leader := c.leader(t)
 		remaining := c.others(leader)[0]
 
@@ -1969,6 +2100,8 @@ func TestClusterMembership(t *testing.T) {
 	})
 
 	t.Run("a member, which died during its reset, completes the reset on startup", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		require.NotNil(t, lastRemoved, "the member removed by the previous test")
 		m := lastRemoved
 
