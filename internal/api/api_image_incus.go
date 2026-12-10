@@ -421,6 +421,9 @@ func (i *imageIncusHandler) incusImageDelete(r *http.Request) response.Response 
 //	      is omitted, the first part is required to be the metadata tarball of
 //	      the image, which is recognized by its content and is stored as
 //	      incus.tar.xz, independent of the name it is uploaded with.
+//	      The request_json part is limited to 1 MiB. An uploaded metadata
+//	      tarball is limited to 64 KiB. Its decompressed metadata.yaml is
+//	      limited to 1 MiB.
 //	    type: string
 //	  - in: formData
 //	    name: fileNN
