@@ -262,7 +262,7 @@ update-gomod:
 
 .PHONY: update-api
 update-api:
-	$(GO) install -v -x github.com/go-swagger/go-swagger/cmd/swagger@v0.36.9-0.20261206214041-6c75af1a9fa7
+	$(GO) install -v -x github.com/go-swagger/go-swagger/cmd/swagger@master
 	swagger generate spec -o doc/rest-api.yaml -w ./internal/api -m -c github.com/FuturFusion/operations-center
 
 .PHONY: doc-setup
