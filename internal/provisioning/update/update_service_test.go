@@ -249,6 +249,532 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 	}
 }
 
+func TestUpdateService_Cleanup(t *testing.T) {
+	var (
+		idUnused        = uuid.MustParse("3b9d0f85-67b4-480e-b369-fef25e9d8ccc")
+		idInUse         = uuid.MustParse("ce9b4489-cc2e-4726-9103-ea22d07a2110")
+		idStaged        = uuid.MustParse("5d0c7e2f-8b1a-4c3d-9e6f-7a8b9c0d1e44")
+		idApplication   = uuid.MustParse("7e2f9a4b-1c3d-4e5f-8a6b-9c0d1e2f3a55")
+		idCustomChannel = uuid.MustParse("6a3e6f6e-3f4c-4b0e-9c55-0b8f8e3f6b11")
+		idBothChannels  = uuid.MustParse("e4b8c2a1-7d1f-4a5e-8f3b-2c6d9e0a1b22")
+		idNoChannel     = uuid.MustParse("9f1d2c3b-4a5e-4f6a-8b7c-0d1e2f3a4b33")
+		idUploaded      = uuid.MustParse("8f7e6d5c-4b3a-4291-8a7b-6c5d4e3f2a88")
+		idPending       = uuid.MustParse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c66")
+		idExpired       = uuid.MustParse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d77")
+	)
+
+	tests := []struct {
+		name               string
+		serverSvcGetAll    provisioning.Servers
+		serverSvcGetAllErr error
+		repoGetAll         provisioning.Updates
+		repoGetAllErr      error
+		repoDeleteByUUID   queue.Errs
+		filesRepoDelete    queue.Errs
+
+		assertErr             require.ErrorAssertionFunc
+		wantDeletedUUIDs      []uuid.UUID
+		wantDeletedFilesUUIDs []uuid.UUID
+	}{
+		{
+			name: "success",
+			serverSvcGetAll: provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version:     "202610272234",
+							VersionNext: "202610300000",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "202610290000",
+							},
+						},
+					},
+				},
+			},
+			repoGetAll: provisioning.Updates{
+				{
+					UUID:     idUnused,
+					Version:  "202611010000",
+					Channels: []string{"stable"},
+				},
+				{
+					UUID:     idInUse,
+					Version:  "202610272234",
+					Channels: []string{"stable"},
+				},
+				{
+					UUID:     idStaged,
+					Version:  "202610300000",
+					Channels: []string{"stable"},
+				},
+				{
+					UUID:     idApplication,
+					Version:  "202610290000",
+					Channels: []string{"stable"},
+				},
+				{
+					UUID:     idCustomChannel,
+					Version:  "202610200000",
+					Channels: []string{"prod"},
+				},
+				{
+					UUID:     idBothChannels,
+					Version:  "202610100000",
+					Channels: []string{"stable", "prod"},
+				},
+				{
+					UUID:     idNoChannel,
+					Version:  "202610010000",
+					Channels: []string{},
+				},
+			},
+			repoDeleteByUUID: queue.Errs{nil, nil, nil, nil},
+			filesRepoDelete:  queue.Errs{nil, nil, nil, nil},
+
+			assertErr:             require.NoError,
+			wantDeletedUUIDs:      []uuid.UUID{idUnused, idCustomChannel, idBothChannels, idNoChannel},
+			wantDeletedFilesUUIDs: []uuid.UUID{idUnused, idCustomChannel, idBothChannels, idNoChannel},
+		},
+		{
+			name:               "success - keep uploaded update",
+			serverSvcGetAll:    provisioning.Servers{},
+			serverSvcGetAllErr: nil,
+			repoGetAll: provisioning.Updates{
+				{
+					UUID:     idUploaded,
+					Origin:   "images.linuxcontainers.org (local)",
+					Version:  "202611010000",
+					Channels: []string{"stable"},
+				},
+				{
+					UUID:     idUnused,
+					Origin:   "images.linuxcontainers.org",
+					Version:  "202611010000",
+					Channels: []string{"stable"},
+				},
+			},
+			repoGetAllErr:    nil,
+			repoDeleteByUUID: queue.Errs{nil},
+			filesRepoDelete:  queue.Errs{nil},
+
+			assertErr:             require.NoError,
+			wantDeletedUUIDs:      []uuid.UUID{idUnused},
+			wantDeletedFilesUUIDs: []uuid.UUID{idUnused},
+		},
+		{
+			name:               "success - keep pending update during grace period",
+			serverSvcGetAll:    provisioning.Servers{},
+			serverSvcGetAllErr: nil,
+			repoGetAll: provisioning.Updates{
+				{
+					UUID:        idPending,
+					Version:     "202611010000",
+					Status:      api.UpdateStatusPending,
+					LastUpdated: time.Now(),
+				},
+				{
+					UUID:        idExpired,
+					Version:     "202610010000",
+					Status:      api.UpdateStatusPending,
+					LastUpdated: time.Now().Add(-25 * time.Hour),
+				},
+			},
+			repoGetAllErr:    nil,
+			repoDeleteByUUID: queue.Errs{nil},
+			filesRepoDelete:  queue.Errs{nil},
+
+			assertErr:             require.NoError,
+			wantDeletedUUIDs:      []uuid.UUID{idExpired},
+			wantDeletedFilesUUIDs: []uuid.UUID{idExpired},
+		},
+		{
+			name:               "error - serverSvc.GetAll",
+			serverSvcGetAll:    nil,
+			serverSvcGetAllErr: boom.Error,
+			repoGetAll:         nil,
+			repoGetAllErr:      nil,
+			repoDeleteByUUID:   nil,
+			filesRepoDelete:    nil,
+
+			assertErr:             boom.ErrorIs,
+			wantDeletedUUIDs:      nil,
+			wantDeletedFilesUUIDs: nil,
+		},
+		{
+			name:               "error - repo.GetAll",
+			serverSvcGetAll:    provisioning.Servers{},
+			serverSvcGetAllErr: nil,
+			repoGetAll:         nil,
+			repoGetAllErr:      boom.Error,
+			repoDeleteByUUID:   nil,
+			filesRepoDelete:    nil,
+
+			assertErr:             boom.ErrorIs,
+			wantDeletedUUIDs:      nil,
+			wantDeletedFilesUUIDs: nil,
+		},
+		{
+			name:               "error - repo.DeleteByUUID",
+			serverSvcGetAll:    provisioning.Servers{},
+			serverSvcGetAllErr: nil,
+			repoGetAll: provisioning.Updates{
+				{
+					UUID:     idUnused,
+					Version:  "202611010000",
+					Channels: []string{"stable"},
+				},
+			},
+			repoGetAllErr:    nil,
+			repoDeleteByUUID: queue.Errs{boom.Error},
+			filesRepoDelete:  nil,
+
+			assertErr:             boom.ErrorIs,
+			wantDeletedUUIDs:      []uuid.UUID{idUnused},
+			wantDeletedFilesUUIDs: nil,
+		},
+		{
+			name:               "error - filesRepo.Delete",
+			serverSvcGetAll:    provisioning.Servers{},
+			serverSvcGetAllErr: nil,
+			repoGetAll: provisioning.Updates{
+				{
+					UUID:     idUnused,
+					Version:  "202611010000",
+					Channels: []string{"stable"},
+				},
+				{
+					UUID:     idNoChannel,
+					Version:  "202610010000",
+					Channels: []string{},
+				},
+			},
+			repoGetAllErr:    nil,
+			repoDeleteByUUID: queue.Errs{nil, nil},
+			filesRepoDelete:  queue.Errs{boom.Error, nil},
+
+			assertErr:             boom.ErrorIs,
+			wantDeletedUUIDs:      []uuid.UUID{idUnused, idNoChannel},
+			wantDeletedFilesUUIDs: []uuid.UUID{idUnused, idNoChannel},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{
+				IsIncusOSFunc: func() bool {
+					return false
+				},
+			}, nil)
+
+			updatesCfg := config.GetUpdates().UpdatesPut
+			updatesCfg.UpdatesDefaultChannel = "stable"
+			err := config.UpdateUpdates(t.Context(), updatesCfg)
+			require.NoError(t, err)
+
+			repo := &repoMock.UpdateRepoMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
+					return tc.repoGetAll, tc.repoGetAllErr
+				},
+				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
+					return tc.repoDeleteByUUID.PopOrNil(t)
+				},
+			}
+
+			repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+				DeleteFunc: func(ctx context.Context, update provisioning.Update) error {
+					return tc.filesRepoDelete.PopOrNil(t)
+				},
+			}
+
+			serverSvc := &serviceMock.ServerServiceMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+					return tc.serverSvcGetAll, tc.serverSvcGetAllErr
+				},
+			}
+
+			updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, nil, serverSvc, provisioningUpdate.WithPendingGracePeriod(24*time.Hour))
+			t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+			// Run test
+			err = updateSvc.Cleanup(t.Context())
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Empty(t, tc.repoDeleteByUUID, "expect all repo.DeleteByUUID calls to be consumed")
+			require.Empty(t, tc.filesRepoDelete, "expect all filesRepo.Delete calls to be consumed")
+
+			var gotDeleted []uuid.UUID
+			for _, call := range repo.DeleteByUUIDCalls() {
+				gotDeleted = append(gotDeleted, call.ID)
+			}
+
+			require.Equal(t, tc.wantDeletedUUIDs, gotDeleted, "unexpected updates deleted from the repository")
+
+			var gotDeletedFiles []uuid.UUID
+			for _, call := range repoUpdateFiles.DeleteCalls() {
+				gotDeletedFiles = append(gotDeletedFiles, call.Update.UUID)
+			}
+
+			require.Equal(t, tc.wantDeletedFilesUUIDs, gotDeletedFiles, "unexpected updates with deleted files")
+		})
+	}
+}
+
+// Not parallel, since it registers the transactor of all transactions.
+func TestUpdateService_Cleanup_retry(t *testing.T) {
+	// Setup
+	config.InitTest(t, &envMock.EnvironmentMock{
+		IsIncusOSFunc: func() bool {
+			return false
+		},
+	}, nil)
+
+	retrytx.Register(t)
+
+	first := provisioning.Update{UUID: uuidgen.FromPattern(t, "1"), Version: "1"}
+	second := provisioning.Update{UUID: uuidgen.FromPattern(t, "2"), Version: "2"}
+
+	// The server runs the second update only after the first attempt.
+	servers := []queue.Item[provisioning.Servers]{
+		{Value: provisioning.Servers{}},
+		{Value: provisioning.Servers{{VersionData: api.ServerVersionData{OS: api.OSVersionData{Version: "2"}}}}},
+	}
+
+	repoDeleteByUUID := queue.Errs{
+		nil,
+		errors.New("database is locked"),
+		nil,
+	}
+
+	repo := &repoMock.UpdateRepoMock{
+		GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
+			return provisioning.Updates{first, second}, nil
+		},
+		DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
+			return repoDeleteByUUID.PopOrNil(t)
+		},
+	}
+
+	repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+		DeleteFunc: func(ctx context.Context, update provisioning.Update) error {
+			return nil
+		},
+	}
+
+	serverSvc := &serviceMock.ServerServiceMock{
+		GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+			return queue.Pop(t, &servers)
+		},
+	}
+
+	updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, nil, serverSvc)
+	t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+	// Run test
+	err := updateSvc.Cleanup(t.Context())
+
+	// Assert
+	require.NoError(t, err)
+	require.Empty(t, servers, "expect the transaction to be retried once")
+	require.Empty(t, repoDeleteByUUID, "expect all repo.DeleteByUUID calls to be consumed")
+	require.Len(t, repoUpdateFiles.DeleteCalls(), 1, "expect only the files selected by the last attempt to be deleted once")
+	require.Equal(t, first, repoUpdateFiles.DeleteCalls()[0].Update)
+}
+
+func TestUpdateService_Cleanup_fileTargets(t *testing.T) {
+	local := provisioning.Update{UUID: uuidgen.FromPattern(t, "1"), Version: "1", MemberID: 1}
+	remote := provisioning.Update{UUID: uuidgen.FromPattern(t, "2"), Version: "2", MemberID: 2}
+	remoteProtected := provisioning.Update{UUID: uuidgen.FromPattern(t, "3"), Origin: "test (local)", Version: "3", MemberID: 2}
+
+	tests := []struct {
+		name             string
+		localMemberIDErr error
+		deleteFilesErr   error
+
+		assertErr              require.ErrorAssertionFunc
+		wantDeletedUUIDs       []uuid.UUID
+		wantLocalDeletedUUIDs  []uuid.UUID
+		wantRemoteDeletedUUIDs []uuid.UUID
+	}{
+		{
+			name:             "success",
+			localMemberIDErr: nil,
+			deleteFilesErr:   nil,
+
+			assertErr:              require.NoError,
+			wantDeletedUUIDs:       []uuid.UUID{remote.UUID, local.UUID},
+			wantLocalDeletedUUIDs:  []uuid.UUID{local.UUID},
+			wantRemoteDeletedUUIDs: []uuid.UUID{remote.UUID},
+		},
+		{
+			name:             "success - unreachable member",
+			localMemberIDErr: nil,
+			deleteFilesErr:   domain.ErrUnavailable,
+
+			assertErr:              require.NoError,
+			wantDeletedUUIDs:       []uuid.UUID{remote.UUID, local.UUID},
+			wantLocalDeletedUUIDs:  []uuid.UUID{local.UUID},
+			wantRemoteDeletedUUIDs: []uuid.UUID{remote.UUID},
+		},
+		{
+			name:             "error - fileTargets.DeleteFiles",
+			localMemberIDErr: nil,
+			deleteFilesErr:   boom.Error,
+
+			assertErr:              boom.ErrorIs,
+			wantDeletedUUIDs:       []uuid.UUID{remote.UUID, local.UUID},
+			wantLocalDeletedUUIDs:  []uuid.UUID{local.UUID},
+			wantRemoteDeletedUUIDs: []uuid.UUID{remote.UUID},
+		},
+		{
+			name:             "error - fileTargets.LocalMemberID",
+			localMemberIDErr: boom.Error,
+			deleteFilesErr:   nil,
+
+			assertErr:              boom.ErrorIs,
+			wantDeletedUUIDs:       nil,
+			wantLocalDeletedUUIDs:  nil,
+			wantRemoteDeletedUUIDs: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{
+				IsIncusOSFunc: func() bool {
+					return false
+				},
+			}, nil)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			var gotDeleted []uuid.UUID
+			repo := &repoMock.UpdateRepoMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
+					return provisioning.Updates{remote, local, remoteProtected}, nil
+				},
+				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
+					gotDeleted = append(gotDeleted, id)
+					return nil
+				},
+			}
+
+			var gotLocalDeleted []uuid.UUID
+			repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+				DeleteFunc: func(ctx context.Context, update provisioning.Update) error {
+					gotLocalDeleted = append(gotLocalDeleted, update.UUID)
+					return ctx.Err()
+				},
+			}
+
+			var gotRemoteDeleted []uuid.UUID
+			fileTargets := &adapterMock.UpdateFileTargetPortMock{
+				LocalMemberIDFunc: func(ctx context.Context) (int64, error) {
+					return 1, tc.localMemberIDErr
+				},
+				DeleteFilesFunc: func(ctx context.Context, update provisioning.Update) error {
+					// The client closes the connection while the files are deleted.
+					cancel()
+
+					gotRemoteDeleted = append(gotRemoteDeleted, update.UUID)
+					return errors.Join(tc.deleteFilesErr, ctx.Err())
+				},
+			}
+
+			serverSvc := &serviceMock.ServerServiceMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+					return provisioning.Servers{}, nil
+				},
+			}
+
+			updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, nil, serverSvc, provisioningUpdate.WithFileTargets(fileTargets))
+			t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+			// Run test
+			err := updateSvc.Cleanup(ctx)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.NotErrorIs(t, err, context.Canceled, "expect the files to be deleted with a detached context")
+			require.Equal(t, tc.wantDeletedUUIDs, gotDeleted, "unexpected updates deleted from the repository")
+			require.Equal(t, tc.wantLocalDeletedUUIDs, gotLocalDeleted, "unexpected updates with deleted files on this member")
+			require.Equal(t, tc.wantRemoteDeletedUUIDs, gotRemoteDeleted, "unexpected updates with deleted files on other members")
+		})
+	}
+}
+
+func TestUpdateService_Refresh_versionsInUse(t *testing.T) {
+	// Setup
+	config.InitTest(t, &envMock.EnvironmentMock{
+		IsIncusOSFunc: func() bool {
+			return false
+		},
+	}, nil)
+
+	updatesCfg := config.GetUpdates().UpdatesPut
+	updatesCfg.Source = ""
+	err := config.UpdateUpdates(t.Context(), updatesCfg)
+	require.NoError(t, err)
+
+	unused := provisioning.Update{UUID: uuidgen.FromPattern(t, "1"), Version: "1", Status: api.UpdateStatusReady}
+	running := provisioning.Update{UUID: uuidgen.FromPattern(t, "2"), Version: "2", Status: api.UpdateStatusReady}
+	staged := provisioning.Update{UUID: uuidgen.FromPattern(t, "3"), Version: "3", Status: api.UpdateStatusReady}
+	application := provisioning.Update{UUID: uuidgen.FromPattern(t, "4"), Version: "4", Status: api.UpdateStatusReady}
+
+	repo := &repoMock.UpdateRepoMock{
+		GetAllFunc: func(ctx context.Context) (provisioning.Updates, error) {
+			return provisioning.Updates{unused, running, staged, application}, nil
+		},
+		DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
+			return nil
+		},
+		UpsertFunc: func(ctx context.Context, update provisioning.Update) error {
+			return nil
+		},
+	}
+
+	repoUpdateFiles := &repoMock.UpdateFilesRepoMock{
+		DeleteFunc: func(ctx context.Context, update provisioning.Update) error {
+			return nil
+		},
+		PruneFilesFunc: func(ctx context.Context, update provisioning.Update) error {
+			return nil
+		},
+	}
+
+	serverSvc := &serviceMock.ServerServiceMock{
+		GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+			return provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS:           api.OSVersionData{Version: "2", VersionNext: "3"},
+						Applications: []api.ApplicationVersionData{{Name: "incus", Version: "4"}},
+					},
+				},
+			}, nil
+		},
+	}
+
+	updateSvc := provisioningUpdate.New(repo, repoUpdateFiles, nil, serverSvc, provisioningUpdate.WithLatestLimit(0))
+	t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+	// Run test
+	err = updateSvc.Refresh(t.Context())
+
+	// Assert
+	require.ErrorIs(t, err, provisioning.ErrUpdateSourceNotConfigured)
+	require.Len(t, repo.DeleteByUUIDCalls(), 1, "expect all updates in use to be kept")
+	require.Equal(t, unused.UUID, repo.DeleteByUUIDCalls()[0].ID, "expect only the unused update to be removed")
+	require.Len(t, repoUpdateFiles.DeleteCalls(), 1, "expect the files of all updates in use to be kept")
+	require.Equal(t, unused.UUID, repoUpdateFiles.DeleteCalls()[0].Update.UUID, "expect only the files of the unused update to be removed")
+}
+
 func TestUpdateService_CleanupAll(t *testing.T) {
 	t.Parallel()
 

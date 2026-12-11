@@ -163,6 +163,105 @@ func (s updateService) CreateFromArchive(ctx context.Context, tarReader *tar.Rea
 	return update.UUID, nil
 }
 
+// Cleanup removes all updates that are not protected. An update is protected
+// if a server uses its version or if it was uploaded. Refresh cannot restore
+// such updates. Pending updates are kept during the grace period.
+func (s updateService) Cleanup(ctx context.Context) error {
+	localMemberID, err := s.localMemberID(ctx)
+	if err != nil {
+		return err
+	}
+
+	// Select and delete the updates in one transaction. Otherwise an update that
+	// becomes protected in between is lost.
+	var removed provisioning.Updates
+	err = transaction.Do(ctx, func(ctx context.Context) error {
+		// Do retries this function. Start each attempt with an empty list.
+		removed = nil
+
+		servers, err := s.serverSvc.GetAll(ctx)
+		if err != nil {
+			return fmt.Errorf("Failed to get all servers during cleanup: %w", err)
+		}
+
+		updateVersionsInUse := versionsInUse(servers)
+
+		updates, err := s.repo.GetAll(ctx)
+		if err != nil {
+			return fmt.Errorf("Failed to get all updates during cleanup: %w", err)
+		}
+
+		for _, update := range updates {
+			// Refresh might still download this update. Without the files already
+			// downloaded, the update would become ready with missing files.
+			if update.Status == api.UpdateStatusPending && !s.isPendingExpired(update) {
+				continue
+			}
+
+			if updateVersionsInUse[update.Version] || update.IsUploaded() {
+				continue
+			}
+
+			err = s.repo.DeleteByUUID(ctx, update.UUID)
+			if err != nil {
+				return fmt.Errorf("Failed to delete update %v: %w", update.UUID, err)
+			}
+
+			removed = append(removed, update)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	// The updates are gone from the DB. Delete their files, even if the client
+	// closed the connection.
+	ctx = logger.DetachedContext(ctx)
+
+	var errs []error
+	for _, update := range removed {
+		err = s.deleteFiles(ctx, localMemberID, update)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("Failed to remove files of update %q: %w", update.UUID.String(), err))
+		}
+	}
+
+	err = errors.Join(errs...)
+	if err != nil {
+		return fmt.Errorf("Failed to cleanup: %w", err)
+	}
+
+	return nil
+}
+
+// isPendingExpired reports whether the grace period of the pending update is over.
+func (s updateService) isPendingExpired(update provisioning.Update) bool {
+	return time.Since(update.LastUpdated) > s.pendingGracePeriod
+}
+
+// versionsInUse returns the versions used by the servers. The OS and the
+// applications can have different versions, since they are updated separately.
+// A staged OS version is in use, since the next reboot activates it.
+func versionsInUse(servers provisioning.Servers) map[string]bool {
+	versions := make(map[string]bool, len(servers))
+	for _, server := range servers {
+		versions[server.VersionData.OS.Version] = true
+		versions[server.VersionData.OS.VersionNext] = true
+
+		for _, application := range server.VersionData.Applications {
+			versions[application.Version] = true
+		}
+	}
+
+	// Servers without a staged OS version report an empty version.
+	delete(versions, "")
+
+	return versions
+}
+
+// CleanupAll removes all updates, including the protected ones.
 func (s updateService) CleanupAll(ctx context.Context) error {
 	// Since we are going to delete all the updates anyway and because this
 	// method is intended to be an escape hatch, which should also work, if
@@ -767,10 +866,7 @@ func (s updateService) Refresh(ctx context.Context) error {
 			return fmt.Errorf("Failed to get all servers: %w", err)
 		}
 
-		updateVersionsInUse := make(map[string]bool, len(servers))
-		for _, server := range servers {
-			updateVersionsInUse[server.VersionData.OS.Version] = true
-		}
+		updateVersionsInUse := versionsInUse(servers)
 
 		dbUpdates, err := s.repo.GetAll(ctx)
 		if err != nil {
@@ -1222,7 +1318,7 @@ func (s updateService) determineToDeleteAndToDownloadUpdates(dbUpdates []provisi
 	updateCount := 0
 	for _, update := range mergedUpdates {
 		// Mark updates in state pending for more than the defined grace time for deletion.
-		if update.Status == api.UpdateStatusPending && time.Since(update.LastUpdated) > s.pendingGracePeriod {
+		if update.Status == api.UpdateStatusPending && s.isPendingExpired(update) {
 			toDeleteUpdates = append(toDeleteUpdates, update)
 			continue
 		}

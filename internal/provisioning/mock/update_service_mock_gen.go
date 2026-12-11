@@ -30,6 +30,9 @@ var _ provisioning.UpdateService = &UpdateServiceMock{}
 //			CheckLocalFilesFunc: func(ctx context.Context, updates provisioning.Updates) ([]uuid.UUID, error) {
 //				panic("mock out the CheckLocalFiles method")
 //			},
+//			CleanupFunc: func(ctx context.Context) error {
+//				panic("mock out the Cleanup method")
+//			},
 //			CleanupAllFunc: func(ctx context.Context) error {
 //				panic("mock out the CleanupAll method")
 //			},
@@ -91,6 +94,9 @@ type UpdateServiceMock struct {
 	// CheckLocalFilesFunc mocks the CheckLocalFiles method.
 	CheckLocalFilesFunc func(ctx context.Context, updates provisioning.Updates) ([]uuid.UUID, error)
 
+	// CleanupFunc mocks the Cleanup method.
+	CleanupFunc func(ctx context.Context) error
+
 	// CleanupAllFunc mocks the CleanupAll method.
 	CleanupAllFunc func(ctx context.Context) error
 
@@ -150,6 +156,11 @@ type UpdateServiceMock struct {
 			Ctx context.Context
 			// Updates is the updates argument value.
 			Updates provisioning.Updates
+		}
+		// Cleanup holds details about calls to the Cleanup method.
+		Cleanup []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
 		}
 		// CleanupAll holds details about calls to the CleanupAll method.
 		CleanupAll []struct {
@@ -272,6 +283,7 @@ type UpdateServiceMock struct {
 		}
 	}
 	lockCheckLocalFiles                 sync.RWMutex
+	lockCleanup                         sync.RWMutex
 	lockCleanupAll                      sync.RWMutex
 	lockCreateFromArchive               sync.RWMutex
 	lockGetAll                          sync.RWMutex
@@ -324,6 +336,38 @@ func (mock *UpdateServiceMock) CheckLocalFilesCalls() []struct {
 	mock.lockCheckLocalFiles.RLock()
 	calls = mock.calls.CheckLocalFiles
 	mock.lockCheckLocalFiles.RUnlock()
+	return calls
+}
+
+// Cleanup calls CleanupFunc.
+func (mock *UpdateServiceMock) Cleanup(ctx context.Context) error {
+	if mock.CleanupFunc == nil {
+		panic("UpdateServiceMock.CleanupFunc: method is nil but UpdateService.Cleanup was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockCleanup.Lock()
+	mock.calls.Cleanup = append(mock.calls.Cleanup, callInfo)
+	mock.lockCleanup.Unlock()
+	return mock.CleanupFunc(ctx)
+}
+
+// CleanupCalls gets all the calls that were made to Cleanup.
+// Check the length with:
+//
+//	len(mockedUpdateService.CleanupCalls())
+func (mock *UpdateServiceMock) CleanupCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockCleanup.RLock()
+	calls = mock.calls.Cleanup
+	mock.lockCleanup.RUnlock()
 	return calls
 }
 

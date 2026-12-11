@@ -14365,8 +14365,26 @@ paths:
                 - tokens
     /1.0/provisioning/updates:
         delete:
-            description: Remove all updates and free up all disk space occupied by updates.
+            description: |-
+                Remove updates and free up the disk space occupied by them.
+
+                By default, protected updates are kept. An update is protected, if a
+                server uses its version or if it was uploaded. A server uses the versions
+                of its OS and its applications, and the OS version staged for the next
+                reboot.
+
+                Updates that are pending for at most 24 hours are kept as well, since
+                their download might still be in progress.
+
+                With `force=true`, all updates are removed, including the protected and
+                pending ones. Use this only if the disk is full and the default cleanup fails.
             operationId: updates_delete
+            parameters:
+                - description: If set, all updates are removed, including the protected and pending ones.
+                  in: query
+                  name: force
+                  type: boolean
+                  x-example: true
             produces:
                 - application/json
             responses:
@@ -14378,7 +14396,7 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Remove all updates
+            summary: Remove updates
             tags:
                 - updates
         get:
