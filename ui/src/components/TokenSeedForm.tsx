@@ -1,6 +1,7 @@
 import { FC } from "react";
 import { Button, Form } from "react-bootstrap";
 import { FormikErrors, useFormik } from "formik";
+import PrimaryApplicationSelect from "components/PrimaryApplicationSelect";
 import SecondaryIncusSelect from "components/SecondaryIncusSelect";
 import { useNotification } from "context/notificationContext";
 import {
@@ -207,19 +208,13 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
           </Form.Group>
           <Form.Group className="mb-4" controlId="application">
             <Form.Label>Application</Form.Label>
-            <Form.Select
+            <PrimaryApplicationSelect
               value={formik.values.seeds?.application}
-              onChange={(e) => {
-                formik.setFieldValue("seeds.application", e.target.value);
+              onChange={(val) => {
+                formik.setFieldValue("seeds.application", val);
               }}
               isInvalid={!!formik.errors.seeds?.application}
-            >
-              {Object.entries(ServerTypeString).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Form.Select>
+            />
             <Form.Control.Feedback type="invalid">
               {formik.errors.seeds?.application}
             </Form.Control.Feedback>

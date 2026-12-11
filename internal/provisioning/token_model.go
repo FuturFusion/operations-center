@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,12 +66,13 @@ type TokenImageSeedConfigs struct {
 	Update           api.SeedUpdate           `json:"update"`
 }
 
-// ApplyApplicationsDefault fills an empty application list with incus and an empty version with "1".
-func (t *TokenImageSeedConfigs) ApplyApplicationsDefault() {
+// ApplyApplicationsDefault fills an empty application list with the given
+// default application and an empty version with "1".
+func (t *TokenImageSeedConfigs) ApplyApplicationsDefault(defaultApplication string) {
 	if len(t.Applications.Applications) == 0 {
 		t.Applications.Applications = []api.SeedApplication{
 			{
-				Name: "incus",
+				Name: defaultApplication,
 			},
 		}
 	}
@@ -78,6 +80,22 @@ func (t *TokenImageSeedConfigs) ApplyApplicationsDefault() {
 	if t.Applications.Version == "" {
 		t.Applications.Version = "1"
 	}
+}
+
+// ValidateApplications returns an error, if a primary application is not one
+// of the deployable applications.
+func (t TokenImageSeedConfigs) ValidateApplications(deployable []string) error {
+	for _, application := range t.Applications.Applications {
+		if !domain.IsPrimaryApplication(application.Name) || slices.Contains(deployable, application.Name) {
+			continue
+		}
+
+		return domain.NewErrorf(domain.ErrInvalidArgument, "", "Application %q can not be deployed by this Operations Center", application.Name).
+			WithHintf("Use one of the applications %s.", strings.Join(deployable, ", ")).
+			WithDetail("application", application.Name)
+	}
+
+	return nil
 }
 
 // ApplyTrustedClientCertificates passes the given X509 PEM encoded client

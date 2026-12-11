@@ -157,14 +157,14 @@ func Test_GetAPIServerInfo(t *testing.T) {
 			client: d.socketClient,
 
 			wantAuth:        api.AuthenticationMethodUnix,
-			wantEnvironment: &api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
+			wantEnvironment: &api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter, DeployableApplications: []string{"incus-lts-7.0", "migration-manager", "operations-center"}},
 		},
 		{
 			name:   "success - authenticated with TLS client certificate",
 			client: d.authorizedHTTPClient,
 
 			wantAuth:        api.AuthenticationMethodTLS,
-			wantEnvironment: &api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter},
+			wantEnvironment: &api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter, DeployableApplications: []string{"incus-lts-7.0", "migration-manager", "operations-center"}},
 		},
 		{
 			name:   "success - not authenticated, signals available authentication methods, route is exempt from authentication",

@@ -13,10 +13,10 @@ import (
 
 type osProxyHandler struct {
 	prefix string
-	env    interface{ IsIncusOS() bool }
+	env    interface{ HasIncusOSStateDir() bool }
 }
 
-func registerOSProxy(router Router, prefix string, authorizer *authz.Authorizer, env interface{ IsIncusOS() bool }) {
+func registerOSProxy(router Router, prefix string, authorizer *authz.Authorizer, env interface{ HasIncusOSStateDir() bool }) {
 	handler := &osProxyHandler{
 		prefix: prefix,
 		env:    env,
@@ -27,7 +27,7 @@ func registerOSProxy(router Router, prefix string, authorizer *authz.Authorizer,
 
 func (o *osProxyHandler) apiOSProxy(r *http.Request) response.Response {
 	// Check if this is an IncusOS system.
-	if !o.env.IsIncusOS() {
+	if !o.env.HasIncusOSStateDir() {
 		return response.BadRequest(api.NotIncusOSError)
 	}
 

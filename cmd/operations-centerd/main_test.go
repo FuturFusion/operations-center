@@ -71,7 +71,8 @@ network:
 		GetUnixSocketFunc: func() string {
 			return filepath.Join(tmpDir, "unix.socket")
 		},
-		IsIncusOSFunc: func() bool {
+		IsIncusOSFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		LogDirFunc: func() string {
@@ -209,7 +210,8 @@ func TestMain0RunDaemonStartError(t *testing.T) {
 				GetUnixSocketFunc: func() string {
 					return tc.unixSocket
 				},
-				IsIncusOSFunc: func() bool {
+				IsIncusOSFunc: func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 				LogDirFunc: func() string {

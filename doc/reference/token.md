@@ -71,9 +71,22 @@ A forced operation can break the server deployments, which use the token seed.
 ### Seed Configuration (`pre-seed.yaml`)
 
 When generating an image or using a named token seed for a factory reset,
-Operations Center defaults an empty application list to `incus`. It defaults an
-empty applications version to `"1"` and preserves a non-empty application list.
-These defaults do not change the stored token seed.
+Operations Center defaults an empty application list to its default
+application. It defaults an empty applications version to `"1"` and preserves a
+non-empty application list. These defaults do not change the stored token seed.
+
+The primary applications, that Operations Center can deploy, depend on the
+operating system of Operations Center:
+
+- On IncusOS: `incus` (default), `incus-lts-7.0`, `migration-manager` and
+  `operations-center`.
+- On every other operating system, for example HypervisorOS:
+  `incus-lts-7.0` (default), `migration-manager` and `operations-center`.
+
+Operations Center rejects a primary application, that it can not deploy. It
+checks this when it creates or updates a token seed, when it generates an image
+and when it runs a factory reset with a token seed. Existing token seeds are not
+changed. To use such a token seed again, change its primary application.
 
 The seed configuration has the following structure:
 
@@ -81,7 +94,7 @@ The seed configuration has the following structure:
 applications:
   version: "1"
   applications:
-    - name: incus
+    - name: incus-lts-7.0
     - name: debug
 # install:
 # ...

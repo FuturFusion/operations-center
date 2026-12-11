@@ -87,3 +87,37 @@ func TestIsPrimaryApplication(t *testing.T) {
 		})
 	}
 }
+
+func TestDeployablePrimaryApplications(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		applications func() []string
+
+		want []string
+	}{
+		{
+			name:         "IncusOS",
+			applications: domain.DeployablePrimaryApplicationsIncusOS,
+
+			want: []string{"incus", "incus-lts-7.0", "migration-manager", "operations-center"},
+		},
+		{
+			name:         "other OS",
+			applications: domain.DeployablePrimaryApplications,
+
+			want: []string{"incus-lts-7.0", "migration-manager", "operations-center"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tc.applications()
+
+			require.Equal(t, tc.want, got, "the first application is the default")
+		})
+	}
+}

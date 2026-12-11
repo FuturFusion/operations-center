@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 
@@ -47,8 +48,11 @@ type osEnvironment struct {
 	// somewhere else.
 	platformKeyUpdatePath string
 
-	// isIncusOS reports whether the host runs IncusOS. Tests replace it.
-	isIncusOS func() bool
+	// hasIncusOSStateDir reports whether the host provides the IncusOS API. Tests replace it.
+	hasIncusOSStateDir func() bool
+
+	// osReleasePath is the os-release file of the host. Tests replace it.
+	osReleasePath string
 }
 
 var _ environment.Environment = osEnvironment{}
@@ -63,7 +67,8 @@ func New(applicationName, applicationEnvPrefix string) environment.Environment {
 		applicationName:       applicationName,
 		applicationEnvPrefix:  applicationEnvPrefix,
 		platformKeyUpdatePath: PlatformKeyUpdatePath,
-		isIncusOS:             IsIncusOS,
+		osReleasePath:         OSReleasePath,
+		hasIncusOSStateDir:    HasIncusOSStateDir,
 
 		httpClient: &http.Client{
 			Transport: &http.Transport{
@@ -168,21 +173,75 @@ func (e osEnvironment) pathWithEnvOverride(prefixDir, suffixDir string) string {
 
 const IncusOSSocket = "/run/incus-os/unix.socket"
 
-// IsIncusOS checks if the host system is running IncusOS.
-func (e osEnvironment) IsIncusOS() bool {
-	if e.isIncusOS != nil {
-		return e.isIncusOS()
+// HasIncusOSStateDir reports whether the IncusOS state directory exists.
+// This is true for IncusOS and for systems based on it, like HypervisorOS.
+func (e osEnvironment) HasIncusOSStateDir() bool {
+	if e.hasIncusOSStateDir != nil {
+		return e.hasIncusOSStateDir()
 	}
 
-	return IsIncusOS()
+	return HasIncusOSStateDir()
 }
 
-func IsIncusOS() bool {
+// HasIncusOSStateDir reports whether the IncusOS state directory exists.
+func HasIncusOSStateDir() bool {
 	return file.PathExists("/var/lib/incus-os/")
 }
 
+// OSReleasePath is the file, that identifies the OS of the host.
+const OSReleasePath = "/etc/os-release"
+
+const (
+	osIDIncusOS      = "IncusOS"
+	osIDHypervisorOS = "HypervisorOS"
+)
+
+// IsIncusOS reports whether the host runs IncusOS, based on the ID in
+// os-release.
+func (e osEnvironment) IsIncusOS() bool {
+	return osID(e.osReleasePath) == osIDIncusOS
+}
+
+// IsIncusOS reports whether the host runs IncusOS, based on the ID in
+// os-release.
+func IsIncusOS() bool {
+	return osID(OSReleasePath) == osIDIncusOS
+}
+
+// IsHypervisorOS reports whether the host runs HypervisorOS, based on the ID
+// in os-release.
+func (e osEnvironment) IsHypervisorOS() bool {
+	return osID(e.osReleasePath) == osIDHypervisorOS
+}
+
+// IsHypervisorOS reports whether the host runs HypervisorOS, based on the ID
+// in os-release.
+func IsHypervisorOS() bool {
+	return osID(OSReleasePath) == osIDHypervisorOS
+}
+
+// osID returns the value of ID in the given os-release file. It returns an
+// empty string, if the file can not be read or has no ID.
+func osID(path string) string {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	for line := range strings.Lines(string(content)) {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok || key != "ID" {
+			continue
+		}
+
+		return strings.Trim(value, `"'`)
+	}
+
+	return ""
+}
+
 func (e osEnvironment) GetToken(ctx context.Context) (string, error) {
-	if !e.IsIncusOS() {
+	if !e.HasIncusOSStateDir() {
 		return "", fmt.Errorf("Not an IncusOS system")
 	}
 
@@ -231,7 +290,7 @@ func (e osEnvironment) GetToken(ctx context.Context) (string, error) {
 func (e osEnvironment) GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error) {
 	certificates := incusosapi.InternalSecureBootCertificates{}
 
-	if !e.IsIncusOS() {
+	if !e.HasIncusOSStateDir() {
 		return certificates, fmt.Errorf("Not an IncusOS system")
 	}
 
@@ -287,7 +346,7 @@ const PlatformKeyUpdatePath = "/boot/loader/keys/auto/PK.auth"
 // the one signed by the platform key of IncusOS itself, which Operations Center
 // does not hold.
 func (e osEnvironment) GetSecureBootPlatformKeyUpdate(_ context.Context) ([]byte, error) {
-	if !e.IsIncusOS() {
+	if !e.HasIncusOSStateDir() {
 		return nil, fmt.Errorf("Not an IncusOS system")
 	}
 

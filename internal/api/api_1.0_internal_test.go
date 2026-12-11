@@ -16,7 +16,7 @@ import (
 func Test_api10Get(t *testing.T) {
 	t.Parallel()
 
-	testEnvironment := api.ServerEnvironment{ServerClustered: true, ServerName: "oc01", ServerAddress: "192.0.2.11:8443"}
+	testEnvironment := api.ServerEnvironment{ServerClustered: true, ServerName: "oc01", ServerAddress: "192.0.2.11:8443", DeployableApplications: []string{"incus-lts-7.0", "migration-manager", "operations-center"}}
 
 	tests := []struct {
 		name    string

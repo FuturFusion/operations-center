@@ -772,6 +772,22 @@ func TestTokenService_PreparePreSeededImage(t *testing.T) {
 			},
 		},
 		{
+			name:            "error - application not deployable",
+			tokenArg:        uuidA,
+			imageTypeArg:    api.ImageTypeISO,
+			architectureArg: images.UpdateFileArchitecture64BitX86,
+			seedConfigArg: provisioning.TokenImageSeedConfigs{
+				Applications: api.SeedApplications{
+					Version:      "1",
+					Applications: []api.SeedApplication{{Name: "incus"}},
+				},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+			},
+		},
+		{
 			name:             "error - repo.GetByUUID",
 			tokenArg:         uuidA,
 			imageTypeArg:     api.ImageTypeISO,
@@ -1463,7 +1479,7 @@ func TestTokenService_GetPreSeededImage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool { return false },
 			}, nil)
 
 			if tc.trustedClientCertificates != nil {
@@ -1513,7 +1529,7 @@ func TestTokenService_GetPreSeededImage(t *testing.T) {
 				},
 			}
 
-			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client)
+			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client, provisioningToken.WithDeployableApplications(domain.DeployablePrimaryApplicationsIncusOS()))
 			for _, image := range tc.existingImages {
 				tokenSvc.AddImage(image.imageUUID, image.tokenID, image.imageType, image.architecture, image.channel, image.seedConfig, image.createdAt)
 			}
@@ -1626,6 +1642,24 @@ func TestTokenService_CreateTokenSeed(t *testing.T) {
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				var verr domain.ErrValidation
 				require.ErrorAs(tt, err, &verr)
+			},
+			wantRepoCalls:     0,
+			wantImageRevision: "",
+		},
+		{
+			name: "error - application not deployable",
+			tokenSeed: provisioning.TokenSeed{
+				Name: "config",
+				Seeds: provisioning.TokenImageSeedConfigs{
+					Applications: api.SeedApplications{
+						Version:      "1",
+						Applications: []api.SeedApplication{{Name: "incus"}},
+					},
+				},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
 			},
 			wantRepoCalls:     0,
 			wantImageRevision: "",
@@ -1946,6 +1980,25 @@ func TestTokenService_UpdateTokenSeed(t *testing.T) {
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				var verr domain.ErrValidation
 				require.ErrorAs(tt, err, &verr)
+			},
+		},
+		{
+			name: "error - application not deployable",
+			token: provisioning.TokenSeed{
+				ID:    1,
+				Token: uuidA,
+				Name:  "one",
+				Seeds: provisioning.TokenImageSeedConfigs{
+					Applications: api.SeedApplications{
+						Version:      "1",
+						Applications: []api.SeedApplication{{Name: "incus"}},
+					},
+				},
+			},
+			wantImageRevision: "",
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
 			},
 		},
 		{
@@ -2772,6 +2825,239 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, `Foobar`, string(body))
 			}
+		})
+	}
+}
+
+func TestTokenService_GetCompressedTokenImageFromTokenSeed_applications(t *testing.T) {
+	tests := []struct {
+		name                   string
+		deployableApplications []string
+		seedApplications       []api.SeedApplication
+
+		assertErr                 require.ErrorAssertionFunc
+		wantGenerateImageCalls    int
+		wantGeneratedApplications []api.SeedApplication
+	}{
+		{
+			name:                   "success - default application if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			seedApplications:       nil,
+
+			assertErr:                 require.NoError,
+			wantGenerateImageCalls:    1,
+			wantGeneratedApplications: []api.SeedApplication{{Name: "incus-lts-7.0"}},
+		},
+		{
+			name:                   "success - default application on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			seedApplications:       nil,
+
+			assertErr:                 require.NoError,
+			wantGenerateImageCalls:    1,
+			wantGeneratedApplications: []api.SeedApplication{{Name: "incus"}},
+		},
+		{
+			name:                   "success - incus on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			seedApplications:       []api.SeedApplication{{Name: "incus"}, {Name: "debug"}},
+
+			assertErr:                 require.NoError,
+			wantGenerateImageCalls:    1,
+			wantGeneratedApplications: []api.SeedApplication{{Name: "incus"}, {Name: "debug"}},
+		},
+		{
+			name:                   "error - stored token seed with incus if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			seedApplications:       []api.SeedApplication{{Name: "incus"}},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+				require.ErrorContains(tt, err, `Application "incus" can not be deployed by this Operations Center`, a...)
+			},
+			wantGenerateImageCalls:    0,
+			wantGeneratedApplications: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{}, nil)
+
+			repo := &mock.TokenRepoMock{
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+					return &provisioning.Token{}, nil
+				},
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{
+						Seeds: provisioning.TokenImageSeedConfigs{
+							Applications: api.SeedApplications{
+								Version:      "1",
+								Applications: tc.seedApplications,
+							},
+						},
+					}, nil
+				},
+			}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{{UUID: uuidgen.FromPattern(t, "2")}}, nil
+				},
+				GetUpdateAllFilesFunc: func(ctx context.Context, id uuid.UUID) (provisioning.UpdateFiles, error) {
+					return provisioning.UpdateFiles{
+						{
+							Filename:     "image.iso.gz",
+							Type:         images.UpdateFileTypeImageISO,
+							Architecture: images.UpdateFileArchitecture64BitX86,
+						},
+					}, nil
+				},
+				GetUpdateFileByFilenameFunc: func(ctx context.Context, id uuid.UUID, filename string) (io.ReadCloser, int, error) {
+					return io.NopCloser(strings.NewReader("image")), -1, nil
+				},
+			}
+
+			channelSvc := &svcMock.ChannelServiceMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Channel, error) {
+					return &provisioning.Channel{}, nil
+				},
+			}
+
+			flasherAdapter := &adapterMock.FlasherPortMock{
+				GenerateCompressedSeededImageFunc: func(ctx context.Context, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (io.ReadCloser, error) {
+					return rc, nil
+				},
+			}
+
+			client := &adapterMock.TokenClientPortMock{
+				GetSecurityConfigFunc: func(ctx context.Context, server provisioning.Server) (provisioning.ServerSystemSecurity, error) {
+					return provisioning.ServerSystemSecurity{}, nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client, provisioningToken.WithDeployableApplications(tc.deployableApplications))
+
+			// Run test
+			rc, err := tokenSvc.GetCompressedTokenImageFromTokenSeed(t.Context(), uuidgen.FromPattern(t, "1"), "config", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "")
+
+			// Assert
+			tc.assertErr(t, err)
+			if rc != nil {
+				require.NoError(t, rc.Close())
+			}
+
+			calls := flasherAdapter.GenerateCompressedSeededImageCalls()
+			require.Len(t, calls, tc.wantGenerateImageCalls, "GenerateCompressedSeededImage call count")
+			for _, call := range calls {
+				require.Equal(t, tc.wantGeneratedApplications, call.SeedConfig.Applications.Applications, "applications in the generated image")
+			}
+		})
+	}
+}
+
+func TestTokenService_deployableApplications(t *testing.T) {
+	seedsWithIncus := provisioning.TokenImageSeedConfigs{
+		Applications: api.SeedApplications{
+			Version:      "1",
+			Applications: []api.SeedApplication{{Name: "incus"}},
+		},
+	}
+
+	tests := []struct {
+		name                   string
+		deployableApplications []string
+		run                    func(ctx context.Context, tokenSvc provisioning.TokenService) error
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name:                   "success - create token seed with incus on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			run: func(ctx context.Context, tokenSvc provisioning.TokenService) error {
+				_, err := tokenSvc.CreateTokenSeed(ctx, provisioning.TokenSeed{Token: uuidgen.FromPattern(t, "1"), Name: "seed", Seeds: seedsWithIncus})
+				return err
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:                   "success - update token seed with incus on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			run: func(ctx context.Context, tokenSvc provisioning.TokenService) error {
+				return tokenSvc.UpdateTokenSeed(ctx, provisioning.TokenSeed{Token: uuidgen.FromPattern(t, "1"), Name: "seed", Seeds: seedsWithIncus}, false)
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:                   "success - prepare image with incus on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			run: func(ctx context.Context, tokenSvc provisioning.TokenService) error {
+				_, err := tokenSvc.PreparePreSeededImage(ctx, uuidgen.FromPattern(t, "1"), api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedsWithIncus)
+				return err
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name:                   "error - update token seed with incus if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			run: func(ctx context.Context, tokenSvc provisioning.TokenService) error {
+				return tokenSvc.UpdateTokenSeed(ctx, provisioning.TokenSeed{Token: uuidgen.FromPattern(t, "1"), Name: "seed", Description: "changed", Seeds: seedsWithIncus}, false)
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+				require.ErrorContains(tt, err, `Application "incus" can not be deployed by this Operations Center`, a...)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := &mock.TokenRepoMock{
+				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+					return &provisioning.Token{UUID: id}, nil
+				},
+				CreateTokenSeedFunc: func(ctx context.Context, seedConfig provisioning.TokenSeed) (int64, error) {
+					return 1, nil
+				},
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{Token: id, Name: name, Seeds: seedsWithIncus}, nil
+				},
+				UpdateTokenSeedFunc: func(ctx context.Context, tokenSeedConfig provisioning.TokenSeed) error {
+					return nil
+				},
+			}
+
+			serverSvc := &svcMock.ServerServiceMock{
+				GetAllNamesWithActiveDeploymentByTokenSeedFunc: func(ctx context.Context, tokenUUID uuid.UUID, seed string) ([]string, error) {
+					return nil, nil
+				},
+			}
+
+			flasher := &adapterMock.FlasherPortMock{
+				RemoveSeededImageRecordsFunc: func(ctx context.Context, cachePrefix string) error {
+					return nil
+				},
+				RemoveSeededImagesFunc: func(ctx context.Context, cachePrefix string) error {
+					return nil
+				},
+			}
+
+			tokenSvc := provisioningToken.New(repo, nil, nil, flasher, nil, provisioningToken.WithDeployableApplications(tc.deployableApplications))
+			tokenSvc.SetServerService(serverSvc)
+
+			// Run test
+			err := tc.run(t.Context(), tokenSvc)
+
+			// Assert
+			tc.assertErr(t, err)
 		})
 	}
 }

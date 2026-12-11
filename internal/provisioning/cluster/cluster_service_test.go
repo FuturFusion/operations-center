@@ -4985,7 +4985,7 @@ func TestClusterService_Create(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool { return false },
 			}, nil)
 
 			requestCtx, cancelRequest := context.WithCancel(t.Context())
@@ -5175,7 +5175,7 @@ func TestClusterService_Create(t *testing.T) {
 func TestClusterService_Create_retry(t *testing.T) {
 	// Setup
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	retrytx.Register(t)
@@ -18668,7 +18668,7 @@ func TestDeleteAndFactoryResetByName(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool { return false },
+				HasIncusOSStateDirFunc: func() bool { return false },
 			}, nil)
 
 			err := config.UpdateSecurity(t.Context(), system.SecurityPut{
@@ -18731,7 +18731,7 @@ func TestDeleteAndFactoryResetByName(t *testing.T) {
 				lifecycle.ClusterUpdateSignal = oldClusterUpdateSignal
 			}()
 
-			clusterSvc := provisioningCluster.New(repo, nil, client, serverSvc, tokenSvc, nil, nil, nil)
+			clusterSvc := provisioningCluster.New(repo, nil, client, serverSvc, tokenSvc, nil, nil, nil, provisioningCluster.WithDeployableApplications(domain.DeployablePrimaryApplicationsIncusOS()))
 
 			var signalHandlerCalled bool
 			lifecycle.ClusterUpdateSignal.AddListener(tc.signalHandler(t, &signalHandlerCalled))
@@ -18747,6 +18747,124 @@ func TestDeleteAndFactoryResetByName(t *testing.T) {
 			}
 
 			require.True(t, signalHandlerCalled, "expected signal handler to called, but it was not OR no call was expected, but it got called")
+		})
+	}
+}
+
+func TestDeleteAndFactoryResetByName_deployableApplications(t *testing.T) {
+	tests := []struct {
+		name                   string
+		deployableApplications []string
+		seedApplications       []api.SeedApplication
+
+		assertErr                   require.ErrorAssertionFunc
+		wantSystemFactoryResetCalls int
+		wantApplications            []api.SeedApplication
+		signalHandler               func(t *testing.T, called *bool) func(ctx context.Context, cum lifecycle.ClusterUpdateMessage)
+	}{
+		{
+			name:                   "success - default application if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			seedApplications:       nil,
+
+			assertErr:                   require.NoError,
+			wantSystemFactoryResetCalls: 1,
+			wantApplications:            []api.SeedApplication{{Name: "incus-lts-7.0"}},
+			signalHandler:               requireCallSignalHandler,
+		},
+		{
+			name:                   "success - incus on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplicationsIncusOS(),
+			seedApplications:       []api.SeedApplication{{Name: "incus"}},
+
+			assertErr:                   require.NoError,
+			wantSystemFactoryResetCalls: 1,
+			wantApplications:            []api.SeedApplication{{Name: "incus"}},
+			signalHandler:               requireCallSignalHandler,
+		},
+		{
+			name:                   "error - stored token seed with incus if not on IncusOS",
+			deployableApplications: domain.DeployablePrimaryApplications(),
+			seedApplications:       []api.SeedApplication{{Name: "incus"}},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrInvalidArgument, a...)
+				require.ErrorContains(tt, err, `Application "incus" can not be deployed by this Operations Center`, a...)
+			},
+			wantSystemFactoryResetCalls: 0,
+			wantApplications:            nil,
+			signalHandler:               requireNoCallSignalHandler,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			config.InitTest(t, &envMock.EnvironmentMock{}, nil)
+
+			repo := &mock.ClusterRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					return &provisioning.Cluster{UUID: uuidgen.FromPattern(t, "1")}, nil
+				},
+				DeleteByNameFunc: func(ctx context.Context, name string) error {
+					return nil
+				},
+			}
+
+			serverSvc := &serviceMock.ServerServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+					return provisioning.Servers{{Name: "server01"}}, nil
+				},
+			}
+
+			tokenSvc := &serviceMock.TokenServiceMock{
+				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+					return &provisioning.TokenSeed{
+						Seeds: provisioning.TokenImageSeedConfigs{
+							Applications: api.SeedApplications{
+								Version:      "1",
+								Applications: tc.seedApplications,
+							},
+						},
+					}, nil
+				},
+				GetTokenProviderConfigFunc: func(ctx context.Context, id uuid.UUID) (*api.TokenProviderConfig, error) {
+					return &api.TokenProviderConfig{}, nil
+				},
+			}
+
+			client := &adapterMock.ClusterClientPortMock{
+				PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+					return nil
+				},
+				SystemFactoryResetFunc: func(ctx context.Context, endpoint provisioning.Endpoint, allowTPMResetFailure bool, seeds provisioning.TokenImageSeedConfigs, providerConfig api.TokenProviderConfig) error {
+					return nil
+				},
+			}
+
+			oldClusterUpdateSignal := lifecycle.ClusterUpdateSignal
+			lifecycle.ClusterUpdateSignal = signals.NewSync[lifecycle.ClusterUpdateMessage]()
+			defer func() {
+				lifecycle.ClusterUpdateSignal = oldClusterUpdateSignal
+			}()
+
+			clusterSvc := provisioningCluster.New(repo, nil, client, serverSvc, tokenSvc, nil, nil, nil, provisioningCluster.WithDeployableApplications(tc.deployableApplications))
+
+			var signalHandlerCalled bool
+			lifecycle.ClusterUpdateSignal.AddListener(tc.signalHandler(t, &signalHandlerCalled))
+
+			// Run test
+			err := clusterSvc.DeleteAndFactoryResetByName(t.Context(), "one", new(uuidgen.FromPattern(t, "1")), new("some_seed"))
+
+			// Assert
+			tc.assertErr(t, err)
+			calls := client.SystemFactoryResetCalls()
+			require.Len(t, calls, tc.wantSystemFactoryResetCalls, "SystemFactoryReset call count")
+			for _, call := range calls {
+				require.Equal(t, tc.wantApplications, call.Seeds.Applications.Applications, "applications sent to the factory reset")
+			}
+
+			require.True(t, signalHandlerCalled, "signal handler call does not match the expectation")
 		})
 	}
 }
@@ -25631,7 +25749,7 @@ func requireCallSignalHandler(t *testing.T, called *bool) func(ctx context.Conte
 func TestClusterService_Create_CancelWhileWaitingForCertificate(t *testing.T) {
 	// Setup
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
 	}, nil)
 
 	err := config.UpdateSecurity(t.Context(), system.SecurityPut{})

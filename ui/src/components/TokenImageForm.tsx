@@ -4,9 +4,10 @@ import { FormikProps } from "formik/dist/types";
 import ArchSelect from "components/ArchSelect";
 import BootSecuritySelect from "components/BootSecuritySelect";
 import ImageTypeSelect from "components/ImageTypeSelect";
+import PrimaryApplicationSelect from "components/PrimaryApplicationSelect";
 import SecondaryIncusSelect from "components/SecondaryIncusSelect";
 import { TokenImageFormValues } from "types/token";
-import { IncusServerTypeString, ServerTypeString } from "util/server";
+import { IncusServerTypeString } from "util/server";
 import { DriveSortOrder } from "util/token";
 
 interface Props {
@@ -141,19 +142,13 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
         </Form.Group>
         <Form.Group className="mb-4" controlId="application">
           <Form.Label>Application</Form.Label>
-          <Form.Select
+          <PrimaryApplicationSelect
             value={formik.values.seeds?.application}
-            onChange={(e) => {
-              formik.setFieldValue("seeds.application", e.target.value);
+            onChange={(val) => {
+              formik.setFieldValue("seeds.application", val);
             }}
             isInvalid={!!formik.errors.seeds?.application}
-          >
-            {Object.entries(ServerTypeString).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Form.Select>
+          />
           <Form.Control.Feedback type="invalid">
             {formik.errors.seeds?.application}
           </Form.Control.Feedback>

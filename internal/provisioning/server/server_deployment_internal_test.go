@@ -908,8 +908,8 @@ func Test_deploymentSettleSnapshot(t *testing.T) {
 
 func Test_checkDeploymentPoweredOff(t *testing.T) {
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
-		ClusteredFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
 	}, nil)
 
 	tests := []struct {
@@ -1855,8 +1855,8 @@ func Test_deploymentStatesAreAllReachable(t *testing.T) {
 // dispatcher recognized the state at all.
 func Test_deploymentStatesAreAllDispatched(t *testing.T) {
 	config.InitTest(t, &envMock.EnvironmentMock{
-		IsIncusOSFunc: func() bool { return false },
-		ClusteredFunc: func() bool { return false },
+		HasIncusOSStateDirFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return false },
 	}, nil)
 
 	server := provisioning.Server{

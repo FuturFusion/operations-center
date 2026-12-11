@@ -16,7 +16,9 @@ type Environment interface {
 	UsrShareDir() string
 	GetUnixSocket() string
 	UserConfigDir() (string, error)
+	HasIncusOSStateDir() bool
 	IsIncusOS() bool
+	IsHypervisorOS() bool
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)

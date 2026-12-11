@@ -2673,7 +2673,7 @@ func TestServerService_BMCAttachMediaByName(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 				ClusteredFunc: func() bool { return false },
@@ -2784,7 +2784,7 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 		t.Helper()
 
 		config.InitTest(t, &envMock.EnvironmentMock{
-			IsIncusOSFunc: func() bool {
+			HasIncusOSStateDirFunc: func() bool {
 				return false
 			},
 			ClusteredFunc: func() bool { return false },
