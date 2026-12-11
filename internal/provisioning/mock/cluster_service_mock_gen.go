@@ -138,6 +138,9 @@ var _ provisioning.ClusterService = &ClusterServiceMock{}
 //			UpdateCertificateFunc: func(ctx context.Context, name string, certificatePEM string, keyPEM string) error {
 //				panic("mock out the UpdateCertificate method")
 //			},
+//			UpdateLVMConfigFunc: func(ctx context.Context, clusterName string, lvmConfig provisioning.ClusterBulkUpdateLVMConfig) error {
+//				panic("mock out the UpdateLVMConfig method")
+//			},
 //			UpdateSystemKernelFunc: func(ctx context.Context, clusterName string, kerneConfig provisioning.ServerSystemKernel) error {
 //				panic("mock out the UpdateSystemKernel method")
 //			},
@@ -261,6 +264,9 @@ type ClusterServiceMock struct {
 
 	// UpdateCertificateFunc mocks the UpdateCertificate method.
 	UpdateCertificateFunc func(ctx context.Context, name string, certificatePEM string, keyPEM string) error
+
+	// UpdateLVMConfigFunc mocks the UpdateLVMConfig method.
+	UpdateLVMConfigFunc func(ctx context.Context, clusterName string, lvmConfig provisioning.ClusterBulkUpdateLVMConfig) error
 
 	// UpdateSystemKernelFunc mocks the UpdateSystemKernel method.
 	UpdateSystemKernelFunc func(ctx context.Context, clusterName string, kerneConfig provisioning.ServerSystemKernel) error
@@ -577,6 +583,15 @@ type ClusterServiceMock struct {
 			// KeyPEM is the keyPEM argument value.
 			KeyPEM string
 		}
+		// UpdateLVMConfig holds details about calls to the UpdateLVMConfig method.
+		UpdateLVMConfig []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// ClusterName is the clusterName argument value.
+			ClusterName string
+			// LvmConfig is the lvmConfig argument value.
+			LvmConfig provisioning.ClusterBulkUpdateLVMConfig
+		}
 		// UpdateSystemKernel holds details about calls to the UpdateSystemKernel method.
 		UpdateSystemKernel []struct {
 			// Ctx is the ctx argument value.
@@ -633,6 +648,7 @@ type ClusterServiceMock struct {
 	lockStartLifecycleEventsMonitor           sync.RWMutex
 	lockUpdate                                sync.RWMutex
 	lockUpdateCertificate                     sync.RWMutex
+	lockUpdateLVMConfig                       sync.RWMutex
 	lockUpdateSystemKernel                    sync.RWMutex
 	lockUpdateSystemLogging                   sync.RWMutex
 }
@@ -2062,6 +2078,46 @@ func (mock *ClusterServiceMock) UpdateCertificateCalls() []struct {
 	mock.lockUpdateCertificate.RLock()
 	calls = mock.calls.UpdateCertificate
 	mock.lockUpdateCertificate.RUnlock()
+	return calls
+}
+
+// UpdateLVMConfig calls UpdateLVMConfigFunc.
+func (mock *ClusterServiceMock) UpdateLVMConfig(ctx context.Context, clusterName string, lvmConfig provisioning.ClusterBulkUpdateLVMConfig) error {
+	if mock.UpdateLVMConfigFunc == nil {
+		panic("ClusterServiceMock.UpdateLVMConfigFunc: method is nil but ClusterService.UpdateLVMConfig was just called")
+	}
+	callInfo := struct {
+		Ctx         context.Context
+		ClusterName string
+		LvmConfig   provisioning.ClusterBulkUpdateLVMConfig
+	}{
+		Ctx:         ctx,
+		ClusterName: clusterName,
+		LvmConfig:   lvmConfig,
+	}
+	mock.lockUpdateLVMConfig.Lock()
+	mock.calls.UpdateLVMConfig = append(mock.calls.UpdateLVMConfig, callInfo)
+	mock.lockUpdateLVMConfig.Unlock()
+	return mock.UpdateLVMConfigFunc(ctx, clusterName, lvmConfig)
+}
+
+// UpdateLVMConfigCalls gets all the calls that were made to UpdateLVMConfig.
+// Check the length with:
+//
+//	len(mockedClusterService.UpdateLVMConfigCalls())
+func (mock *ClusterServiceMock) UpdateLVMConfigCalls() []struct {
+	Ctx         context.Context
+	ClusterName string
+	LvmConfig   provisioning.ClusterBulkUpdateLVMConfig
+} {
+	var calls []struct {
+		Ctx         context.Context
+		ClusterName string
+		LvmConfig   provisioning.ClusterBulkUpdateLVMConfig
+	}
+	mock.lockUpdateLVMConfig.RLock()
+	calls = mock.calls.UpdateLVMConfig
+	mock.lockUpdateLVMConfig.RUnlock()
 	return calls
 }
 

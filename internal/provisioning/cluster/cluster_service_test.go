@@ -9516,6 +9516,7 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 	t.Parallel()
 
 	const servicesConfigMismatchHint = "Configure the service on all servers or copy the services configuration from an existing cluster member."
+	const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers. An older IncusOS version ignores LVM settings it does not support. If an added server does not keep the copied settings, update IncusOS on this server."
 
 	assertInconsistent := func(message string, hint string) require.ErrorAssertionFunc {
 		return func(tt require.TestingT, err error, a ...any) {
@@ -9537,7 +9538,7 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 		clientGetOSServiceCeph      []queue.Item[incusosapi.ServiceCeph]
 		clientGetOSServiceLinstor   []queue.Item[incusosapi.ServiceLinstor]
 		clientGetOSServiceOVN       []queue.Item[incusosapi.ServiceOVN]
-		clientUpdateOSServiceErrs   queue.Errs
+		clientUpdateOSService       []queue.Item[incusosapi.ServiceLVM] // Value is the expected service config.
 
 		assertErr require.ErrorAssertionFunc
 	}{
@@ -9987,7 +9988,11 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 				{
 					Value: incusosapi.ServiceLVM{
 						Config: incusosapi.ServiceLVMConfig{
-							Enabled: true,
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
 						},
 					},
 				},
@@ -9999,13 +10004,36 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 						},
 					},
 				},
+				// two, read back after LVM is enabled.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
 			},
 			clientGetOSServiceISCSI: []queue.Item[incusosapi.ServiceISCSI]{
 				{Value: incusosapi.ServiceISCSI{}},
 				{Value: incusosapi.ServiceISCSI{}},
 			},
-			clientUpdateOSServiceErrs: queue.Errs{
-				nil,
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// two gets the LVM settings of the reference and its own system_id.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
 			},
 			clientGetOSServiceMultipath: []queue.Item[incusosapi.ServiceMultipath]{
 				// one (reference)
@@ -12070,8 +12098,16 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 					},
 				},
 			},
-			clientUpdateOSServiceErrs: queue.Errs{
-				boom.Error,
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+					Err: boom.Error,
+				},
 			},
 
 			assertErr: boom.ErrorIs,
@@ -12198,6 +12234,546 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 						Config: incusosapi.ServiceLVMConfig{
 							Enabled:  true,
 							SystemID: 1, // system ID conflict
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found multiple systems with system_id 1", ""),
+		},
+		{
+			name: "error - service LVM watchdog timeout mismatch",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 60, // mismatch
+							SkipDiscards:    true,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found io_timeout 5, watchdog_timeout 30, skip_discards true (one) and io_timeout 5, watchdog_timeout 60, skip_discards true (two)", lvmConfigMismatchHint),
+		},
+		{
+			name: "error - service LVM io timeout mismatch",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       10, // mismatch
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found io_timeout 5, watchdog_timeout 30, skip_discards true (one) and io_timeout 10, watchdog_timeout 30, skip_discards true (two)", lvmConfigMismatchHint),
+		},
+		{
+			name: "error - service LVM skip discards mismatch",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        2,
+							IOTimeout:       5,
+							WatchdogTimeout: 30,
+							SkipDiscards:    false, // mismatch
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found io_timeout 5, watchdog_timeout 30, skip_discards true (one) and io_timeout 5, watchdog_timeout 30, skip_discards false (two)", lvmConfigMismatchHint),
+		},
+		{
+			name: "error - service LVM default timeouts are equal to explicit defaults - system ID conflict",
+			servers: []provisioning.Server{
+				{
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1,
+							IOTimeout:       0,
+							WatchdogTimeout: 0,
+							SkipDiscards:    false,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:         true,
+							SystemID:        1, // system ID conflict
+							IOTimeout:       10,
+							WatchdogTimeout: 60,
+							SkipDiscards:    false,
 						},
 					},
 				},
@@ -16254,6 +16830,653 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 
 			assertErr: assertInconsistent("iSCSI configuration mismatch", servicesConfigMismatchHint),
 		},
+		{
+			name: "error - service iSCSI not equal - revert enabled LVM",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   2,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+							{
+								Name:    "incus-ceph",
+								Version: "1",
+							},
+							{
+								Name:    "incus-linstor",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{
+							Interfaces: []incusosapi.SystemNetworkInterface{
+								{
+									VLANTags: []int{
+										1,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				// one (reference)
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{
+							Pools: []incusosapi.SystemStoragePool{
+								{
+									Name: "local",
+									Type: "custom",
+								},
+							},
+						},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 1,
+						},
+					},
+				},
+				// two, the state is read only and is not written back on revert.
+				{
+					Value: incusosapi.ServiceLVM{
+						State: incusosapi.ServiceLVMState{
+							PVs: []incusosapi.ServiceLVMPV{
+								{
+									PVName: "/dev/sdb",
+								},
+							},
+						},
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled: false,
+						},
+					},
+				},
+				// two, read back after LVM is enabled.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+				},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// LVM is enabled on two.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+				},
+				// The later iSCSI mismatch reverts two to its previous config.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled: false,
+						},
+					},
+				},
+			},
+			clientGetOSServiceISCSI: []queue.Item[incusosapi.ServiceISCSI]{
+				// one (reference)
+				{Value: incusosapi.ServiceISCSI{Config: incusosapi.ServiceISCSIConfig{Enabled: true, Targets: []incusosapi.ServiceISCSITarget{{Target: "iqn.one"}}}}},
+				// two
+				{Value: incusosapi.ServiceISCSI{Config: incusosapi.ServiceISCSIConfig{Enabled: true, Targets: []incusosapi.ServiceISCSITarget{{Target: "iqn.two"}}}}},
+			},
+
+			assertErr: assertInconsistent("iSCSI configuration mismatch", servicesConfigMismatchHint),
+		},
+		{
+			name: "error - LVM system_id conflict with a later server - revert enabled LVM",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   3,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   4,
+					Name: "three",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 1,
+						},
+					},
+				},
+				// two, LVM is not enabled. Its ID gives system_id 3.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+				// two, read back after LVM is enabled.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 3,
+						},
+					},
+				},
+				// three, already uses system_id 3.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 3,
+						},
+					},
+				},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// LVM is enabled on two.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 3,
+						},
+					},
+				},
+				// The conflict with three reverts two to its previous config.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found multiple systems with system_id 3", ""),
+		},
+		{
+			name: "error - read back client.GetOSServiceLVM - revert enabled LVM",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   2,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     1,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+				// two, read back after LVM is enabled.
+				{Err: boom.Error},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// LVM is enabled on two.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     2,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// The failed read back reverts two to its previous config.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+			},
+
+			assertErr: boom.ErrorIs,
+		},
+		{
+			name: "error - added server drops skip_discards - revert enabled LVM",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   2,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     1,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// two
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+				// two, read back after LVM is enabled. Old IncusOS drops skip_discards.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+				},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// LVM is enabled on two.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:      true,
+							SystemID:     2,
+							SkipDiscards: true,
+						},
+					},
+				},
+				// The mismatch reverts two to its previous config.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent(`Server "two" did not apply the LVM settings io_timeout 10, watchdog_timeout 60, skip_discards true, found io_timeout 10, watchdog_timeout 60, skip_discards false. Its IncusOS version does not support them`, ""),
+		},
+		{
+			name: "error - LVM system_id conflict detected before LVM is enabled",
+			servers: []provisioning.Server{
+				{
+					ID:   1,
+					Name: "one",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   3,
+					Name: "three",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+				{
+					ID:   2,
+					Name: "two",
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{
+							Version: "1",
+						},
+						Applications: []api.ApplicationVersionData{
+							{
+								Name:    "incus",
+								Version: "1",
+							},
+						},
+					},
+				},
+			},
+			clientGetNetworkConfig: []queue.Item[provisioning.ServerSystemNetwork]{
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemNetwork{
+						Config: &incusosapi.SystemNetworkConfig{},
+					},
+				},
+			},
+			clientGetStorageConfig: []queue.Item[provisioning.ServerSystemStorage]{
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+				{
+					Value: incusosapi.SystemStorage{
+						Config: incusosapi.SystemStorageConfig{},
+					},
+				},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// one (reference)
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 1,
+						},
+					},
+				},
+				// three, an existing member uses system_id 2.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  true,
+							SystemID: 2,
+						},
+					},
+				},
+				// two, LVM is not enabled. Its ID would give system_id 2.
+				{
+					Value: incusosapi.ServiceLVM{
+						Config: incusosapi.ServiceLVMConfig{
+							Enabled:  false,
+							SystemID: 0,
+						},
+					},
+				},
+			},
+
+			assertErr: assertInconsistent("LVM configuration mismatch, found multiple systems with system_id 2", ""),
+		},
 	}
 
 	for _, tc := range tests {
@@ -16288,7 +17511,10 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 					return queue.Pop(t, &tc.clientGetOSServiceOVN)
 				},
 				UpdateOSServiceFunc: func(ctx context.Context, server provisioning.Server, name string, config any) error {
-					return tc.clientUpdateOSServiceErrs.Pop(t)
+					wantConfig, err := queue.Pop(t, &tc.clientUpdateOSService)
+					require.Equal(t, "lvm", name, "only the lvm service is updated")
+					require.Equal(t, wantConfig, config, "the lvm settings of the cluster are applied")
+					return err
 				},
 			}
 
@@ -16318,7 +17544,7 @@ func TestClusterService_checkClusteringServerConsistency(t *testing.T) {
 			require.Empty(t, tc.clientGetOSServiceCeph)
 			require.Empty(t, tc.clientGetOSServiceLinstor)
 			require.Empty(t, tc.clientGetOSServiceOVN)
-			require.Empty(t, tc.clientUpdateOSServiceErrs)
+			require.Empty(t, tc.clientUpdateOSService)
 		})
 	}
 }
@@ -25859,4 +27085,497 @@ func TestClusterService_RemoveServer_CancelAfterFactoryReset(t *testing.T) {
 	// Assert
 	require.NoError(t, err, "expect the removal to finish after the factory reset started")
 	require.Equal(t, 2, deleteClusterMemberCalls, "expect the deletion to be retried despite the cancellation")
+}
+
+func TestClusterService_UpdateLVMConfig(t *testing.T) {
+	t.Parallel()
+
+	newServer := func(name string) provisioning.Server {
+		return provisioning.Server{
+			Name:         name,
+			Cluster:      new("one"),
+			Status:       api.ServerStatusReady,
+			StatusDetail: api.ServerStatusDetailNone,
+			VersionData: api.ServerVersionData{
+				InMaintenance: new(api.NotInMaintenance),
+			},
+		}
+	}
+
+	clusterServers := provisioning.Servers{newServer("one"), newServer("two")}
+	threeClusterServers := provisioning.Servers{newServer("one"), newServer("two"), newServer("three")}
+
+	errUpdate := errors.New("update failed")
+
+	lvmConfigWithSkipDiscards := func(systemID int) incusosapi.ServiceLVM {
+		return incusosapi.ServiceLVM{
+			Config: incusosapi.ServiceLVMConfig{
+				Enabled:         true,
+				SystemID:        systemID,
+				IOTimeout:       5,
+				WatchdogTimeout: 30,
+				SkipDiscards:    true,
+			},
+		}
+	}
+
+	lvmConfigWithDiscards := func(systemID int) incusosapi.ServiceLVM {
+		lvmConfig := lvmConfigWithSkipDiscards(systemID)
+		lvmConfig.Config.SkipDiscards = false
+		return lvmConfig
+	}
+
+	withIOTimeout := func(lvmConfig incusosapi.ServiceLVM, ioTimeout int) incusosapi.ServiceLVM {
+		lvmConfig.Config.IOTimeout = ioTimeout
+		return lvmConfig
+	}
+
+	// GetByName changes the cluster. Each test case needs its own.
+	readyCluster := func() *provisioning.Cluster {
+		return &provisioning.Cluster{
+			Name:   "one",
+			Status: api.ClusterStatusReady,
+		}
+	}
+
+	tests := []struct {
+		name                      string
+		lvmConfigArg              provisioning.ClusterBulkUpdateLVMConfig
+		repoGetByName             *provisioning.Cluster
+		repoGetByNameErr          error
+		serverSvcGetAllWithFilter []queue.Item[provisioning.Servers]
+		clientGetOSServiceLVM     []queue.Item[incusosapi.ServiceLVM]
+		clientUpdateOSService     []queue.Item[incusosapi.ServiceLVM] // Value is the expected service config.
+
+		assertErr require.ErrorAssertionFunc
+		assertLog log.MatcherFunc
+	}{
+		{
+			name:          "success",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// Current config of server one.
+				{Value: lvmConfigWithDiscards(1)},
+				// Current config of server two, already up to date.
+				{Value: lvmConfigWithSkipDiscards(2)},
+				// Applied config of server one.
+				{Value: lvmConfigWithSkipDiscards(1)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithSkipDiscards(1)},
+			},
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:          "success - disable skip_discards",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(false)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// Current config of server one and two.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				{Value: lvmConfigWithSkipDiscards(2)},
+				// Applied config of server one and two.
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithDiscards(2)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithDiscards(2)},
+			},
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:          "success - all servers up to date",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithSkipDiscards(1)},
+				{Value: lvmConfigWithSkipDiscards(2)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{},
+
+			assertErr: require.NoError,
+			assertLog: log.Empty,
+		},
+		{
+			name:         "error - skip_discards missing",
+			lvmConfigArg: provisioning.ClusterBulkUpdateLVMConfig{},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+				require.ErrorContains(tt, err, `Missing "skip_discards"`, a...)
+			},
+			assertLog: log.Empty,
+		},
+		{
+			name:             "error - GetByName",
+			lvmConfigArg:     provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByNameErr: boom.Error,
+
+			assertErr: boom.ErrorIs,
+			assertLog: log.Empty,
+		},
+		{
+			name:          "error - client.GetOSServiceLVM",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				{Err: boom.Error},
+			},
+
+			assertErr: boom.ErrorIs,
+			assertLog: log.Empty,
+		},
+		{
+			name:          "error - lvm service not enabled",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: incusosapi.ServiceLVM{}},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted, a...)
+				require.ErrorContains(tt, err, `Service lvm is not enabled on server "two"`, a...)
+			},
+			assertLog: log.Empty,
+		},
+		{
+			name:          "error - client.UpdateOSService - revert client.UpdateOSService",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// Current config of server one and two.
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithDiscards(2)},
+				// Applied config of server one.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				// Revert of server one reads the config again.
+				{Value: lvmConfigWithSkipDiscards(1)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// Update of server one successful.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				// Update of server two error.
+				{Value: lvmConfigWithSkipDiscards(2), Err: errUpdate},
+				// Revert of server one error.
+				{Value: lvmConfigWithDiscards(1), Err: boom.Error},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, errUpdate, a...)
+				require.ErrorContains(tt, err, `Failed to update lvm service config on server "two"`, a...)
+				require.ErrorIs(tt, err, boom.Error, "the revert error is returned")
+				require.ErrorContains(tt, err, `Failed to revert lvm service config on server "one"`, a...)
+				errassert.DomainError(domain.ErrTerminal, "")(tt, err, a...)
+				errassert.HintIs(`Check skip_discards on all members of cluster "one" and run the cluster bulk action update_lvm_config again.`)(tt, err, a...)
+			},
+			assertLog: log.Match("Failed to revert previously updated lvm service config.*" + boom.Error.Error()),
+		},
+		{
+			name:          "error - client.UpdateOSService - revert client.GetOSServiceLVM",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// Current config of server one and two.
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithDiscards(2)},
+				// Applied config of server one.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				// Revert of server one fails to read the config again.
+				{Err: boom.Error},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// Update of server one successful.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				// Update of server two error.
+				{Value: lvmConfigWithSkipDiscards(2), Err: errUpdate},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, errUpdate, a...)
+				require.ErrorIs(tt, err, boom.Error, "the revert error is returned")
+				require.ErrorContains(tt, err, `Failed to revert lvm service config on server "one" (): Failed to get lvm service config`, a...)
+				errassert.DomainError(domain.ErrTerminal, "")(tt, err, a...)
+				errassert.HintIs(`Check skip_discards on all members of cluster "one" and run the cluster bulk action update_lvm_config again.`)(tt, err, a...)
+			},
+			assertLog: log.Match("Failed to revert previously updated lvm service config.*" + boom.Error.Error()),
+		},
+		{
+			name:          "error - client.UpdateOSService on third server - revert all updated servers",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: threeClusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				// Current config of server one, two and three.
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithDiscards(2)},
+				{Value: lvmConfigWithDiscards(3)},
+				// Applied config of server one and two.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				{Value: lvmConfigWithSkipDiscards(2)},
+				// Revert in reverse order reads the config again.
+				{Value: lvmConfigWithSkipDiscards(2)},
+				// io_timeout of server one changed after the update.
+				{Value: withIOTimeout(lvmConfigWithSkipDiscards(1), 7)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				// Update of server one and two successful.
+				{Value: lvmConfigWithSkipDiscards(1)},
+				{Value: lvmConfigWithSkipDiscards(2)},
+				// Update of server three error.
+				{Value: lvmConfigWithSkipDiscards(3), Err: errUpdate},
+				// Revert in reverse order, each server gets its own system_id.
+				{Value: lvmConfigWithDiscards(2)},
+				// Revert only changes skip_discards and keeps the changed io_timeout.
+				{Value: withIOTimeout(lvmConfigWithDiscards(1), 7)},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, errUpdate, a...)
+				require.ErrorContains(tt, err, `Failed to update lvm service config on server "three"`, a...)
+				require.NotErrorIs(tt, err, domain.ErrTerminal, "all reverts are successful")
+			},
+			assertLog: log.Empty,
+		},
+		{
+			name:          "error - read back client.GetOSServiceLVM",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithSkipDiscards(2)},
+				{Err: boom.Error},
+				// Revert of server one reads the config again.
+				{Value: lvmConfigWithSkipDiscards(1)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithSkipDiscards(1)},
+				// Revert of server one.
+				{Value: lvmConfigWithDiscards(1)},
+			},
+
+			assertErr: boom.ErrorIs,
+			assertLog: log.Empty,
+		},
+		{
+			name:          "error - skip_discards not supported by IncusOS",
+			lvmConfigArg:  provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)},
+			repoGetByName: readyCluster(),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// GetByName
+				{},
+				// serverSvc.GetAllWithFilter
+				{Value: clusterServers},
+			},
+			clientGetOSServiceLVM: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithDiscards(1)},
+				{Value: lvmConfigWithSkipDiscards(2)},
+				// Old IncusOS drops the unknown setting.
+				{Value: lvmConfigWithDiscards(1)},
+				// Revert of server one reads the config again.
+				{Value: lvmConfigWithDiscards(1)},
+			},
+			clientUpdateOSService: []queue.Item[incusosapi.ServiceLVM]{
+				{Value: lvmConfigWithSkipDiscards(1)},
+				// Revert of server one.
+				{Value: lvmConfigWithDiscards(1)},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrOperationNotPermitted, a...)
+				require.ErrorContains(tt, err, `Server "one" () did not apply "skip_discards"`, a...)
+			},
+			assertLog: log.Empty,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+
+			repo := &mock.ClusterRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					return tc.repoGetByName, tc.repoGetByNameErr
+				},
+			}
+
+			client := &adapterMock.ClusterClientPortMock{
+				GetOSServiceLVMFunc: func(ctx context.Context, server provisioning.Server) (incusosapi.ServiceLVM, error) {
+					return queue.Pop(t, &tc.clientGetOSServiceLVM)
+				},
+				UpdateOSServiceFunc: func(ctx context.Context, server provisioning.Server, name string, config any) error {
+					wantConfig, err := queue.Pop(t, &tc.clientUpdateOSService)
+					require.Equal(t, "lvm", name, "only the lvm service is updated")
+					require.Equal(t, wantConfig, config, "all other lvm settings are kept")
+					return err
+				},
+			}
+
+			serverSvc := &serviceMock.ServerServiceMock{
+				PollServersFunc: func(ctx context.Context, serverFilter provisioning.ServerFilter, updateServerConfiguration bool) error {
+					return nil
+				},
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+					return queue.Pop(t, &tc.serverSvcGetAllWithFilter)
+				},
+			}
+
+			clusterSvc := provisioningCluster.New(repo, nil, client, serverSvc, nil, nil, nil, nil)
+
+			// Run test
+			err := clusterSvc.UpdateLVMConfig(ctx, "one", tc.lvmConfigArg)
+
+			// Assert
+			tc.assertErr(t, err)
+			tc.assertLog(t, logBuf)
+			require.Empty(t, tc.serverSvcGetAllWithFilter, "all servers are fetched")
+			require.Empty(t, tc.clientGetOSServiceLVM, "all lvm service configs are fetched")
+			require.Empty(t, tc.clientUpdateOSService, "all lvm service updates are applied")
+		})
+	}
+}
+
+func TestClusterService_UpdateLVMConfig_revertAfterClientCancel(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	servers := provisioning.Servers{
+		{Name: "one", Cluster: new("one"), Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone, VersionData: api.ServerVersionData{InMaintenance: new(api.NotInMaintenance)}},
+		{Name: "two", Cluster: new("one"), Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone, VersionData: api.ServerVersionData{InMaintenance: new(api.NotInMaintenance)}},
+	}
+
+	enabledLVM := incusosapi.ServiceLVM{Config: incusosapi.ServiceLVMConfig{Enabled: true}}
+	skipDiscardsLVM := incusosapi.ServiceLVM{Config: incusosapi.ServiceLVMConfig{Enabled: true, SkipDiscards: true}}
+
+	getOSServiceLVM := []queue.Item[incusosapi.ServiceLVM]{
+		// Current config of server one and two.
+		{Value: enabledLVM},
+		{Value: enabledLVM},
+		// Applied config of server one.
+		{Value: skipDiscardsLVM},
+		// Revert of server one reads the config again.
+		{Value: skipDiscardsLVM},
+	}
+
+	// Each call checks its context. The client goes away during the update of server two.
+	updateOSService := []func(ctx context.Context) error{
+		func(ctx context.Context) error {
+			require.NoError(t, ctx.Err(), "update of server one runs with an active context")
+			return nil
+		},
+		func(ctx context.Context) error {
+			cancel()
+			return ctx.Err()
+		},
+		func(ctx context.Context) error {
+			require.NoError(t, ctx.Err(), "revert of server one runs after the client went away")
+			return nil
+		},
+	}
+
+	repo := &mock.ClusterRepoMock{
+		GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+			return &provisioning.Cluster{Name: "one", Status: api.ClusterStatusReady}, nil
+		},
+	}
+
+	client := &adapterMock.ClusterClientPortMock{
+		GetOSServiceLVMFunc: func(ctx context.Context, server provisioning.Server) (incusosapi.ServiceLVM, error) {
+			return queue.Pop(t, &getOSServiceLVM)
+		},
+		UpdateOSServiceFunc: func(ctx context.Context, server provisioning.Server, name string, config any) error {
+			require.NotEmpty(t, updateOSService, "no unexpected update")
+			call := updateOSService[0]
+			updateOSService = updateOSService[1:]
+			return call(ctx)
+		},
+	}
+
+	serverSvc := &serviceMock.ServerServiceMock{
+		PollServersFunc: func(ctx context.Context, serverFilter provisioning.ServerFilter, updateServerConfiguration bool) error {
+			return nil
+		},
+		GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+			return servers, nil
+		},
+	}
+
+	clusterSvc := provisioningCluster.New(repo, nil, client, serverSvc, nil, nil, nil, nil)
+
+	// Run test
+	err := clusterSvc.UpdateLVMConfig(ctx, "one", provisioning.ClusterBulkUpdateLVMConfig{SkipDiscards: new(true)})
+
+	// Assert
+	require.ErrorIs(t, err, context.Canceled, "the update of server two fails")
+	require.NotErrorIs(t, err, domain.ErrTerminal, "the revert of server one is successful")
+	require.Empty(t, getOSServiceLVM, "all lvm service configs are fetched")
+	require.Empty(t, updateOSService, "the revert of server one runs")
 }

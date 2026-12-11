@@ -55,6 +55,7 @@ type ClusterService interface {
 	RemoveStorageTargetMultipath(ctx context.Context, clusterName string, target string) error
 	AddStorageTargetNVME(ctx context.Context, clusterName string, target incusosapi.ServiceNVMETarget) error
 	RemoveStorageTargetNVME(ctx context.Context, clusterName string, target incusosapi.ServiceNVMETarget) error
+	UpdateLVMConfig(ctx context.Context, clusterName string, lvmConfig ClusterBulkUpdateLVMConfig) error
 }
 
 type ClusterRepo interface {

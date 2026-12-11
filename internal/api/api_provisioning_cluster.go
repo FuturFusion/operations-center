@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -769,6 +770,20 @@ func (c *clusterHandler) clusterBulkUpdatePost(r *http.Request) response.Respons
 		}
 
 		err = c.service.RemoveStorageTargetNVME(ctx, name, nvmeTarget)
+
+	case api.ClusterBulkUpdateActionUpdateLVMConfig:
+		var lvmConfig provisioning.ClusterBulkUpdateLVMConfig
+
+		// Reject other LVM settings. IncusOS restarts the LVM service for them.
+		decoder := json.NewDecoder(bytes.NewReader(*request.Arguments))
+		decoder.DisallowUnknownFields()
+
+		err = decoder.Decode(&lvmConfig)
+		if err != nil {
+			return response.BadRequest(err)
+		}
+
+		err = c.service.UpdateLVMConfig(ctx, name, lvmConfig)
 
 	default:
 		return response.BadRequest(fmt.Errorf("Invalid action %q", request.Action))

@@ -462,3 +462,5 @@ var ClusterArtifactArchiveTypes = map[string]ClusterArtifactArchiveType{
 		Compressed: true,
 	},
 }
+
+type ClusterBulkUpdateLVMConfig = api.ClusterBulkUpdateLVMConfig

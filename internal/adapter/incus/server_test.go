@@ -3756,7 +3756,7 @@ func TestClientServer(t *testing.T) {
 						{
 							Value: response{
 								statusCode:   http.StatusOK,
-								responseBody: []byte(`{"metadata":{}}`),
+								responseBody: []byte(`{"metadata":{"status":"Success","status_code":200}}`),
 							},
 						},
 					},
@@ -4061,7 +4061,7 @@ func TestClientServer(t *testing.T) {
 						{
 							Value: response{
 								statusCode:   http.StatusOK,
-								responseBody: []byte(`{"metadata":{}}`),
+								responseBody: []byte(`{"metadata":{"status":"Success","status_code":200}}`),
 							},
 						},
 					},

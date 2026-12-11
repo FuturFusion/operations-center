@@ -1013,7 +1013,7 @@ func (s *clusterService) AddServers(ctx context.Context, name string, serverName
 	}
 
 	// Check configuration consistency.
-	err = s.checkClusteringServerConsistency(ctx, append(currentClusterServers, additionalServers...))
+	err = s.checkClusteringServerConsistency(ctx, append(currentClusterServers, additionalServers...), servicesConfigReverter)
 	if err != nil {
 		return fmt.Errorf("Failed to check cluster consistency for %q including the additional servers (%s): %w", name, strings.Join(serverNames, ","), err)
 	}
@@ -1384,7 +1384,9 @@ func (s *clusterService) copyServicesConfigFromClusterMember(ctx context.Context
 
 const servicesConfigMismatchHint = "Configure the service on all servers or copy the services configuration from an existing cluster member."
 
-func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, servers []provisioning.Server) error {
+const lvmConfigMismatchHint = servicesConfigMismatchHint + " Align skip_discards of existing cluster members with the cluster bulk action update_lvm_config. Change io_timeout and watchdog_timeout of existing cluster members directly on the servers. An older IncusOS version ignores LVM settings it does not support. If an added server does not keep the copied settings, update IncusOS on this server."
+
+func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, servers []provisioning.Server, reverter *revert.Reverter) error {
 	inconsistent := func(format string, a ...any) *domain.Error {
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server configuration is inconsistent: "+format, a...)
 	}
@@ -1529,6 +1531,9 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 	}
 
 	// Compare LVM service configuration.
+	// Rollbacks still run after the client went away.
+	revertCtx := context.WithoutCancel(ctx)
+
 	seenSystemIDs := make([]int, 0, len(servers))
 	referenceLVMConfig, err := s.client.GetOSServiceLVM(ctx, servers[0])
 	if err != nil {
@@ -1559,9 +1564,17 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 				return inconsistent(`Failed to enable OS service "lvm" on %q: can not enable LVM on servers with internal ID > 2000`, server.Name)
 			}
 
-			cfg := map[string]any{
-				"enabled":   true,
-				"system_id": server.ID,
+			// Copy the LVM settings of the first member. The timeouts and
+			// skip_discards must match.
+			cfg := incusosapi.ServiceLVM{
+				Config: referenceLVMConfig.Config,
+			}
+
+			cfg.Config.SystemID = int(server.ID)
+
+			// Check before the change. Two hosts with the same system_id break the shared lockspaces.
+			if slices.Contains(seenSystemIDs, cfg.Config.SystemID) {
+				return inconsistent("LVM configuration mismatch, found multiple systems with system_id %d", cfg.Config.SystemID)
 			}
 
 			err = s.client.UpdateOSService(ctx, server, "lvm", cfg)
@@ -1569,7 +1582,35 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 				return fmt.Errorf(`Failed to enable OS service "lvm" on %q: %w`, server.Name, err)
 			}
 
-			lvmConfig.Config.SystemID = int(server.ID)
+			previousLVMConfig := incusosapi.ServiceLVM{Config: lvmConfig.Config}
+			reverter.Add(func() {
+				revertErr := s.client.UpdateOSService(revertCtx, server, "lvm", previousLVMConfig)
+				if revertErr != nil {
+					slog.ErrorContext(revertCtx, "Failed to revert previously enabled lvm service", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("service_config", previousLVMConfig))
+				}
+			})
+
+			// Older IncusOS versions ignore unknown settings. Read the config back,
+			// so the comparison below uses the settings the server applied.
+			lvmConfig, err = s.client.GetOSServiceLVM(ctx, server)
+			if err != nil {
+				return fmt.Errorf("Failed to get LVM service configuration for server %q: %w", server.Name, err)
+			}
+
+			wantSettings := comparableLVMSettings(cfg.Config)
+			appliedSettings := comparableLVMSettings(lvmConfig.Config)
+			if wantSettings != appliedSettings {
+				return inconsistent("Server %q did not apply the LVM settings %s, found %s. Its IncusOS version does not support them", server.Name, wantSettings, appliedSettings)
+			}
+		}
+
+		// The shared sanlock lockspaces need the same timeouts on all members.
+		// Compare skip_discards too, so all members handle freed space the same way.
+		referenceSettings := comparableLVMSettings(referenceLVMConfig.Config)
+		settings := comparableLVMSettings(lvmConfig.Config)
+		if referenceSettings != settings {
+			return inconsistent("LVM configuration mismatch, found %s (%s) and %s (%s)", referenceSettings, servers[0].Name, settings, server.Name).
+				WithHintf("%s", lvmConfigMismatchHint)
 		}
 
 		if slices.Contains(seenSystemIDs, lvmConfig.Config.SystemID) {
@@ -4282,6 +4323,114 @@ func (s *clusterService) RemoveStorageTargetNVME(ctx context.Context, clusterNam
 	return nil
 }
 
+func (s *clusterService) UpdateLVMConfig(ctx context.Context, clusterName string, lvmConfig provisioning.ClusterBulkUpdateLVMConfig) (err error) {
+	// The rollbacks run before this deferred function, so it sees all their errors.
+	var revertErrs []error
+
+	defer func() {
+		if err == nil {
+			return
+		}
+
+		if len(revertErrs) > 0 {
+			err = domain.NewErrorf(domain.ErrTerminal, "", "Failed to revert the lvm service config of cluster %q, the cluster members can differ in skip_discards", clusterName).
+				WithHintf("Check skip_discards on all members of cluster %q and run the cluster bulk action update_lvm_config again.", clusterName).
+				WithCause(errors.Join(append([]error{err}, revertErrs...)...))
+		}
+
+		err = fmt.Errorf("Update lvm service config of cluster members for %q failed: %w", clusterName, err)
+	}()
+
+	if lvmConfig.SkipDiscards == nil {
+		return domain.NewValidationErrf(`Missing "skip_discards" in lvm service config`)
+	}
+
+	skipDiscards := *lvmConfig.SkipDiscards
+
+	servers, err := s.prepareBulkUpdate(ctx, clusterName)
+	if err != nil {
+		return err
+	}
+
+	lvmConfigs := make(map[string]incusosapi.ServiceLVM, len(servers))
+	for _, server := range servers {
+		var currentLVMConfig incusosapi.ServiceLVM
+		currentLVMConfig, err = s.client.GetOSServiceLVM(ctx, server)
+		if err != nil {
+			return fmt.Errorf("Failed to get lvm service config from server %q (%s): %w", server.Name, server.GetConnectionURL(), err)
+		}
+
+		if !currentLVMConfig.Config.Enabled {
+			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Service lvm is not enabled on server %q (%s)", server.Name, server.GetConnectionURL())
+		}
+
+		lvmConfigs[server.Name] = currentLVMConfig
+	}
+
+	reverter := revert.New()
+	defer reverter.Fail()
+
+	// Rollbacks still run after the client went away.
+	revertCtx := context.WithoutCancel(ctx)
+
+	for _, server := range servers {
+		currentLVMConfig := lvmConfigs[server.Name]
+		if currentLVMConfig.Config.SkipDiscards == skipDiscards {
+			continue
+		}
+
+		// Change only skip_discards. IncusOS restarts the LVM service if other settings change.
+		updatedLVMConfig := incusosapi.ServiceLVM{
+			Config: currentLVMConfig.Config,
+		}
+
+		updatedLVMConfig.Config.SkipDiscards = skipDiscards
+
+		err = s.client.UpdateOSService(ctx, server, "lvm", updatedLVMConfig)
+		if err != nil {
+			return fmt.Errorf("Failed to update lvm service config on server %q (%s): %w", server.Name, server.GetConnectionURL(), err)
+		}
+
+		previousSkipDiscards := currentLVMConfig.Config.SkipDiscards
+		reverter.Add(func() {
+			revertErr := s.revertLVMSkipDiscards(revertCtx, server, previousSkipDiscards)
+			if revertErr != nil {
+				revertErrs = append(revertErrs, fmt.Errorf("Failed to revert lvm service config on server %q (%s): %w", server.Name, server.GetConnectionURL(), revertErr))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated lvm service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Bool("skip_discards", previousSkipDiscards), slog.Any("root_cause", err))
+			}
+		})
+
+		// Older IncusOS versions ignore unknown settings. Read the config back.
+		// This detects servers that do not support skip_discards.
+		var appliedLVMConfig incusosapi.ServiceLVM
+		appliedLVMConfig, err = s.client.GetOSServiceLVM(ctx, server)
+		if err != nil {
+			return fmt.Errorf("Failed to get lvm service config from server %q (%s): %w", server.Name, server.GetConnectionURL(), err)
+		}
+
+		if appliedLVMConfig.Config.SkipDiscards != skipDiscards {
+			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", `Server %q (%s) did not apply "skip_discards". Its IncusOS version does not support it`, server.Name, server.GetConnectionURL())
+		}
+	}
+
+	reverter.Success()
+
+	return nil
+}
+
+func (s *clusterService) revertLVMSkipDiscards(ctx context.Context, server provisioning.Server, skipDiscards bool) error {
+	// Read the config again. Other settings can have changed since the update.
+	// Writing back an old copy changes them, and IncusOS restarts the LVM service.
+	lvmConfig, err := s.client.GetOSServiceLVM(ctx, server)
+	if err != nil {
+		return fmt.Errorf("Failed to get lvm service config: %w", err)
+	}
+
+	lvmConfig.Config.SkipDiscards = skipDiscards
+
+	return s.client.UpdateOSService(ctx, server, "lvm", incusosapi.ServiceLVM{Config: lvmConfig.Config})
+}
+
 func (s *clusterService) prepareBulkUpdate(ctx context.Context, clusterName string) (provisioning.Servers, error) {
 	cluster, err := s.GetByName(ctx, clusterName)
 	if err != nil {
@@ -4609,4 +4758,40 @@ func (s *clusterService) GetClusterArtifactArchiveByName(ctx context.Context, cl
 	}
 
 	return rc, size, nil
+}
+
+// IncusOS does not write a timeout of 0. sanlock then uses these defaults.
+const (
+	sanlockDefaultIOTimeout       = 10
+	sanlockDefaultWatchdogTimeout = 60
+)
+
+type lvmSettings struct {
+	ioTimeout       int
+	watchdogTimeout int
+	skipDiscards    bool
+}
+
+func (l lvmSettings) String() string {
+	return fmt.Sprintf("io_timeout %d, watchdog_timeout %d, skip_discards %t", l.ioTimeout, l.watchdogTimeout, l.skipDiscards)
+}
+
+// comparableLVMSettings returns the LVM settings that must match on all cluster
+// members. It replaces a timeout of 0 with the sanlock default.
+func comparableLVMSettings(lvmConfig incusosapi.ServiceLVMConfig) lvmSettings {
+	settings := lvmSettings{
+		ioTimeout:       lvmConfig.IOTimeout,
+		watchdogTimeout: lvmConfig.WatchdogTimeout,
+		skipDiscards:    lvmConfig.SkipDiscards,
+	}
+
+	if settings.ioTimeout == 0 {
+		settings.ioTimeout = sanlockDefaultIOTimeout
+	}
+
+	if settings.watchdogTimeout == 0 {
+		settings.watchdogTimeout = sanlockDefaultWatchdogTimeout
+	}
+
+	return settings
 }

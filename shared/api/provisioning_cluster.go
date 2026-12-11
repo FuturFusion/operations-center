@@ -389,7 +389,19 @@ const (
 	ClusterBulkUpdateActionRemoveMultipathStorageTarget   ClusterBulkUpdateAction = "remove_multipath_storage_target"
 	ClusterBulkUpdateActionAddNVMEStorageTarget           ClusterBulkUpdateAction = "add_nvme_storage_target"
 	ClusterBulkUpdateActionRemoveNVMEStorageTarget        ClusterBulkUpdateAction = "remove_nvme_storage_target"
+	ClusterBulkUpdateActionUpdateLVMConfig                ClusterBulkUpdateAction = "update_lvm_config"
 )
+
+// ClusterBulkUpdateLVMConfig holds the arguments of the bulk update action
+// update_lvm_config. It only contains the LVM settings that IncusOS applies
+// without a restart of the LVM service.
+type ClusterBulkUpdateLVMConfig struct {
+	// SkipDiscards stops LVM from sending discard (TRIM) requests for space it
+	// frees on the physical volumes. Use it on storage arrays where discards are
+	// slow or not supported. Required.
+	// Example: true
+	SkipDiscards *bool `json:"skip_discards" yaml:"skip_discards"`
+}
 
 // ClusterAddServersPost represents a cluster add servers request containing
 // the names of the servers to be added to the cluster.
