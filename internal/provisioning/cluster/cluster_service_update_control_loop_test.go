@@ -570,6 +570,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 		serverSvcUpdateByNameErrs      queue.Errs
 		serverSvcRebootSystemByNameErr error
 
+		assertLog log.MatcherFunc
 		assertErr require.ErrorAssertionFunc
 	}{
 		{
@@ -578,6 +579,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				{},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: require.NoError,
 		},
 		{
@@ -666,6 +668,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: require.NoError,
 		},
 		{
@@ -676,6 +679,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -700,6 +704,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				{},
 			},
 
+			assertLog: log.Match(`DBG .* Cluster rolling update control loop in progress status error cluster=one err=error`),
 			assertErr: require.NoError,
 		},
 		{
@@ -724,6 +729,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			serverSvcPollServersErr: boom.Error,
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -751,6 +757,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -776,6 +783,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				{},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrNotFound)
 			},
@@ -811,6 +819,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update can not continue, server "server" is in a state it does not recognise`)
@@ -853,6 +862,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				boom.Error,
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -886,6 +896,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			repoGetByNameErr: boom.Error,
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -919,6 +930,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			repoUpdateErr: boom.Error,
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 
@@ -953,6 +965,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling reboot is blocked, server "server" is updating while a cluster wide reboot cycle is ongoing`)
@@ -991,6 +1004,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorContains(tt, err, `Server update state "rebooting" for "server" (https://server:8443) is not supported`)
 			},
@@ -1036,6 +1050,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update is blocked, server "server" is in a state it does not recognise`)
@@ -1082,6 +1097,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling reboot is blocked, server "server2" is updating while a cluster wide reboot cycle is ongoing`)
@@ -1139,6 +1155,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update is blocked, server "server2" is being updated out of turn, state in maintenance, restore pending`)
@@ -1188,6 +1205,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			serverSvcRebootSystemByNameErr: domain.NewRetryableErr(boom.Error),
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: require.NoError,
 		},
 		{
@@ -1234,6 +1252,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			serverSvcRebootSystemByNameErr: errors.Join(boom.Error, domain.ErrTerminal),
 
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				boom.ErrorIs(tt, err)
@@ -1284,6 +1303,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			serverSvcRebootSystemByNameErr: domain.ErrTerminal,
 			repoUpdateErr:                  boom.Error,
 
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				boom.ErrorIs(tt, err)
@@ -1333,6 +1353,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			serverSvcRebootSystemByNameErr: boom.Error,
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -1370,6 +1391,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			repoGetByNameErr: boom.Error,
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 		{
@@ -1407,6 +1429,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 			repoUpdateErr: boom.Error,
 
+			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
 		},
 	}
@@ -1449,11 +1472,15 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 
 			clusterSvc := provisioningCluster.New(repo, nil, nil, serverSvc, nil, nil, nil, nil)
 
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, true)
+
 			// Run test
-			err := clusterSvc.ClusterUpdateControlLoop(t.Context(), nil)
+			err := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
 
 			// Assert
 			tc.assertErr(t, err)
+			tc.assertLog(t, logBuf)
 			require.Empty(t, tc.repoGetAll)
 			require.Empty(t, tc.serverSvcGetAllWithFilter)
 			require.Empty(t, tc.serverSvcUpdateByNameErrs)

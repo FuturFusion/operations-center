@@ -473,10 +473,28 @@ func (c Client) Evacuate(ctx context.Context, server provisioning.Server, callba
 	}
 
 	go func() {
-		callback(ctx, waitOperation(ctx, op, provisioning.ServerUpdateStepEvacuate.Timeout()))
+		err := waitOperation(ctx, op, provisioning.ServerUpdateStepEvacuate.Timeout())
+		callback(ctx, classifyAlreadyInStateErr(err, provisioning.ErrAlreadyEvacuating))
 	}()
 
 	return nil
+}
+
+// classifyAlreadyInStateErr wraps err with sentinel, if Incus reports that an
+// earlier evacuation or restore of the member is still running. Incus checks
+// this only inside the operation, so only the error message shows it.
+// "Already evacuated" and "already restored" are not matched. They mean that
+// the state is already reached, not that an earlier attempt is still running.
+func classifyAlreadyInStateErr(err error, sentinel error) error {
+	if err == nil {
+		return nil
+	}
+
+	if strings.Contains(err.Error(), "Cluster member is already in requested state") {
+		return fmt.Errorf("%w: %w", sentinel, err)
+	}
+
+	return err
 }
 
 func waitOperation(ctx context.Context, op incus.Operation, timeout time.Duration) error {
@@ -560,7 +578,8 @@ func (c Client) Restore(ctx context.Context, server provisioning.Server, restore
 	}
 
 	go func() {
-		callback(ctx, waitOperation(ctx, op, provisioning.ServerUpdateStepRestore.Timeout()))
+		err := waitOperation(ctx, op, provisioning.ServerUpdateStepRestore.Timeout())
+		callback(ctx, classifyAlreadyInStateErr(err, provisioning.ErrAlreadyRestoring))
 	}()
 
 	return nil

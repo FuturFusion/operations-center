@@ -3238,7 +3238,9 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 			defer log.InfoContext(ctx, "Cluster rolling update control loop end")
 
 			if cluster.UpdateStatus.InProgressStatus.Error != "" {
-				log.ErrorContext(
+				// The error is logged as error once, when it is recorded. Logging
+				// it on every run of the loop adds no information.
+				log.DebugContext(
 					ctx,
 					"Cluster rolling update control loop in progress status error",
 					slog.String("err", cluster.UpdateStatus.InProgressStatus.Error),
@@ -3555,6 +3557,10 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 				inProgressStatus := cluster.UpdateStatus.InProgressStatus
 				inProgressStatus.InProgress = api.ClusterUpdateInProgressError
 				inProgressStatus.Error = domain.UserMessage(err)
+
+				// The caller can log the joined errors of all clusters at info
+				// level. Log the terminal error here, so it is reported as error.
+				log.ErrorContext(ctx, "Rolling update of cluster failed", logger.Err(err))
 
 				updateErr := s.updateInProgressStatus(ctx, cluster.Name, inProgressStatus)
 				if updateErr != nil {

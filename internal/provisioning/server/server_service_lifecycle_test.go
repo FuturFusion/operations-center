@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -439,6 +440,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 		wantEmittedWarningTypes      []api.WarningType
 		wantWarningRemoveStaleCalls  int
 		wantLastUpdatedServerUpdate  *provisioning.ServerUpdate
+		wantRepoUpdateCalls          int
 	}{
 		{
 			name: "success - lifecycle operation permitted",
@@ -466,6 +468,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantWarningRemoveStaleCalls:  1,
@@ -496,6 +499,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantWarningRemoveStaleCalls:  1,
@@ -526,6 +530,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantWarningRemoveStaleCalls:  1,
@@ -561,8 +566,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				// don't perform the callback
 			},
 
-			assertErr: errassert.RetryableErrorContains(`Step "evacuate" for server "one" is in flight`),
-			assertLog: log.Noop,
+			assertErr:           errassert.RetryableErrorContains(`Step "evacuate" for server "one" is in flight`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name:             "success - cluster update - attempt limit reached",
@@ -596,8 +602,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				// don't perform the callback
 			},
 
-			assertErr: errassert.TerminalErrorContains(`Failed to evacuate server "one" in 3 attempts`),
-			assertLog: log.Noop,
+			assertErr:           errassert.TerminalErrorContains(`Failed to evacuate server "one" in 3 attempts`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - callback error",
@@ -642,6 +649,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -689,6 +697,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -736,6 +745,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -784,6 +794,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -846,6 +857,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -899,6 +911,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -932,6 +945,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Contains(`Failed to record the failure of a step server=one step=evacuate err="Failed to get server \"one\" by name:`),
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -984,6 +998,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Contains(`Failed to record the failure of a step server=one step=evacuate err=boom!`),
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -996,8 +1011,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				},
 			},
 
-			assertErr: boom.ErrorIs,
-			assertLog: log.Noop,
+			assertErr:           boom.ErrorIs,
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			repoGetByName: []queue.Item[*provisioning.Server]{
@@ -1012,8 +1028,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			},
 			name: "error - not type incus",
 
-			assertErr: errassert.OperationNotPermittedError,
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedError,
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - not type incus - not a cluster member",
@@ -1027,8 +1044,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				},
 			},
 
-			assertErr: errassert.OperationNotPermittedErrorContains(`Server "one" is not of type "incus"`),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains(`Server "one" is not of type "incus"`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - not a cluster member",
@@ -1051,8 +1069,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			clusterSvcIsInstanceLifecycleOperationPermitted: true,
 			doCallback: func(context.Context, func(context.Context, error)) {},
 
-			assertErr: errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name:     "error - not a cluster member - force",
@@ -1076,8 +1095,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			clusterSvcIsInstanceLifecycleOperationPermitted: false,
 			doCallback: func(context.Context, func(context.Context, error)) {},
 
-			assertErr: errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - cluster lifecycle operation not permitted",
@@ -1100,8 +1120,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			},
 			clusterSvcIsInstanceLifecycleOperationPermitted: false,
 
-			assertErr: errassert.OperationNotPermittedErrorContains("Lifecycle operations for server"),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains("Lifecycle operations for server"),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - repo.Update",
@@ -1129,8 +1150,219 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                    boom.ErrorIs,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
+		},
+		{
+			name:             "success - cluster update - callback reports already evacuating - error while recording",
+			argClusterUpdate: true,
+			repoGetByName: []queue.Item[*provisioning.Server]{
+				{
+					Value: &provisioning.Server{
+						Name:    "one",
+						Cluster: new("cluster"),
+						Status:  api.ServerStatusReady,
+						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
+						VersionData: api.ServerVersionData{
+							Applications: []api.ApplicationVersionData{
+								{
+									Name: "incus",
+								},
+							},
+						},
+					},
+				},
+				{
+					Err: boom.Error,
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyEvacuating))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Contains("Failed to record that a step is already running server=one step=evacuate"),
+			wantRepoUpdateCalls:          1,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
+			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       stepTriggeredAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+		},
+		{
+			name:             "success - cluster update - callback reports already evacuating",
+			argClusterUpdate: true,
+			repoGetByName: []queue.Item[*provisioning.Server]{
+				{
+					Value: &provisioning.Server{
+						Name:    "one",
+						Cluster: new("cluster"),
+						Status:  api.ServerStatusReady,
+						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
+						VersionData: api.ServerVersionData{
+							Applications: []api.ApplicationVersionData{
+								{
+									Name: "incus",
+								},
+							},
+						},
+					},
+				},
+				{
+					Value: &provisioning.Server{
+						Name:         "one",
+						Cluster:      new("cluster"),
+						Status:       api.ServerStatusReady,
+						StatusDetail: api.ServerStatusDetailReadyEvacuating,
+						Type:         api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt:       stepTriggeredAt,
+								Step:            provisioning.ServerUpdateStepEvacuate,
+								StepTriggeredAt: stepTriggeredAt,
+								Retries:         1,
+								FirstError:      "earlier error",
+							},
+						},
+						VersionData: api.ServerVersionData{
+							Applications: []api.ApplicationVersionData{
+								{
+									Name:          "incus",
+									InMaintenance: api.InMaintenanceEvacuating,
+								},
+							},
+						},
+					},
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyEvacuating))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Contains("An earlier attempt of the step is still running on the server server=one step=evacuate"),
+			wantRepoUpdateCalls:          2,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
+			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:              stepTriggeredAt,
+				Step:                   provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt:        stepTriggeredAt,
+				Retries:                1,
+				FirstError:             "earlier error",
+				LastError:              "operation failed: cluster member is already evacuating",
+				AlreadyRunningAccepted: true,
+			},
+		},
+		{
+			name:             "error - cluster update - callback reports already evacuating a second time",
+			argClusterUpdate: true,
+			repoGetByName: []queue.Item[*provisioning.Server]{
+				// Evacuate.
+				{
+					Value: &provisioning.Server{
+						Name:    "one",
+						Cluster: new("cluster"),
+						Status:  api.ServerStatusReady,
+						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt:              stepTriggeredAt,
+								Step:                   provisioning.ServerUpdateStepEvacuate,
+								StepTriggeredAt:        stepTriggeredAt.Add(-provisioning.ServerUpdateStepEvacuate.Timeout() - time.Second),
+								Retries:                1,
+								LastError:              "operation failed: cluster member is already evacuating",
+								AlreadyRunningAccepted: true,
+							},
+						},
+						VersionData: api.ServerVersionData{
+							Applications: []api.ApplicationVersionData{
+								{
+									Name: "incus",
+								},
+							},
+						},
+					},
+				},
+				// Accept the earlier attempt.
+				{
+					Value: stuckEvacuatingServer(stepTriggeredAt),
+				},
+				// Record the failure.
+				{
+					Value: stuckEvacuatingServer(stepTriggeredAt),
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyEvacuating))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.NotContains("An earlier attempt of the step is still running on the server"),
+			wantRepoUpdateCalls:          2,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
+			wantLastUpdatedInMaintenance: api.NotInMaintenance,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:              stepTriggeredAt,
+				Step:                   provisioning.ServerUpdateStepEvacuate,
+				Retries:                2,
+				FirstError:             "operation failed: cluster member is already evacuating",
+				LastError:              "operation failed: cluster member is already evacuating",
+				FailedAt:               stepTriggeredAt,
+				AlreadyRunningAccepted: true,
+			},
+		},
+		{
+			name: "success - callback reports already evacuating outside of a cluster update",
+			repoGetByName: []queue.Item[*provisioning.Server]{
+				{
+					Value: &provisioning.Server{
+						Name:    "one",
+						Cluster: new("cluster"),
+						Status:  api.ServerStatusReady,
+						Type:    api.ServerTypeIncus,
+						VersionData: api.ServerVersionData{
+							Applications: []api.ApplicationVersionData{
+								{
+									Name: "incus",
+								},
+							},
+						},
+					},
+				},
+			},
+			clusterSvcIsInstanceLifecycleOperationPermitted: true,
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyEvacuating))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Contains("An earlier attempt of the step is still running on the server server=one step=evacuate"),
+			wantRepoUpdateCalls:          1,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
+			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
 		},
 		{
 			name: "error - client.Evacuate",
@@ -1159,6 +1391,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 
 			assertErr:                   boom.ErrorIs,
 			assertLog:                   log.Noop,
+			wantRepoUpdateCalls:         2,
 			wantWarningRemoveStaleCalls: 1,
 		},
 		{
@@ -1190,8 +1423,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				f(ctx, nil)
 			},
 
-			assertErr: boom.ErrorIs,
-			assertLog: log.Contains("Failed to restore previous server state after failed to trigger evacuation server=one err=boom!"),
+			assertErr:           boom.ErrorIs,
+			assertLog:           log.Contains("Failed to restore previous server state after failed to trigger evacuation server=one err=boom!"),
+			wantRepoUpdateCalls: 2,
 
 			wantWarningRemoveStaleCalls: 1,
 		},
@@ -1259,6 +1493,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			serverSvc := provisioningServer.New(
 				repo, client, nil, nil, clusterSvc, nil, updateSvc, tls.Certificate{},
 				provisioningServer.WithWarningEmitter(warningSvc),
+				provisioningServer.WithNow(func() time.Time { return stepTriggeredAt }),
 			)
 
 			// Run test
@@ -1274,8 +1509,39 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			require.Equal(t, tc.wantLastUpdatedInMaintenance, incusInMaintenance(lastUpdated), "maintenance state of Incus of the last stored server")
 			require.Equal(t, tc.wantEmittedWarningTypes, emittedWarningTypes, "types of the emitted warnings")
 			require.Len(t, warningSvc.RemoveStaleCalls(), tc.wantWarningRemoveStaleCalls, "calls to remove stale warnings")
+			require.Len(t, repo.UpdateCalls(), tc.wantRepoUpdateCalls, "servers stored in the repository")
 			require.Equal(t, tc.wantLastUpdatedServerUpdate, lastUpdated.StatusInternal.Update, "a manual step does not fail the step of a rolling update")
 		})
+	}
+}
+
+// stuckEvacuatingServer returns the server after the second attempt of an
+// evacuation is triggered. The first attempt found an earlier one still running.
+func stuckEvacuatingServer(stepTriggeredAt time.Time) *provisioning.Server {
+	return &provisioning.Server{
+		Name:         "one",
+		Cluster:      new("cluster"),
+		Status:       api.ServerStatusReady,
+		StatusDetail: api.ServerStatusDetailReadyEvacuating,
+		Type:         api.ServerTypeIncus,
+		StatusInternal: provisioning.ServerStatusInternal{
+			Update: &provisioning.ServerUpdate{
+				StartedAt:              stepTriggeredAt,
+				Step:                   provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt:        stepTriggeredAt,
+				Retries:                2,
+				LastError:              "operation failed: cluster member is already evacuating",
+				AlreadyRunningAccepted: true,
+			},
+		},
+		VersionData: api.ServerVersionData{
+			Applications: []api.ApplicationVersionData{
+				{
+					Name:          "incus",
+					InMaintenance: api.InMaintenanceEvacuating,
+				},
+			},
+		},
 	}
 }
 
@@ -1699,6 +1965,8 @@ func TestServerService_RebootSystemByName(t *testing.T) {
 func TestServerService_RestoreSystemByName(t *testing.T) {
 	t.Parallel()
 
+	stepTriggeredAt := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
+
 	tests := []struct {
 		name                                            string
 		argClusterUpdate                                bool
@@ -1717,6 +1985,8 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 		wantLastUpdatedInMaintenance api.InMaintenanceState
 		wantEmittedWarningTypes      []api.WarningType
 		wantWarningRemoveStaleCalls  int
+		wantLastUpdatedServerUpdate  *provisioning.ServerUpdate
+		wantRepoUpdateCalls          int
 	}{
 		{
 			name: "success - lifecycle operation permitted",
@@ -1740,6 +2010,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
 			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
 			wantWarningRemoveStaleCalls:  1,
@@ -1766,6 +2037,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
 			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
 			wantWarningRemoveStaleCalls:  1,
@@ -1792,6 +2064,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
 			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
 			wantWarningRemoveStaleCalls:  1,
@@ -1823,8 +2096,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				// don't perform the callback
 			},
 
-			assertErr: errassert.RetryableErrorContains(`Step "restore" for server "one" is in flight`),
-			assertLog: log.Noop,
+			assertErr:           errassert.RetryableErrorContains(`Step "restore" for server "one" is in flight`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name:             "success - cluster update - attempt limit reached",
@@ -1854,8 +2128,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				// don't perform the callback
 			},
 
-			assertErr: errassert.TerminalErrorContains(`Failed to restore server "one" in 3 attempts`),
-			assertLog: log.Noop,
+			assertErr:           errassert.TerminalErrorContains(`Failed to restore server "one" in 3 attempts`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - callback error",
@@ -1880,6 +2155,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -1907,6 +2183,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -1934,6 +2211,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
@@ -1942,8 +2220,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			name:             "error - repo.GetByName",
 			repoGetByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
-			assertLog: log.Noop,
+			assertErr:           boom.ErrorIs,
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - not type incus",
@@ -1954,8 +2233,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				Type:    api.ServerTypeOperationsCenter,
 			},
 
-			assertErr: errassert.OperationNotPermittedError,
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedError,
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - not type incus - not a cluster member",
@@ -1965,8 +2245,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				Type:   api.ServerTypeOperationsCenter,
 			},
 
-			assertErr: errassert.OperationNotPermittedErrorContains(`Server "one" is not of type "incus"`),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains(`Server "one" is not of type "incus"`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - not a cluster member",
@@ -1985,8 +2266,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			clusterSvcIsInstanceLifecycleOperationPermitted: true,
 			doCallback: func(context.Context, func(context.Context, error)) {},
 
-			assertErr: errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name:     "error - not a cluster member - force",
@@ -2006,8 +2288,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			clusterSvcIsInstanceLifecycleOperationPermitted: false,
 			doCallback: func(context.Context, func(context.Context, error)) {},
 
-			assertErr: errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains(`Server "one" is not a cluster member`),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - cluster lifecycle operation not permitted",
@@ -2026,8 +2309,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			},
 			clusterSvcIsInstanceLifecycleOperationPermitted: false,
 
-			assertErr: errassert.OperationNotPermittedErrorContains("Lifecycle operations for server"),
-			assertLog: log.Noop,
+			assertErr:           errassert.OperationNotPermittedErrorContains("Lifecycle operations for server"),
+			assertLog:           log.Noop,
+			wantRepoUpdateCalls: 0,
 		},
 		{
 			name: "error - repo.Update",
@@ -2051,8 +2335,110 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    boom.ErrorIs,
 			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          1,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
 			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
+		},
+		{
+			name:             "success - cluster update - callback reports already restoring - no active run",
+			argClusterUpdate: true,
+			repoGetByName: provisioning.Server{
+				Name:    "one",
+				Cluster: new("cluster"),
+				Status:  api.ServerStatusReady,
+				Type:    api.ServerTypeIncus,
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: api.InMaintenanceEvacuated,
+						},
+					},
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyRestoring))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Contains("An earlier attempt of the step is still running on the server server=one step=restore"),
+			wantRepoUpdateCalls:          1,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
+			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate:  nil,
+		},
+		{
+			name:             "success - cluster update - callback reports already restoring",
+			argClusterUpdate: true,
+			repoGetByName: provisioning.Server{
+				Name:    "one",
+				Cluster: new("cluster"),
+				Status:  api.ServerStatusReady,
+				Type:    api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt: stepTriggeredAt,
+					},
+				},
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: api.InMaintenanceEvacuated,
+						},
+					},
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyRestoring))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Contains("An earlier attempt of the step is still running on the server server=one step=restore"),
+			wantRepoUpdateCalls:          2,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
+			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:              stepTriggeredAt,
+				Step:                   provisioning.ServerUpdateStepRestore,
+				StepTriggeredAt:        stepTriggeredAt,
+				Retries:                1,
+				LastError:              "operation failed: cluster member is already restoring",
+				AlreadyRunningAccepted: true,
+			},
+		},
+		{
+			name: "success - callback reports already restoring outside of a cluster update",
+			repoGetByName: provisioning.Server{
+				Name:    "one",
+				Cluster: new("cluster"),
+				Status:  api.ServerStatusReady,
+				Type:    api.ServerTypeIncus,
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: api.InMaintenanceEvacuated,
+						},
+					},
+				},
+			},
+			clusterSvcIsInstanceLifecycleOperationPermitted: true,
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyRestoring))
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Contains("An earlier attempt of the step is still running on the server server=one step=restore"),
+			wantRepoUpdateCalls:          1,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
+			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
 		},
 		{
 			name: "error - client.Restore",
@@ -2077,6 +2463,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                   boom.ErrorIs,
 			assertLog:                   log.Noop,
+			wantRepoUpdateCalls:         2,
 			wantWarningRemoveStaleCalls: 1,
 		},
 		{
@@ -2104,8 +2491,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				f(ctx, nil)
 			},
 
-			assertErr: boom.ErrorIs,
-			assertLog: log.Match("Failed to restore previous server state after failed to trigger restore server=one err=boom!"),
+			assertErr:           boom.ErrorIs,
+			assertLog:           log.Match("Failed to restore previous server state after failed to trigger restore server=one err=boom!"),
+			wantRepoUpdateCalls: 2,
 
 			wantWarningRemoveStaleCalls: 1,
 		},
@@ -2164,6 +2552,7 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			serverSvc := provisioningServer.New(
 				repo, client, nil, nil, clusterSvc, nil, updateSvc, tls.Certificate{},
 				provisioningServer.WithWarningEmitter(warningSvc),
+				provisioningServer.WithNow(func() time.Time { return stepTriggeredAt }),
 			)
 
 			// Run test
@@ -2177,6 +2566,8 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			require.Equal(t, tc.wantLastUpdatedInMaintenance, incusInMaintenance(lastUpdated), "maintenance state of Incus of the last stored server")
 			require.Equal(t, tc.wantEmittedWarningTypes, emittedWarningTypes, "types of the emitted warnings")
 			require.Len(t, warningSvc.RemoveStaleCalls(), tc.wantWarningRemoveStaleCalls, "calls to remove stale warnings")
+			require.Len(t, repo.UpdateCalls(), tc.wantRepoUpdateCalls, "servers stored in the repository")
+			require.Equal(t, tc.wantLastUpdatedServerUpdate, lastUpdated.StatusInternal.Update, "the step of the rolling update and its recorded errors")
 		})
 	}
 }
