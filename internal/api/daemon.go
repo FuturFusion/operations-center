@@ -104,11 +104,15 @@ import (
 	"github.com/FuturFusion/operations-center/internal/sql/patches"
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 	internalTx "github.com/FuturFusion/operations-center/internal/sql/transaction"
+	"github.com/FuturFusion/operations-center/internal/supportbundle"
+	supportBundleAdapterMiddleware "github.com/FuturFusion/operations-center/internal/supportbundle/adapter/middleware"
+	supportBundleServiceMiddleware "github.com/FuturFusion/operations-center/internal/supportbundle/middleware"
 	"github.com/FuturFusion/operations-center/internal/system"
 	systemACME "github.com/FuturFusion/operations-center/internal/system/adapter/acme"
 	systemServiceMiddleware "github.com/FuturFusion/operations-center/internal/system/middleware"
 	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
 	systemRepoMiddleware "github.com/FuturFusion/operations-center/internal/system/repo/middleware"
+	"github.com/FuturFusion/operations-center/internal/util/background"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
 	"github.com/FuturFusion/operations-center/internal/util/cors"
 	"github.com/FuturFusion/operations-center/internal/util/file"
@@ -168,7 +172,10 @@ type Daemon struct {
 	replaceableAuthorizer *authz.Replaceable
 
 	// serverBackgroundTasks are the background tasks of the server service, stopped with the daemon.
-	serverBackgroundTasks *provisioningServer.BackgroundTasks
+	serverBackgroundTasks *background.Tasks
+
+	// supportBundleTasks collect the support bundles, stopped with the daemon.
+	supportBundleTasks *background.Tasks
 
 	// securityRetryCancel stops the background connection retries of the
 	// security infrastructure from the previous configuration.
@@ -253,7 +260,8 @@ func NewDaemon(ctx context.Context, env environment) *Daemon {
 		oidcVerifier:          &authnoidc.Verifier{},
 		authorizer:            &authorizer,
 		replaceableAuthorizer: replaceableAuthorizer,
-		serverBackgroundTasks: provisioningServer.NewBackgroundTasks(),
+		serverBackgroundTasks: background.New(),
+		supportBundleTasks:    background.New(),
 	}
 
 	// Until the security configuration is loaded, only the unix socket and the cluster members are trusted.
@@ -479,6 +487,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 	clusterTemplateSvc := d.setupClusterTemplateService(dbWithTransaction)
 
 	d.systemSvc = d.setupSystemService(serverSvc)
+	supportBundleSvc := setupSupportBundleService(serverSvc, clusterSvc, client, d.supportBundleTasks)
 
 	// Background tasks
 	// Monitor lifecycle events before the other tasks, e.g. the initial inventory refresh.
@@ -521,6 +530,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 		secureBootMedia,
 		membershipSvc,
 		fileMover,
+		supportBundleSvc,
 		dbWithTransaction,
 	)
 	if err != nil {
@@ -556,6 +566,8 @@ func (d *Daemon) Start(ctx context.Context) error {
 		ErrorLog:    errorLogger,
 	}
 
+	// The streamed support bundles would hold the shutdown of the server up.
+	d.shutdownFuncs = append(d.shutdownFuncs, d.supportBundleTasks.Stop)
 	d.shutdownFuncs = append(d.shutdownFuncs, apiShutdownFuncs(d.server, d.serverBackgroundTasks.Stop, imageFlasher)...)
 
 	group, errgroupCtx := errgroup.WithContext(context.Background())
@@ -1501,6 +1513,22 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system
 	)
 }
 
+func setupSupportBundleService(serverSvc provisioning.ServerService, clusterSvc provisioning.ClusterService, client supportbundle.SupportBundleClientPort, tasks *background.Tasks) supportbundle.SupportBundleService {
+	return supportBundleServiceMiddleware.NewSupportBundleServiceWithSlog(
+		supportbundle.New(
+			clusterSvc,
+			serverSvc,
+			supportBundleAdapterMiddleware.NewSupportBundleClientPortWithSlog(
+				supportBundleAdapterMiddleware.NewSupportBundleClientPortWithErrorWrapper(
+					client,
+					domain.RetryableWrapper(),
+				),
+			),
+			tasks,
+		),
+	)
+}
+
 // requestRestart asks the daemon to restart. It does not block.
 func (d *Daemon) requestRestart() {
 	d.restarting.Store(true)
@@ -1532,6 +1560,7 @@ func (d *Daemon) setupAPIRoutes(
 	secureBootMedia provisioning.SecureBootMediaPort,
 	membershipSvc clusteringSvc.MembershipService,
 	fileMover memberfiles.Mover,
+	supportBundleSvc supportbundle.SupportBundleService,
 	db *dbtxWrapper,
 ) (*http.ServeMux, map[domain.ResourceType]provisioning.InventorySyncer, error) {
 	// serverClientProvider is a provider of a client to access (Incus) servers
@@ -1747,6 +1776,9 @@ func (d *Daemon) setupAPIRoutes(
 	systemRouter := api10router.SubGroup("/system")
 	registerSystemHandler(systemRouter, d.authorizer, d.systemSvc)
 
+	supportBundleRouter := api10router.SubGroup("/support-bundle")
+	registerSupportBundleHandler(supportBundleRouter, d.authorizer, supportBundleSvc)
+
 	warningRouter := api10router.SubGroup("/warnings")
 	registerWarningHandler(warningRouter, d.authorizer, warningSvc)
 
@@ -1892,8 +1924,10 @@ func (d *Daemon) mediaRecords(db dbdriver.DBTX, mediaType provisioning.MediaType
 	)
 }
 
-// memberLocalPaths are the endpoints, which change data and are not forwarded to the leader.
+// memberLocalPaths are the endpoints, which are not GET or HEAD and are not forwarded to the leader.
 var memberLocalPaths = []string{
+	// Only reads, served by the member receiving it to avoid streaming the archive through the leader.
+	"/1.0/support-bundle",
 	// Local configuration.
 	"/1.0/system/network",
 	"/1.0/system/settings",
@@ -1915,11 +1949,7 @@ func requireLeader(forward forwarder) func(next http.HandlerFunc) http.HandlerFu
 			if !slices.Contains([]string{http.MethodGet, http.MethodHead}, r.Method) && !slices.Contains(memberLocalPaths, r.URL.Path) && !localSelfUpdate {
 				resp := forward.toLeader(r)
 				if resp != nil {
-					err := resp.Render(w)
-					if err != nil {
-						slog.WarnContext(r.Context(), "Render forwarded response failed", slog.String("method", r.Method), slog.String("path", r.URL.Path), logger.Err(err))
-					}
-
+					response.Render(r.Context(), slog.With(slog.String("method", r.Method), slog.String("path", r.URL.Path)), w, resp)
 					return
 				}
 			}

@@ -50,6 +50,7 @@ components:
       - internal/sql/dump
       # not 100% pure, but accepted
       - internal/sql/transaction
+      - internal/util/background
       - internal/util/certificate
       - internal/util/component
       - internal/util/expropts
@@ -100,6 +101,7 @@ components:
       - internal/provisioning
       - internal/image
       - internal/inventory
+      - internal/supportbundle
       - internal/system
       - internal/warning
       - internal/provisioning/channel/**

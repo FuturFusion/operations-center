@@ -342,6 +342,20 @@ func (_d ClusterServiceWithMetrics) GetEndpoint(ctx context.Context, name string
 	return _d.base.GetEndpoint(ctx, name)
 }
 
+// GetRecordByName implements provisioning.ClusterService.
+func (_d ClusterServiceWithMetrics) GetRecordByName(ctx context.Context, name string) (cluster *provisioning.Cluster, err error) {
+	if !metricsComponentClusterService.Enabled() {
+		return _d.base.GetRecordByName(ctx, name)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentClusterService, "GetRecordByName", _since, err)
+	}()
+
+	return _d.base.GetRecordByName(ctx, name)
+}
+
 // IsInstanceLifecycleOperationPermitted implements provisioning.ClusterService.
 func (_d ClusterServiceWithMetrics) IsInstanceLifecycleOperationPermitted(ctx context.Context, name string) (b bool) {
 	if !metricsComponentClusterService.Enabled() {

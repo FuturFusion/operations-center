@@ -32,6 +32,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
+	"github.com/FuturFusion/operations-center/internal/util/background"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
 	"github.com/FuturFusion/operations-center/internal/util/expropts"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
@@ -90,71 +91,17 @@ type serverService struct {
 	rebootStatusUpdateGracePeriod time.Duration
 	rollingUpdateStepRetryBackoff time.Duration
 
-	background *BackgroundTasks
+	background *background.Tasks
 }
 
 var _ provisioning.ServerService = &serverService{}
 
-// BackgroundTasks are the tasks a server service runs in the background, its owner stops them on shutdown.
-type BackgroundTasks struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-
-	mu      sync.Mutex
-	stopped bool
-	running sync.WaitGroup
-}
-
-// NewBackgroundTasks returns background tasks, which run until Stop is called.
-func NewBackgroundTasks() *BackgroundTasks {
-	ctx, cancel := context.WithCancel(context.Background())
-
-	return &BackgroundTasks{ctx: ctx, cancel: cancel}
-}
-
-// start registers a task, false once Stop was called.
-func (b *BackgroundTasks) start() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	if b.stopped {
-		return false
-	}
-
-	b.running.Add(1)
-
-	return true
-}
-
-// Stop cancels the running tasks and waits for them to end, at most until ctx is done. No new tasks are started.
-func (b *BackgroundTasks) Stop(ctx context.Context) error {
-	b.mu.Lock()
-	b.stopped = true
-	b.mu.Unlock()
-
-	b.cancel()
-
-	done := make(chan struct{})
-	go func() {
-		b.running.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		return nil
-
-	case <-ctx.Done():
-		return fmt.Errorf("Failed to wait for the background tasks of the server service: %w", ctx.Err())
-	}
-}
-
 type Option func(s *serverService)
 
 // WithBackgroundTasks lets the tasks of the service run in background, so its owner can stop them.
-func WithBackgroundTasks(background *BackgroundTasks) Option {
+func WithBackgroundTasks(tasks *background.Tasks) Option {
 	return func(s *serverService) {
-		s.background = background
+		s.background = tasks
 	}
 }
 
@@ -339,7 +286,7 @@ func New(
 		now:                       time.Now,
 		initialConnectionDelay:    1 * time.Second,
 		signalLifecycleEventDelay: provisioning.DefaultSignalLifecycleEventDelay,
-		background:                NewBackgroundTasks(),
+		background:                background.New(),
 
 		selfUpdateSignal: signals.New[provisioning.Server](),
 
@@ -373,21 +320,7 @@ func waitForBMCTask(ctx context.Context, client provisioning.BMCServerClientPort
 // which is cancelled once the background tasks are stopped.
 // Only the logging related values of ctx are kept.
 func (s *serverService) runInBackground(ctx context.Context, fn func(ctx context.Context)) {
-	if !s.background.start() {
-		return
-	}
-
-	// The task ends with the background tasks of the service.
-	taskCtx, cancel := context.WithCancel(logger.DetachedContext(ctx))
-	stop := context.AfterFunc(s.background.ctx, cancel)
-
-	go func() {
-		defer s.background.running.Done()
-		defer cancel()
-		defer stop()
-
-		fn(taskCtx)
-	}()
+	s.background.Go(logger.DetachedContext(ctx), fn)
 }
 
 func (s *serverService) PreRegister(ctx context.Context, newServer provisioning.Server) (provisioning.Server, error) {

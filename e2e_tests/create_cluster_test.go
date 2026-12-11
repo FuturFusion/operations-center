@@ -13,6 +13,16 @@ func createCluster(serverNames []string) func(ctx context.Context, t *testing.T,
 	return createClusterWithChannelName("stable", serverNames)
 }
 
+func createClusterAndSupportBundle(serverNames []string) func(ctx context.Context, t *testing.T, tmpDir string) {
+	return func(ctx context.Context, t *testing.T, tmpDir string) {
+		t.Helper()
+
+		createAndAssertCluster("stable", serverNames)(ctx, t, tmpDir)
+
+		assertSupportBundle(t, tmpDir, incusOSClusterName, serverNames)
+	}
+}
+
 // addAndRemoveServer leaves the cluster with IncusOS01, IncusOS02 and IncusOS04.
 // IncusOS03 is factory reset and registered with its hostname again.
 func addAndRemoveServer(ctx context.Context, t *testing.T, tmpDir string) {
