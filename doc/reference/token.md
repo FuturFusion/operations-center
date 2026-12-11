@@ -108,5 +108,5 @@ pre-seeded installation images without authentication.
 
 Operations Center caches the pre-seeded installation images of a token seed.
 Operations Center removes these cached images, when the token seed is renamed,
-removed or changed from public to not public. After such a change, the images
-are no longer available without authentication.
+removed or changed from public to not public, or when the token is removed.
+After such a change, the images are no longer available without authentication.

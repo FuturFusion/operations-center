@@ -26,6 +26,8 @@ import (
 const (
 	apiVersionPrefix = "/1.0"
 	internalPrefix   = "/internal"
+
+	responseDrainLimit = 64 * 1024
 )
 
 type httpClient interface {
@@ -335,6 +337,10 @@ func (c OperationsCenterClient) DoInternalRequest(ctx context.Context, method st
 
 func processResponse(resp *http.Response) (*api.Response, error) {
 	defer resp.Body.Close()
+
+	// Drain the body, otherwise the connection is not reused. Limit the drain,
+	// since closing the connection is cheaper than reading a large rest.
+	defer func() { _, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, responseDrainLimit)) }()
 
 	decoder := json.NewDecoder(resp.Body)
 	response := api.Response{}
