@@ -7,10 +7,6 @@ if [ -n "$(git status --porcelain -- 'doc/rest-api.yaml')" ]; then
   exit 1
 fi
 
-if ! command -v swagger >/dev/null 2>&1; then
-  go install -v -x github.com/go-swagger/go-swagger/cmd/swagger
-fi
-
 # Warnings we cannot act on are filtered out, so that whatever is left in the
 # output is worth looking at.
 #
@@ -35,7 +31,7 @@ showed up some valid but possibly unwanted constructs
 See warnings below:'
 
 set +e
-validate_output="$(swagger validate doc/rest-api.yaml 2>&1)"
+validate_output="$(go tool swagger validate doc/rest-api.yaml 2>&1)"
 validate_rc=$?
 set -e
 
