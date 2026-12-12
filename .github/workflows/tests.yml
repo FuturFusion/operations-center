@@ -50,11 +50,15 @@ jobs:
 
       - name: Install Go (tip)
         run: |
-          go install golang.org/dl/gotip@latest
-          gotip download
+          .github/scripts/retry-network.sh go install golang.org/dl/gotip@latest
+          .github/scripts/retry-network.sh gotip download
           ~/sdk/gotip/bin/go version
           echo "PATH=$HOME/go/bin:$HOME/sdk/gotip/bin/:$PATH" >> $GITHUB_ENV
         if: matrix.go == 'tip'
+
+      # Download first, so "go mod tidy" does not need the network.
+      - name: Download go dependencies
+        run: .github/scripts/retry-network.sh go mod download
 
       - name: Check compatible min Go version
         run: |
@@ -62,9 +66,9 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
+          .github/scripts/retry-network.sh sudo apt-get update
 
-          sudo apt-get install --no-install-recommends -y \
+          .github/scripts/retry-network.sh sudo apt-get install --no-install-recommends -y \
             make \
             systemd-boot-efi \
             efitools \
@@ -75,14 +79,11 @@ jobs:
             libcowsql-dev \
             libuv1-dev
 
-      - name: Download go dependencies
-        run: |
-          go mod download
-
       - name: Run build
         run: |
           # The make targets prefer the raft and cowsql built from source over the libcowsql-dev package.
-          make deps
+          .github/scripts/retry-network.sh make deps-download
+          make deps-build
           make build
 
       - uses: opentofu/setup-opentofu@v2

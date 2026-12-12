@@ -116,15 +116,15 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt install -y linux-headers-$(uname -r)
-          sudo --preserve-env=DEBIAN_FRONTEND apt install -y curl jq make build-essential systemd-timesyncd unzip zfsutils-linux
+          .github/scripts/retry-network.sh sudo apt install -y "linux-headers-$(uname -r)"
+          .github/scripts/retry-network.sh sudo --preserve-env=DEBIAN_FRONTEND apt install -y curl jq make build-essential systemd-timesyncd unzip zfsutils-linux
           # Build dependencies of raft and cowsql.
-          sudo --preserve-env=DEBIAN_FRONTEND apt install -y autoconf automake libtool pkg-config libuv1-dev liblz4-dev libsqlite3-dev
+          .github/scripts/retry-network.sh sudo --preserve-env=DEBIAN_FRONTEND apt install -y autoconf automake libtool pkg-config libuv1-dev liblz4-dev libsqlite3-dev
 
           sudo systemctl enable systemd-timesyncd
           sudo systemctl restart systemd-timesyncd
 
-          curl https://pkgs.zabbly.com/get/incus-stable | sudo sh
+          .github/scripts/retry-network.sh bash -o pipefail -c "curl -fsSL https://pkgs.zabbly.com/get/incus-stable | sudo sh"
           sudo chmod 666 /var/lib/incus/unix.socket
 
           echo "initializing incus with zfs backend and 200MB loop device"
@@ -143,16 +143,18 @@ jobs:
 
       - name: Install opentofu
         run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o install-opentofu.sh
+          .github/scripts/retry-network.sh curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o install-opentofu.sh
           chmod +x install-opentofu.sh
-          sudo ./install-opentofu.sh --install-method deb
+          .github/scripts/retry-network.sh sudo ./install-opentofu.sh --install-method deb
           rm -f install-opentofu.sh
           tofu -version
 
       - name: Build binaries
         run: |
           go version
-          make deps
+          .github/scripts/retry-network.sh go mod download
+          .github/scripts/retry-network.sh make deps-download
+          make deps-build
           make bld UI=0
 
           # The E2E tests don't use 'make e2e-test' directly.
