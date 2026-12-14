@@ -1085,18 +1085,18 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		dbCerts = append(dbCerts, c.Certificate)
 	}
 
-	m.setCertificateCache(dbCerts)
-
 	networkCert, err := tls.X509KeyPair([]byte(cfg.PublicKey), []byte(cfg.PrivateKey))
 	if err != nil {
 		return err
 	}
 
-	// Reset this member to an empty standalone server on failure.
+	// Reset this member to an empty standalone server on failure, which also clears the certificate cache.
 	reverter.Add(func() {
 		m.resetToStandalone(context.WithoutCancel(ctx))
 		err = fmt.Errorf("%w (%w)", err, ErrJoinReset)
 	})
+
+	m.setCertificateCache(dbCerts)
 
 	// Stop the background tasks before the files and the database are replaced.
 	m.stopLeaderTasks(ctx)
