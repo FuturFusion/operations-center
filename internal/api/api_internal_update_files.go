@@ -27,10 +27,13 @@ func (w memberRefreshWarnings) report(ctx context.Context, entityType string, en
 	// The leader's own refresh uses another scope, so its success doesn't remove this warning.
 	scope := api.WarningScope{Scope: "member_refresh", EntityType: entityType, Entity: entity}
 
-	// A refresh stopped by the shutdown didn't fail, the next refresh of the leader resumes it.
-	if ctx.Err() != nil {
+	// A refresh stopped by the shutdown did not fail. The next refresh of the leader repeats it.
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		return
 	}
+
+	// Report the result of a refresh that ended during the shutdown.
+	ctx = context.WithoutCancel(ctx)
 
 	if err != nil {
 		w.emitter.Emit(ctx, warning.NewWarningFromError(api.WarningTypeUpdateRefreshFailed, scope, err, "Refresh of the files of %s %q on cluster member %q failed", entityType, entity, w.memberName(ctx)))
