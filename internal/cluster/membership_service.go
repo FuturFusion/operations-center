@@ -593,6 +593,19 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 		return nil, err
 	}
 
+	reverter := revert.New()
+	defer reverter.Fail()
+
+	// A failed accept removes the pending member and its trust, so the name can join again.
+	reverter.Add(func() {
+		err := cowsqlmembership.Purge[struct{}](m.gateway, req.ServerName, true)
+		if err != nil {
+			slog.ErrorContext(ctx, "Failed to remove the pending cluster member of a failed accept", slog.String("name", req.ServerName), logger.Err(err))
+		}
+
+		m.updateCertificateCacheFromGlobal(context.WithoutCancel(ctx))
+	})
+
 	certsByAddress, err := m.global().GetCertificates(ctx)
 	if err != nil {
 		return nil, err
@@ -643,6 +656,8 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 	for _, n := range nodes {
 		resp.RaftNodes = append(resp.RaftNodes, membershipapi.InternalRaftNode{ID: n.ID, Address: n.Address, Role: int(n.Role)})
 	}
+
+	reverter.Success()
 
 	return &resp, nil
 }
@@ -995,19 +1010,16 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		return err
 	}
 
-	resp, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:accept", nil, b)
-	if err != nil {
-		return fmt.Errorf("Failed to connect to cluster accept endpoint: %w", err)
-	}
-
-	if resp.Code != 0 {
-		//domain-errors:internal Unexpected response of another cluster member.
-		return fmt.Errorf("Unexpected status code from accept endpoint %d: %q", resp.Code, resp.Error)
-	}
-
-	// Remove the pending member from the leader on failure.
+	// Remove the pending member from the leader on failure, also if the answer to the accept got lost.
+	// The removal authenticates with the certificate of this joiner, which only the accept trusts.
+	acceptRejected := false
 	leaderAddress := reachableAddress
 	reverter.Add(func() {
+		// The leader reverts an accept it rejected itself.
+		if acceptRejected {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 
@@ -1020,6 +1032,19 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 			slog.ErrorContext(ctx, "Failed to remove pending cluster member after failed join", logger.Err(err))
 		}
 	})
+
+	resp, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:accept", nil, b)
+	if err != nil {
+		var serverErr *client.ServerError
+		acceptRejected = errors.As(err, &serverErr)
+
+		return fmt.Errorf("Failed to connect to cluster accept endpoint: %w", err)
+	}
+
+	if resp.Code != 0 {
+		//domain-errors:internal Unexpected response of another cluster member.
+		return fmt.Errorf("Unexpected status code from accept endpoint %d: %q", resp.Code, resp.Error)
+	}
 
 	var cfg membershipapi.InternalClusterAcceptResponse
 	err = json.Unmarshal(resp.Metadata, &cfg)
