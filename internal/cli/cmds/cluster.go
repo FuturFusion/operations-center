@@ -50,7 +50,7 @@ func (c *cmdClusterEnable) Command() *cobra.Command {
 	cmd.RunE = c.run
 
 	cmd.Flags().StringVarP(&c.flagName, "server-name", "n", "", "Name representing this member in the cluster")
-	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address used for intra-cluster communication to this member by the cluster")
+	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address used for intra-cluster communication to this member by the cluster, the configured cluster address if not given")
 
 	return cmd
 }
@@ -93,7 +93,7 @@ manages servers or clusters, refuses to join unless --force is given.`
 	cmd.RunE = c.run
 
 	cmd.Flags().StringVarP(&c.flagName, "server-name", "n", "", "Name representing this member in the cluster")
-	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address used for intra-cluster communication to this member by the cluster")
+	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address used for intra-cluster communication to this member by the cluster, the configured cluster address if not given")
 	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Join although this server manages servers or clusters, which are discarded")
 
 	return cmd

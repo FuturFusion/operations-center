@@ -511,12 +511,12 @@ func (m *membership) Bootstrap(ctx context.Context, cfg api.ClusterBootstrapPost
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "This server is already clustered")
 	}
 
-	err = config.ValidateClusterAddress(cfg.ClusterAddress)
+	address, err := clusterAddress(cfg.ClusterAddress)
 	if err != nil {
 		return err
 	}
 
-	err = config.UpdateNetworkClusterAddress(ctx, cfg.ClusterAddress)
+	err = config.UpdateNetworkClusterAddress(ctx, address)
 	if err != nil {
 		return err
 	}
@@ -660,6 +660,25 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 	reverter.Success()
 
 	return &resp, nil
+}
+
+// clusterAddress returns the requested cluster address, or the configured one if none is requested.
+func clusterAddress(requested string) (string, error) {
+	address := requested
+	if address == "" {
+		address = config.GetLocalNetwork().ClusterAddress
+	}
+
+	if address == "" {
+		return "", domain.NewValidationErrf("A cluster address is required, since none is configured")
+	}
+
+	err := config.ValidateClusterAddress(address)
+	if err != nil {
+		return "", err
+	}
+
+	return address, nil
 }
 
 // RemoveMember removes the named cluster member and, unless force is set, tries to reset it to a standalone server.
@@ -894,12 +913,12 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		}
 	}
 
-	err = config.ValidateClusterAddress(req.ClusterAddress)
+	address, err := clusterAddress(req.ClusterAddress)
 	if err != nil {
 		return err
 	}
 
-	err = config.UpdateNetworkClusterAddress(ctx, req.ClusterAddress)
+	err = config.UpdateNetworkClusterAddress(ctx, address)
 	if err != nil {
 		return err
 	}

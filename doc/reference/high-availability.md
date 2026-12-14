@@ -16,7 +16,8 @@ operations-center cluster join <token> --server-name m2 --server-address 192.0.2
 ```
 
 The server address is used for the communication within the cluster and can
-not be changed later. At least three members are needed, so the cluster stays
+not be changed later. Without `--server-address`, the configured
+`cluster_address` of the server is used. At least three members are needed, so the cluster stays
 available while one member is down.
 
 Joining replaces the data of the joining server with the data of the cluster:

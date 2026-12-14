@@ -3602,7 +3602,7 @@ definitions:
     NetworkLocal:
         properties:
             cluster_address:
-                description: Address and port used for intra-cluster communication. Is set when enabling clustering, and cannot be changed once set.
+                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -3618,7 +3618,7 @@ definitions:
             network configuration of this member.
         properties:
             cluster_address:
-                description: Address and port used for intra-cluster communication. Is set when enabling clustering, and cannot be changed once set.
+                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -3696,7 +3696,7 @@ definitions:
                 type: string
                 x-go-name: OperationsCenterAddress
             cluster_address:
-                description: Address and port used for intra-cluster communication. Is set when enabling clustering, and cannot be changed once set.
+                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -7251,7 +7251,7 @@ definitions:
                 type: string
                 x-go-name: OperationsCenterAddress
             cluster_address:
-                description: Address and port used for intra-cluster communication. Is set when enabling clustering, and cannot be changed once set.
+                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
