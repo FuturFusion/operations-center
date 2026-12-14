@@ -107,6 +107,8 @@ ogp_image = "https://futurfusion.io/images/logo.png"
 
 linkcheck_ignore = [
   r'https://developer.hashicorp.com/.*',
+  # The Hypervisor OS documentation is not public yet.
+  r'https://docs.futurfusion.io/hypervisor-os/.*',
 ]
 
 linkcheck_anchors_ignore_for_url = [r"https://github\.com/.*", r"https://linuxcontainers.org/incus-os/docs/main/reference/api/.*"]

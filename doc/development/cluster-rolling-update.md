@@ -92,9 +92,9 @@ Two rules make the state machine restart safe:
   a daemon restart re-enters it.
 * **The wait condition is deliberately not persisted.** It is re-derived on
   every tick by `api.Server.UpdateState` from freshly polled data — the Incus
-  cluster member status and the version data IncusOS reports. That is the same
+  cluster member status and the version data Hypervisor OS reports. That is the same
   derivation, which reports the progress to the user, so the action taken and
-  the progress shown can not disagree.
+  the progress shown cannot disagree.
 
 Both rules rest on the outcome, that Incus reports for an evacuation or a
 restore, being an **optimization**. It arrives on a goroutine waiting on the
@@ -108,7 +108,7 @@ decides the fate of the run and never touches the cluster.
 `rollingUpdateStates` in `internal/provisioning/cluster/cluster_update_states.go`
 holds what the control loop knows about every update state a server can be
 observed in: whether the state triggers a step, waits for one, settles, is
-already done or can not be driven at all; which step that is; how long the state
+already done or cannot be driven at all; which step that is; how long the state
 is granted and how many attempts it gets; whether a stalled wait falls back to
 issuing the step again; how a server sitting in the state is treated while the
 run works on another one; and how a server, that the run leaves evacuated, is
@@ -141,7 +141,7 @@ runs out of attempts and ends the run, naming the server and the step.
 
 The update step covers both of the states, in which a server is updating: the
 one of the OS and the one of an application. A rolling update, which is not
-restricted to applications, triggers the OS alone: unrestricted, the IncusOS
+restricted to applications, triggers the OS alone: unrestricted, the Hypervisor OS
 update covers the applications as well, with `os_only` it leaves them on their
 version. A rolling update restricted to applications triggers, on each server,
 only those listed applications, which need an update there, and leaves the
@@ -158,7 +158,7 @@ on none of the servers or if none of the servers needs an update of the covered
 components. Servers, which do not have a listed application installed, are
 skipped.
 
-The reboot is the exception: a server, that does not come back, can not accept
+The reboot is the exception: a server, that does not come back, cannot accept
 another reboot, so the step has no trigger to fall back to and ends the run
 right away.
 
@@ -181,7 +181,7 @@ The two tables name the defaults, which live in
 
 A rolling reboot reboots every server of a cluster, one at a time, independently
 of whether an update is pending. It is meant for reboots, which Operations Center
-can not derive from the state reported by IncusOS, e.g. after a firmware update.
+cannot derive from the state reported by Hypervisor OS, e.g. after a firmware update.
 
 It is triggered with `POST /1.0/provisioning/clusters/{name}/:reboot` and, being
 a cluster wide operation like the rolling update, is canceled with
@@ -207,14 +207,14 @@ update, `VersionData.NeedsReboot` is false for every server, so all servers repo
 `ServerUpdate.RebootPending` therefore records, that the server still owes a
 reboot, and `serverUpdateStateForRollingUpdate` reports `NeedsReboot = true` for
 every server, which does. Pending updates are reported as absent for the whole
-run, so a newly published update can not interrupt the cycle, exactly as during
+run, so a newly published update cannot interrupt the cycle, exactly as during
 a rolling restart.
 
 A server stops reporting a pending reboot as soon as its reboot has been
 triggered.
 
 The rolling update uses the same record, rather than `VersionData.NeedsReboot`,
-and for a reason of its own. IncusOS reports the staged version through
+and for a reason of its own. Hypervisor OS reports the staged version through
 `/os/1.0` and the need for a reboot through `/os/1.0/system/update`, and the two
 do not flip together: there is a window, in which a server has staged its update
 and therefore no longer asks for one, while it does not ask for a reboot yet. A
@@ -238,5 +238,5 @@ Servers, which have been evacuated manually before the reboot was launched, are
 rebooted as well, but are left in the evacuated state afterwards, the same as
 during a rolling update.
 
-Rebooting a server applies an IncusOS update, that has already been staged on it.
+Rebooting a server applies an Hypervisor OS update, that has already been staged on it.
 This is unavoidable, since the staged image is what the server boots.

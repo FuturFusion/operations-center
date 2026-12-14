@@ -2,7 +2,7 @@
 
 Channels represent a logical grouping of [updates](update.md), which define
 which updates should be made available to which [servers](server.md)
-(IncusOS instance). Every update is part of at least one channel but it is
+(Hypervisor OS server). Every update is part of at least one channel but it is
 possible for an update to be part of multiple channels.
 
 Channels in Operations Center are distinct from the upstream channels defined by

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Deploying IncusOS onto a new machine is a sequence of BMC operations, which
+Deploying Hypervisor OS onto a new machine is a sequence of BMC operations, which
 takes 30 to 60 minutes and has to survive a restart of Operations Center. It is
 driven by the automated deployment control loop, which is triggered with
 
@@ -103,7 +103,7 @@ The architecture of the request is therefore an **override**, not the source:
 * A requested architecture, that contradicts the BMC, is rejected.
 * A request naming none for a server, whose BMC reports nothing to go by, is
   rejected. Naming one explicitly is the escape hatch for such a BMC, and is
-  accepted with a warning, since it can not be confirmed.
+  accepted with a warning, since it cannot be confirmed.
 
 ## State machine
 
@@ -168,8 +168,8 @@ enrolled certificates only take effect on the next power on.
 
 **A key database, that is enrolled correctly already, is left untouched.** Every
 database is read before it is written and passed by, when it holds the
-certificates of IncusOS plus the allow listed entries and nothing else. Anything,
-that can not be told apart, has it reinitialized. The databases are judged one by
+certificates of Hypervisor OS plus the allow listed entries and nothing else. Anything,
+that cannot be told apart, has it reinitialized. The databases are judged one by
 one, so a correct KEK is left alone even when the dbx has to be rewritten. What
 survives the wipe is named by the `secure_boot` section of the BIOS profiles.
 
@@ -258,7 +258,7 @@ the deployment continues straight to `attach media`.
 
 ### Building the secure boot enrollment media
 
-Where the key databases can not be written through the Redfish API, the
+Where the key databases cannot be written through the Redfish API, the
 certificates are enrolled by booting a generated image instead.
 The image holds nothing but an **unsigned** copy of `systemd-boot` and the `PK`,
 `KEK`, `db` and `dbx` updates in `loader/keys/auto/`, with
@@ -273,10 +273,10 @@ ships the boot loader of the architecture it is installed for, which is the
 architecture is therefore rejected when it is requested.
 
 **The platform key is the one database, that is not built here.** It is taken from
-`/boot/loader/keys/auto/PK.auth` of the Operations Center host, where IncusOS puts
+`/boot/loader/keys/auto/PK.auth` of the Operations Center host, where Hypervisor OS puts
 its own signed update, and copied onto the media as it is. Firmware, that requires
 the platform key to be self signed, verifies the update against the very
-certificate it carries, so only the update signed by the platform key of IncusOS
+certificate it carries, so only the update signed by the platform key of Hypervisor OS
 is accepted, and Operations Center does not hold that key. Rebuilding it here signs
 it with the throw away key below and has such a firmware refuse the enrollment with
 a security violation, while firmware, that does not require it, accepts either.
@@ -367,7 +367,7 @@ the BMC reports nothing inserted in it any more.
 
 ## Detecting the end of install stage 1
 
-The first stage of the IncusOS installation ends without any way for the machine
+The first stage of the Hypervisor OS installation ends without any way for the machine
 to report it: the installer returns before networking is brought up, so no phone
 home is possible. The deployment therefore layers the signals and takes whichever
 fires first.
@@ -429,7 +429,7 @@ I/O error on the virtual CD.
 **Signal 3 is therefore reserved for `force`** — a token seed without
 `force_reboot` — where the installer waits for the media to disappear instead of
 rebooting, so signal 2 does not fire on its own and ejecting the media is what
-makes IncusOS reboot. A server, that reboots on its own, is told by signals 1
+makes Hypervisor OS reboot. A server, that reboots on its own, is told by signals 1
 and 2 alone.
 
 There, `ServerDeploymentMediaIdlePeriod` is the whole latency of the deployment:
@@ -438,7 +438,7 @@ media", and nothing happens until the ejection comes. The period therefore only
 covers a gap within the installation — a Lenovo ThinkSystem reads the media right
 up to the end of the first stage — and is not a place to buy safety margin.
 `ServerDeploymentMinInstallDuration` keeps the floor underneath it, so a BMC,
-that read the media out while the server was still booting, can not end the wait
+that read the media out while the server was still booting, cannot end the wait
 before the installation could have run at all.
 
 ### Read progress of the installation media
@@ -472,7 +472,7 @@ record on purpose, for the same reason it keeps its media attached.
 reached at**, so the progress is dropped by image rather than by source address,
 and a deployment, that finds nothing recorded for the address of its BMC, falls
 back to the only source reading its image, if there is exactly one. Several
-sources are several servers, which can not be told apart any more, and the
+sources are several servers, which cannot be told apart any more, and the
 deployment reports "cannot tell": `media_bytes_read` is `-1`, which
 `server deploy-status` shows by omitting the read progress.
 
@@ -511,7 +511,7 @@ every state, its timeout, the trigger a wait falls back to and the successor.
 * **Wait state**: the condition being met advances the deployment and resets both
   counters of the wait. Within the timeout, the deployment simply stays. On a
   timeout the deployment falls back to the trigger, which counts against the
-  retry budget of the wait in `WaitRetries`. The per state counter can not hold
+  retry budget of the wait in `WaitRetries`. The per state counter cannot hold
   that budget, since the trigger succeeding resets it. `WaitRetries` is kept per
   wait and is only reset once that very wait is met, so it survives the round
   trip, even where the way back passes other waits, and a cancellation starts
@@ -583,7 +583,7 @@ off wait, and the states are free to change.
 * The dispatcher applies the snapshot to the definition of the state it is about
   to drive (`withSettings`), so the actions and waits read the effective values
   from the definition they are handed, as before.
-* Only what a state declares is replaced, so a setting can not switch on a
+* Only what a state declares is replaced, so a setting cannot switch on a
   threshold a state does not read. Where a duration of the table is fed by
   different settings depending on the state, the state names the setting next to
   the default (`timeoutSetting`, `rebootWindowSetting`, `callTimeoutSetting`).
@@ -617,7 +617,7 @@ control loop and runs on `ServerDeploymentControlLoopInterval`.
   deployment is in, is not waited out by the next tick.
 * **Run until blocked**: after a trigger has succeeded, the wait state it enables
   is evaluated in the same tick, bounded by
-  `ServerDeploymentMaxTransitionsPerTick`, so one wedged deployment can not hog
+  `ServerDeploymentMaxTransitionsPerTick`, so one wedged deployment cannot hog
   the tick. The same budget bounds the handed over triggers.
 * It is additionally triggered, scoped to a single server, when a deployment is
   created, on `ServerLifecycleSignal`, so a registration resolves in seconds,

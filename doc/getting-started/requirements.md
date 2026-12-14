@@ -6,8 +6,9 @@ most modern systems.
 Minimum system requirements:
 
 - Modern Intel/AMD (`x86_64`) or ARM (`aarch64`) system running
-  [IncusOS](https://linuxcontainers.org/incus-os/docs/main/).
+  Hypervisor OS. For open source use, IncusOS works the same. See the
+  [glossary](../reference/glossary.md).
 
 Network requirements:
 
-- Requires network connectivity to each registered IncusOS server
+- Requires network connectivity to each registered Hypervisor OS server

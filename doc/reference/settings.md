@@ -3,7 +3,7 @@
 With OpenFGA, all endpoints below `/1.0/system` require the `can_admin`
 entitlement on the server. The `admin` relation grants this entitlement. These
 endpoints include the security settings. The same applies
-to the IncusOS API below `/os` and to the SQL endpoint below `/internal/sql`.
+to the Hypervisor OS API below `/os` and to the SQL endpoint below `/internal/sql`.
 So only admins can use them.
 
 Several global settings are available to be configured in Operations Center:
@@ -18,7 +18,7 @@ Several global settings are available to be configured in Operations Center:
 | :---                  | :---                                                                                                                        | :---              | :---                                                           |
 | `address`             | Address of Operations Center which is used by managed servers to connect, required if clustered or listening on the network | https:\/\/address | `https://` and the cluster address of the first cluster member |
 | `rest_server_address` | Address/port over which the REST API will be served                                                                         | address:port      | `*:8443`                                                       |
-| `cluster_address`     | Address/port of this cluster member for the communication within the cluster, can not be changed while clustered            | address:port      |                                                                |
+| `cluster_address`     | Address/port of this cluster member for the communication within the cluster, cannot be changed while clustered            | address:port      |                                                                |
 
 ## Security settings
 
@@ -63,7 +63,7 @@ certificate at the same time. Operations Center rejects such a configuration.
 This also applies to the configuration file at start.
 
 Operations Center does not pass a metrics only certificate on to the systems it
-deploys. On IncusOS, a metrics only certificate does not count as a trusted TLS
+deploys. On Hypervisor OS, a metrics only certificate does not count as a trusted TLS
 client. At least one certificate with full access is still required.
 
 ### OIDC
@@ -135,8 +135,8 @@ If your ACME server uses a private CA, add the root CA certificate to the
 system CA pool. If a different root CA signs the issued certificates, add this
 root CA certificate as well.
 
-On IncusOS, add the root CA certificates to `custom_ca_certs` in the security
-configuration of the IncusOS host that runs Operations Center:
+On Hypervisor OS, add the root CA certificates to `custom_ca_certs` in the security
+configuration of the Hypervisor OS host that runs Operations Center:
 
 ```shell
 operations-center provisioning server os system security edit <server name>:
@@ -339,19 +339,19 @@ being registered:
 | `server.set_properties(properties)`         | Set the properties of the server being registered. Properties is a dictionary of string key-value pairs of type string. |
 | `server.set_update_channel(update_channel)` | Set the update channel of the server being registered. Update channel is a string which should match the name of an existing update channel. |
 
-#### IncusOS namespace
+#### Hypervisor OS namespace
 
 Functions in the incusos namespace can be used to get and set information
 (config, state) from the actual server being registered:
 
 | Function                                         | Description |
 | :---                                             | :---        |
-| `incusos.add_application(name)`                         | Add a non-primary application to the server. See the [IncusOS documentation](https://linuxcontainers.org/incus-os/docs/main/reference/applications/non-primary/) for the supported non-primary applications. |
-| `incusos.get_service(service)`                   | Get the configuration of a service on the server being registered. Service is a string which identifies the service to get the configuration of, e.g. `lvm`. See the [IncusOS API documentation](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/services) for the complete list of services. |
-| `incusos.get_system(resource)`                   | Get the state and configuration of a system resource from the server being registered. Resource is a string which identifies the resource to get, e.g. `kernel` or `logging`. See the [IncusOS API documentation](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system) for the complete list of resources. |
-| `incusos.set_service(service, config)`           | Set the configuration of a service on the server being registered. Service is a string which identifies the service to set the configuration of, e.g. `lvm`. Configuration is the configuration dictionary expected by the respective service. See the [IncusOS API documentation](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/services) for the complete list of services and their expected configuration. |
-| `incusos.set_system(resource, config)`           | Set the configuration of a system resource on the server being registered. Resource is a string which identifies the resource to set, e.g. `kernel` or `logging`. Configuration is the configuration dictionary expected by the respective resource. See the [IncusOS API documentation](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system) for the complete list of resources and their expected configuration. |
-| `incusos.trigger_action(resource, action, body)` | Execute a command on the server being registered. Resource is a string which identifies the resource to execute the command on (e.g. `storag`"). Use empty string (`""`) for root level commands like `reboot`. Action is a string which identifies the action to be executed (e.g. `reboot` or `scrub-pool`) The colon (`:`) prefix present in the REST API is optional and added automatically if missing. Body is a dictionary containing the parameters for the action. See the [IncusOS API documentation](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system) for the complete list of resources, their actions and the expected parameters. |
+| `incusos.add_application(name)`                         | Add a non-primary application to the server. See the [Hypervisor OS documentation](https://docs.futurfusion.io/hypervisor-os/main/reference/applications/non-primary/) for the supported non-primary applications. |
+| `incusos.get_service(service)`                   | Get the configuration of a service on the server being registered. Service is a string which identifies the service to get the configuration of, e.g. `lvm`. See the [Hypervisor OS API reference](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/services) for the complete list of services. |
+| `incusos.get_system(resource)`                   | Get the state and configuration of a system resource from the server being registered. Resource is a string which identifies the resource to get, e.g. `kernel` or `logging`. See the [Hypervisor OS API reference](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system) for the complete list of resources. |
+| `incusos.set_service(service, config)`           | Set the configuration of a service on the server being registered. Service is a string which identifies the service to set the configuration of, e.g. `lvm`. Configuration is the configuration dictionary expected by the respective service. See the [Hypervisor OS API reference](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/services) for the complete list of services and their expected configuration. |
+| `incusos.set_system(resource, config)`           | Set the configuration of a system resource on the server being registered. Resource is a string which identifies the resource to set, e.g. `kernel` or `logging`. Configuration is the configuration dictionary expected by the respective resource. See the [Hypervisor OS API reference](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system) for the complete list of resources and their expected configuration. |
+| `incusos.trigger_action(resource, action, body)` | Execute a command on the server being registered. Resource is a string which identifies the resource to execute the command on (e.g. `storag`"). Use empty string (`""`) for root level commands like `reboot`. Action is a string which identifies the action to be executed (e.g. `reboot` or `scrub-pool`) The colon (`:`) prefix present in the REST API is optional and added automatically if missing. Body is a dictionary containing the parameters for the action. See the [Hypervisor OS API reference](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system) for the complete list of resources, their actions and the expected parameters. |
 
 #### Log namespace
 

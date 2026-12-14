@@ -1,11 +1,11 @@
 # Automated Server Deployment
 
-This guide walks through the unattended deployment of IncusOS onto a physical
+This guide walks through the unattended deployment of Hypervisor OS onto a physical
 server with Operations Center.
 
 Operations Center drives the whole installation through the BMC of the server:
 it configures the BIOS from the BIOS profiles matching the server, enrolls the
-secure boot certificates of IncusOS, attaches the installation media generated
+secure boot certificates of Hypervisor OS, attaches the installation media generated
 from a token seed and boots the server from it, and then watches the server
 until it has registered itself.
 
@@ -17,7 +17,7 @@ through its POST and through the first stage of the installation.
 In order to execute this guide, you need:
 
 * A running Operations Center instance, see
-  [Deploy IncusOS Cluster](./deploy-incusos-cluster.md) for how to get one.
+  [Deploy Hypervisor OS Cluster](./deploy-incusos-cluster.md) for how to get one.
 * A recent version of the `operations-center` CLI with a remote pointing at your
   Operations Center instance, get the suitable version for your system from
   [GitHub releases](https://github.com/FuturFusion/operations-center/releases).
@@ -27,7 +27,7 @@ In order to execute this guide, you need:
   Redfish API of the BMC, and the BMC has to reach Operations Center, since it
   streams the installation media from there.
 * An empty target disk in the server. The installer refuses to overwrite an
-  existing IncusOS installation, see [Retry a Deployment](#retry-a-deployment).
+  existing Hypervisor OS installation, see [Retry a Deployment](#retry-a-deployment).
 
 ### Configure the Address of Operations Center
 
@@ -71,7 +71,7 @@ operations-center provisioning update list
 
 ## Check the Target System
 
-IncusOS relies on a TPM 2.0 and on secure boot for its security features. At
+Hypervisor OS relies on a TPM 2.0 and on secure boot for its security features. At
 least one of the two has to be available for the installation to work, and the
 answers to the following questions determine, what the token seed created below
 has to contain.
@@ -87,7 +87,7 @@ has to contain.
 * If yes, does the BMC allow the secure boot certificates to be configured
   through its Redfish API?
    * If yes, nothing needs to be done, the deployment enrolls the secure boot
-     certificates of IncusOS automatically.
+     certificates of Hypervisor OS automatically.
    * If no, enroll the certificates manually, see
      [Enroll the Secure Boot Certificates Manually](#enroll-the-secure-boot-certificates-manually),
      and pass `--skip-secure-boot-certificates` to the deployment later on.
@@ -169,7 +169,7 @@ The important aspects are:
   target (disk) to choose from. Without it, the installer expects a single disk
   to be present. The target can be selected by `bus`, `id`, `min_size`,
   `max_size` or `sort_order`, see
-  [IncusOS Installation Seed](https://linuxcontainers.org/incus-os/docs/main/reference/seed/).
+  [Hypervisor OS installation seed](https://docs.futurfusion.io/hypervisor-os/main/reference/seed/).
 * `install.security`: set `missing_tpm` or `missing_secure_boot` according to
   [Check the Target System](#check-the-target-system).
 * `network`: only needed, if the network configuration is not obtained via DHCP.
@@ -249,7 +249,7 @@ Interesting fields are:
 * `virtual_media`: the virtual media devices the installation media can be
   attached to, keyed by `<service>:<id>`, e.g. `system:1`.
 
-Show the BIOS attributes, that would be applied to the server before IncusOS is
+Show the BIOS attributes, that would be applied to the server before Hypervisor OS is
 installed on it:
 
 ```shell
@@ -284,12 +284,12 @@ operations-center provisioning server bios-profile <server-name> --validate
 ## Enroll the Secure Boot Certificates Manually
 
 Not every BMC allows the UEFI key databases to be modified through its Redfish
-API. For such a system, the secure boot certificates of IncusOS have to be
+API. For such a system, the secure boot certificates of Hypervisor OS have to be
 enrolled through the BIOS setup **before** the deployment is started, and
 `--skip-secure-boot-certificates` has to be passed to `server deploy`.
 
 ```{note}
-The order matters. With secure boot enabled and the certificates of IncusOS
+The order matters. With secure boot enabled and the certificates of Hypervisor OS
 missing from the key databases, the firmware refuses to boot the installation
 media at all, so the deployment does not get anywhere. The certificates have to
 be in place before the server is booted from the installation media.
@@ -306,8 +306,8 @@ Then enroll them through the BIOS setup of the server. The exact mechanism
 differs widely between vendors, but the sequence is always the same:
 
 1. Enable secure boot.
-1. Wipe the KEK and enroll the IncusOS KEK key (`secureboot-KEK-R1.der`).
-1. Wipe the DB and enroll the IncusOS DB key(s).
+1. Wipe the KEK and enroll the Hypervisor OS KEK key (`secureboot-KEK-R1.der`).
+1. Wipe the DB and enroll the Hypervisor OS DB key(s).
 1. Save the settings and power the server off.
 
 The KEK has to be enrolled before the DB keys.
@@ -318,8 +318,8 @@ some servers rely on the Microsoft UEFI CA or the vendors own certificates to
 boot, so on such a system those keys have to be retained.
 ```
 
-See [Installing on a physical machine](https://linuxcontainers.org/incus-os/docs/main/getting-started/installation/physical/)
-in the IncusOS documentation for the vendor specific details.
+See [Installing on a physical machine](https://docs.futurfusion.io/hypervisor-os/main/getting-started/installation/physical/)
+in the Hypervisor OS documentation for the vendor specific details.
 
 The BIOS attributes are still applied by the deployment in this case, only the
 enrollment of the certificates is skipped.
@@ -477,7 +477,7 @@ operations-center provisioning server rename <current-server-name> <new-server-n
 
 From here on, the server is an ordinary [server](../reference/server.md) in
 Operations Center and can be clustered, as described in the
-[Deploy IncusOS Cluster](./deploy-incusos-cluster.md#cluster-the-servers)
+[Deploy Hypervisor OS Cluster](./deploy-incusos-cluster.md#cluster-the-servers)
 tutorial.
 
 ## Retry a Deployment
