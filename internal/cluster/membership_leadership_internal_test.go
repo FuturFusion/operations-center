@@ -467,6 +467,46 @@ func TestMembership_handOverTasks_checkFailed(t *testing.T) {
 	})
 }
 
+func TestMembership_handOverTasks_checkFailedTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		waiting := newRecordingTask("waiting")
+		busy := &busyTasks{tasks: map[string][]string{"waiting": {"192.0.2.2:8443"}}}
+
+		var emitted []warning.Warning
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, waiting)
+		m.warnings = &warningMock.WarningServiceMock{
+			EmitFunc: func(ctx context.Context, w warning.Warning) {
+				emitted = append(emitted, w)
+			},
+		}
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+
+		// The leadership check fails until the timeout has passed.
+		g.err.Store(true)
+		time.Sleep(m.handoverTimeout)
+		synctest.Wait()
+		require.Empty(t, waiting.started, "no task starts while the leadership check fails")
+
+		g.err.Store(false)
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+
+		require.Len(t, waiting.started, 1, "failed checks do not restart the timeout")
+		require.Len(t, emitted, 1, "the incomplete handover is reported")
+		require.Contains(t, emitted[0].Messages[0], `"192.0.2.2:8443"`, "the warning names the member still running the task")
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
 func TestMembership_handOverTasks_timeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())

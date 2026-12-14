@@ -1393,9 +1393,10 @@ func (m *membership) handOverTasks(term context.Context) {
 		if err != nil || !isLeader {
 			if err != nil {
 				slog.WarnContext(term, "Failed to check for cluster leadership during the handover of the leader tasks", logger.Err(err))
+			} else {
+				// Another member led meanwhile and may have started the tasks again. A failed check keeps the timeout, so it still fires.
+				deadline = time.Now().Add(m.handoverTimeout)
 			}
-
-			deadline = time.Now().Add(m.handoverTimeout)
 
 			if !m.waitHandoverRound(term) {
 				return
