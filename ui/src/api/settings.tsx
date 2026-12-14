@@ -168,3 +168,45 @@ export const updateSystemCluster = (
       .catch(reject);
   });
 };
+
+export const createSystemBackup = (
+  withImages: boolean,
+  withUpdates: boolean,
+): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    fetch(`/1.0/system/:backup`, {
+      method: "POST",
+      body: JSON.stringify({
+        with_images: withImages,
+        with_updates: withUpdates,
+      }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          await processResponse(response);
+        }
+
+        return response.blob();
+      })
+      .then((data) => resolve(URL.createObjectURL(data)))
+      .catch(reject);
+  });
+};
+
+export const restoreSystemBackup = (file: File): Promise<APIResponse<null>> => {
+  return new Promise((resolve, reject) => {
+    fetch(`/1.0/system/:restore`, {
+      method: "POST",
+      body: file,
+      headers: {
+        "Content-Type": "application/gzip",
+      },
+    })
+      .then(processResponse)
+      .then((data) => resolve(data))
+      .catch(reject);
+  });
+};

@@ -384,3 +384,34 @@ test.each(
     ).toBeInTheDocument();
   },
 );
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "shows the backup tab only if not clustered (clustered: %s)",
+  (clustered, wantTab) => {
+    mockFetch({ [getNetwork]: ok({ address: "", rest_server_address: "" }) });
+    renderWithProviders(
+      <Routes>
+        <Route path="/ui/settings/:activeTab" element={<Settings />} />
+      </Routes>,
+      {
+        route: "/ui/settings/network",
+        settings: {
+          environment: {
+            server_clustered: clustered,
+            server_name: "operations-center",
+            server_address: "",
+            deployable_applications: [],
+          },
+        },
+      },
+    );
+
+    expect(
+      screen.queryByRole("tab", { name: "Backup" }) !== null,
+      "Expect the backup tab only for a standalone Operations Center",
+    ).toBe(wantTab);
+  },
+);
