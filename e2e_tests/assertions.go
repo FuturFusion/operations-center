@@ -373,6 +373,67 @@ func assertOperationsCenterCliUpdateCleanupAndRefresh(ctx context.Context, t *te
 	mustWaitUpdatesReady(ctx, t)
 }
 
+func assertOperationsCenterCliSystemBackupRestore(ctx context.Context, t *testing.T, tmpDir string) {
+	t.Helper()
+
+	t.Log("Assert operations-center cli system backup and restore")
+
+	backupFile := filepath.Join(tmpDir, "operations-center-backup.tar.gz")
+	t.Cleanup(func() {
+		_ = os.Remove(backupFile)
+	})
+
+	if ocCluster {
+		resp := run(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, backupFile)
+		require.False(t, resp.Success(), "expect backup to be rejected while clustered")
+		require.Contains(t, resp.Output(), "Backup can not be created while Operations Center is clustered")
+		require.NoFileExists(t, backupFile)
+
+		return
+	}
+
+	readyUpdatesCmd := `../bin/operations-center.linux.%s provisioning update list -f json | jq -r '.[] | select(.update_status == "ready") | .uuid'`
+	readyUpdates := strings.Fields(mustRun(t, readyUpdatesCmd, cpuArch).Output())
+
+	tokenCmd := `../bin/operations-center.linux.%s provisioning token list -f json | jq -r '.[] | select(.description == "%s") | .uuid'`
+
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token add --description "backup-kept" --uses 1 --lifetime 1h`, cpuArch)
+	keptToken := mustRun(t, tokenCmd, cpuArch, "backup-kept").OutputTrimmed()
+	require.NotEmpty(t, keptToken)
+
+	mustRun(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, backupFile)
+
+	// Change the state after the backup.
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token remove %s`, cpuArch, keptToken)
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token add --description "backup-dropped" --uses 1 --lifetime 1h`, cpuArch)
+
+	mustRun(t, `EDITOR='sed -i "s|^log_level: .*|log_level: ERROR|"' script -q -c '../bin/operations-center.linux.%s system settings edit' /dev/null`, cpuArch)
+
+	resp := mustRun(t, `../bin/operations-center.linux.%s system settings show`, cpuArch)
+	require.Contains(t, resp.Output(), "log_level: ERROR")
+
+	mustRun(t, `../bin/operations-center.linux.%s system restore %s`, cpuArch, backupFile)
+
+	// Operations Center restarts with the database of the backup.
+	ok, err := waitForSuccessWithTimeout(ctx, t, "restored database", tokenCmd+` | grep -q "^%s$"`, 2*time.Minute, cpuArch, "backup-kept", keptToken)
+	require.NoError(t, err)
+	require.True(t, ok, "expect token removed after the backup to be restored")
+
+	require.Empty(t, mustRun(t, tokenCmd, cpuArch, "backup-dropped").OutputTrimmed(), "expect token added after the backup to be gone")
+
+	// The local configuration is not part of the restore.
+	resp = mustRun(t, `../bin/operations-center.linux.%s system settings show`, cpuArch)
+	require.Contains(t, resp.Output(), "log_level: ERROR")
+
+	mustRun(t, `EDITOR='sed -i "s|^log_level: .*|log_level: INFO|"' script -q -c '../bin/operations-center.linux.%s system settings edit' /dev/null`, cpuArch)
+
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token remove %s`, cpuArch, keptToken)
+
+	// The updates are not part of the backup, the restore keeps them.
+	restoredUpdates := strings.Fields(mustRun(t, readyUpdatesCmd, cpuArch).Output())
+	require.Subset(t, restoredUpdates, readyUpdates, "expect ready updates to be kept by the restore")
+}
+
 func assertOperationsCenterCliProvisioningTokenSeed(t *testing.T, tmpDir string) {
 	t.Helper()
 
