@@ -121,8 +121,9 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 		repoUpsertErr                          error
 		repoAssignChannelsErr                  error
 
-		assertErr require.ErrorAssertionFunc
-		wantID    uuid.UUID
+		assertErr   require.ErrorAssertionFunc
+		wantID      uuid.UUID
+		wantDeleted bool
 	}{
 		{
 			name: "success",
@@ -153,6 +154,7 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 				var verr domain.ErrValidation
 				require.ErrorAs(tt, err, &verr, a...)
 			},
+			wantDeleted: true,
 		},
 		{
 			name: "error - update exists already",
@@ -166,6 +168,7 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrConstraintViolation, a...)
 			},
+			wantDeleted: true,
 		},
 		{
 			name: "error - repo.GetByUUID",
@@ -176,7 +179,8 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 			},
 			repoGetByUUIDErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantDeleted: true,
 		},
 		{
 			name: "error - repo.Upsert",
@@ -187,7 +191,8 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 			},
 			repoUpsertErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantDeleted: true,
 		},
 		{
 			name: "error - repo.AssignChannels",
@@ -198,7 +203,8 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 			},
 			repoAssignChannelsErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantDeleted: true,
 		},
 	}
 
@@ -245,6 +251,7 @@ func TestUpdateService_CreateFromArchive(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			require.Equal(t, tc.wantID, id)
+			require.Equal(t, tc.wantDeleted, len(repoUpdateFiles.DeleteCalls()) == 1, "the extracted files are deleted, if the update is not stored")
 		})
 	}
 }
