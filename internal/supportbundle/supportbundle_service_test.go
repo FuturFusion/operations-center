@@ -550,6 +550,115 @@ func TestSupportBundleService_Create_serverIncusData(t *testing.T) {
 	}
 }
 
+func TestSupportBundleService_Create_server(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		server         provisioning.Server
+		clusterServers provisioning.Servers
+
+		wantFiles   []string
+		wantMissing []string
+	}{
+		{
+			name:           "standalone server",
+			server:         provisioning.Server{Name: "s1", Type: api.ServerTypeIncus},
+			clusterServers: nil,
+
+			wantFiles: []string{
+				"operations-center/servers/s1.json",
+				"servers/s1/os/os.json",
+				"servers/s1/incus/server.json.error.txt",
+				"servers/s1/os/debug/incus-logs.tar.gz",
+			},
+			wantMissing: []string{
+				"operations-center/cluster.json",
+				"cluster/server.json.error.txt",
+			},
+		},
+		{
+			name:   "clustered server",
+			server: provisioning.Server{Name: "s1", Cluster: new("one"), Type: api.ServerTypeIncus},
+			clusterServers: provisioning.Servers{
+				{Name: "s1", Cluster: new("one"), Type: api.ServerTypeIncus},
+				{Name: "s2", Cluster: new("one"), Type: api.ServerTypeIncus},
+			},
+
+			wantFiles: []string{
+				"operations-center/cluster.json",
+				"operations-center/servers/s1.json",
+				"operations-center/servers/s2.json",
+				"cluster/server.json.error.txt",
+				"servers/s1/os/os.json",
+				"servers/s1/incus/server.json.error.txt",
+				"servers/s1/os/debug/incus-logs.tar.gz",
+			},
+			wantMissing: []string{
+				"servers/s2/os/os.json",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			clusterSvc := &mock.ProvisioningClusterServiceMock{
+				GetRecordByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					return &provisioning.Cluster{Name: name}, nil
+				},
+			}
+
+			serverSvc := &mock.ProvisioningServerServiceMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &tc.server, nil
+				},
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+					return tc.clusterServers, nil
+				},
+			}
+
+			svc := supportbundle.New(clusterSvc, serverSvc, osClient(), task.NewDetached())
+
+			// Run test
+			filename, rc, err := svc.Create(t.Context(), api.SupportBundlePost{Type: api.SupportBundleTypeServer, Server: "s1"})
+			require.NoError(t, err)
+
+			files := readBundle(t, filename, rc)
+
+			// Assert
+			for _, name := range tc.wantFiles {
+				require.Contains(t, files, name, "the bundle contains the file")
+			}
+
+			for _, name := range tc.wantMissing {
+				require.NotContains(t, files, name, "the bundle does not contain the file")
+			}
+		})
+	}
+}
+
+func TestSupportBundleService_Create_serverNotFound(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	serverSvc := &mock.ProvisioningServerServiceMock{
+		GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+			return nil, domain.ErrNotFound
+		},
+	}
+
+	svc := supportbundle.New(&mock.ProvisioningClusterServiceMock{}, serverSvc, osClient(), task.NewDetached())
+
+	// Run test
+	_, _, err := svc.Create(t.Context(), api.SupportBundlePost{Type: api.SupportBundleTypeServer, Server: "s1"})
+
+	// Assert
+	require.ErrorIs(t, err, domain.ErrNotFound, "an unknown server is reported")
+}
+
 // osClient returns a client, whose IncusOS calls succeed. Its Incus calls fail.
 func osClient() *adapterMock.SupportBundleClientPortMock {
 	return &adapterMock.SupportBundleClientPortMock{
