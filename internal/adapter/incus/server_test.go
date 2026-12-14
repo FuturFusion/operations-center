@@ -3803,6 +3803,76 @@ func TestClientServer(t *testing.T) {
 						require.ErrorContains(t, res.(error), "operation failed", "callback receives the outcome of the operation")
 					},
 				},
+				{
+					name: "error - operation failed, already evacuating",
+					response: []queue.Item[response]{
+						// GET /1.0/events
+						{
+							Value: response{
+								statusCode:   http.StatusForbidden,
+								responseBody: []byte(`{"type": "error", "error_code": 403, "error": "websocket forbidden"}`), // Prevent the websocket listener.
+							},
+						},
+						// POST /1.0/cluster/members/server01/state
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{}}`),
+							},
+						},
+						// GET /1.0/operations//wait?timeout=
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{"status_code":400,"err":"Cluster member is already in requested state"}}`),
+							},
+						},
+					},
+
+					assertErr: require.NoError,
+					wantPaths: []string{"GET /1.0/events", "POST /1.0/cluster/members/server01/state", "GET /1.0/operations//wait?timeout="},
+					assertResult: func(t *testing.T, res any) {
+						t.Helper()
+
+						require.ErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuating, "callback receives the classified outcome of the operation")
+						require.ErrorContains(t, res.(error), "Cluster member is already in requested state", "the error of Incus is kept")
+					},
+				},
+				{
+					name: "error - operation failed, already evacuated",
+					response: []queue.Item[response]{
+						// GET /1.0/events
+						{
+							Value: response{
+								statusCode:   http.StatusForbidden,
+								responseBody: []byte(`{"type": "error", "error_code": 403, "error": "websocket forbidden"}`), // Prevent the websocket listener.
+							},
+						},
+						// POST /1.0/cluster/members/server01/state
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{}}`),
+							},
+						},
+						// GET /1.0/operations//wait?timeout=
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{"status_code":400,"err":"Cluster member is already evacuated"}}`),
+							},
+						},
+					},
+
+					assertErr: require.NoError,
+					wantPaths: []string{"GET /1.0/events", "POST /1.0/cluster/members/server01/state", "GET /1.0/operations//wait?timeout="},
+					assertResult: func(t *testing.T, res any) {
+						t.Helper()
+
+						require.Error(t, res.(error), "callback receives the outcome of the operation")
+						require.NotErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuating, "a state, which is already reached, is not classified")
+					},
+				},
 			},
 		},
 		{
@@ -4106,6 +4176,76 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.ErrorContains(t, res.(error), "operation failed", "callback receives the outcome of the operation")
+					},
+				},
+				{
+					name: "error - operation failed, already restoring",
+					response: []queue.Item[response]{
+						// GET /1.0/events
+						{
+							Value: response{
+								statusCode:   http.StatusForbidden,
+								responseBody: []byte(`{"type": "error", "error_code": 403, "error": "websocket forbidden"}`), // Prevent the websocket listener.
+							},
+						},
+						// POST /1.0/cluster/members/server01/state
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{}}`),
+							},
+						},
+						// GET /1.0/operations//wait?timeout=
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{"status_code":400,"err":"Cluster member is already in requested state"}}`),
+							},
+						},
+					},
+
+					assertErr: require.NoError,
+					wantPaths: []string{"GET /1.0/events", "POST /1.0/cluster/members/server01/state", "GET /1.0/operations//wait?timeout="},
+					assertResult: func(t *testing.T, res any) {
+						t.Helper()
+
+						require.ErrorIs(t, res.(error), provisioning.ErrAlreadyRestoring, "callback receives the classified outcome of the operation")
+						require.ErrorContains(t, res.(error), "Cluster member is already in requested state", "the error of Incus is kept")
+					},
+				},
+				{
+					name: "error - operation failed, already restored",
+					response: []queue.Item[response]{
+						// GET /1.0/events
+						{
+							Value: response{
+								statusCode:   http.StatusForbidden,
+								responseBody: []byte(`{"type": "error", "error_code": 403, "error": "websocket forbidden"}`), // Prevent the websocket listener.
+							},
+						},
+						// POST /1.0/cluster/members/server01/state
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{}}`),
+							},
+						},
+						// GET /1.0/operations//wait?timeout=
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{"status_code":400,"err":"Cluster member is already restored"}}`),
+							},
+						},
+					},
+
+					assertErr: require.NoError,
+					wantPaths: []string{"GET /1.0/events", "POST /1.0/cluster/members/server01/state", "GET /1.0/operations//wait?timeout="},
+					assertResult: func(t *testing.T, res any) {
+						t.Helper()
+
+						require.Error(t, res.(error), "callback receives the outcome of the operation")
+						require.NotErrorIs(t, res.(error), provisioning.ErrAlreadyRestoring, "a state, which is already reached, is not classified")
 					},
 				},
 			},

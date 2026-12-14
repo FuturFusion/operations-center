@@ -49,6 +49,10 @@ type serverUpdateStepDefinition struct {
 	// retries is the number of attempts the step is granted. The first trigger
 	// spends one, so a step, which keeps failing, is given up after this many.
 	retries int
+
+	// keepsRunningWhileUnresponsive marks a step, which keeps running when the
+	// server misses a poll. A busy server can miss a poll without a reboot.
+	keepsRunningWhileUnresponsive bool
 }
 
 // serverUpdateSteps holds what Operations Center records about every step it
@@ -66,9 +70,10 @@ var serverUpdateSteps = map[ServerUpdateStep]serverUpdateStepDefinition{
 	},
 
 	ServerUpdateStepEvacuate: {
-		details: []api.ServerStatusDetail{api.ServerStatusDetailReadyEvacuating},
-		timeout: config.ClusterRollingUpdateEvacuateTimeout,
-		retries: config.ClusterRollingUpdateStepRetries,
+		details:                       []api.ServerStatusDetail{api.ServerStatusDetailReadyEvacuating},
+		timeout:                       config.ClusterRollingUpdateEvacuateTimeout,
+		retries:                       config.ClusterRollingUpdateStepRetries,
+		keepsRunningWhileUnresponsive: true,
 	},
 
 	ServerUpdateStepReboot: {
@@ -78,9 +83,10 @@ var serverUpdateSteps = map[ServerUpdateStep]serverUpdateStepDefinition{
 	},
 
 	ServerUpdateStepRestore: {
-		details: []api.ServerStatusDetail{api.ServerStatusDetailReadyRestoring},
-		timeout: config.ClusterRollingUpdateRestoreTimeout,
-		retries: config.ClusterRollingUpdateStepRetries,
+		details:                       []api.ServerStatusDetail{api.ServerStatusDetailReadyRestoring},
+		timeout:                       config.ClusterRollingUpdateRestoreTimeout,
+		retries:                       config.ClusterRollingUpdateStepRetries,
+		keepsRunningWhileUnresponsive: true,
 	},
 }
 
@@ -148,6 +154,12 @@ type ServerUpdate struct {
 	// FailedAt is the time of the most recent failed attempt of Step, from which
 	// the backoff before the next attempt is measured.
 	FailedAt time.Time `json:"failed_at,omitzero"`
+
+	// AlreadyRunningAccepted records that an attempt of Step found an earlier
+	// attempt still running and kept Step in flight. This is accepted only once
+	// per step. A second such result means that nothing runs anymore, for
+	// example because the cluster member is stuck in a transient state.
+	AlreadyRunningAccepted bool `json:"already_running_accepted,omitempty"`
 
 	StartedAt time.Time `json:"started_at,omitzero"`
 
@@ -231,6 +243,18 @@ func (u *ServerUpdate) InFlightStep(now time.Time) ServerUpdateStep {
 	return u.Step
 }
 
+// RunningStatusDetail returns the status detail of the step in flight, if the
+// step keeps running while the server does not answer a poll. ok is false, if
+// no such step is in flight.
+func (u *ServerUpdate) RunningStatusDetail(now time.Time) (detail api.ServerStatusDetail, ok bool) {
+	definition := serverUpdateSteps[u.InFlightStep(now)]
+	if !definition.keepsRunningWhileUnresponsive {
+		return api.ServerStatusDetailNone, false
+	}
+
+	return definition.details[0], true
+}
+
 // Claim records, that the given step is about to be triggered. The retry budget
 // is kept for another attempt of the same step and reset, once the server
 // advances to the next one.
@@ -245,6 +269,7 @@ func (u *ServerUpdate) Claim(now time.Time, step ServerUpdateStep) {
 		u.FirstError = ""
 		u.LastError = ""
 		u.FailedAt = time.Time{}
+		u.AlreadyRunningAccepted = false
 	}
 
 	u.StepTriggeredAt = now
@@ -275,6 +300,7 @@ func (u *ServerUpdate) ReleaseAll() {
 	u.FirstError = ""
 	u.LastError = ""
 	u.FailedAt = time.Time{}
+	u.AlreadyRunningAccepted = false
 }
 
 // Fail records, that the attempt of the given step has failed. The step and the
@@ -292,6 +318,38 @@ func (u *ServerUpdate) Fail(now time.Time, step ServerUpdateStep, err error) {
 	if u.FirstError == "" {
 		u.FirstError = u.LastError
 	}
+}
+
+// AcceptAlreadyRunning records that the attempt of the given step found an
+// earlier attempt still running. It keeps the step in flight and returns true
+// the first time for a step. It returns false, if this was already accepted for
+// the step. The caller then fails the attempt.
+//
+// The error does not describe the cause of a failure. So it only replaces
+// LastError and never sets FirstError.
+func (u *ServerUpdate) AcceptAlreadyRunning(step ServerUpdateStep, err error) bool {
+	if u == nil || u.Step != step || u.AlreadyRunningAccepted {
+		return false
+	}
+
+	u.AlreadyRunningAccepted = true
+	u.LastError = domain.UserMessage(err)
+
+	return true
+}
+
+// FailureReason returns the error, which best describes why Step failed. This is
+// FirstError. LastError is the fallback, if no attempt failed with a cause.
+func (u *ServerUpdate) FailureReason() string {
+	if u == nil {
+		return ""
+	}
+
+	if u.FirstError != "" {
+		return u.FirstError
+	}
+
+	return u.LastError
 }
 
 // RetryBackoffRemaining returns the time, which still has to pass after the most

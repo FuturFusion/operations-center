@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -31,7 +32,7 @@ func (s *serverService) claimRollingUpdateStep(server *provisioning.Server, step
 	retries := step.Retries()
 	if serverUpdate.Step == step {
 		if serverUpdate.Retries >= retries {
-			return domain.NewErrorf(domain.ErrTerminal, "", "Failed to %s server %q in %d attempts: %s", step, server.Name, retries, serverUpdate.FirstError).
+			return domain.NewErrorf(domain.ErrTerminal, "", "Failed to %s server %q in %d attempts: %s", step, server.Name, retries, serverUpdate.FailureReason()).
 				WithHintf("Resolve the reported problem on server %q and start the update again.", server.Name).
 				WithDetail("server", server.Name).
 				WithDetail("step", string(step)).
@@ -78,10 +79,75 @@ func (s *serverService) stepCallback(name string, step provisioning.ServerUpdate
 			return
 		}
 
+		// The warning is also emitted for an accepted earlier attempt. The operator
+		// then sees a cluster member, which is stuck in a transient state.
 		s.warning.Emit(ctx, warning.NewWarningFromError(api.WarningTypeServerLifecycleOperationFailed, scope, stepErr, "Failed to %s server %q", step, name))
+
+		if isStepAlreadyRunning(step, stepErr) {
+			// The earlier attempt still runs, so the transient state is kept.
+			// Polling clears it, once the server reaches the state.
+			keep := true
+			if clusterUpdate {
+				keep = s.acceptStepAlreadyRunning(ctx, name, step, stepErr)
+			}
+
+			if keep {
+				slog.InfoContext(ctx, "An earlier attempt of the step is still running on the server", slog.String("server", name), slog.String("step", string(step)), logger.Err(stepErr))
+				return
+			}
+		}
 
 		s.recordStepFailure(ctx, name, step, clusterUpdate, previousInMaintenance, stepErr)
 	}
+}
+
+func isStepAlreadyRunning(step provisioning.ServerUpdateStep, err error) bool {
+	switch step {
+	case provisioning.ServerUpdateStepEvacuate:
+		return errors.Is(err, provisioning.ErrAlreadyEvacuating)
+
+	case provisioning.ServerUpdateStepRestore:
+		return errors.Is(err, provisioning.ErrAlreadyRestoring)
+
+	default:
+		return false
+	}
+}
+
+// acceptStepAlreadyRunning keeps the step of a rolling update in flight, because
+// an earlier attempt is still running. Polling releases the step, once the
+// server reaches the state. It returns false, if the step already accepted this
+// once. The caller then fails the attempt, so a stuck cluster member does not
+// block the run. It returns true without a change, if the run no longer works
+// on the step. Then no attempt of the run is left to count.
+func (s *serverService) acceptStepAlreadyRunning(ctx context.Context, name string, step provisioning.ServerUpdateStep, stepErr error) bool {
+	accepted := true
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		server, err := s.repo.GetByName(ctx, name)
+		if err != nil {
+			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
+		}
+
+		serverUpdate := server.StatusInternal.Update
+		if !serverUpdate.IsActive() || serverUpdate.Step != step {
+			// Keep the state, as for a step outside of a run.
+			return nil
+		}
+
+		accepted = serverUpdate.AcceptAlreadyRunning(step, stepErr)
+		if !accepted {
+			return nil
+		}
+
+		return s.repo.Update(ctx, *server)
+	})
+	if err != nil {
+		// The step stays in flight. Its timeout ends it, if nothing runs.
+		slog.ErrorContext(ctx, "Failed to record that a step is already running", slog.String("server", name), slog.String("step", string(step)), logger.Err(err))
+		return true
+	}
+
+	return accepted
 }
 
 // recordStepFailure rewinds the status detail and the Incus maintenance state,

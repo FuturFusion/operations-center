@@ -1947,6 +1947,268 @@ func TestServerService_PollServer(t *testing.T) {
 	}
 }
 
+func TestServerService_PollServer_backFromOffline(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	runStartedAt := now.Add(-10 * time.Minute)
+	stepTriggeredAt := now.Add(-5 * time.Minute)
+
+	incusInMaintenance := func(state api.InMaintenanceState) api.ServerVersionData {
+		return api.ServerVersionData{
+			Applications: []api.ApplicationVersionData{
+				{
+					Name:          "incus",
+					InMaintenance: state,
+				},
+			},
+		}
+	}
+
+	tests := []struct {
+		name               string
+		statusDetail       api.ServerStatusDetail
+		serverUpdate       *provisioning.ServerUpdate
+		versionData        api.ServerVersionData
+		wantStatusDetail   api.ServerStatusDetail
+		wantServerUpdate   *provisioning.ServerUpdate
+		wantServerUpdateIs string
+	}{
+		{
+			name:         "unresponsive while evacuating, still evacuating",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.InMaintenanceEvacuating),
+
+			wantStatusDetail: api.ServerStatusDetailReadyEvacuating,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			wantServerUpdateIs: "the evacuation is still in flight",
+		},
+		{
+			name:         "unresponsive while evacuating, evacuated meanwhile",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.InMaintenanceEvacuated),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "the evacuation is released, once it is done",
+		},
+		{
+			name:         "unresponsive while restoring, still restoring",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepRestore,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.InMaintenanceRestoring),
+
+			wantStatusDetail: api.ServerStatusDetailReadyRestoring,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepRestore,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			wantServerUpdateIs: "the restore is still in flight",
+		},
+		{
+			name:         "unresponsive while restoring, restored meanwhile",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepRestore,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.NotInMaintenance),
+
+			wantStatusDetail: api.ServerStatusDetailReadyRestoring,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "the restore is released, once it is done",
+		},
+		{
+			name:         "unresponsive after the evacuation timed out",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: now.Add(-provisioning.ServerUpdateStepEvacuate.Timeout() - time.Second),
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.InMaintenanceEvacuating),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "nothing reports the outcome of a timed out step anymore",
+		},
+		{
+			name:         "unresponsive without a step in flight",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			versionData: incusInMaintenance(api.NotInMaintenance),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "there is no step to keep",
+		},
+		{
+			name:         "unresponsive while the reboot is in flight",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepReboot,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.InMaintenanceEvacuated),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "a reboot does not keep running while the server misses a poll",
+		},
+		{
+			name:         "unresponsive while the update is in flight",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepUpdate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.NotInMaintenance),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "an update does not keep running while the server misses a poll",
+		},
+		{
+			name:         "rebooted while the reboot is in flight",
+			statusDetail: api.ServerStatusDetailOfflineRebooting,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepReboot,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.InMaintenanceEvacuated),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "a server back from a reboot has settled the step",
+		},
+		{
+			name:         "rebooted while evacuating",
+			statusDetail: api.ServerStatusDetailOfflineRebooting,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:       runStartedAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+			versionData: incusInMaintenance(api.NotInMaintenance),
+
+			wantStatusDetail: api.ServerStatusDetailNone,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: runStartedAt,
+			},
+			wantServerUpdateIs: "a reboot ends the evacuation, so the step is released",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var updated provisioning.Server
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					serverUpdate := *tc.serverUpdate
+
+					return &provisioning.Server{
+						Name:         "one",
+						Status:       api.ServerStatusOffline,
+						StatusDetail: tc.statusDetail,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &serverUpdate,
+						},
+						VersionData: tc.versionData,
+					}, nil
+				},
+				UpdateFunc: func(ctx context.Context, server provisioning.Server) error {
+					updated = server
+					return nil
+				},
+			}
+
+			client := &adapterMock.ServerClientPortMock{
+				PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+					return nil
+				},
+				IsReadyFunc: func(ctx context.Context, server provisioning.Server) error {
+					return nil
+				},
+			}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{}, nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, client, nil, nil, nil, nil, updateSvc, tls.Certificate{},
+				provisioningServer.WithNow(func() time.Time { return now }),
+				provisioningServer.WithWarningEmitter(provisioning.NoopWarningService{}),
+			)
+
+			// Run test
+			err := serverSvc.PollServer(t.Context(), provisioning.Server{Name: "one", Status: api.ServerStatusOffline}, false)
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, api.ServerStatusReady, updated.Status, "the server is ready again")
+			require.Equal(t, now, updated.LastStatusUpdated, "the status change is recorded")
+			require.Equal(t, tc.wantStatusDetail, updated.StatusDetail, "status detail of the stored server")
+			require.Equal(t, tc.wantServerUpdate, updated.StatusInternal.Update, tc.wantServerUpdateIs)
+		})
+	}
+}
+
 func TestServerService_PollServer_resyncBMCData(t *testing.T) {
 	t.Parallel()
 

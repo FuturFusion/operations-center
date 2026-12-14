@@ -10,6 +10,7 @@ import (
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 func TestServerUpdate_claim(t *testing.T) {
@@ -72,4 +73,259 @@ func TestServerUpdate_claim(t *testing.T) {
 
 	serverUpdate.Claim(now, provisioning.ServerUpdateStepRestore)
 	require.Equal(t, 1, serverUpdate.Retries)
+}
+
+func TestServerUpdate_RunningStatusDetail(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name         string
+		serverUpdate *provisioning.ServerUpdate
+
+		wantDetail api.ServerStatusDetail
+		wantOK     bool
+	}{
+		{
+			name:         "no record",
+			serverUpdate: nil,
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "no step in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "evacuate in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailReadyEvacuating,
+			wantOK:     true,
+		},
+		{
+			name:         "restore in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepRestore, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailReadyRestoring,
+			wantOK:     true,
+		},
+		{
+			name:         "evacuate timed out",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now.Add(-config.ClusterRollingUpdateEvacuateTimeout - time.Second)},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "update in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepUpdate, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "reboot in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepReboot, StepTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			detail, ok := tc.serverUpdate.RunningStatusDetail(now)
+
+			// Assert
+			require.Equal(t, tc.wantDetail, detail, "status detail of the running step")
+			require.Equal(t, tc.wantOK, ok, "whether a step keeps running while the server does not answer")
+		})
+	}
+}
+
+func TestServerUpdate_AcceptAlreadyRunning(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name         string
+		serverUpdate *provisioning.ServerUpdate
+		argStep      provisioning.ServerUpdateStep
+
+		wantAccepted bool
+		want         *provisioning.ServerUpdate
+	}{
+		{
+			name:         "no record",
+			serverUpdate: nil,
+			argStep:      provisioning.ServerUpdateStepEvacuate,
+
+			wantAccepted: false,
+			want:         nil,
+		},
+		{
+			name:         "first time",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 1},
+			argStep:      provisioning.ServerUpdateStepEvacuate,
+
+			wantAccepted: true,
+			want:         &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 1, FirstError: "", LastError: boom.Error.Error(), AlreadyRunningAccepted: true},
+		},
+		{
+			name:         "first time after a failed attempt",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 2, FirstError: "earlier error", LastError: "earlier error", FailedAt: now},
+			argStep:      provisioning.ServerUpdateStepEvacuate,
+
+			wantAccepted: true,
+			want:         &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 2, FirstError: "earlier error", LastError: boom.Error.Error(), FailedAt: now, AlreadyRunningAccepted: true},
+		},
+		{
+			name:         "second time",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 2, LastError: "already evacuating", AlreadyRunningAccepted: true},
+			argStep:      provisioning.ServerUpdateStepEvacuate,
+
+			wantAccepted: false,
+			want:         &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 2, LastError: "already evacuating", AlreadyRunningAccepted: true},
+		},
+		{
+			name:         "other step",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepRestore, StepTriggeredAt: now, Retries: 1},
+			argStep:      provisioning.ServerUpdateStepEvacuate,
+
+			wantAccepted: false,
+			want:         &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepRestore, StepTriggeredAt: now, Retries: 1},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			accepted := tc.serverUpdate.AcceptAlreadyRunning(tc.argStep, boom.Error)
+
+			// Assert
+			require.Equal(t, tc.wantAccepted, accepted, "an earlier attempt, which is still running, is accepted once per step")
+			require.Equal(t, tc.want, tc.serverUpdate, "the step stays in flight and only the last error changes")
+		})
+	}
+}
+
+func TestServerUpdate_alreadyRunningAcceptedIsReset(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		run  func(u *provisioning.ServerUpdate)
+
+		wantAlreadyRunningAccepted bool
+	}{
+		{
+			name: "failed attempt of the same step",
+			run: func(u *provisioning.ServerUpdate) {
+				u.Fail(now, provisioning.ServerUpdateStepEvacuate, boom.Error)
+			},
+
+			wantAlreadyRunningAccepted: true,
+		},
+		{
+			name: "next attempt of the same step",
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+			},
+
+			wantAlreadyRunningAccepted: true,
+		},
+		{
+			name: "next step",
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepReboot)
+			},
+
+			wantAlreadyRunningAccepted: false,
+		},
+		{
+			name: "release",
+			run: func(u *provisioning.ServerUpdate) {
+				u.Release(provisioning.ServerUpdateStepEvacuate)
+			},
+
+			wantAlreadyRunningAccepted: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			serverUpdate := &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now, Retries: 1, AlreadyRunningAccepted: true}
+
+			// Run test
+			tc.run(serverUpdate)
+
+			// Assert
+			require.Equal(t, tc.wantAlreadyRunningAccepted, serverUpdate.AlreadyRunningAccepted, "an earlier attempt, which is still running, is accepted once per step")
+		})
+	}
+}
+
+func TestServerUpdate_FailureReason(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		serverUpdate *provisioning.ServerUpdate
+
+		want string
+	}{
+		{
+			name:         "no record",
+			serverUpdate: nil,
+
+			want: "",
+		},
+		{
+			name:         "no error",
+			serverUpdate: &provisioning.ServerUpdate{Step: provisioning.ServerUpdateStepEvacuate},
+
+			want: "",
+		},
+		{
+			name:         "first error",
+			serverUpdate: &provisioning.ServerUpdate{Step: provisioning.ServerUpdateStepEvacuate, FirstError: "first error", LastError: "last error"},
+
+			want: "first error",
+		},
+		{
+			name:         "only last error",
+			serverUpdate: &provisioning.ServerUpdate{Step: provisioning.ServerUpdateStepEvacuate, FirstError: "", LastError: "last error"},
+
+			want: "last error",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := tc.serverUpdate.FailureReason()
+
+			// Assert
+			require.Equal(t, tc.want, got, "the first error describes the cause, the last error is the fallback")
+		})
+	}
 }

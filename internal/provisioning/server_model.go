@@ -340,6 +340,15 @@ type ServerSystemSecurity = api.ServerSystemSecurity
 // to complete.
 var ErrSelfUpdateNotification = errors.New("self update notification")
 
+// ErrAlreadyEvacuating marks the error, which ServerClientPort.Evacuate passes
+// to its callback, if an earlier evacuation of the cluster member is still
+// running.
+var ErrAlreadyEvacuating = errors.New("cluster member is already evacuating")
+
+// ErrAlreadyRestoring marks the error, which ServerClientPort.Restore passes to
+// its callback, if an earlier restore of the cluster member is still running.
+var ErrAlreadyRestoring = errors.New("cluster member is already restoring")
+
 func DetermineManagementRoleURL(osdata api.OSData) (string, error) {
 	ip := osdata.Network.State.GetInterfaceAddressByRole(incusosapi.SystemNetworkInterfaceRoleManagement)
 	if ip == nil {
