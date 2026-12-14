@@ -1150,6 +1150,62 @@ func TestCluster(t *testing.T) {
 		leader.mustAPI(t, http.MethodDelete, "/1.0/membership/tokens/joiner", nil)
 	})
 
+	t.Run("a join token admits only the certificate it is bound to, under its name", func(t *testing.T) {
+		leader := c.leader(t)
+
+		tokens := map[string]string{}
+		for _, name := range []string{"joiner-a", "joiner-b"} {
+			leader.mustAPI(t, http.MethodPost, "/1.0/membership/tokens", map[string]string{"server_name": name, "expiry": "1h"})
+
+			var token string
+			require.NoError(t, leader.mustGet(t, "/1.0/membership/tokens/"+name, &token))
+			tokens[name] = token
+		}
+
+		certA, pemA := newClientCertificate(t)
+		certB, pemB := newClientCertificate(t)
+
+		trust := func(cert *tls.Certificate, token string) (int, string) {
+			return leader.httpsRequest(t, cert, http.MethodPost, "/internal/membership/:trust", map[string]string{"token": token}, nil)
+		}
+
+		status, body := trust(&certA, tokens["joiner-a"])
+		require.Equal(t, http.StatusOK, status, body)
+
+		// Binding the same certificate again changes nothing.
+		status, body = trust(&certA, tokens["joiner-a"])
+		require.Equal(t, http.StatusOK, status, body)
+
+		// A bound token keeps its certificate, and a certificate is bound to one token at most.
+		status, body = trust(&certB, tokens["joiner-a"])
+		require.Equal(t, http.StatusBadRequest, status, body)
+		require.Contains(t, body, "bound to another joiner")
+
+		status, body = trust(&certA, tokens["joiner-b"])
+		require.Equal(t, http.StatusBadRequest, status, body)
+		require.Contains(t, body, "bound to another join token")
+
+		accept := func(name string, certPEM string) (int, string) {
+			return leader.httpsRequest(t, &certA, http.MethodPost, "/internal/membership/:accept", map[string]string{"server_name": name, "address": "192.0.2.1:8443", "certificate": certPEM}, nil)
+		}
+
+		// The joiner joins with the certificate it presented, under the name of its token.
+		status, body = accept("joiner-b", pemA)
+		require.Equal(t, http.StatusForbidden, status, body)
+
+		status, body = accept("joiner-a", pemB)
+		require.Equal(t, http.StatusForbidden, status, body)
+
+		members := leader.members(t)
+		for _, member := range members {
+			require.NotContains(t, []string{"joiner-a", "joiner-b"}, member.Name)
+		}
+
+		for name := range tokens {
+			leader.mustAPI(t, http.MethodDelete, "/1.0/membership/tokens/"+name, nil)
+		}
+	})
+
 	t.Run("shared config changes are reverted, if a member does not apply them", func(t *testing.T) {
 		c.logOnFailure(t)
 

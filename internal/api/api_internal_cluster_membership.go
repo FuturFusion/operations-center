@@ -348,6 +348,11 @@ func (m *membershipHandler) acceptPost(r *http.Request) response.Response {
 		return response.BadRequest(err)
 	}
 
+	err = m.checkJoiner(r, req)
+	if err != nil {
+		return response.SmartError(err)
+	}
+
 	err = m.checkServerNameUnused(r.Context(), req.ServerName)
 	if err != nil {
 		return response.SmartError(err)
@@ -359,6 +364,35 @@ func (m *membershipHandler) acceptPost(r *http.Request) response.Response {
 	}
 
 	return response.SyncResponse(true, resp)
+}
+
+// checkJoiner ensures the joiner presents the certificate its token is bound to, and joins with it under the name of the token.
+func (m *membershipHandler) checkJoiner(r *http.Request, req api.ClusterAcceptPost) error {
+	mismatch := domain.NewErrorf(domain.ErrNotAuthorized, "", "The joiner does not match its join token")
+
+	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+		return mismatch
+	}
+
+	fingerprint := incustls.CertFingerprint(r.TLS.PeerCertificates[0])
+	if req.Certificate.Fingerprint() != fingerprint {
+		return mismatch
+	}
+
+	token, err := m.service.GetTokenByServerName(r.Context(), req.ServerName)
+	if errors.Is(err, domain.ErrNotFound) {
+		return mismatch
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if token.JoinerFingerprint != fingerprint {
+		return mismatch
+	}
+
+	return nil
 }
 
 func leaderAddress(ctx context.Context, service clusterSvc.MembershipService) (string, error) {
