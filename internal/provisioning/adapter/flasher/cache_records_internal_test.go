@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,9 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord/mediarecordtest"
+	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/fsroot"
 )
 
@@ -82,13 +85,7 @@ func TestImageCache_records(t *testing.T) {
 	newMemberCache := func(t *testing.T, repo provisioning.MediaRepo, localID int64) *imageCache {
 		t.Helper()
 
-		cluster := onlineCluster{localID: localID}
-		records := mediarecord.New(repo, memberfiles.NewTargets(func() memberfiles.Cluster { return cluster }), provisioning.MediaTypeSeedImage, time.Hour, mediarecord.WithCacheTTL(0))
-
-		cache := newImageCache(fsroot.Open(t, t.TempDir()))
-		cache.records = &records
-
-		return cache
+		return newClusterMemberCache(t, repo, onlineCluster{localID: localID})
 	}
 
 	t.Run("the copy of an image another online member stores is removed instead of recorded", func(t *testing.T) {
@@ -108,28 +105,6 @@ func TestImageCache_records(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, available)
 		require.Equal(t, int64(1), memberID, "The record of the first member is kept")
-	})
-
-	t.Run("an image another member records first is kept with that member", func(t *testing.T) {
-		t.Parallel()
-
-		repo := mediarecordtest.NewRepo()
-		holder := newMemberCache(t, repo, 1)
-
-		// The first member records the image between the read and the create of the second one.
-		racing := &createHookRepo{Repo: repo, beforeCreate: func() {
-			require.NoError(t, holder.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent))))
-		}}
-
-		other := newMemberCache(t, racing, 2)
-
-		err := other.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent)))
-		require.ErrorIs(t, err, provisioning.SeedImageStoredByMemberError{MemberID: 1})
-		require.NoFileExists(t, absImageFilename(other, true, testCacheID, "0123456789ab"))
-
-		memberID, _, err := flasherOf(other).SeededImageHolder(t.Context(), testCacheID, "0123456789ab")
-		require.NoError(t, err)
-		require.Equal(t, int64(1), memberID)
 	})
 
 	t.Run("the prune removes the images of public token seeds by their records", func(t *testing.T) {
@@ -183,6 +158,105 @@ func TestImageCache_records(t *testing.T) {
 	})
 }
 
+func TestImageCache_usedRecordConflict(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+
+		// beforeCreate runs between the read and the create of the record of member 2.
+		beforeCreate func(t *testing.T, repo provisioning.MediaRepo, cluster *failingCluster)
+
+		assertErr  require.ErrorAssertionFunc
+		assertFile func(t require.TestingT, path string, msgAndArgs ...any)
+		wantHolder int64
+	}{
+		{
+			name: "another online member records the image first",
+			beforeCreate: func(t *testing.T, repo provisioning.MediaRepo, _ *failingCluster) {
+				t.Helper()
+
+				holder := newClusterMemberCache(t, repo, onlineCluster{localID: 1})
+				require.NoError(t, holder.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent))))
+			},
+
+			assertErr: func(t require.TestingT, err error, msgAndArgs ...any) {
+				require.ErrorIs(t, err, provisioning.SeedImageStoredByMemberError{MemberID: 1}, msgAndArgs...)
+			},
+			assertFile: require.NoFileExists,
+			wantHolder: 1,
+		},
+		{
+			name: "a parallel request of this member records the image first",
+			beforeCreate: func(t *testing.T, repo provisioning.MediaRepo, _ *failingCluster) {
+				t.Helper()
+
+				sibling := newClusterMemberCache(t, repo, onlineCluster{localID: 2})
+				require.NoError(t, sibling.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent))))
+			},
+
+			assertErr:  require.NoError,
+			assertFile: require.FileExists,
+			wantHolder: 2,
+		},
+		{
+			name: "the holder of the record is not available after the conflict",
+			beforeCreate: func(t *testing.T, repo provisioning.MediaRepo, cluster *failingCluster) {
+				t.Helper()
+
+				holder := newClusterMemberCache(t, repo, onlineCluster{localID: 1})
+				require.NoError(t, holder.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent))))
+
+				cluster.fail.Store(true)
+			},
+
+			assertErr: func(t require.TestingT, err error, msgAndArgs ...any) {
+				boom.ErrorIs(t, err, msgAndArgs...)
+				require.ErrorIs(t, err, domain.ErrConstraintViolation, msgAndArgs...)
+			},
+			assertFile: require.FileExists,
+			wantHolder: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := mediarecordtest.NewRepo()
+			cluster := &failingCluster{onlineCluster: onlineCluster{localID: 2}}
+			racing := &createHookRepo{Repo: repo, beforeCreate: func() { tc.beforeCreate(t, repo, cluster) }}
+			cache := newClusterMemberCache(t, racing, cluster)
+
+			// Run test
+			err := cache.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent)))
+
+			// Assert
+			tc.assertErr(t, err, "The result of the write of member 2")
+			tc.assertFile(t, absImageFilename(cache, true, testCacheID, "0123456789ab"), "The copy of member 2")
+
+			observer := &Flasher{cache: newClusterMemberCache(t, repo, onlineCluster{localID: 1})}
+			memberID, available, err := observer.SeededImageHolder(t.Context(), testCacheID, "0123456789ab")
+			require.NoError(t, err, "The holder of the image is available")
+			require.True(t, available, "The image is recorded")
+			require.Equal(t, tc.wantHolder, memberID, "The member in the record")
+		})
+	}
+}
+
+// newClusterMemberCache returns the cache of a member of cluster. Its records are stored in repo.
+func newClusterMemberCache(t *testing.T, repo provisioning.MediaRepo, cluster memberfiles.Cluster) *imageCache {
+	t.Helper()
+
+	records := mediarecord.New(repo, memberfiles.NewTargets(func() memberfiles.Cluster { return cluster }), provisioning.MediaTypeSeedImage, time.Hour, mediarecord.WithCacheTTL(0))
+
+	cache := newImageCache(fsroot.Open(t, t.TempDir()))
+	cache.records = &records
+
+	return cache
+}
+
 // onlineCluster is a cluster of the online members 1 and 2.
 type onlineCluster struct {
 	memberfiles.Cluster
@@ -203,6 +277,21 @@ func (onlineCluster) GetMembersByID(context.Context) (map[int64]cowsqldb.NodeInf
 
 func (onlineCluster) HeartbeatOfflineThreshold() time.Duration {
 	return time.Minute
+}
+
+// failingCluster is an onlineCluster. Its members are not available once fail is set.
+type failingCluster struct {
+	onlineCluster
+
+	fail atomic.Bool
+}
+
+func (c *failingCluster) GetMembersByID(ctx context.Context) (map[int64]cowsqldb.NodeInfo, error) {
+	if c.fail.Load() {
+		return nil, boom.Error
+	}
+
+	return c.onlineCluster.GetMembersByID(ctx)
 }
 
 // createHookRepo runs beforeCreate once before the first create.

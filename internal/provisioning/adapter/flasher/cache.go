@@ -1061,9 +1061,17 @@ func (c *imageCache) used(ctx context.Context, public bool, cacheID string, fing
 		return err
 	}
 
-	// Another member recorded the image first.
+	// Another request recorded the image first.
 	record, holder, holderErr := c.records.Holder(ctx, name)
-	if holderErr != nil || holder.Local || holder.Offline {
+	if holderErr != nil {
+		return errors.Join(err, holderErr)
+	}
+
+	if holder.Local {
+		return c.records.Renew(ctx, *record)
+	}
+
+	if holder.Offline {
 		return err
 	}
 
