@@ -348,11 +348,15 @@ func (f *Flasher) prepare(ctx context.Context, image seedImage, startWork startW
 		return nil, content.Close()
 	}
 
+	// The requests for the image are forwarded to the member storing it.
+	if errors.As(err, new(provisioning.SeedImageStoredByMemberError)) {
+		return nil, nil
+	}
+
 	if !errors.Is(err, errCacheMiss) {
 		return nil, domain.RetryableIfTemporary(ctx, err)
 	}
 
-	// The requests for the image are forwarded to the member storing it.
 	err = f.cache.storedByOther(ctx, image)
 	if errors.As(err, new(provisioning.SeedImageStoredByMemberError)) {
 		return nil, nil
