@@ -28,8 +28,7 @@ jobs:
           go-version: "stable"
 
       - name: Client - Download go dependencies
-        run: |
-          go mod download
+        run: .github/scripts/retry-network.sh go mod download
 
       - name: Client - Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
@@ -46,10 +45,8 @@ jobs:
           node-version: 22.x
 
       - name: UI - Install dependencies
-        uses: borales/actions-yarn@v6
-        with:
-          cmd: install
-          dir: ui
+        working-directory: ui
+        run: ../.github/scripts/retry-network.sh yarn install
 
       - name: UI - Build
         uses: borales/actions-yarn@v6
