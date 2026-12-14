@@ -11,11 +11,14 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/response"
 )
 
+// errShuttingDown refuses a request, which would start work after the shutdown began.
+var errShuttingDown = domain.NewErrorf(domain.ErrUnavailable, "", "Operations Center is shutting down")
+
 // shutdownGate refuses changes once the daemon shuts down. Reading requests, the internal API and the IncusOS API are still handled.
 func shutdownGate(shuttingDown *atomic.Bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if shuttingDown.Load() && !allowedDuringShutdown(r) {
-			err := response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "Operations Center is shutting down")).Render(w)
+			err := response.SmartError(errShuttingDown).Render(w)
 			if err != nil {
 				slog.WarnContext(r.Context(), "Render error response failed", logger.Err(err))
 			}

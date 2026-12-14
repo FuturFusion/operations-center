@@ -10,6 +10,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/util/response"
+	"github.com/FuturFusion/operations-center/internal/util/task"
 	"github.com/FuturFusion/operations-center/internal/warning"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -25,6 +26,11 @@ func (w memberRefreshWarnings) report(ctx context.Context, entityType string, en
 	// The leader's own refresh uses another scope, so its success doesn't remove this warning.
 	scope := api.WarningScope{Scope: "member_refresh", EntityType: entityType, Entity: entity}
 
+	// A refresh stopped by the shutdown didn't fail, the next refresh of the leader resumes it.
+	if ctx.Err() != nil {
+		return
+	}
+
 	if err != nil {
 		w.emitter.Emit(ctx, warning.NewWarningFromError(api.WarningTypeUpdateRefreshFailed, scope, err, "Refresh of the files of %s %q on cluster member %q failed", entityType, entity, w.memberName(ctx)))
 		return
@@ -35,14 +41,16 @@ func (w memberRefreshWarnings) report(ctx context.Context, entityType string, en
 
 // internalUpdateFilesHandler lets other cluster members manage the update files stored on this member.
 type internalUpdateFilesHandler struct {
-	service  provisioning.UpdateService
-	warnings memberRefreshWarnings
+	service    provisioning.UpdateService
+	warnings   memberRefreshWarnings
+	background *task.Detached
 }
 
-func registerInternalUpdateFilesHandler(router Router, authorizer *authz.Authorizer, service provisioning.UpdateService, warnings memberRefreshWarnings) {
+func registerInternalUpdateFilesHandler(router Router, authorizer *authz.Authorizer, service provisioning.UpdateService, warnings memberRefreshWarnings, background *task.Detached) {
 	handler := &internalUpdateFilesHandler{
-		service:  service,
-		warnings: warnings,
+		service:    service,
+		warnings:   warnings,
+		background: background,
 	}
 
 	// Download any missing files of an update and delete the files it no longer needs, in the background.
@@ -57,11 +65,13 @@ func (h *internalUpdateFilesHandler) refreshPost(r *http.Request) response.Respo
 		return response.BadRequest(err)
 	}
 
-	// The refresh outlives the request, the next refresh of the leader picks up any failure.
-	ctx := context.WithoutCancel(r.Context())
-	go func() {
+	// The refresh outlives the request and ends with the shutdown, the next refresh of the leader picks up any failure.
+	started := h.background.GoDetached(r.Context(), func(ctx context.Context) {
 		h.warnings.report(ctx, "update", id.String(), h.service.RefreshLocalFiles(ctx, id))
-	}()
+	})
+	if !started {
+		return response.SmartError(errShuttingDown)
+	}
 
 	return response.EmptySyncResponse
 }

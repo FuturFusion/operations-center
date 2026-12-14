@@ -9,6 +9,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/image"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/util/response"
+	"github.com/FuturFusion/operations-center/internal/util/task"
 )
 
 // internalImageFilesHandler lets other cluster members manage the image files stored on this member.
@@ -16,12 +17,14 @@ type internalImageFilesHandler struct {
 	service       image.ImageIncusService
 	sourceService image.IncusImageSourceService
 	warnings      memberRefreshWarnings
+	background    *task.Detached
 }
 
-func registerInternalImageFilesHandler(router Router, authorizer *authz.Authorizer, service image.ImageIncusService, sourceService image.IncusImageSourceService, warnings memberRefreshWarnings) {
+func registerInternalImageFilesHandler(router Router, authorizer *authz.Authorizer, service image.ImageIncusService, sourceService image.IncusImageSourceService, warnings memberRefreshWarnings, background *task.Detached) {
 	handler := &internalImageFilesHandler{
 		service:       service,
 		sourceService: sourceService,
+		background:    background,
 		warnings:      warnings,
 	}
 
@@ -46,11 +49,13 @@ func (h *internalImageFilesHandler) syncPost(r *http.Request) response.Response 
 		return response.SmartError(err)
 	}
 
-	// The synchronization outlives the request, the next refresh of the leader picks up any failure.
-	ctx := context.WithoutCancel(r.Context())
-	go func() {
+	// The synchronization outlives the request and ends with the shutdown, the next refresh of the leader picks up any failure.
+	started := h.background.GoDetached(r.Context(), func(ctx context.Context) {
 		h.warnings.report(ctx, "image", img.Name, h.service.SyncLocalImage(ctx, *source, img))
-	}()
+	})
+	if !started {
+		return response.SmartError(errShuttingDown)
+	}
 
 	return response.EmptySyncResponse
 }

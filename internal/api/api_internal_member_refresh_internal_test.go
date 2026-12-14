@@ -15,6 +15,7 @@ import (
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
+	"github.com/FuturFusion/operations-center/internal/util/task"
 	"github.com/FuturFusion/operations-center/internal/warning"
 	warningMock "github.com/FuturFusion/operations-center/internal/warning/mock"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -28,7 +29,7 @@ func Test_memberRefresh_warnings(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		register    func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, refreshErr error)
+		register    func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, background *task.Detached, refreshErr error)
 		target      string
 		requestBody string
 		refreshErr  error
@@ -37,12 +38,12 @@ func Test_memberRefresh_warnings(t *testing.T) {
 	}{
 		{
 			name: "update refresh fails",
-			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, refreshErr error) {
+			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, background *task.Detached, refreshErr error) {
 				registerInternalUpdateFilesHandler(router, authorizer, &provisioningMock.UpdateServiceMock{
 					RefreshLocalFilesFunc: func(ctx context.Context, id uuid.UUID) error {
 						return refreshErr
 					},
-				}, warnings)
+				}, warnings, background)
 			},
 			target:     "/" + id.String() + "/:refresh",
 			refreshErr: boom,
@@ -51,12 +52,12 @@ func Test_memberRefresh_warnings(t *testing.T) {
 		},
 		{
 			name: "update refresh succeeds",
-			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, refreshErr error) {
+			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, background *task.Detached, refreshErr error) {
 				registerInternalUpdateFilesHandler(router, authorizer, &provisioningMock.UpdateServiceMock{
 					RefreshLocalFilesFunc: func(ctx context.Context, id uuid.UUID) error {
 						return refreshErr
 					},
-				}, warnings)
+				}, warnings, background)
 			},
 			target: "/" + id.String() + "/:refresh",
 
@@ -64,7 +65,7 @@ func Test_memberRefresh_warnings(t *testing.T) {
 		},
 		{
 			name: "image refresh fails",
-			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, refreshErr error) {
+			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, background *task.Detached, refreshErr error) {
 				registerInternalImageFilesHandler(router, authorizer, &imageMock.ImageIncusServiceMock{
 					SyncLocalImageFunc: func(ctx context.Context, source image.IncusImageSource, img image.IncusImage) error {
 						return refreshErr
@@ -73,7 +74,7 @@ func Test_memberRefresh_warnings(t *testing.T) {
 					GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
 						return &image.IncusImageSource{Name: name}, nil
 					},
-				}, warnings)
+				}, warnings, background)
 			},
 			target:      "/debian:13:amd64:default/:refresh?source=images",
 			requestBody: `{"name": "debian:13:amd64:default"}`,
@@ -108,7 +109,7 @@ func Test_memberRefresh_warnings(t *testing.T) {
 			router := newRouter(serveMux).AddMiddlewares(authenticator.Middleware())
 
 			var authorizer authz.Authorizer = noopAuthorizer{}
-			tc.register(router, &authorizer, warnings, tc.refreshErr)
+			tc.register(router, &authorizer, warnings, task.NewDetached(), tc.refreshErr)
 
 			rec := httptest.NewRecorder()
 
@@ -131,4 +132,69 @@ func Test_memberRefresh_warnings(t *testing.T) {
 			require.Contains(t, strings.Join(w.Messages, " "), `cluster member "member2"`)
 		})
 	}
+}
+
+func Test_memberRefresh_shutdown(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.MustParse("b32d0079-c48b-4957-b1cb-bef54125c861")
+
+	started := make(chan struct{})
+	ended := make(chan struct{})
+	warned := make(chan struct{}, 1)
+
+	warnings := memberRefreshWarnings{
+		emitter: &warningMock.WarningServiceMock{
+			EmitFunc: func(ctx context.Context, w warning.Warning) {
+				warned <- struct{}{}
+			},
+			RemoveStaleFunc: func(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
+				warned <- struct{}{}
+			},
+		},
+		memberName: func(ctx context.Context) string { return "member2" },
+	}
+
+	background := task.NewDetached()
+
+	authenticator := authn.New([]authn.Auther{dummyAuthenticator{}})
+	serveMux := http.NewServeMux()
+	router := newRouter(serveMux).AddMiddlewares(authenticator.Middleware())
+
+	var authorizer authz.Authorizer = noopAuthorizer{}
+	registerInternalUpdateFilesHandler(router, &authorizer, &provisioningMock.UpdateServiceMock{
+		RefreshLocalFilesFunc: func(ctx context.Context, id uuid.UUID) error {
+			close(started)
+			<-ctx.Done()
+			close(ended)
+
+			return ctx.Err()
+		},
+	}, warnings, background)
+
+	refresh := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/"+id.String()+"/:refresh", nil)
+		req.Header.Set("Content-Type", "application/json")
+		serveMux.ServeHTTP(rec, req)
+
+		return rec
+	}
+
+	rec := refresh()
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	<-started
+
+	require.NoError(t, background.Stop(t.Context()))
+
+	select {
+	case <-ended:
+	default:
+		t.Fatal("The shutdown waits for the refresh it cancelled")
+	}
+
+	require.Empty(t, warned, "A refresh stopped by the shutdown neither raises nor clears a warning")
+
+	rec = refresh()
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code, "No refresh starts once the shutdown stopped the background tasks")
 }
