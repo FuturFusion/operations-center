@@ -247,15 +247,30 @@ func probe(ctx context.Context, client SupportBundleClientPort, servers provisio
 	unreachable := map[string]error{}
 
 	for _, server := range servers {
+		setUnreachable := func(err error) {
+			mu.Lock()
+			unreachable[server.Name] = err
+			mu.Unlock()
+		}
+
 		wg.Go(func() {
+			// The recover of the collection does not cover this goroutine.
+			defer func() {
+				recovered := recover()
+				if recovered != nil {
+					slog.ErrorContext(ctx, "Support bundle probe panicked", slog.String("server", server.Name), slog.Any("panic", recovered), logger.AddStacktrace())
+
+					//domain-errors:internal a bug, it is reported in the bundle
+					setUnreachable(fmt.Errorf("Probe panicked: %v", recovered))
+				}
+			}()
+
 			ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 			defer cancel()
 
 			err := client.Ping(ctx, server)
 			if err != nil {
-				mu.Lock()
-				unreachable[server.Name] = err
-				mu.Unlock()
+				setUnreachable(err)
 			}
 		})
 	}

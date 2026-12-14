@@ -374,6 +374,45 @@ func TestSupportBundleService_Create_panic(t *testing.T) {
 	require.Contains(t, logBuf.String(), "supportbundle.(*collector).collectServer", "the log contains the stack trace of the panic")
 }
 
+func TestSupportBundleService_Create_probePanic(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	clusterSvc := &mock.ProvisioningClusterServiceMock{
+		GetRecordByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+			return &provisioning.Cluster{Name: name}, nil
+		},
+	}
+
+	serverSvc := &mock.ProvisioningServerServiceMock{
+		GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+			return provisioning.Servers{{Name: "panicking", Cluster: new("one"), Type: api.ServerTypeIncus}}, nil
+		},
+	}
+
+	client := &adapterMock.SupportBundleClientPortMock{
+		PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+			panic("probe bug")
+		},
+	}
+
+	logBuf := &bytes.Buffer{}
+	ctx := logger.ContextWithTestLogger(t, logBuf, true, true)
+
+	svc := supportbundle.New(clusterSvc, serverSvc, client, task.NewDetached())
+
+	// Run test
+	filename, rc, err := svc.Create(ctx, api.SupportBundlePost{Type: api.SupportBundleTypeCluster, Cluster: "one"})
+	require.NoError(t, err)
+
+	files := readBundle(t, filename, rc)
+
+	// Assert
+	require.Equal(t, "Probe panicked: probe bug\n", files["servers/panicking/unreachable.error.txt"], "the panic marks the server as unreachable")
+	require.Contains(t, logBuf.String(), "Support bundle probe panicked", "the panic is logged")
+	require.Contains(t, logBuf.String(), "supportbundle.probe", "the log contains the stack trace of the panic")
+}
+
 // readBundle returns the content of the files of a support bundle by their path below the root of the archive.
 func readBundle(t *testing.T, filename string, rc io.ReadCloser) map[string]string {
 	t.Helper()
