@@ -115,7 +115,7 @@ func (g *joinTokenRepo) SetJoinerFingerprint(ctx context.Context, serverName str
 
 		if token.JoinerFingerprint != "" {
 			return domain.NewErrorf(domain.ErrConstraintViolation, "", "The join token for server %q is bound to another joiner already", serverName).
-				WithHintf("Issue a new join token.")
+				WithHintf("Delete the join token and issue a new one.")
 		}
 
 		token.JoinerFingerprint = fingerprint

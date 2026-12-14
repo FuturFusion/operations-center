@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"mime/multipart"
 	"net"
@@ -191,6 +192,21 @@ func setupClusterOf(t *testing.T, n int) *testCluster {
 }
 
 // join adds the running standalone member m to the cluster through via and waits until all members trust it.
+// issueJoinToken issues a join token for name through via.
+func issueJoinToken(t *testing.T, via *member, name string) string {
+	t.Helper()
+
+	via.mustAPI(t, http.MethodPost, "/1.0/membership/tokens", map[string]string{
+		"server_name": name,
+		"expiry":      "1h",
+	})
+
+	var token string
+	require.NoError(t, via.mustGet(t, "/1.0/membership/tokens/"+name, &token))
+
+	return token
+}
+
 func (c *testCluster) join(t *testing.T, via *member, m *member) {
 	t.Helper()
 
@@ -198,6 +214,7 @@ func (c *testCluster) join(t *testing.T, via *member, m *member) {
 }
 
 // joinWith is join with the fields of request replacing the ones of the join request.
+// A token is issued through via, unless request has one.
 func (c *testCluster) joinWith(t *testing.T, via *member, m *member, request map[string]any) {
 	t.Helper()
 
@@ -206,23 +223,16 @@ func (c *testCluster) joinWith(t *testing.T, via *member, m *member, request map
 		offsets[other] = other.logSize()
 	}
 
-	via.mustAPI(t, http.MethodPost, "/1.0/membership/tokens", map[string]string{
-		"server_name": m.name,
-		"expiry":      "1h",
-	})
-
-	var token string
-	resp := via.mustAPI(t, http.MethodGet, "/1.0/membership/tokens/"+m.name, nil)
-	err := resp.MetadataAsStruct(&token)
-	require.NoError(t, err)
-
 	body := map[string]any{
 		"server_name":     m.name,
 		"cluster_address": m.address,
-		"token":           token,
 	}
 
 	maps.Copy(body, request)
+
+	if body["token"] == nil {
+		body["token"] = issueJoinToken(t, via, m.name)
+	}
 
 	m.mustAPI(t, http.MethodPost, "/1.0/membership/:join", body)
 
@@ -2134,7 +2144,7 @@ func TestClusterMembership(t *testing.T) {
 		c.waitForRoles(t, map[string]int{"voter": 3, "stand-by": 2})
 	})
 
-	t.Run("a removed member joins again", func(t *testing.T) {
+	t.Run("a removed member joins again with the token of a refused join", func(t *testing.T) {
 		c.logOnFailure(t)
 
 		require.NotNil(t, removed, "the member removed by the previous test")
@@ -2144,8 +2154,22 @@ func TestClusterMembership(t *testing.T) {
 		require.NoError(t, removed.mustGet(t, "/1.0/system/network", &network))
 		require.Equal(t, removed.address, network["cluster_address"])
 
-		c.joinWith(t, c.leader(t), removed, map[string]any{"cluster_address": ""})
+		leader := c.leader(t)
+		token := issueJoinToken(t, leader, removed.name)
+
+		// The leader refuses the accept after the token is bound to the certificate of the joiner.
+		leader.mustAPI(t, http.MethodPost, "/1.0/provisioning/servers", map[string]string{"name": removed.name, "channel": "stable"})
+		resp := removed.api(t, http.MethodPost, "/1.0/membership/:join", map[string]string{"server_name": removed.name, "token": token})
+		require.Contains(t, resp.Error, fmt.Sprintf("The name %q is used by a server already", removed.name), "the first join is refused")
+
+		leader.mustAPI(t, http.MethodDelete, "/1.0/provisioning/servers/"+removed.name, nil)
+
+		// The retry presents the certificate the token is bound to.
+		c.joinWith(t, leader, removed, map[string]any{"cluster_address": "", "token": token})
 		c.waitForRoles(t, map[string]int{"voter": 3, "stand-by": 3})
+
+		_, err := os.Stat(filepath.Join(removed.dir, "join-keypair.json"))
+		require.ErrorIs(t, err, fs.ErrNotExist, "the joined member removes the keypair of the join")
 
 		for _, m := range c.members {
 			status, _ := m.request(t, http.MethodGet, "/1.0/provisioning/servers/"+removed.name, nil, "")

@@ -548,7 +548,12 @@ func (m *membership) Bootstrap(ctx context.Context, cfg api.ClusterBootstrapPost
 		})
 	}
 
-	revertServerCert, err := m.prepareServerCertificate(ctx, true)
+	certPEM, keyPEM, err := incustls.GenerateMemCert(false, true)
+	if err != nil {
+		return fmt.Errorf("Failed to generate self-signed server certificate: %w", err)
+	}
+
+	revertServerCert, err := m.prepareServerCertificate(ctx, true, certPEM, keyPEM)
 	if err != nil {
 		return err
 	}
@@ -976,8 +981,14 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 	reverter := revert.New()
 	defer reverter.Fail()
 
+	// A retry with the same token presents the certificate the token is bound to.
+	certPEM, keyPEM, err := m.joinKeypair(ctx, tokenObj.Secret)
+	if err != nil {
+		return err
+	}
+
 	// Replace the server certificate before joining.
-	revertServerCert, err := m.prepareServerCertificate(ctx, false)
+	revertServerCert, err := m.prepareServerCertificate(ctx, false, certPEM, keyPEM)
 	if err != nil {
 		return err
 	}
@@ -1136,6 +1147,9 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 
 	reverter.Success()
 
+	// The accept used up the token.
+	m.removeJoinKeypair(ctx)
+
 	return nil
 }
 
@@ -1173,6 +1187,8 @@ func (m *membership) resetToStandalone(ctx context.Context) {
 			slog.ErrorContext(ctx, "Failed to remove cluster certificate", logger.Err(err))
 		}
 	}
+
+	m.removeJoinKeypair(ctx)
 
 	// Remove the database on shutdown, since another member could still restore the raft members.
 	m.resetPending.Store(true)
