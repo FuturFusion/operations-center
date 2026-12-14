@@ -588,23 +588,24 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 	m.rolesMu.Lock()
 	defer m.rolesMu.Unlock()
 
-	nodes, err := cowsqlmembership.Accept(m.Gateway(), req.Certificate.Certificate, req.ServerName, req.Address, req.SchemaVersion, req.APIVersion, req.Architecture)
-	if err != nil {
-		return nil, err
-	}
-
 	reverter := revert.New()
 	defer reverter.Fail()
 
 	// A failed accept removes the pending member and its trust, so the name can join again.
+	// Add the revert before the accept. Cowsql adds the pending member before later steps of its accept can fail.
 	reverter.Add(func() {
 		err := cowsqlmembership.Purge[struct{}](m.gateway, req.ServerName, true)
-		if err != nil {
+		if err != nil && !api.StatusErrorCheck(err, http.StatusNotFound) {
 			slog.ErrorContext(ctx, "Failed to remove the pending cluster member of a failed accept", slog.String("name", req.ServerName), logger.Err(err))
 		}
 
 		m.updateCertificateCacheFromGlobal(context.WithoutCancel(ctx))
 	})
+
+	nodes, err := cowsqlmembership.Accept(m.Gateway(), req.Certificate.Certificate, req.ServerName, req.Address, req.SchemaVersion, req.APIVersion, req.Architecture)
+	if err != nil {
+		return nil, err
+	}
 
 	certsByAddress, err := m.global().GetCertificates(ctx)
 	if err != nil {
