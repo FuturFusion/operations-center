@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/textproto"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -182,6 +183,8 @@ func Test_filterImageVersionFilesByFilterExpression(t *testing.T) {
 func Test_metadataFromRequestJSON(t *testing.T) {
 	t.Parallel()
 
+	const successRequestJSON = `{"os": "ubuntu", "release": "24.04", "arch": "amd64", "variant": "cloud", "version": "20260303"}`
+
 	tests := []struct {
 		name            string
 		multipartReader *multipart.Reader
@@ -191,7 +194,7 @@ func Test_metadataFromRequestJSON(t *testing.T) {
 	}{
 		{
 			name:            "success",
-			multipartReader: multipartReaderRequestJSON(t, `{"os": "ubuntu", "release": "24.04", "arch": "amd64", "variant": "cloud", "version": "20260303"}`),
+			multipartReader: multipartReaderRequestJSON(t, successRequestJSON),
 
 			assertErr: require.NoError,
 			wantProperties: map[string]string{
@@ -201,6 +204,34 @@ func Test_metadataFromRequestJSON(t *testing.T) {
 				"variant":      "cloud",
 				"serial":       "20260303",
 				"description":  "ubuntu 24.04 (cloud) (amd64)",
+			},
+		},
+		{
+			name:            "success - request_json at size limit",
+			multipartReader: multipartReaderRequestJSON(t, successRequestJSON+strings.Repeat(" ", incusMetadataSizeLimit-len(successRequestJSON))),
+
+			assertErr: require.NoError,
+			wantProperties: map[string]string{
+				"os":           "ubuntu",
+				"release":      "24.04",
+				"architecture": "amd64",
+				"variant":      "cloud",
+				"serial":       "20260303",
+				"description":  "ubuntu 24.04 (cloud) (amd64)",
+			},
+		},
+		{
+			name:            "error - exceeds size limit",
+			multipartReader: multipartReaderRequestJSON(t, `{"os": "`+strings.Repeat("x", incusMetadataSizeLimit)+`"}`),
+
+			assertErr: errassert.ValidationErrorContains(`The "request_json" exceeds the size limit of 1048576 bytes`),
+		},
+		{
+			name:            "error - read request_json",
+			multipartReader: multipartReaderTruncatedRequestJSON(t, successRequestJSON),
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, `Failed to read "request_json"`)
 			},
 		},
 		{
@@ -304,6 +335,29 @@ func multipartReaderRequestJSON(t *testing.T, jsonBody string) *multipart.Reader
 	return multipart.NewReader(&body, writer.Boundary())
 }
 
+// multipartReaderTruncatedRequestJSON returns a multipart body without the
+// closing boundary, so reading the "request_json" part fails.
+func multipartReaderTruncatedRequestJSON(t *testing.T, jsonBody string) *multipart.Reader {
+	t.Helper()
+
+	var body bytes.Buffer
+
+	writer := multipart.NewWriter(&body)
+
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Disposition",
+		`form-data; name="request_json"`)
+	header.Set("Content-Type", "application/json")
+
+	part, err := writer.CreatePart(header)
+	require.NoError(t, err)
+
+	_, err = part.Write([]byte(jsonBody))
+	require.NoError(t, err)
+
+	return multipart.NewReader(&body, writer.Boundary())
+}
+
 func Test_metadataFromIncusTarXZ(t *testing.T) {
 	t.Parallel()
 
@@ -311,37 +365,65 @@ func Test_metadataFromIncusTarXZ(t *testing.T) {
 		name            string
 		multipartReader *multipart.Reader
 
-		assertErr require.ErrorAssertionFunc
+		assertErr        require.ErrorAssertionFunc
+		wantArchitecture string
 	}{
 		{
 			name:            "success",
 			multipartReader: multipartReaderIncusTarXZ(t, "metadata.yaml", "architecture: amd64"),
 
-			assertErr: require.NoError,
+			assertErr:        require.NoError,
+			wantArchitecture: "amd64",
 		},
 		{
 			name:            "error - not metadata.yaml",
 			multipartReader: multipartReaderIncusTarXZ(t, "invalid", "architecture: amd64"),
 
-			assertErr: errassert.ValidationErrorContains(`The first part of the multipart request "almalinux-10" is not a valid metadata tarball, it does not contain a "metadata.yaml"`),
+			assertErr:        errassert.ValidationErrorContains(`The first part of the multipart request "almalinux-10" is not a valid metadata tarball, it does not contain a "metadata.yaml"`),
+			wantArchitecture: "",
 		},
 		{
 			name:            "error - invalid XZ compression",
 			multipartReader: multipartReaderRawPart(t, "rootfs.squashfs", []byte("invalid")),
 
-			assertErr: errassert.ValidationErrorContains(`The first part of the multipart request "rootfs.squashfs" is not a valid metadata tarball`),
+			assertErr:        errassert.ValidationErrorContains(`The first part of the multipart request "rootfs.squashfs" is not a valid metadata tarball`),
+			wantArchitecture: "",
 		},
 		{
 			name:            "error - exceeds size limit",
 			multipartReader: multipartReaderRawPart(t, "disk.qcow2", bytes.Repeat([]byte("x"), 64*1024+1)),
 
-			assertErr: errassert.ValidationErrorContains("it exceeds the size limit of 65536 bytes"),
+			assertErr:        errassert.ValidationErrorContains("it exceeds the size limit of 65536 bytes"),
+			wantArchitecture: "",
+		},
+		{
+			name:            "success - metadata.yaml at size limit",
+			multipartReader: multipartReaderIncusTarXZ(t, "metadata.yaml", "architecture: amd64\n#"+strings.Repeat("x", incusMetadataSizeLimit-len("architecture: amd64\n#"))),
+
+			assertErr:        require.NoError,
+			wantArchitecture: "amd64",
+		},
+		{
+			// The xz compressed tarball is far below its own size limit.
+			name:            "error - metadata.yaml exceeds size limit",
+			multipartReader: multipartReaderIncusTarXZ(t, "metadata.yaml", "description: "+strings.Repeat("x", incusMetadataSizeLimit)),
+
+			assertErr:        errassert.ValidationErrorContains(`The "metadata.yaml" of the metadata tarball "almalinux-10" exceeds the size limit of 1048576 bytes`),
+			wantArchitecture: "",
+		},
+		{
+			name:            "error - truncated metadata.yaml",
+			multipartReader: multipartReaderTruncatedIncusTarXZ(t, "architecture: amd64\n#"+strings.Repeat("x", 2000)),
+
+			assertErr:        errassert.ValidationErrorContains(`Failed to read the "metadata.yaml" of the metadata tarball "almalinux-10"`),
+			wantArchitecture: "",
 		},
 		{
 			name:            "error - invalid metadata body",
 			multipartReader: multipartReaderIncusTarXZ(t, "metadata.yaml", "{"),
 
-			assertErr: errassert.ValidationErrorContains(`Failed to decode the "metadata.yaml" of the metadata tarball "almalinux-10"`),
+			assertErr:        errassert.ValidationErrorContains(`Failed to decode the "metadata.yaml" of the metadata tarball "almalinux-10"`),
+			wantArchitecture: "",
 		},
 	}
 
@@ -354,12 +436,10 @@ func Test_metadataFromIncusTarXZ(t *testing.T) {
 			part, err := tc.multipartReader.NextPart()
 			require.NoError(t, err)
 
-			metadata, incusTarXZ, err := svc.metadataFromIncusTarXZ(t.Context(), part)
+			metadata, _, err := svc.metadataFromIncusTarXZ(t.Context(), part)
 
 			tc.assertErr(t, err)
-
-			_ = metadata
-			_ = incusTarXZ
+			require.Equal(t, tc.wantArchitecture, metadata.Architecture)
 		})
 	}
 }
@@ -403,6 +483,38 @@ func multipartReaderIncusTarXZ(t *testing.T, metadataFilename string, metadataBo
 	require.NoError(t, err)
 
 	return multipart.NewReader(&body, writer.Boundary())
+}
+
+// multipartReaderTruncatedIncusTarXZ returns a complete xz stream with a tar
+// archive, which ends in the middle of the "metadata.yaml" entry.
+func multipartReaderTruncatedIncusTarXZ(t *testing.T, metadataBody string) *multipart.Reader {
+	t.Helper()
+
+	tarBuf := bytes.NewBuffer(nil)
+	tw := tar.NewWriter(tarBuf)
+	err := tw.WriteHeader(&tar.Header{
+		Name: "metadata.yaml",
+		Size: int64(len(metadataBody)),
+		Mode: 0o600,
+	})
+	require.NoError(t, err)
+	_, err = tw.Write([]byte(metadataBody))
+	require.NoError(t, err)
+	err = tw.Close()
+	require.NoError(t, err)
+
+	// Keep the tar header and half of the "metadata.yaml" content.
+	truncatedTar := tarBuf.Bytes()[:512+len(metadataBody)/2]
+
+	xzBuf := bytes.NewBuffer(nil)
+	xzw, err := xz.New().NewWriter(t.Context(), xzBuf)
+	require.NoError(t, err)
+	_, err = xzw.Write(truncatedTar)
+	require.NoError(t, err)
+	err = xzw.Close()
+	require.NoError(t, err)
+
+	return multipartReaderRawPart(t, "almalinux-10", xzBuf.Bytes())
 }
 
 func multipartReaderRawPart(t *testing.T, filename string, content []byte) *multipart.Reader {

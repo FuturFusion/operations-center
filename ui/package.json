@@ -50,6 +50,6 @@
     "vitest": "5.1.0"
   },
   "resolutions": {
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.12"
   }
 }

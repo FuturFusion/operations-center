@@ -36,6 +36,9 @@ import (
 // standaloneMemberID is the member ID of a server that is not clustered.
 const standaloneMemberID = 1
 
+// Bound memory use for uploaded JSON and decompressed metadata, even when a small archive expands greatly.
+const incusMetadataSizeLimit = 1024 * 1024
+
 type imageIncusService struct {
 	repo          ImageIncusRepo
 	filesRepo     ImageIncusFileRepo
@@ -335,7 +338,16 @@ func (s *imageIncusService) AddVersion(ctx context.Context, mr *multipart.Reader
 func (s *imageIncusService) metadataFromRequestJSON(ctx context.Context, part *multipart.Part) (_ incusapi.ImageMetadata, incusTarXZ []byte, err error) {
 	var requestMetadata api.IncusImagePost
 
-	err = json.NewDecoder(part).Decode(&requestMetadata)
+	body, err := io.ReadAll(io.LimitReader(part, incusMetadataSizeLimit+1))
+	if err != nil {
+		return incusapi.ImageMetadata{}, nil, fmt.Errorf(`Failed to read "request_json": %w`, err)
+	}
+
+	if len(body) > incusMetadataSizeLimit {
+		return incusapi.ImageMetadata{}, nil, domain.NewValidationErrf(`The "request_json" exceeds the size limit of %d bytes`, incusMetadataSizeLimit)
+	}
+
+	err = json.Unmarshal(body, &requestMetadata)
 	if err != nil {
 		return incusapi.ImageMetadata{}, nil, fmt.Errorf(`Failed to decode metadata from "request_json": %w`, err)
 	}
@@ -456,8 +468,17 @@ func (s *imageIncusService) metadataFromIncusTarXZ(ctx context.Context, part *mu
 			continue
 		}
 
+		metadataBody, err := io.ReadAll(io.LimitReader(tr, incusMetadataSizeLimit+1))
+		if err != nil {
+			return incusapi.ImageMetadata{}, nil, domain.NewValidationErrf(`Failed to read the "metadata.yaml" of the metadata tarball %q: %v`, name, err)
+		}
+
+		if len(metadataBody) > incusMetadataSizeLimit {
+			return incusapi.ImageMetadata{}, nil, domain.NewValidationErrf(`The "metadata.yaml" of the metadata tarball %q exceeds the size limit of %d bytes`, name, incusMetadataSizeLimit)
+		}
+
 		var imageMetadata incusapi.ImageMetadata
-		err = yaml.NewDecoder(tr).Decode(&imageMetadata)
+		err = yaml.NewDecoder(bytes.NewReader(metadataBody)).Decode(&imageMetadata)
 		if err != nil {
 			return incusapi.ImageMetadata{}, nil, domain.NewValidationErrf(`Failed to decode the "metadata.yaml" of the metadata tarball %q: %v`, name, err)
 		}
