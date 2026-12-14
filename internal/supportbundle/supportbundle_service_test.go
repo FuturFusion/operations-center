@@ -21,6 +21,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/supportbundle"
 	adapterMock "github.com/FuturFusion/operations-center/internal/supportbundle/adapter/mock"
 	"github.com/FuturFusion/operations-center/internal/supportbundle/mock"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/task"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -323,6 +324,54 @@ func TestSupportBundleService_Create_stopWithStalledClient(t *testing.T) {
 	_, err = io.ReadAll(rc)
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoError(t, rc.Close())
+}
+
+func TestSupportBundleService_Create_panic(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	clusterSvc := &mock.ProvisioningClusterServiceMock{
+		GetRecordByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+			return &provisioning.Cluster{Name: name}, nil
+		},
+	}
+
+	serverSvc := &mock.ProvisioningServerServiceMock{
+		GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+			return provisioning.Servers{{Name: "reachable", Cluster: new("one"), Type: api.ServerTypeIncus}}, nil
+		},
+	}
+
+	client := &adapterMock.SupportBundleClientPortMock{
+		PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+			return nil
+		},
+		IncusClientFunc: func(ctx context.Context, endpoint provisioning.Endpoint) (provisioning.InstanceServer, error) {
+			return nil, boom.Error
+		},
+		GetOSFunc: func(ctx context.Context, server provisioning.Server) (json.RawMessage, error) {
+			panic("collection bug")
+		},
+	}
+
+	logBuf := &bytes.Buffer{}
+	ctx := logger.ContextWithTestLogger(t, logBuf, true, true)
+
+	svc := supportbundle.New(clusterSvc, serverSvc, client, task.NewDetached())
+
+	// Run test
+	_, rc, err := svc.Create(ctx, api.SupportBundlePost{Type: api.SupportBundleTypeCluster, Cluster: "one"})
+	require.NoError(t, err)
+
+	_, readErr := io.ReadAll(rc)
+	closeErr := rc.Close()
+
+	// Assert
+	require.ErrorContains(t, readErr, "Support bundle collection panicked: collection bug", "the panic aborts the stream of the archive")
+	require.NoError(t, closeErr)
+	require.Contains(t, logBuf.String(), "Support bundle collection panicked", "the panic is logged")
+	require.Contains(t, logBuf.String(), "collection bug", "the log contains the value of the panic")
+	require.Contains(t, logBuf.String(), "supportbundle.(*collector).collectServer", "the log contains the stack trace of the panic")
 }
 
 // readBundle returns the content of the files of a support bundle by their path below the root of the archive.

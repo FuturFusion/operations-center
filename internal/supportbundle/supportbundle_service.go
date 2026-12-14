@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/task"
 	"github.com/FuturFusion/operations-center/internal/version"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -83,6 +85,9 @@ func (s *supportBundleService) Create(ctx context.Context, req api.SupportBundle
 		defer func() {
 			recovered := recover()
 			if recovered != nil {
+				// The client might be gone, so the log is the only trace of the panic.
+				slog.ErrorContext(ctx, "Support bundle collection panicked", slog.Any("panic", recovered), logger.AddStacktrace())
+
 				//domain-errors:internal a bug, it aborts the stream of the archive
 				_ = pw.CloseWithError(fmt.Errorf("Support bundle collection panicked: %v", recovered))
 			}
