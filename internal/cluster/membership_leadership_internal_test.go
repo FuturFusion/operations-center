@@ -149,87 +149,98 @@ func taskState(m *membership, name string) string {
 }
 
 func TestMembership_checkLeadership(t *testing.T) {
-	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+		leaderTask := newRecordingTask("task")
+		g := &leaderGateway{}
+		m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, leaderTask)
 
-	leaderTask := newRecordingTask("task")
-	g := &leaderGateway{}
-	m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, leaderTask)
+		// A member, which is not the leader, has no term and runs no leader tasks.
+		m.checkLeadership(ctx)
+		_, _, ok := m.LeaderContext("task")
+		require.False(t, ok)
+		require.Empty(t, leaderTask.started)
 
-	// A member, which is not the leader, has no term and runs no leader tasks.
-	m.checkLeadership(ctx)
-	_, _, ok := m.LeaderContext("task")
-	require.False(t, ok)
-	require.Empty(t, leaderTask.started)
+		// The leader tasks run on the term, which starts with the leadership.
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		synctest.Wait()
 
-	// The leader tasks run on the term, which starts with the leadership.
-	g.isLeader.Store(true)
-	m.checkLeadership(ctx)
+		require.Len(t, leaderTask.started, 1, "the leader tasks start with the term")
+		term := <-leaderTask.started
+		leaderCtx, done, ok := m.LeaderContext("task")
+		require.True(t, ok)
+		require.Equal(t, term, leaderCtx)
+		require.NoError(t, term.Err())
+		require.Equal(t, membershipapi.TaskRunning, taskState(m, "task"))
 
-	term := <-leaderTask.started
-	leaderCtx, done, ok := m.LeaderContext("task")
-	require.True(t, ok)
-	require.Equal(t, term, leaderCtx)
-	require.NoError(t, term.Err())
-	require.Equal(t, membershipapi.TaskRunning, taskState(m, "task"))
+		// A further check during the term keeps the tasks running.
+		m.checkLeadership(ctx)
+		require.Empty(t, leaderTask.started)
 
-	// A further check during the term keeps the tasks running.
-	m.checkLeadership(ctx)
-	require.Empty(t, leaderTask.started)
+		// The term ends with the leadership, which stops the tasks; the work still in flight keeps the task stopping.
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
 
-	// The term ends with the leadership, which stops the tasks; the work still in flight keeps the task stopping.
-	g.isLeader.Store(false)
-	m.checkLeadership(ctx)
+		require.Error(t, term.Err())
+		require.Len(t, leaderTask.stopped, 1, "the leader tasks stop with the term")
+		<-leaderTask.stopped
+		_, _, ok = m.LeaderContext("task")
+		require.False(t, ok)
+		require.Equal(t, membershipapi.TaskStopping, taskState(m, "task"))
 
-	require.Error(t, term.Err())
-	<-leaderTask.stopped
-	_, _, ok = m.LeaderContext("task")
-	require.False(t, ok)
-	require.Equal(t, membershipapi.TaskStopping, taskState(m, "task"))
+		done()
+		require.Equal(t, membershipapi.TaskStopped, taskState(m, "task"))
 
-	done()
-	require.Equal(t, membershipapi.TaskStopped, taskState(m, "task"))
+		// A new leadership starts a new term.
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		synctest.Wait()
 
-	// A new leadership starts a new term.
-	g.isLeader.Store(true)
-	m.checkLeadership(ctx)
+		require.Len(t, leaderTask.started, 1, "the leader tasks start with the second term")
+		secondTerm := <-leaderTask.started
+		require.NoError(t, secondTerm.Err())
 
-	secondTerm := <-leaderTask.started
-	require.NoError(t, secondTerm.Err())
+		// A failed check leaves the leadership unknown, so the term goes on: every run of a task checks the leadership itself.
+		g.err.Store(true)
+		m.checkLeadership(ctx)
 
-	// A failed check leaves the leadership unknown, so the term goes on: every run of a task checks the leadership itself.
-	g.err.Store(true)
-	m.checkLeadership(ctx)
+		require.NoError(t, secondTerm.Err())
+		require.Empty(t, leaderTask.stopped)
+		require.Empty(t, leaderTask.started)
 
-	require.NoError(t, secondTerm.Err())
-	require.Empty(t, leaderTask.stopped)
-	require.Empty(t, leaderTask.started)
+		g.err.Store(false)
+		m.checkLeadership(ctx)
+		require.NoError(t, secondTerm.Err())
+		require.Empty(t, leaderTask.started)
 
-	g.err.Store(false)
-	m.checkLeadership(ctx)
-	require.NoError(t, secondTerm.Err())
-	require.Empty(t, leaderTask.started)
+		// A term, which ended without the leadership moving, is started again by the next check.
+		m.termMu.Lock()
+		m.endTerm()
+		m.termMu.Unlock()
 
-	// A term, which ended without the leadership moving, is started again by the next check.
-	m.termMu.Lock()
-	m.endTerm()
-	m.termMu.Unlock()
+		m.checkLeadership(ctx)
+		synctest.Wait()
 
-	m.checkLeadership(ctx)
-	thirdTerm := <-leaderTask.started
-	require.NoError(t, thirdTerm.Err())
+		require.Len(t, leaderTask.stopped, 1, "the tasks of the ended term are stopped before the new term starts them")
+		<-leaderTask.stopped
+		require.Len(t, leaderTask.started, 1, "the leader tasks start with the third term")
+		thirdTerm := <-leaderTask.started
+		require.NoError(t, thirdTerm.Err())
 
-	// Once stopped, the leader tasks don't start again.
-	require.Empty(t, m.stopLeaderTasks(ctx))
-	require.Error(t, thirdTerm.Err())
-	<-leaderTask.stopped
+		// Once stopped, the leader tasks don't start again.
+		require.Empty(t, m.stopLeaderTasks(ctx))
+		require.Error(t, thirdTerm.Err())
+		require.Len(t, leaderTask.stopped, 1, "the leader tasks stop for good")
+		<-leaderTask.stopped
 
-	m.checkLeadership(ctx)
-	_, _, ok = m.LeaderContext("task")
-	require.False(t, ok)
-	require.Empty(t, leaderTask.started)
+		m.checkLeadership(ctx)
+		_, _, ok = m.LeaderContext("task")
+		require.False(t, ok)
+		require.Empty(t, leaderTask.started)
+	})
 }
 
 func TestMembership_handOverTasks_perTask(t *testing.T) {
