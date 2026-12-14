@@ -379,7 +379,12 @@ func (c *collector) collectServer(ctx context.Context, server provisioning.Serve
 
 	if journal != nil {
 		c.b.text(ctx, path.Join(base, "os/debug/journal.txt"), sectionTimeout, func(ctx context.Context) (string, error) {
-			return formatJournal(journal), nil
+			entries, err := redactJournal(journal)
+			if err != nil {
+				return "", err
+			}
+
+			return formatJournal(entries), nil
 		})
 	}
 

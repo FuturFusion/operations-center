@@ -69,7 +69,10 @@ func TestSupportBundleService_Create(t *testing.T) {
 			return json.RawMessage(`{}`), nil
 		},
 		GetOSDebugLogFunc: func(ctx context.Context, server provisioning.Server, entries int) ([]map[string]any, error) {
-			return []map[string]any{{"__REALTIME_TIMESTAMP": "1760600000000000", "SYSLOG_IDENTIFIER": "incus-osd", "_PID": "1", "MESSAGE": "System is ready"}}, nil
+			return []map[string]any{
+				{"__REALTIME_TIMESTAMP": "1760600000000000", "SYSLOG_IDENTIFIER": "incus-osd", "_PID": "1", "MESSAGE": "System is ready"},
+				{"__REALTIME_TIMESTAMP": "1760600000000001", "SYSLOG_IDENTIFIER": "incus-osd", "_PID": "1", "MESSAGE": "-----BEGIN PRIVATE KEY-----"},
+			}, nil
 		},
 		GetOSDebugKernelFunc: func(ctx context.Context, server provisioning.Server) (incusosapi.DebugKernel, error) {
 			return incusosapi.DebugKernel{}, boom.Error
@@ -94,6 +97,8 @@ func TestSupportBundleService_Create(t *testing.T) {
 
 	require.Equal(t, "logs", files["servers/reachable/os/debug/incus-logs.tar.gz"])
 	require.Contains(t, files["servers/reachable/os/debug/journal.txt"], "incus-osd[1]: System is ready")
+	require.Contains(t, files["servers/reachable/os/debug/journal.txt"], "incus-osd[1]: [REDACTED]", "private keys in the journal are redacted")
+	require.NotContains(t, files["servers/reachable/os/debug/journal.txt"], "PRIVATE KEY", "private keys in the journal are redacted")
 	require.Contains(t, files["servers/reachable/os/system/security.json"], `"[REDACTED]"`)
 	require.Contains(t, files["servers/reachable/os/debug/kernel.json.error.txt"], boom.Error.Error())
 	require.Contains(t, files["cluster/members.json.error.txt"], boom.Error.Error())
