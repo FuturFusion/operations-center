@@ -107,7 +107,7 @@ func TestUpgradeFromSQLite(t *testing.T) {
 	legacy := legacyBinary(t)
 
 	c := newTestCluster(t)
-	m := newMember(t, legacy, c.root, "m1", net.JoinHostPort(ip, strconv.Itoa(basePort)))
+	m := c.newMember(t, legacy, "m1", net.JoinHostPort(ip, strconv.Itoa(basePort)))
 	c.members = []*member{m}
 	m.start(t)
 
