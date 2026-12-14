@@ -1316,6 +1316,9 @@ func (m *membership) checkLeadership(ctx context.Context) {
 	if isLeader {
 		slog.InfoContext(ctx, "Starting background tasks on the cluster leader, once the other members stopped them")
 
+		// The tasks of a term, which ended without being stopped, are stopped first, so the new term can start them again.
+		m.stopBackgroundTasks(ctx)
+
 		term, endTerm := context.WithCancel(m.ctx)
 		m.termMu.Lock()
 		m.term, m.endTerm = term, endTerm
@@ -1403,6 +1406,19 @@ func (m *membership) handOverTasks(term context.Context) {
 			}
 		}
 
+		// Work of a task, which this member stopped earlier, is waited for like the work of another member.
+		if err == nil {
+			for _, t := range pending {
+				if m.taskStatus.stopping(t.Name) {
+					if busy == nil {
+						busy = map[string][]string{}
+					}
+
+					busy[t.Name] = append(busy[t.Name], m.gateway.State().ClusterAddress())
+				}
+			}
+		}
+
 		timedOut := !time.Now().Before(deadline)
 
 		waiting := make([]LeaderTask, 0, len(pending))
@@ -1443,7 +1459,7 @@ func (m *membership) handOverTasks(term context.Context) {
 	m.reportHandover(term, busyAtTimeout)
 }
 
-// startLeaderTask starts the leader task t of term, false if the term has ended.
+// startLeaderTask starts the leader task t of term, unless it runs on this member already, false if the term has ended.
 func (m *membership) startLeaderTask(term context.Context, t LeaderTask) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1453,7 +1469,10 @@ func (m *membership) startLeaderTask(term context.Context, t LeaderTask) bool {
 	}
 
 	// Marked first, so the first run of the task already counts as its work.
-	m.taskStatus.setStarted(t.Name, true)
+	if !m.taskStatus.start(t.Name) {
+		return true
+	}
+
 	m.shutdownFuncs = append(m.shutdownFuncs, t.Start(term))
 
 	return true

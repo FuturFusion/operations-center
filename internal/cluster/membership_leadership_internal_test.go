@@ -11,6 +11,7 @@ import (
 	"time"
 
 	cowsqlcluster "github.com/cowsql/go-cowsql/cluster"
+	cowstate "github.com/cowsql/go-cowsql/cluster/state"
 	"github.com/stretchr/testify/require"
 
 	membershipapi "github.com/FuturFusion/operations-center/internal/cluster/api"
@@ -33,6 +34,22 @@ func (g *leaderGateway) IsLeader(context.Context) (bool, error) {
 	}
 
 	return g.isLeader.Load(), nil
+}
+
+// localAddress is the cluster address of the member under test.
+const localAddress = "192.0.2.1:8443"
+
+// addressState is a state only answering the cluster address.
+type addressState struct {
+	cowstate.State
+}
+
+func (addressState) ClusterAddress() string {
+	return localAddress
+}
+
+func (g *leaderGateway) State() cowstate.State {
+	return addressState{}
 }
 
 // recordingTask is a leader task reporting its starts and stops.
@@ -266,6 +283,72 @@ func TestMembership_handOverTasks_leadershipLost(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, waiting.started, 1)
 		require.Len(t, free.started, 2)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_localWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		task := newRecordingTask("task")
+		busy := &busyTasks{}
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, task)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, task.started, 1)
+
+		// Work of the task is still in flight, when the leadership moves on.
+		_, done, ok := m.LeaderContext("task")
+		require.True(t, ok)
+
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
+		<-task.stopped
+
+		// The leadership returns: the task waits for its own work of the former term.
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		require.Len(t, task.started, 1, "the task does not start, while its work of the former term is in flight on this member")
+
+		done()
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+		require.Len(t, task.started, 2)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_startLeaderTask_once(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		task := newRecordingTask("task")
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, task)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, task.started, 1)
+
+		m.termMu.Lock()
+		term := m.term
+		m.termMu.Unlock()
+
+		require.True(t, m.startLeaderTask(term, task.LeaderTask))
+		require.Len(t, task.started, 1, "a task runs only once on this member")
 
 		require.Empty(t, m.stopLeaderTasks(ctx))
 	})
