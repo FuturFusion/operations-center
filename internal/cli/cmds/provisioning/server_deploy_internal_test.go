@@ -250,13 +250,13 @@ func TestDeploymentResultError(t *testing.T) {
 			},
 		},
 		{
-			name: "a deployment, that has been cancelled",
+			name: "a deployment, that has been canceled",
 			deployment: api.ServerDeploymentStatus{
 				State: api.ServerDeploymentStateCanceled,
 			},
 
 			assertErr: func(t require.TestingT, err error, _ ...any) {
-				require.EqualError(t, err, `Deployment of server "one" has been cancelled`)
+				require.EqualError(t, err, `Deployment of server "one" has been canceled`)
 			},
 		},
 	}

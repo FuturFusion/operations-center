@@ -3527,13 +3527,13 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		switch serverUpdateState {
 		case api.ServerUpdateStateUndefined:
 			if nextAction == nil {
-				return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update can not continue, server %q is in a state it does not recognise", server.Name).
+				return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update can not continue, server %q is in a state it does not recognize", server.Name).
 					WithHintf("Check the state of server %q and start the update again.", server.Name).
 					WithDetail("server", server.Name).
 					WithDetail("connection_url", server.ConnectionURL)
 			}
 
-			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update is blocked, server %q is in a state it does not recognise", server.Name).
+			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update is blocked, server %q is in a state it does not recognize", server.Name).
 				WithHintf("Check the state of server %q and start the update again.", server.Name).
 				WithDetail("server", server.Name).
 				WithDetail("connection_url", server.ConnectionURL)

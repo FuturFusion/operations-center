@@ -53,7 +53,7 @@ stateDiagram-v2
     state "wait for power off" as WaitCancel
     state "completed" as Completed
     state "failed" as Failed
-    state "canceled" as Cancelled
+    state "canceled" as Canceled
 
     [*] --> RefreshBMCData: deploy triggered
     RefreshBMCData --> CheckBIOS
@@ -142,9 +142,9 @@ stateDiagram-v2
     WaitPowerOffSecureBootMedia --> PowerOffSecureBootMedia: timeout (5m)
     PowerOnReboot --> WaitReboot
     Cancel --> WaitCancel
-    WaitCancel --> Cancelled: power state off, no media inserted
+    WaitCancel --> Canceled: power state off, no media inserted
     WaitCancel --> Cancel: timeout (5m)
     Completed --> [*]
     Failed --> [*]
-    Cancelled --> [*]
+    Canceled --> [*]
 ```

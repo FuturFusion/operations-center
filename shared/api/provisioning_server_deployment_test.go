@@ -33,6 +33,12 @@ func TestServerDeploymentState_UnmarshalText(t *testing.T) {
 			assertErr: require.NoError,
 		},
 		{
+			name:      "British spelling of canceled is accepted",
+			text:      "cancelled",
+			want:      api.ServerDeploymentStateCanceled,
+			assertErr: require.NoError,
+		},
+		{
 			name:      "empty state",
 			text:      "",
 			want:      "",

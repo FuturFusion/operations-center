@@ -83,6 +83,49 @@ func schemaVersion(t *testing.T, db *sql.DB) int {
 	return int(version.Int64)
 }
 
+func TestSchemaEnsure_canceledAmericanSpelling(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := databaseDir(t)
+	db, err := sqlite.Open(tmpDir)
+	require.NoError(t, err)
+
+	err = dbschema.SetupVersion(db.DB, 46)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`
+INSERT INTO servers (id, name, type, connection_url, status, hardware_data, os_data, last_updated, channel_id, status_detail, status_internal) VALUES
+  (1, 'one',   'incus', 'https://one/',   'unregistered', '{}', '{}', '2025-03-12 10:57:43+00:00', 1, 'deployment cancelled', '{"deployment":{"state":"cancelled"}}'),
+  (2, 'two',   'incus', 'https://two/',   'deploying',    '{}', '{}', '2025-03-12 10:57:43+00:00', 1, 'cancelling',           '{"deployment":{"state":"wait-cancel"}}'),
+  (3, 'three', 'incus', 'https://three/', 'ready',        '{}', '{}', '2025-03-12 10:57:43+00:00', 1, '',                     '{}');
+`)
+	require.NoError(t, err)
+
+	_, _, err = dbschema.EnsureGlobal(t.Context(), db.DB, "", tmpDir)
+	require.NoError(t, err)
+
+	rows, err := db.Query(`SELECT status_detail, status_internal FROM servers ORDER BY id`)
+	require.NoError(t, err)
+
+	defer func() { _ = rows.Close() }()
+
+	var got [][2]string
+	for rows.Next() {
+		var detail, internal string
+		err = rows.Scan(&detail, &internal)
+		require.NoError(t, err)
+
+		got = append(got, [2]string{detail, internal})
+	}
+
+	require.NoError(t, rows.Err())
+	require.Equal(t, [][2]string{
+		{"deployment canceled", `{"deployment":{"state":"canceled"}}`},
+		{"canceling", `{"deployment":{"state":"wait-cancel"}}`},
+		{"", "{}"},
+	}, got, "the British spelling of the canceled values is rewritten to the American spelling")
+}
+
 func TestSchemaEnsure_normalizeServerIdentifiers(t *testing.T) {
 	t.Parallel()
 

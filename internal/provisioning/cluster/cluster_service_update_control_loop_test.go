@@ -822,7 +822,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
-				require.ErrorContains(tt, err, `The rolling update can not continue, server "server" is in a state it does not recognise`)
+				require.ErrorContains(tt, err, `The rolling update can not continue, server "server" is in a state it does not recognize`)
 			},
 		},
 
@@ -1053,7 +1053,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
-				require.ErrorContains(tt, err, `The rolling update is blocked, server "server" is in a state it does not recognise`)
+				require.ErrorContains(tt, err, `The rolling update is blocked, server "server" is in a state it does not recognize`)
 			},
 		},
 		{

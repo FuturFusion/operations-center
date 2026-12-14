@@ -325,7 +325,7 @@ func deploymentResultError(name string, deployment api.ServerDeploymentStatus) e
 		return fmt.Errorf("Deployment of server %q failed in state %q: %s", name, deployment.FailedState, deployment.LastError)
 
 	case api.ServerDeploymentStateCanceled:
-		return fmt.Errorf("Deployment of server %q has been cancelled", name)
+		return fmt.Errorf("Deployment of server %q has been canceled", name)
 	}
 
 	return nil
