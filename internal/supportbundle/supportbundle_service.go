@@ -40,6 +40,7 @@ type supportBundleService struct {
 	client     SupportBundleClientPort
 	tasks      *task.Detached
 	now        func() time.Time
+	timeout    time.Duration
 }
 
 var _ SupportBundleService = &supportBundleService{}
@@ -52,6 +53,7 @@ func New(clusterSvc ProvisioningClusterService, serverSvc ProvisioningServerServ
 		client:     client,
 		tasks:      tasks,
 		now:        time.Now,
+		timeout:    bundleTimeout,
 	}
 }
 
@@ -75,7 +77,7 @@ func (s *supportBundleService) Create(ctx context.Context, req api.SupportBundle
 	done := make(chan struct{})
 
 	// Closing the reader early stops the collection.
-	ctx, cancel := context.WithTimeoutCause(ctx, bundleTimeout, errBundleTimeout)
+	ctx, cancel := context.WithTimeoutCause(ctx, s.timeout, errBundleTimeout)
 
 	started := s.tasks.Go(ctx, func(ctx context.Context) {
 		defer close(done)
@@ -120,6 +122,10 @@ func (s *supportBundleService) Create(ctx context.Context, req api.SupportBundle
 
 		err := abortCause(ctx)
 		if err == nil {
+			if errors.Is(context.Cause(ctx), errBundleTimeout) {
+				b.note("The collection timed out after %s. The sections after the timeout are reported as errors", s.timeout)
+			}
+
 			err = b.close()
 		}
 

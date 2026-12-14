@@ -413,6 +413,49 @@ func TestSupportBundleService_Create_probePanic(t *testing.T) {
 	require.Contains(t, logBuf.String(), "supportbundle.probe", "the log contains the stack trace of the panic")
 }
 
+func TestSupportBundleService_Create_timeout(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	clusterSvc := &mock.ProvisioningClusterServiceMock{
+		GetRecordByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+			return &provisioning.Cluster{Name: name}, nil
+		},
+	}
+
+	serverSvc := &mock.ProvisioningServerServiceMock{
+		GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+			return provisioning.Servers{{Name: "stalled", Cluster: new("one"), Type: api.ServerTypeIncus}}, nil
+		},
+	}
+
+	client := &adapterMock.SupportBundleClientPortMock{
+		PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	}
+
+	svc := supportbundle.New(clusterSvc, serverSvc, client, task.NewDetached())
+	svc.SetTimeout(10 * time.Millisecond)
+
+	// Run test
+	filename, rc, err := svc.Create(t.Context(), api.SupportBundlePost{Type: api.SupportBundleTypeCluster, Cluster: "one"})
+	require.NoError(t, err)
+
+	files := readBundle(t, filename, rc)
+
+	// Assert
+	var m struct {
+		Notes []string `json:"notes"`
+	}
+
+	err = json.Unmarshal([]byte(files["manifest.json"]), &m)
+	require.NoError(t, err)
+	require.Contains(t, m.Notes, "The collection timed out after 10ms. The sections after the timeout are reported as errors", "the manifest reports the timeout of the collection")
+	require.Equal(t, "context deadline exceeded\n", files["servers/stalled/unreachable.error.txt"], "the server is not probed after the timeout")
+}
+
 // readBundle returns the content of the files of a support bundle by their path below the root of the archive.
 func readBundle(t *testing.T, filename string, rc io.ReadCloser) map[string]string {
 	t.Helper()
