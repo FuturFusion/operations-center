@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"path/filepath"
 	"testing"
 
@@ -18,6 +19,7 @@ import (
 	localartifactEntities "github.com/FuturFusion/operations-center/internal/provisioning/repo/localartifact/entities"
 	"github.com/FuturFusion/operations-center/internal/provisioning/repo/sqlite/entities"
 	"github.com/FuturFusion/operations-center/internal/util/testing/certs"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -981,6 +983,58 @@ func Test_BulkUpdateCluster_withoutArguments(t *testing.T) {
 	// The daemon is still responsive.
 	_, err = d.socketClient.GetCluster(t.Context(), "clusterOne")
 	require.NoError(t, err)
+}
+
+func Test_BulkUpdateCluster_updateLVMConfigInvalidArguments(t *testing.T) {
+	t.Parallel()
+
+	d := daemonSetup(t)
+
+	seedCluster(t, d, "clusterOne", api.ClusterStatusPending)
+
+	tests := []struct {
+		name      string
+		arguments string
+
+		wantErr string
+	}{
+		{
+			name:      "setting that restarts the lvm service",
+			arguments: `{"skip_discards": true, "io_timeout": 5}`,
+
+			wantErr: `unknown field "io_timeout"`,
+		},
+		{
+			name:      "skip_discards missing",
+			arguments: `{}`,
+
+			wantErr: `Missing "skip_discards"`,
+		},
+		{
+			name:      "invalid type",
+			arguments: `{"skip_discards": "yes"}`,
+
+			wantErr: "cannot unmarshal string",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			arguments := json.RawMessage(tc.arguments)
+
+			// Run test
+			err := d.socketClient.BulkUpdateCluster(t.Context(), "clusterOne", api.ClusterBulkUpdatePost{
+				Action:    api.ClusterBulkUpdateActionUpdateLVMConfig,
+				Arguments: &arguments,
+			})
+
+			// Assert
+			errassert.StatusErrorContains(http.StatusBadRequest, tc.wantErr)(t, err, "the request is rejected before the cluster is looked up")
+		})
+	}
 }
 
 func Test_ClusterActionRoutes_notAuthorized(t *testing.T) {

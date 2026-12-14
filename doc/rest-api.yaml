@@ -4351,26 +4351,30 @@ definitions:
     ResourcesLoad:
         description: ResourcesLoad represents system load information
         properties:
-            Average1Min:
+            average1min:
                 description: Load average in the past minute
                 example: 0.69
                 format: double
                 type: number
-            Average5Min:
+                x-go-name: Average1Min
+            average5min:
                 description: Load average in the past 5 minutes
                 example: 1.1
                 format: double
                 type: number
-            Average10Min:
+                x-go-name: Average5Min
+            average10min:
                 description: Load average in the past 10 minutes
                 example: 1.29
                 format: double
                 type: number
-            Processes:
+                x-go-name: Average10Min
+            processes:
                 description: The number of active processes
                 example: 1234
                 format: int64
                 type: integer
+                x-go-name: Processes
         type: object
         x-go-package: github.com/lxc/incus/v7/shared/api
     ResourcesMemory:
@@ -7274,6 +7278,9 @@ definitions:
             lldp:
                 type: boolean
                 x-go-name: LLDP
+            lldp_receive_only:
+                type: boolean
+                x-go-name: LLDPReceiveOnly
             members:
                 items:
                     type: string
@@ -7433,6 +7440,11 @@ definitions:
         x-go-package: github.com/lxc/incus-os/incus-osd/api
     SystemNetworkEthernet:
         properties:
+            advertise:
+                items:
+                    type: string
+                type: array
+                x-go-name: Advertise
             disable_energy_efficient:
                 type: boolean
                 x-go-name: DisableEnergyEfficient
@@ -7448,6 +7460,9 @@ definitions:
             disable_ipv6_tso:
                 type: boolean
                 x-go-name: DisableIPv6TSO
+            half_duplex:
+                type: boolean
+                x-go-name: HalfDuplex
             rx_buffer_size:
                 type: string
                 x-go-name: RxBufferSize
@@ -7457,6 +7472,10 @@ definitions:
             rx_mini_buffer_size:
                 type: string
                 x-go-name: RxMiniBufferSize
+            speed:
+                format: int64
+                type: integer
+                x-go-name: Speed
             tx_buffer_size:
                 type: string
                 x-go-name: TxBufferSize
@@ -7514,6 +7533,9 @@ definitions:
             lldp:
                 type: boolean
                 x-go-name: LLDP
+            lldp_receive_only:
+                type: boolean
+                x-go-name: LLDPReceiveOnly
             mtu:
                 format: int64
                 type: integer
@@ -7632,9 +7654,17 @@ definitions:
         x-go-package: github.com/lxc/incus-os/incus-osd/api
     SystemNetworkLLDPState:
         properties:
+            capabilities:
+                items:
+                    type: string
+                type: array
+                x-go-name: Capabilities
             chassis_id:
                 type: string
                 x-go-name: ChassisID
+            description:
+                type: string
+                x-go-name: Description
             name:
                 type: string
                 x-go-name: Name
@@ -7644,6 +7674,10 @@ definitions:
             port_id:
                 type: string
                 x-go-name: PortID
+            vlan:
+                format: int64
+                type: integer
+                x-go-name: VLAN
         title: SystemNetworkLLDPState holds information about the LLDP state.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api
@@ -8029,6 +8063,23 @@ definitions:
         title: SystemSecuritySecureBootCertificate defines a struct that holds information about Secure Boot keys present on the host.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api
+    SystemSecuritySecureBootEnrollment:
+        properties:
+            file:
+                type: string
+                x-go-name: File
+            fingerprint:
+                type: string
+                x-go-name: Fingerprint
+            signature_guid:
+                type: string
+                x-go-name: SignatureGUID
+            type:
+                type: string
+                x-go-name: Type
+        title: SystemSecuritySecureBootEnrollment defines a struct that holds a Secure Boot certificate which must be enrolled from the firmware setup.
+        type: object
+        x-go-package: github.com/lxc/incus-os/incus-osd/api
     SystemSecurityState:
         properties:
             drive_recovery_keys:
@@ -8057,6 +8108,8 @@ definitions:
             secure_boot_enabled:
                 type: boolean
                 x-go-name: SecureBootEnabled
+            secure_boot_pending_enrollment:
+                $ref: '#/definitions/SystemSecuritySecureBootEnrollment'
             system_state_is_trusted:
                 type: boolean
                 x-go-name: SystemStateIsTrusted
@@ -8429,6 +8482,9 @@ definitions:
                     $ref: '#/definitions/SystemUpdateMaintenanceWindow'
                 type: array
                 x-go-name: MaintenanceWindows
+            skip_startup_check:
+                type: boolean
+                x-go-name: SkipStartupCheck
         title: SystemUpdateConfig defines a struct to hold configuration details for the update checks.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api

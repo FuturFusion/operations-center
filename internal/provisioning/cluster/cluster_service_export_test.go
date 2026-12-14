@@ -9,7 +9,17 @@ import (
 )
 
 func (s *clusterService) CheckClusteringServerConsistency(ctx context.Context, servers []provisioning.Server) error {
-	return s.checkClusteringServerConsistency(ctx, servers)
+	reverter := revert.New()
+	defer reverter.Fail()
+
+	err := s.checkClusteringServerConsistency(ctx, servers, reverter)
+	if err != nil {
+		return err
+	}
+
+	reverter.Success()
+
+	return nil
 }
 
 func (s *clusterService) CopyServicesConfigFromClusterMember(ctx context.Context, sourceServer provisioning.Server, targetServers []provisioning.Server) error {

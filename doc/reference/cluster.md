@@ -82,11 +82,22 @@ Without the copy, you must configure the services on the added servers
 manually. The configuration must be consistent with the existing cluster
 members.
 
+One exception is the LVM service. If the existing cluster members use LVM and
+an added server does not, Operations Center enables LVM on the added server. It
+uses the LVM settings of an existing cluster member.
+
 The configuration of the `lvm`, `iscsi`, `multipath`, `nvme`, `ceph`, `linstor`
 and `ovn` services is copied. The LVM `system_id` is never copied. If the LVM
 service needs to be enabled on an added server, the value is determined by
 Operations Center for each added server individually, otherwise the `system_id`
 of the added server is kept as is.
+
+When servers are added, Operations Center checks that the LVM settings
+`io_timeout`, `watchdog_timeout` and `skip_discards` are the same on all cluster
+members. A timeout of `0` is equal to the default timeout of `sanlock`: `10` for
+`io_timeout` and `60` for `watchdog_timeout`. To align `skip_discards` on the
+existing cluster members, use the cluster bulk action `update_lvm_config`.
+Change `io_timeout` and `watchdog_timeout` directly on the servers.
 
 The `listen_address` of the `linstor` service and the `tunnel_address` of the
 `ovn` service are member dependent, if they are set to a concrete IP address.
@@ -238,6 +249,7 @@ bulk operations:
 
 * Adding or removing a vlan tags from network interfaces
 * Adding or removing a storage target for iSCSI/NVME/multipath services
+* Updating the LVM service configuration
 * Deploying of secondary application
 * Updating of system settings:
    * Kernel
@@ -376,5 +388,13 @@ for the list of supported applications.
   "transport": "tcp",
   "address": "",
   "port": 1234
+}
+```
+
+`update_lvm_config`:
+
+```json
+{
+  "skip_discards": true
 }
 ```
