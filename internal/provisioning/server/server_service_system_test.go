@@ -101,7 +101,7 @@ func TestServerService_UpdateSystemNetwork(t *testing.T) {
 			assertErr: boom.ErrorIs,
 		},
 		{
-			name: "error - client.UpdateNetworkConfig with cancelled context with cause",
+			name: "error - client.UpdateNetworkConfig with canceled context with cause",
 			ctx: func() context.Context {
 				ctx, cancel := context.WithCancelCause(t.Context())
 				cancel(nil)
@@ -317,7 +317,7 @@ func TestServerService_UpdateSystemStorage(t *testing.T) {
 			assertErr: boom.ErrorIs,
 		},
 		{
-			name: "error - client.UpdateStorageConfig with cancelled context with cause",
+			name: "error - client.UpdateStorageConfig with canceled context with cause",
 			ctx: func() context.Context {
 				ctx, cancel := context.WithCancelCause(t.Context())
 				cancel(nil)

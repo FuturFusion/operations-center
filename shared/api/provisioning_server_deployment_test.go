@@ -109,7 +109,7 @@ func TestServerDeploymentState_IsTerminal(t *testing.T) {
 	terminal := []api.ServerDeploymentState{
 		api.ServerDeploymentStateCompleted,
 		api.ServerDeploymentStateFailed,
-		api.ServerDeploymentStateCancelled,
+		api.ServerDeploymentStateCanceled,
 	}
 
 	for _, state := range terminal {

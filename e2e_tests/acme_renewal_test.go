@@ -82,7 +82,7 @@ func (a *acmeRenewal) run(ctx context.Context, t *testing.T, tmpDir string) {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 
@@ -202,7 +202,7 @@ func mustAddOperationsCenterMemberHostCustomCACerts(ctx context.Context, t *test
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 
@@ -278,7 +278,7 @@ func mustBackupOperationsCenterCertificate(t *testing.T, tmpDir string) {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(2*time.Minute))
 		defer cancel()
 
@@ -311,7 +311,7 @@ func systemSecurityACMECleanup(t *testing.T, tmpDir string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 

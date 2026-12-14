@@ -330,7 +330,7 @@ func waitForBMCTask(ctx context.Context, client provisioning.BMCServerClientPort
 
 // runInBackground runs fn in a new goroutine, tracked by s.background.
 // fn gets a context without the cancellation and the DB transaction of ctx,
-// which is cancelled once the background tasks are stopped.
+// which is canceled once the background tasks are stopped.
 // Only the logging related values of ctx are kept.
 func (s *serverService) runInBackground(ctx context.Context, fn func(ctx context.Context)) {
 	s.background.GoDetached(ctx, fn)
@@ -934,7 +934,7 @@ func (s *serverService) UpdateSystemNetwork(ctx context.Context, name string, sy
 	defer s.selfUpdateSignal.RemoveListener(signalHandlerKey)
 
 	err = s.client.UpdateNetworkConfig(ctx, *updatedServer)
-	// If context is cancelled with cause provisioning.ErrSelfUpdateNotification, the self update
+	// If context is canceled with cause provisioning.ErrSelfUpdateNotification, the self update
 	// call has been processed and the operations was successful.
 	// Therefore this is not considered an error.
 	if err != nil && !errors.Is(context.Cause(ctx), provisioning.ErrSelfUpdateNotification) {

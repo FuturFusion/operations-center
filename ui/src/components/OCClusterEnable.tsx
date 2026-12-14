@@ -31,7 +31,7 @@ const OCClusterEnable: FC = () => {
   const [opInProgress, setOpInProgress] = useState(false);
   const [serverName, setServerName] = useState("");
   const [clusterAddress, setClusterAddress] = useState(defaultClusterAddress);
-  const cancelled = useRef(false);
+  const canceled = useRef(false);
   const { notify } = useNotification();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -41,16 +41,16 @@ const OCClusterEnable: FC = () => {
   });
 
   useEffect(() => {
-    cancelled.current = false;
+    canceled.current = false;
     return () => {
-      cancelled.current = true;
+      canceled.current = true;
     };
   }, []);
 
   // waitClustered polls the server until it answers clustered after its restart.
   const waitClustered = async (): Promise<boolean> => {
     const deadline = Date.now() + restartTimeoutMs;
-    while (Date.now() < deadline && !cancelled.current) {
+    while (Date.now() < deadline && !canceled.current) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
       try {
         const settings = await fetchSettings();
@@ -71,7 +71,7 @@ const OCClusterEnable: FC = () => {
       .then(async () => {
         setPhase("restarting");
         const clustered = await waitClustered();
-        if (cancelled.current) {
+        if (canceled.current) {
           return;
         }
 

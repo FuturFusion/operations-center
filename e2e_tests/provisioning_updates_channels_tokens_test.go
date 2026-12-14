@@ -223,7 +223,7 @@ func provisioningChannelCleanup(t *testing.T, channelName string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 
@@ -270,7 +270,7 @@ func assertSystemUpdatesDefaultChannels(t *testing.T, tmpDir string) {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 
@@ -375,7 +375,7 @@ func provisioningTokensCleanup(t *testing.T, descriptions ...string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 

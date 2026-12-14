@@ -207,7 +207,7 @@ func systemConfigRestoreCleanup(t *testing.T, tmpDir string, member operationsCe
 		// The test writes its changes to the same file, so write the original only now.
 		filename := mustWriteSystemConfig(t, tmpDir, member, section, config)
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(time.Minute))
 		defer cancel()
 
@@ -228,7 +228,7 @@ func leftoverCleanup(t *testing.T, what string, command string, args ...any) fun
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 

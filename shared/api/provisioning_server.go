@@ -166,15 +166,15 @@ type ServerStatusDetail string
 const (
 	ServerStatusDetailNone ServerStatusDetail = ""
 
-	ServerStatusDetailUnregisteredDeploymentFailed    ServerStatusDetail = "deployment failed"
-	ServerStatusDetailUnregisteredDeploymentCancelled ServerStatusDetail = "deployment cancelled"
+	ServerStatusDetailUnregisteredDeploymentFailed   ServerStatusDetail = "deployment failed"
+	ServerStatusDetailUnregisteredDeploymentCanceled ServerStatusDetail = "deployment cancelled"
 
 	ServerStatusDetailDeployingPreparing       ServerStatusDetail = "preparing"
 	ServerStatusDetailDeployingConfiguringBIOS ServerStatusDetail = "configuring BIOS"
 	ServerStatusDetailDeployingAttachingMedia  ServerStatusDetail = "attaching installation media"
 	ServerStatusDetailDeployingInstalling      ServerStatusDetail = "installing"
 	ServerStatusDetailDeployingFinalizing      ServerStatusDetail = "finalizing"
-	ServerStatusDetailDeployingCancelling      ServerStatusDetail = "cancelling"
+	ServerStatusDetailDeployingCanceling       ServerStatusDetail = "cancelling"
 
 	ServerStatusDetailPendingRegistering   ServerStatusDetail = "registering"
 	ServerStatusDetailPendingReconfiguring ServerStatusDetail = "re-configuring"
@@ -190,24 +190,24 @@ const (
 )
 
 var serverStatusDetails = map[ServerStatusDetail]struct{}{
-	ServerStatusDetailNone:                            {},
-	ServerStatusDetailUnregisteredDeploymentFailed:    {},
-	ServerStatusDetailUnregisteredDeploymentCancelled: {},
-	ServerStatusDetailDeployingPreparing:              {},
-	ServerStatusDetailDeployingConfiguringBIOS:        {},
-	ServerStatusDetailDeployingAttachingMedia:         {},
-	ServerStatusDetailDeployingInstalling:             {},
-	ServerStatusDetailDeployingFinalizing:             {},
-	ServerStatusDetailDeployingCancelling:             {},
-	ServerStatusDetailPendingRegistering:              {},
-	ServerStatusDetailPendingReconfiguring:            {},
-	ServerStatusDetailReadyUpdatingOS:                 {},
-	ServerStatusDetailReadyUpdatingApplication:        {},
-	ServerStatusDetailReadyEvacuating:                 {},
-	ServerStatusDetailReadyRestoring:                  {},
-	ServerStatusDetailOfflineRebooting:                {},
-	ServerStatusDetailOfflineShutdown:                 {},
-	ServerStatusDetailOfflineUnresponsive:             {},
+	ServerStatusDetailNone:                           {},
+	ServerStatusDetailUnregisteredDeploymentFailed:   {},
+	ServerStatusDetailUnregisteredDeploymentCanceled: {},
+	ServerStatusDetailDeployingPreparing:             {},
+	ServerStatusDetailDeployingConfiguringBIOS:       {},
+	ServerStatusDetailDeployingAttachingMedia:        {},
+	ServerStatusDetailDeployingInstalling:            {},
+	ServerStatusDetailDeployingFinalizing:            {},
+	ServerStatusDetailDeployingCanceling:             {},
+	ServerStatusDetailPendingRegistering:             {},
+	ServerStatusDetailPendingReconfiguring:           {},
+	ServerStatusDetailReadyUpdatingOS:                {},
+	ServerStatusDetailReadyUpdatingApplication:       {},
+	ServerStatusDetailReadyEvacuating:                {},
+	ServerStatusDetailReadyRestoring:                 {},
+	ServerStatusDetailOfflineRebooting:               {},
+	ServerStatusDetailOfflineShutdown:                {},
+	ServerStatusDetailOfflineUnresponsive:            {},
 }
 
 func (s ServerStatusDetail) String() string {

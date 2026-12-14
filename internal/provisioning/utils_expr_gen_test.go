@@ -57,7 +57,7 @@ func populate(t *testing.T, v reflect.Value, depth map[reflect.Type]int, maxDept
 			t.Logf("Skipping recursive %v after %d iterations\n", v.Type(), maxDepth)
 			v.Set(reflect.Zero(v.Type()))
 			for i := 0; i < v.NumField(); i++ {
-				// Instantiate nils before aborting recursive structs to mimic the behaviour of ToExpr for equality checks.
+				// Instantiate nils before aborting recursive structs to mimic the behavior of ToExpr for equality checks.
 				if v.Field(i).Kind() == reflect.Pointer && v.Field(i).CanSet() {
 					v := v.Field(i)
 					v.Set(reflect.New(v.Type().Elem()))

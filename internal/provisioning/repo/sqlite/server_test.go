@@ -420,7 +420,7 @@ func TestServerDatabaseActions_namesWithActiveDeployment(t *testing.T) {
 		withDeployment("ready", api.ServerStatusReady, api.ServerDeploymentStateCleanup),
 		withDeployment("completed", api.ServerStatusReady, api.ServerDeploymentStateCompleted),
 		withDeployment("failed", api.ServerStatusUnregistered, api.ServerDeploymentStateFailed),
-		withDeployment("cancelled", api.ServerStatusUnregistered, api.ServerDeploymentStateCancelled),
+		withDeployment("canceled", api.ServerStatusUnregistered, api.ServerDeploymentStateCanceled),
 		withDeployment("never deployed", api.ServerStatusUnregistered, ""),
 	}
 

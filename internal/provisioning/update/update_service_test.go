@@ -3476,7 +3476,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			assertErr: boom.ErrorIs,
 		},
 		{
-			name: "error - toRefreshUpdates - context cancelled",
+			name: "error - toRefreshUpdates - context canceled",
 			ctx: func() context.Context {
 				ctx, cancel := context.WithCancelCause(t.Context())
 				cancel(boom.Error)
@@ -3773,7 +3773,7 @@ func TestUpdateService_Refresh(t *testing.T) {
 			},
 		},
 		{
-			name: "error - toDownloadUpdates - context cancelled",
+			name: "error - toDownloadUpdates - context canceled",
 			ctx: func() context.Context {
 				ctx, cancel := context.WithCancelCause(t.Context())
 				cancel(boom.Error)

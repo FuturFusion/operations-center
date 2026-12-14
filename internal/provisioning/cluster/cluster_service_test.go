@@ -20153,7 +20153,7 @@ func TestClusterService_ResyncInventory(t *testing.T) {
 			name: "error - Context done",
 			ctx: func() context.Context {
 				ctx, cancel := context.WithCancel(context.Background())
-				cancel() // context cancelled
+				cancel() // context canceled
 				return ctx
 			}(),
 			repoGetAllClusters: provisioning.Clusters{
@@ -26223,7 +26223,7 @@ func TestClusterService_StartLifecycleEventsMonitor(t *testing.T) {
 				case <-done:
 				case <-cancableCtx.Done():
 				case <-t.Context().Done():
-					t.Fatal("Test context cancelled before test ended")
+					t.Fatal("Test context canceled before test ended")
 
 				case <-time.After(1000 * time.Millisecond):
 					t.Error("Test timeout reached before test ended")

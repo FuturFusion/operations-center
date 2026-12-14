@@ -139,7 +139,7 @@ func RetryableWrapper() func(err error) error {
 			return NewRetryableErr(err)
 		}
 
-		// Cancelled context or context with exceeded deadline are retryable.
+		// A canceled context or an exceeded deadline is retryable.
 		if errors.Is(err, context.DeadlineExceeded) ||
 			errors.Is(err, context.Canceled) {
 			return NewRetryableErr(err)

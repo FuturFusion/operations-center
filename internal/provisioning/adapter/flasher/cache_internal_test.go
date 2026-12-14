@@ -357,17 +357,17 @@ func TestFlasher_GenerateSeededImage(t *testing.T) {
 		requireNoLeftovers(t, flasher, true)
 	})
 
-	t.Run("leaves no partial file behind, if the context is cancelled", func(t *testing.T) {
+	t.Run("leaves no partial file behind, if the context is canceled", func(t *testing.T) {
 		t.Parallel()
 
 		flasher := testFlasher(t)
 
-		cancelledCtx, cancel := context.WithCancel(ctx)
+		canceledCtx, cancel := context.WithCancel(ctx)
 		cancel()
 
 		source := &countingReadCloser{ReadCloser: gzipSource(t, content)}
 
-		_, _, err := flasher.GenerateSeededImage(cancelledCtx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
+		_, _, err := flasher.GenerateSeededImage(canceledCtx, testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, sourceOf(source))
 		require.ErrorIs(t, err, context.Canceled)
 		require.Equal(t, int64(1), source.closed.Load())
 
