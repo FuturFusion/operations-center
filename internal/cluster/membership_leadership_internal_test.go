@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -87,6 +88,9 @@ func newRecordingTask(name string) recordingTask {
 type busyTasks struct {
 	mu    sync.Mutex
 	tasks map[string][]string
+
+	// err makes asking the other members fail.
+	err atomic.Bool
 }
 
 // clear lets the other members stop all tasks.
@@ -106,6 +110,10 @@ func (b *busyTasks) set(tasks map[string][]string) {
 }
 
 func (b *busyTasks) get(context.Context) (map[string][]string, error) {
+	if b.err.Load() {
+		return nil, errors.New("Failed to ask the other members")
+	}
+
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -396,6 +404,52 @@ func TestMembership_handOverTasks_localWork(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, task.started, 2)
 
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_localWorkMembersFailed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		task := newRecordingTask("task")
+		busy := &busyTasks{}
+
+		var emitted []warning.Warning
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, task)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, task.started, 1, "the task starts with the first term")
+
+		_, done, ok := m.LeaderContext("task")
+		require.True(t, ok, "the task accepts work in its term")
+
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
+		<-task.stopped
+
+		// The other members cannot be asked, while the work of the former term is still in flight.
+		m.warnings = &warningMock.WarningServiceMock{
+			EmitFunc: func(ctx context.Context, w warning.Warning) {
+				emitted = append(emitted, w)
+			},
+		}
+		busy.err.Store(true)
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		time.Sleep(m.handoverTimeout + m.handoverInterval)
+		synctest.Wait()
+
+		require.Len(t, task.started, 2, "the task starts once the handover timed out")
+		require.Len(t, emitted, 1, "the incomplete handover is reported")
+		require.Contains(t, emitted[0].Messages[0], strconv.Quote(localAddress), "the warning names this member, which still has work in flight")
+
+		done()
 		require.Empty(t, m.stopLeaderTasks(ctx))
 	})
 }

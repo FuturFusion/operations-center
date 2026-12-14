@@ -1410,16 +1410,15 @@ func (m *membership) handOverTasks(term context.Context) {
 			slog.WarnContext(term, "Failed to get the leader tasks of the other cluster members", logger.Err(err))
 		}
 
-		// Work of a task, which this member stopped earlier, is waited for like the work of another member.
-		if err == nil {
-			for _, t := range pending {
-				if m.taskStatus.stopping(t.Name) {
-					if busy == nil {
-						busy = map[string][]string{}
-					}
-
-					busy[t.Name] = append(busy[t.Name], m.gateway.State().ClusterAddress())
+		// Wait for work of a former term on this member like for work of another member.
+		// The local state is known even if the other members cannot be asked, so the warning at the timeout names this member.
+		for _, t := range pending {
+			if m.taskStatus.stopping(t.Name) {
+				if busy == nil {
+					busy = map[string][]string{}
 				}
+
+				busy[t.Name] = append(busy[t.Name], m.gateway.State().ClusterAddress())
 			}
 		}
 
