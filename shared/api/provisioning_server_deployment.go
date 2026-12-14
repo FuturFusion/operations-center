@@ -312,7 +312,7 @@ const (
 	ServerDeploymentStateFailed ServerDeploymentState = "failed"
 
 	// ServerDeploymentStateCanceled is the terminal state of a canceled deployment.
-	ServerDeploymentStateCanceled ServerDeploymentState = "cancelled"
+	ServerDeploymentStateCanceled ServerDeploymentState = "canceled"
 )
 
 var serverDeploymentStates = map[ServerDeploymentState]struct{}{
@@ -369,6 +369,10 @@ var serverDeploymentStates = map[ServerDeploymentState]struct{}{
 	ServerDeploymentStateCanceled:                      {},
 }
 
+// serverDeploymentStateCanceledBritish is still accepted as input for
+// backward compatibility.
+const serverDeploymentStateCanceledBritish ServerDeploymentState = "cancelled"
+
 func (s ServerDeploymentState) String() string {
 	return string(s)
 }
@@ -405,12 +409,17 @@ func (s *ServerDeploymentState) UnmarshalText(text []byte) error {
 		return nil
 	}
 
-	_, ok := serverDeploymentStates[ServerDeploymentState(text)]
+	state := ServerDeploymentState(text)
+	if state == serverDeploymentStateCanceledBritish {
+		state = ServerDeploymentStateCanceled
+	}
+
+	_, ok := serverDeploymentStates[state]
 	if !ok {
 		return fmt.Errorf("%q is not a valid server deployment state", string(text))
 	}
 
-	*s = ServerDeploymentState(text)
+	*s = state
 
 	return nil
 }

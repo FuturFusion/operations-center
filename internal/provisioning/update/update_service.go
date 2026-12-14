@@ -998,7 +998,7 @@ func (s updateService) Refresh(ctx context.Context) error {
 func (s updateService) downloadPending(ctx context.Context, localMemberID int64, update provisioning.Update) error {
 	for _, updateFile := range update.Files {
 		if ctx.Err() != nil {
-			return fmt.Errorf("Stop refresh, context cancelled: %w", context.Cause(ctx))
+			return fmt.Errorf("Stop refresh, context canceled: %w", context.Cause(ctx))
 		}
 
 		current, err := s.getPending(ctx, update.UUID)
@@ -1489,7 +1489,7 @@ func (s updateService) downloadMissingFiles(ctx context.Context, update provisio
 
 	for _, updateFile := range refreshUpdate.Files {
 		if ctx.Err() != nil {
-			return fmt.Errorf("Stop refresh, context cancelled: %w", context.Cause(ctx))
+			return fmt.Errorf("Stop refresh, context canceled: %w", context.Cause(ctx))
 		}
 
 		err = s.downloadFile(ctx, update, updateFile)

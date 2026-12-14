@@ -1784,7 +1784,7 @@ func (s *serverService) deploymentStep(ctx context.Context, name string) (bool, 
 	// cancellation that skips the cleanup has nothing to trigger and ends the
 	// deployment right here.
 	if deployment.CancelRequested && !definition.cancelPhase {
-		log.InfoContext(ctx, "Deployment cancelled", slog.Bool("skip_cleanup", deployment.CancelSkipCleanup))
+		log.InfoContext(ctx, "Deployment canceled", slog.Bool("skip_cleanup", deployment.CancelSkipCleanup))
 
 		next := api.ServerDeploymentStateCancel
 		if deployment.CancelSkipCleanup {

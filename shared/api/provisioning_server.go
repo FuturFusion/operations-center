@@ -167,14 +167,14 @@ const (
 	ServerStatusDetailNone ServerStatusDetail = ""
 
 	ServerStatusDetailUnregisteredDeploymentFailed   ServerStatusDetail = "deployment failed"
-	ServerStatusDetailUnregisteredDeploymentCanceled ServerStatusDetail = "deployment cancelled"
+	ServerStatusDetailUnregisteredDeploymentCanceled ServerStatusDetail = "deployment canceled"
 
 	ServerStatusDetailDeployingPreparing       ServerStatusDetail = "preparing"
 	ServerStatusDetailDeployingConfiguringBIOS ServerStatusDetail = "configuring BIOS"
 	ServerStatusDetailDeployingAttachingMedia  ServerStatusDetail = "attaching installation media"
 	ServerStatusDetailDeployingInstalling      ServerStatusDetail = "installing"
 	ServerStatusDetailDeployingFinalizing      ServerStatusDetail = "finalizing"
-	ServerStatusDetailDeployingCanceling       ServerStatusDetail = "cancelling"
+	ServerStatusDetailDeployingCanceling       ServerStatusDetail = "canceling"
 
 	ServerStatusDetailPendingRegistering   ServerStatusDetail = "registering"
 	ServerStatusDetailPendingReconfiguring ServerStatusDetail = "re-configuring"
@@ -210,6 +210,13 @@ var serverStatusDetails = map[ServerStatusDetail]struct{}{
 	ServerStatusDetailOfflineUnresponsive:            {},
 }
 
+// serverStatusDetailsBritish maps the British spelling, which is still
+// accepted as input for backward compatibility, to the American spelling.
+var serverStatusDetailsBritish = map[ServerStatusDetail]ServerStatusDetail{
+	"deployment cancelled": ServerStatusDetailUnregisteredDeploymentCanceled,
+	"cancelling":           ServerStatusDetailDeployingCanceling,
+}
+
 func (s ServerStatusDetail) String() string {
 	return string(s)
 }
@@ -226,12 +233,18 @@ func (s *ServerStatusDetail) UnmarshalText(text []byte) error {
 		return nil
 	}
 
-	_, ok := serverStatusDetails[ServerStatusDetail(text)]
+	detail := ServerStatusDetail(text)
+	american, ok := serverStatusDetailsBritish[detail]
+	if ok {
+		detail = american
+	}
+
+	_, ok = serverStatusDetails[detail]
 	if !ok {
 		return fmt.Errorf("%q is not a valid server status", string(text))
 	}
 
-	*s = ServerStatusDetail(text)
+	*s = detail
 
 	return nil
 }
