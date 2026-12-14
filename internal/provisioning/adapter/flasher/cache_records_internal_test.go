@@ -2,14 +2,19 @@ package flasher
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	cowsqldb "github.com/cowsql/go-cowsql/cluster/db"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mediarecord/mediarecordtest"
 	"github.com/FuturFusion/operations-center/internal/util/testing/fsroot"
 )
@@ -74,6 +79,59 @@ func TestImageCache_records(t *testing.T) {
 		require.Equal(t, int64(1), memberID)
 	})
 
+	newMemberCache := func(t *testing.T, repo provisioning.MediaRepo, localID int64) *imageCache {
+		t.Helper()
+
+		cluster := onlineCluster{localID: localID}
+		records := mediarecord.New(repo, memberfiles.NewTargets(func() memberfiles.Cluster { return cluster }), provisioning.MediaTypeSeedImage, time.Hour, mediarecord.WithCacheTTL(0))
+
+		cache := newImageCache(fsroot.Open(t, t.TempDir()))
+		cache.records = &records
+
+		return cache
+	}
+
+	t.Run("the copy of an image another online member stores is removed instead of recorded", func(t *testing.T) {
+		t.Parallel()
+
+		repo := mediarecordtest.NewRepo()
+		holder := newMemberCache(t, repo, 1)
+		other := newMemberCache(t, repo, 2)
+
+		require.NoError(t, holder.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent))))
+
+		err := other.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent)))
+		require.ErrorIs(t, err, provisioning.SeedImageStoredByMemberError{MemberID: 1})
+		require.NoFileExists(t, absImageFilename(other, true, testCacheID, "0123456789ab"))
+
+		memberID, available, err := flasherOf(other).SeededImageHolder(t.Context(), testCacheID, "0123456789ab")
+		require.NoError(t, err)
+		require.True(t, available)
+		require.Equal(t, int64(1), memberID, "The record of the first member is kept")
+	})
+
+	t.Run("an image another member records first is kept with that member", func(t *testing.T) {
+		t.Parallel()
+
+		repo := mediarecordtest.NewRepo()
+		holder := newMemberCache(t, repo, 1)
+
+		// The first member records the image between the read and the create of the second one.
+		racing := &createHookRepo{Repo: repo, beforeCreate: func() {
+			require.NoError(t, holder.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent))))
+		}}
+
+		other := newMemberCache(t, racing, 2)
+
+		err := other.write(t.Context(), true, testCacheID, 0, "0123456789ab", bytes.NewReader([]byte(testContent)))
+		require.ErrorIs(t, err, provisioning.SeedImageStoredByMemberError{MemberID: 1})
+		require.NoFileExists(t, absImageFilename(other, true, testCacheID, "0123456789ab"))
+
+		memberID, _, err := flasherOf(other).SeededImageHolder(t.Context(), testCacheID, "0123456789ab")
+		require.NoError(t, err)
+		require.Equal(t, int64(1), memberID)
+	})
+
 	t.Run("the prune removes the images of public token seeds by their records", func(t *testing.T) {
 		t.Parallel()
 
@@ -123,4 +181,40 @@ func TestImageCache_records(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, available, "The images of another token seed are kept")
 	})
+}
+
+// onlineCluster is a cluster of the online members 1 and 2.
+type onlineCluster struct {
+	memberfiles.Cluster
+
+	localID int64
+}
+
+func (c onlineCluster) LocalMemberID() (int64, error) {
+	return c.localID, nil
+}
+
+func (onlineCluster) GetMembersByID(context.Context) (map[int64]cowsqldb.NodeInfo, error) {
+	return map[int64]cowsqldb.NodeInfo{
+		1: {ID: 1, Name: "m1", Heartbeat: time.Now()},
+		2: {ID: 2, Name: "m2", Heartbeat: time.Now()},
+	}, nil
+}
+
+func (onlineCluster) HeartbeatOfflineThreshold() time.Duration {
+	return time.Minute
+}
+
+// createHookRepo runs beforeCreate once before the first create.
+type createHookRepo struct {
+	*mediarecordtest.Repo
+
+	once         sync.Once
+	beforeCreate func()
+}
+
+func (r *createHookRepo) Create(ctx context.Context, newMedia provisioning.Media) (int64, error) {
+	r.once.Do(r.beforeCreate)
+
+	return r.Repo.Create(ctx, newMedia)
 }
