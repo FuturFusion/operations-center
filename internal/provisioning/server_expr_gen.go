@@ -197,6 +197,7 @@ type ExprOsapiSystemNetworkConfig struct {
 	Bonds                      []ExprOsapiSystemNetworkBond      `json:"bonds,omitempty"      yaml:"bonds,omitempty" expr:"bonds"`
 	VLANs                      []ExprOsapiSystemNetworkVLAN      `json:"vlans,omitempty"      yaml:"vlans,omitempty" expr:"vlans"`
 	Wireguard                  []ExprOsapiSystemNetworkWireguard `json:"wireguard,omitempty"  yaml:"wireguard,omitempty" expr:"wireguard"`
+	Loopbacks                  []ExprOsapiSystemNetworkLoopback  `json:"loopbacks,omitempty"  yaml:"loopbacks,omitempty" expr:"loopbacks"`
 }
 
 type ExprOsapiSystemNetworkDNS struct {
@@ -285,6 +286,17 @@ type ExprOsapiSystemNetworkLLDPState struct {
 	PortID       string   `json:"port_id"                yaml:"port_id" expr:"port_id"`
 	Port         string   `json:"port,omitempty"         yaml:"port,omitempty" expr:"port"`
 	VLAN         int      `json:"vlan,omitempty"         yaml:"vlan,omitempty" expr:"vlan"`
+}
+
+type ExprOsapiSystemNetworkLoopback struct {
+	Addresses []string                           `json:"addresses,omitempty" yaml:"addresses,omitempty" expr:"addresses"`
+	DNS       *ExprOsapiSystemNetworkLoopbackDNS `json:"dns,omitempty"       yaml:"dns,omitempty" expr:"dns"`
+	Name      string                             `json:"name"                yaml:"name" expr:"name"`
+}
+
+type ExprOsapiSystemNetworkLoopbackDNS struct {
+	Nameservers   []string `json:"nameservers,omitempty"    yaml:"nameservers,omitempty" expr:"nameservers"`
+	SearchDomains []string `json:"search_domains,omitempty" yaml:"search_domains,omitempty" expr:"search_domains"`
 }
 
 type ExprOsapiSystemNetworkProxy struct {
@@ -857,6 +869,7 @@ func ToExprOsapiSystemNetworkConfig(s osapi.SystemNetworkConfig) ExprOsapiSystem
 		Bonds:                      sliceConvert(s.Bonds, ToExprOsapiSystemNetworkBond),
 		VLANs:                      sliceConvert(s.VLANs, ToExprOsapiSystemNetworkVLAN),
 		Wireguard:                  sliceConvert(s.Wireguard, ToExprOsapiSystemNetworkWireguard),
+		Loopbacks:                  sliceConvert(s.Loopbacks, ToExprOsapiSystemNetworkLoopback),
 	}
 }
 
@@ -961,6 +974,21 @@ func ToExprOsapiSystemNetworkLLDPState(s osapi.SystemNetworkLLDPState) ExprOsapi
 		PortID:       s.PortID,
 		Port:         s.Port,
 		VLAN:         s.VLAN,
+	}
+}
+
+func ToExprOsapiSystemNetworkLoopback(s osapi.SystemNetworkLoopback) ExprOsapiSystemNetworkLoopback {
+	return ExprOsapiSystemNetworkLoopback{
+		Addresses: s.Addresses,
+		DNS:       toPtr(ToExprOsapiSystemNetworkLoopbackDNS(fromPtr(s.DNS))),
+		Name:      s.Name,
+	}
+}
+
+func ToExprOsapiSystemNetworkLoopbackDNS(s osapi.SystemNetworkLoopbackDNS) ExprOsapiSystemNetworkLoopbackDNS {
+	return ExprOsapiSystemNetworkLoopbackDNS{
+		Nameservers:   s.Nameservers,
+		SearchDomains: s.SearchDomains,
 	}
 }
 
