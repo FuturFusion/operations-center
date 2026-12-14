@@ -26,12 +26,21 @@ type leaderGateway struct {
 
 	isLeader atomic.Bool
 	err      atomic.Bool
+
+	// notLeader is how many of the next checks report that this member is not the leader.
+	notLeader atomic.Int32
 }
 
 func (g *leaderGateway) IsLeader(context.Context) (bool, error) {
 	if g.err.Load() {
 		return false, errors.New("Leadership check failed")
 	}
+
+	if g.notLeader.Add(-1) >= 0 {
+		return false, nil
+	}
+
+	g.notLeader.Store(0)
 
 	return g.isLeader.Load(), nil
 }
@@ -86,6 +95,14 @@ func (b *busyTasks) clear() {
 	defer b.mu.Unlock()
 
 	b.tasks = nil
+}
+
+// set sets the tasks that other members run.
+func (b *busyTasks) set(tasks map[string][]string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.tasks = tasks
 }
 
 func (b *busyTasks) get(context.Context) (map[string][]string, error) {
@@ -262,9 +279,15 @@ func TestMembership_handOverTasks_leadershipLost(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, free.started, 1)
 
-		// The leadership moves on while waiting: the handover notices it in its next round, before the leadership check does.
+		// The leadership moves to another member. The handover starts no more tasks. The leadership check stops the started task.
 		g.isLeader.Store(false)
+		busy.clear()
 		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+		require.Empty(t, waiting.started, "no task starts without the leadership")
+		require.Empty(t, free.stopped, "only the leadership check ends the term")
+
+		m.checkLeadership(ctx)
 		synctest.Wait()
 
 		require.Len(t, free.stopped, 1, "the started task is stopped")
@@ -283,6 +306,55 @@ func TestMembership_handOverTasks_leadershipLost(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, waiting.started, 1)
 		require.Len(t, free.started, 2)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_leadershipFlip(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		waiting := newRecordingTask("waiting")
+		var beforeStart atomic.Int32
+		waiting.BeforeStart = func(context.Context) { beforeStart.Add(1) }
+
+		free := newRecordingTask("free")
+		busy := &busyTasks{tasks: map[string][]string{"waiting": {"192.0.2.2:8443"}}}
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, waiting, free)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, free.started, 1)
+
+		// Shortly before the timeout the handover misses the leadership for two rounds. The term keeps running.
+		time.Sleep(m.handoverTimeout - 2*time.Second)
+		synctest.Wait()
+		g.notLeader.Store(2)
+		busy.clear()
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+
+		require.Empty(t, waiting.started, "no task starts in a round without the leadership")
+		require.Zero(t, beforeStart.Load(), "BeforeStart does not run in a round without the leadership")
+
+		// The handover continues with a new timeout. A busy task still waits for the other member.
+		busy.set(map[string][]string{"waiting": {"192.0.2.2:8443"}})
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		require.Empty(t, waiting.started, "the task waits while another member runs it")
+		require.Empty(t, free.stopped, "the started task keeps running")
+
+		busy.clear()
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+		require.Len(t, waiting.started, 1, "the task starts once the other member stopped it")
+		require.Equal(t, int32(1), beforeStart.Load())
+		require.Len(t, free.started, 1)
 
 		require.Empty(t, m.stopLeaderTasks(ctx))
 	})
