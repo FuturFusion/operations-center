@@ -145,3 +145,66 @@ func Test_redactJournal(t *testing.T) {
 		})
 	}
 }
+
+func Test_redact_keys(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		key   string
+		value any
+		want  any
+	}{
+		{name: "password", key: "core.trust_password", value: "secret", want: "[REDACTED]"},
+		{name: "secret", key: "oidc.client.secret", value: "secret", want: "[REDACTED]"},
+		{name: "token", key: "registration_token", value: "secret", want: "[REDACTED]"},
+		{name: "hmac", key: "acme.eab.hmac", value: "secret", want: "[REDACTED]"},
+		{name: "private key", key: "private_key", value: "secret", want: "[REDACTED]"},
+		{name: "client key", key: "client_key", value: "secret", want: "[REDACTED]"},
+		{name: "server key", key: "server_key", value: "secret", want: "[REDACTED]"},
+		{name: "platform key", key: "instances.tpm.platform_key", value: "secret", want: "[REDACTED]"},
+		{name: "API key", key: "truenas.api_key", value: "secret", want: "[REDACTED]"},
+		{name: "access key", key: "s3.access_key", value: "secret", want: "[REDACTED]"},
+		{name: "TLS key", key: "tls_client_key", value: "secret", want: "[REDACTED]"},
+		{name: "recovery keys", key: "encryption_recovery_keys", value: "secret", want: "[REDACTED]"},
+		{name: "encryption key", key: "encryption_key", value: "secret", want: "[REDACTED]"},
+		{name: "auth key", key: "tailscale.auth_key", value: "secret", want: "[REDACTED]"},
+		{name: "setup key", key: "netbird.setup_key", value: "secret", want: "[REDACTED]"},
+		{name: "preshared key", key: "wireguard.preshared_key", value: "secret", want: "[REDACTED]"},
+		{name: "keyring", key: "ceph.keyring", value: "secret", want: "[REDACTED]"},
+		{name: "key", key: "key", value: "secret", want: "[REDACTED]"},
+		{name: "dotted key", key: "peers.ns1.key", value: "secret", want: "[REDACTED]"},
+		{name: "cloud-init user data", key: "cloud-init.user-data", value: "#cloud-config", want: "[REDACTED]"},
+		{name: "cloud-init vendor data", key: "cloud-init.vendor-data", value: "#cloud-config", want: "[REDACTED]"},
+		{name: "user user data", key: "user.user-data", value: "#cloud-config", want: "[REDACTED]"},
+		{name: "user vendor data", key: "user.vendor-data", value: "#cloud-config", want: "[REDACTED]"},
+		{name: "environment", key: "environment.API_KEY", value: "secret", want: "[REDACTED]"},
+		{name: "ACME provider environment", key: "acme.provider.environment", value: "CF_DNS_API_TOKEN=secret", want: "[REDACTED]"},
+		{name: "systemd credential", key: "systemd.credential.foo", value: "secret", want: "[REDACTED]"},
+		{name: "systemd binary credential", key: "systemd.credential-binary.foo", value: "c2VjcmV0", want: "[REDACTED]"},
+		{name: "case insensitive", key: "PASSWORD", value: "secret", want: "[REDACTED]"},
+		{name: "key in word", key: "monkey", value: "value", want: "value"},
+		{name: "key prefix", key: "keyboard.layout", value: "value", want: "value"},
+		{name: "user data in other namespace", key: "boot.user-data", value: "value", want: "value"},
+		{name: "public expiry", key: "core.remote_token_expiry", value: "1d", want: "1d"},
+		{name: "public status", key: "tls_key_status", value: "ok", want: "ok"},
+		{name: "public status with private key", key: "tls_key_status", value: "-----BEGIN PRIVATE KEY-----", want: "[REDACTED]"},
+		{name: "empty value", key: "password", value: "", want: ""},
+		{name: "object value", key: "secret", value: map[string]any{"a": "b"}, want: "[REDACTED]"},
+		{name: "empty object value", key: "secret", value: map[string]any{}, want: map[string]any{}},
+		{name: "list value", key: "token", value: []any{"a"}, want: "[REDACTED]"},
+		{name: "empty list value", key: "token", value: []any{}, want: []any{}},
+		{name: "flag value", key: "encryption_recovery_keys", value: true, want: true},
+		{name: "number value", key: "token", value: 1, want: 1},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := redact(map[string]any{tc.key: tc.value})
+
+			require.Equal(t, map[string]any{tc.key: tc.want}, got, "the value of key %q", tc.key)
+		})
+	}
+}
