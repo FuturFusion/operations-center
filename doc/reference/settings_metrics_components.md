@@ -146,8 +146,10 @@ supportbundle:
 system:
 
 - `system.acme_port`
+- `system.backup_repo`
 - `system.cache_repo`
 - `system.certificate_repo`
+- `system.database_repo`
 - `system.system_service`
 
 warning:
