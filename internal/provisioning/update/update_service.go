@@ -332,7 +332,7 @@ func (s updateService) CheckLocalFiles(ctx context.Context, updates provisioning
 func (s updateService) RefreshLocalFiles(ctx context.Context, id uuid.UUID) error {
 	_, running := s.refreshing.LoadOrStore(id, true)
 	if running {
-		return nil
+		return provisioning.ErrRefreshRunning
 	}
 
 	defer s.refreshing.Delete(id)

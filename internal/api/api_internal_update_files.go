@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -67,7 +68,14 @@ func (h *internalUpdateFilesHandler) refreshPost(r *http.Request) response.Respo
 
 	// The refresh outlives the request and ends with the shutdown, the next refresh of the leader picks up any failure.
 	started := h.background.GoDetached(r.Context(), func(ctx context.Context) {
-		h.warnings.report(ctx, "update", id.String(), h.service.RefreshLocalFiles(ctx, id))
+		err := h.service.RefreshLocalFiles(ctx, id)
+
+		// The running refresh reports its own result.
+		if errors.Is(err, provisioning.ErrRefreshRunning) {
+			return
+		}
+
+		h.warnings.report(ctx, "update", id.String(), err)
 	})
 	if !started {
 		return response.SmartError(errShuttingDown)

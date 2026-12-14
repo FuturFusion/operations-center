@@ -12,6 +12,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/image"
 	imageMock "github.com/FuturFusion/operations-center/internal/image/mock"
+	"github.com/FuturFusion/operations-center/internal/provisioning"
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
@@ -34,7 +35,8 @@ func Test_memberRefresh_warnings(t *testing.T) {
 		requestBody string
 		refreshErr  error
 
-		wantScope api.WarningScope
+		wantScope    api.WarningScope
+		wantNoReport bool
 	}{
 		{
 			name: "update refresh fails",
@@ -62,6 +64,39 @@ func Test_memberRefresh_warnings(t *testing.T) {
 			target: "/" + id.String() + "/:refresh",
 
 			wantScope: api.WarningScope{Scope: "member_refresh", EntityType: "update", Entity: id.String()},
+		},
+		{
+			name: "update refresh runs already",
+			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, background *task.Detached, refreshErr error) {
+				registerInternalUpdateFilesHandler(router, authorizer, &provisioningMock.UpdateServiceMock{
+					RefreshLocalFilesFunc: func(ctx context.Context, id uuid.UUID) error {
+						return refreshErr
+					},
+				}, warnings, background)
+			},
+			target:     "/" + id.String() + "/:refresh",
+			refreshErr: provisioning.ErrRefreshRunning,
+
+			wantNoReport: true,
+		},
+		{
+			name: "image refresh runs already",
+			register: func(router Router, authorizer *authz.Authorizer, warnings memberRefreshWarnings, background *task.Detached, refreshErr error) {
+				registerInternalImageFilesHandler(router, authorizer, &imageMock.ImageIncusServiceMock{
+					SyncLocalImageFunc: func(ctx context.Context, source image.IncusImageSource, img image.IncusImage) error {
+						return refreshErr
+					},
+				}, &imageMock.IncusImageSourceServiceMock{
+					GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
+						return &image.IncusImageSource{Name: name}, nil
+					},
+				}, warnings, background)
+			},
+			target:      "/debian:13:amd64:default/:refresh?source=images",
+			requestBody: `{"name": "debian:13:amd64:default"}`,
+			refreshErr:  image.ErrSyncRunning,
+
+			wantNoReport: true,
 		},
 		{
 			name: "image refresh fails",
@@ -109,7 +144,8 @@ func Test_memberRefresh_warnings(t *testing.T) {
 			router := newRouter(serveMux).AddMiddlewares(authenticator.Middleware())
 
 			var authorizer authz.Authorizer = noopAuthorizer{}
-			tc.register(router, &authorizer, warnings, task.NewDetached(), tc.refreshErr)
+			background := task.NewDetached()
+			tc.register(router, &authorizer, warnings, background, tc.refreshErr)
 
 			rec := httptest.NewRecorder()
 
@@ -120,6 +156,14 @@ func Test_memberRefresh_warnings(t *testing.T) {
 
 			// Assert
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+			if tc.wantNoReport {
+				require.NoError(t, background.Stop(t.Context()))
+				require.Empty(t, emitted, "a refresh running already neither raises a warning")
+				require.Empty(t, removed, "nor removes it, the running refresh reports its own result")
+
+				return
+			}
 
 			if tc.refreshErr == nil {
 				require.Equal(t, tc.wantScope, <-removed, "a successful refresh removes the warning of the member")

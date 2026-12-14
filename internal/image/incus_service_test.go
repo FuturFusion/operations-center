@@ -2970,3 +2970,34 @@ func TestImageIncusService_RefreshFromSource_obsoleteImageOfOtherMember(t *testi
 	require.Len(t, deletedFiles, 1, "the member storing the obsolete image deletes its files")
 	require.Equal(t, obsolete.Name, deletedFiles[0].Name)
 }
+
+func TestImageIncusService_SyncLocalImageRunning(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+
+	repo := &mock.ImageIncusRepoMock{
+		GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImage, error) {
+			close(started)
+			<-release
+
+			return nil, boom.Error
+		},
+	}
+
+	imageSvc := image.NewIncusImage(repo, nil, nil, xz.New())
+
+	first := make(chan error, 1)
+	go func() {
+		first <- imageSvc.SyncLocalImage(t.Context(), image.IncusImageSource{}, image.IncusImage{Name: "debian"})
+	}()
+
+	<-started
+
+	err := imageSvc.SyncLocalImage(t.Context(), image.IncusImageSource{}, image.IncusImage{Name: "debian"})
+	require.ErrorIs(t, err, image.ErrSyncRunning, "A second synchronization of the same image reports the running one")
+
+	close(release)
+	require.ErrorIs(t, <-first, boom.Error, "The running synchronization reports its own result")
+}

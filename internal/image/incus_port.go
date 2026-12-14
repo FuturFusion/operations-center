@@ -2,6 +2,7 @@ package image
 
 import (
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 
@@ -23,8 +24,12 @@ type ImageIncusService interface {
 	RefreshFromSource(ctx context.Context, source IncusImageSource) error
 
 	// Actions on the files stored on this member, requested by other cluster members.
+	// SyncLocalImage synchronizes the files of an image stored on this member, ErrSyncRunning if a synchronization of it runs already.
 	SyncLocalImage(ctx context.Context, source IncusImageSource, image IncusImage) error
 }
+
+// ErrSyncRunning reports that the files of an image are synchronized already, the running synchronization reports its own result.
+var ErrSyncRunning = errors.New("The files of the image are synchronized already")
 
 // ImageFileTargetPort lets other cluster members manage the image files they store.
 type ImageFileTargetPort interface {

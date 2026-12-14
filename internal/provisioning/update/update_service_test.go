@@ -4153,3 +4153,35 @@ func usageInfoGiB(totalSpaceGiB int, availableSpaceGiB int) domain.UsageInformat
 		UsedSpaceBytes:      uint64(totalSpaceGiB-availableSpaceGiB) * GiB,
 	}
 }
+
+func TestUpdateService_RefreshLocalFilesRunning(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.MustParse(`98e0ec84-eb21-4406-a7bf-727610d4d0c4`)
+	started := make(chan struct{})
+	release := make(chan struct{})
+
+	repo := &repoMock.UpdateRepoMock{
+		GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Update, error) {
+			close(started)
+			<-release
+
+			return nil, boom.Error
+		},
+	}
+
+	updateSvc := provisioningUpdate.New(repo, nil, nil, nil)
+
+	first := make(chan error, 1)
+	go func() {
+		first <- updateSvc.RefreshLocalFiles(t.Context(), id)
+	}()
+
+	<-started
+
+	err := updateSvc.RefreshLocalFiles(t.Context(), id)
+	require.ErrorIs(t, err, provisioning.ErrRefreshRunning, "A second refresh of the same update reports the running one")
+
+	close(release)
+	require.ErrorIs(t, <-first, boom.Error, "The running refresh reports its own result")
+}

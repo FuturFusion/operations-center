@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
@@ -51,7 +52,14 @@ func (h *internalImageFilesHandler) syncPost(r *http.Request) response.Response 
 
 	// The synchronization outlives the request and ends with the shutdown, the next refresh of the leader picks up any failure.
 	started := h.background.GoDetached(r.Context(), func(ctx context.Context) {
-		h.warnings.report(ctx, "image", img.Name, h.service.SyncLocalImage(ctx, *source, img))
+		err := h.service.SyncLocalImage(ctx, *source, img)
+
+		// The running synchronization reports its own result.
+		if errors.Is(err, image.ErrSyncRunning) {
+			return
+		}
+
+		h.warnings.report(ctx, "image", img.Name, err)
 	})
 	if !started {
 		return response.SmartError(errShuttingDown)

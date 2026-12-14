@@ -32,6 +32,7 @@ type UpdateService interface {
 	Prune(ctx context.Context) error
 	Refresh(ctx context.Context) error
 
+	// RefreshLocalFiles refreshes the files of an update stored on this member, ErrRefreshRunning if a refresh of it runs already.
 	RefreshLocalFiles(ctx context.Context, id uuid.UUID) error
 	CheckLocalFiles(ctx context.Context, updates Updates) ([]uuid.UUID, error)
 

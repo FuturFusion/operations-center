@@ -889,7 +889,7 @@ func (s *imageIncusService) RefreshFromSource(ctx context.Context, source IncusI
 func (s *imageIncusService) SyncLocalImage(ctx context.Context, source IncusImageSource, image IncusImage) error {
 	_, running := s.syncing.LoadOrStore(image.Name, true)
 	if running {
-		return nil
+		return ErrSyncRunning
 	}
 
 	defer s.syncing.Delete(image.Name)
