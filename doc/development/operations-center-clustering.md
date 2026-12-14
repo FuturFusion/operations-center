@@ -178,6 +178,8 @@ Patches in `internal/sql/patches` have a scope.
 * Some state of the leader is in memory, for example the progress of a rolling
   update. A `GET` that returns such state must forward to the leader. See
   [API endpoints](#api-endpoints).
+* The ACME account is not state. Each certificate request registers a new
+  account in a temporary directory. Incus does the same.
 
 ## API endpoints
 

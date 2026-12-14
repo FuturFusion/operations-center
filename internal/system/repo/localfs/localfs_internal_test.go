@@ -88,11 +88,11 @@ func TestLocalfs_CleanupAll(t *testing.T) {
 				err = os.WriteFile(filepath.Join(destDir, "seed-images", "file1.txt"), []byte(`file1 body`), 0o600)
 				require.NoError(t, err)
 
-				// The ACME account key can not be regenerated.
-				err = os.MkdirAll(filepath.Join(destDir, "acme", "accounts"), 0o700)
+				// Content outside of the namespaces is kept.
+				err = os.MkdirAll(filepath.Join(destDir, "other"), 0o700)
 				require.NoError(t, err)
 
-				err = os.WriteFile(filepath.Join(destDir, "acme", "accounts", "key.pem"), []byte(`account key`), 0o600)
+				err = os.WriteFile(filepath.Join(destDir, "other", "keep.txt"), []byte(`keep`), 0o600)
 				require.NoError(t, err)
 
 				// The cache dir coincides with the var dir, if OPERATIONS_CENTER_DIR is set.
@@ -105,7 +105,7 @@ func TestLocalfs_CleanupAll(t *testing.T) {
 				t.Helper()
 
 				requireDirEmpty(t, filepath.Join(destDir, "seed-images"))
-				require.FileExists(t, filepath.Join(destDir, "acme", "accounts", "key.pem"))
+				require.FileExists(t, filepath.Join(destDir, "other", "keep.txt"))
 				require.FileExists(t, filepath.Join(destDir, "local.db"))
 			},
 		},

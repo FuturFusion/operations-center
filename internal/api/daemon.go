@@ -730,14 +730,6 @@ func (d *Daemon) openRoots() error {
 	return nil
 }
 
-// openACMERoot opens the ACME account directory as root. It creates the
-// directory if it is missing. The caller closes the returned root.
-func (d *Daemon) openACMERoot() (*os.Root, error) {
-	// Do not open it through cacheRoot. The directory can be a symlink to a
-	// directory outside of the cache directory.
-	return file.MkdirAllOpenRoot(filepath.Join(d.env.CacheDir(), "acme"), 0o700)
-}
-
 // openSubRoot opens the directory name in parent as root. It creates the
 // directory if it is missing. closeRoots closes the returned root.
 func (d *Daemon) openSubRoot(parent *os.Root, name string) (*os.Root, error) {
@@ -801,7 +793,7 @@ func (d *Daemon) setupClusterMembershipService(ctx context.Context, localDB *clu
 	}
 
 	// The raft repos aren't wrapped with slog, they run every transaction of the daemon.
-	svc, err := clusteringSvc.NewClusterMembershipService(ctx, systemACME.New(d.openACMERoot), d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
+	svc, err := clusteringSvc.NewClusterMembershipService(ctx, systemACME.New(), d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -844,7 +836,7 @@ func (d *Daemon) initGlobalDB(ctx context.Context, isClustered bool, membership 
 
 	// Apply all patches that need to be run before daemon security infrastructure
 	// like certificates, authenticators and authorizers are initialized.
-	err = patches.Apply(ctx, dbtx, localDB, d.varRoot, patches.PreSecurityInfrastructure)
+	err = patches.Apply(ctx, dbtx, localDB, d.varRoot, d.cacheRoot, patches.PreSecurityInfrastructure)
 	if err != nil {
 		return nil, err
 	}
@@ -1485,7 +1477,7 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system
 			// Do not wrap with slog. This repo handles the private key of the server.
 			systemLocalfs.NewCertificate(d.varRoot, systemLocalfs.WithClustered(d.env.Clustered)),
 			// Do not wrap with slog. The port handles the private key of the server and provider credentials.
-			systemACME.New(d.openACMERoot),
+			systemACME.New(),
 			system.WithClusterCertificateUpdater(func(ctx context.Context, certificatePEM string, keyPEM string) error {
 				return d.membershipSvc.UpdateClusterCertificate(ctx, certificatePEM, keyPEM)
 			}),
