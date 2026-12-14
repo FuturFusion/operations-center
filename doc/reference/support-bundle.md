@@ -47,8 +47,9 @@ The journal is limited to the latest 5000 entries of the current boot.
 
 ```{note}
 Secrets in the configuration, e.g. passwords, tokens, private keys, recovery
-keys and `cloud-init` user data, are replaced by `[REDACTED]`. The journal, the
-process list and the logs are included as is and might still contain sensitive
+keys and `cloud-init` user data, are replaced by `[REDACTED]`. In the journal,
+only private keys are replaced. The process list and the logs are included as
+is. The journal, the process list and the logs might still contain sensitive
 data. Review a support bundle before sharing it.
 ```
 
