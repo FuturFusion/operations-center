@@ -1473,7 +1473,7 @@ func Test_memberConfigForServer(t *testing.T) {
 func TestClusterService_waitBootstrapServerJoined(t *testing.T) {
 	t.Parallel()
 
-	cancelledCtx, cancel := context.WithCancel(context.Background())
+	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	// The clock of Operations Center is behind the clock of the bootstrap
@@ -1545,8 +1545,8 @@ func TestClusterService_waitBootstrapServerJoined(t *testing.T) {
 			},
 		},
 		{
-			name:       "error - context cancelled",
-			ctx:        cancelledCtx,
+			name:       "error - context canceled",
+			ctx:        canceledCtx,
 			timeout:    time.Minute,
 			retryDelay: time.Hour,
 			getClusterNodeNames: []queue.Item[[]string]{

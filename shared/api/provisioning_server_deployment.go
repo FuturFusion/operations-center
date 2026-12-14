@@ -298,7 +298,7 @@ const (
 	ServerDeploymentStateCleanup ServerDeploymentState = "cleanup"
 
 	// ServerDeploymentStateCancel ejects the installation media and powers the
-	// server off after the deployment has been cancelled.
+	// server off after the deployment has been canceled.
 	ServerDeploymentStateCancel ServerDeploymentState = "cancel"
 
 	// ServerDeploymentStateWaitCancel waits for the server to be powered off.
@@ -311,8 +311,8 @@ const (
 	// Nothing is cleaned up, so an operator can inspect the server through the BMC.
 	ServerDeploymentStateFailed ServerDeploymentState = "failed"
 
-	// ServerDeploymentStateCancelled is the terminal state of a cancelled deployment.
-	ServerDeploymentStateCancelled ServerDeploymentState = "cancelled"
+	// ServerDeploymentStateCanceled is the terminal state of a canceled deployment.
+	ServerDeploymentStateCanceled ServerDeploymentState = "cancelled"
 )
 
 var serverDeploymentStates = map[ServerDeploymentState]struct{}{
@@ -366,7 +366,7 @@ var serverDeploymentStates = map[ServerDeploymentState]struct{}{
 	ServerDeploymentStateWaitCancel:                    {},
 	ServerDeploymentStateCompleted:                     {},
 	ServerDeploymentStateFailed:                        {},
-	ServerDeploymentStateCancelled:                     {},
+	ServerDeploymentStateCanceled:                      {},
 }
 
 func (s ServerDeploymentState) String() string {
@@ -378,7 +378,7 @@ func (s ServerDeploymentState) String() string {
 var serverDeploymentTerminalStates = []ServerDeploymentState{
 	ServerDeploymentStateCompleted,
 	ServerDeploymentStateFailed,
-	ServerDeploymentStateCancelled,
+	ServerDeploymentStateCanceled,
 }
 
 // ServerDeploymentTerminalStates returns the states, in which no further step is

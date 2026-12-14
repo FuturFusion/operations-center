@@ -79,7 +79,7 @@ func TestVerifierRetryGetAccessTokenVerifier(t *testing.T) {
 			},
 		},
 		{
-			name:    "context cancelled",
+			name:    "context canceled",
 			issuer:  m.Issuer(),
 			initial: nil,
 			newContext: func(t *testing.T) context.Context {
@@ -92,7 +92,7 @@ func TestVerifierRetryGetAccessTokenVerifier(t *testing.T) {
 			},
 
 			assertVerifier: func(tt require.TestingT, got *op.AccessTokenVerifier) {
-				require.Nil(tt, got, "A cancelled retry must not set the verifier")
+				require.Nil(tt, got, "A canceled retry must not set the verifier")
 			},
 		},
 	}

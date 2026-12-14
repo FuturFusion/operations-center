@@ -718,7 +718,7 @@ func operationsCenterDaemonStartCleanup(t *testing.T, name string) func() {
 	t.Helper()
 
 	return func() {
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(3*time.Minute))
 		defer cancel()
 

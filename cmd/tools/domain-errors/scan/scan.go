@@ -208,7 +208,7 @@ type Reason struct {
 }
 
 // LoadMode is what the scan needs from the packages it inspects. The types of
-// the whole program are needed, because a kind is recognised by the object it
+// the whole program are needed, because a kind is recognized by the object it
 // resolves to, not by the way it is spelled at the call site.
 const LoadMode = packages.NeedName | packages.NeedFiles | packages.NeedSyntax |
 	packages.NeedTypes | packages.NeedTypesInfo | packages.NeedDeps | packages.NeedImports

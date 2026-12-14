@@ -27,7 +27,7 @@ func FailedStepIsAUserMessage(name string, attempts int) error {
 		WithHintf("Resolve the reported problem and start the update again.")
 }
 
-// TestingAKindIsNotClassifying recognises an error rather than building one.
+// TestingAKindIsNotClassifying recognizes an error rather than building one.
 func TestingAKindIsNotClassifying(err error) bool {
 	return errors.Is(err, domain.ErrNotFound)
 }

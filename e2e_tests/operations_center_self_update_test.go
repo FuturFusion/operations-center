@@ -292,7 +292,7 @@ func cleanupSelfUpdateVM(t *testing.T) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(6*time.Minute))
 		defer cancel()
 
@@ -392,7 +392,7 @@ func saveSelfUpdateVMJournal(t *testing.T, tmpDir string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 

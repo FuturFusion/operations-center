@@ -3137,7 +3137,7 @@ func TestClientServer(t *testing.T) {
 					wantPaths:    []string{"GET /1.0/events", "PUT /1.0/cluster"},
 				},
 				{
-					name: "error - operation cancelled",
+					name: "error - operation canceled",
 					response: []queue.Item[response]{
 						// GET /1.0/events
 						{

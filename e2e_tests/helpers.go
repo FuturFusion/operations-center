@@ -493,7 +493,7 @@ func logVMDebugInfo(t *testing.T, vms ...string) {
 	}
 
 	// Use detached contexts, since the context of the failing operation is
-	// likely already cancelled at this stage.
+	// likely already canceled at this stage.
 	logCmd := func(what string, truncate func(string) string, command string, args ...any) {
 		debugCtx, cancel := context.WithTimeout(context.Background(), strechedTimeout(15*time.Second))
 		defer cancel()
@@ -1198,7 +1198,7 @@ func operationsCenterIPAddress(t *testing.T) string {
 }
 
 // operationsCenterIPAddressWithContext is operationsCenterIPAddress for
-// cleanups, where t.Context() is already cancelled.
+// cleanups, where t.Context() is already canceled.
 func operationsCenterIPAddressWithContext(ctx context.Context, t *testing.T) (string, error) {
 	t.Helper()
 
@@ -1695,7 +1695,7 @@ func mustAddIncusRemote(t *testing.T, clusterName string) {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 
@@ -1756,7 +1756,7 @@ func serverBMCConfigCleanup(t *testing.T, tmpDir string, name string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 
@@ -1874,7 +1874,7 @@ func systemSecurityOIDCAndOpenFGACleanup(t *testing.T, tmpDir string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(60*time.Second))
 		defer cancel()
 
@@ -1896,7 +1896,7 @@ func serverPowerStateCleanup(t *testing.T, name string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached
 		// context. The budget accommodates the retries of
 		// startInstanceWithContext.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(5*time.Minute))

@@ -8,7 +8,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
 
-// Detached tracks one-off goroutines, which their owner stops on shutdown.
+// Detached tracks one-off goroutines that their owner stops on shutdown.
 type Detached struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -18,14 +18,14 @@ type Detached struct {
 	running sync.WaitGroup
 }
 
-// NewDetached returns a tracker, whose goroutines run until Stop is called.
+// NewDetached returns a tracker whose goroutines run until Stop is called.
 func NewDetached() *Detached {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	return &Detached{ctx: ctx, cancel: cancel}
 }
 
-// Go runs fn in a new goroutine with ctx, which is also cancelled by Stop. It returns false once Stop was called.
+// Go runs fn in a new goroutine with a context derived from ctx that Stop also cancels. It returns false once Stop was called.
 func (b *Detached) Go(ctx context.Context, fn Func) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -50,7 +50,7 @@ func (b *Detached) Go(ctx context.Context, fn Func) bool {
 	return true
 }
 
-// GoDetached is Go with a context, which keeps only the logging values of ctx, not its cancellation.
+// GoDetached is Go with a context that keeps only the logging values of ctx, not its cancellation.
 func (b *Detached) GoDetached(ctx context.Context, fn Func) bool {
 	return b.Go(logger.DetachedContext(ctx), fn)
 }

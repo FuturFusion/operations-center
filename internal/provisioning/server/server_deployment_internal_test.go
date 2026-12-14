@@ -1558,8 +1558,8 @@ func Test_deploymentStatesSecureBootRecordsItsAttempt(t *testing.T) {
 }
 
 // Test_deploymentStatesCancelPhase asserts, that exactly the states, which clean
-// a cancelled deployment up, are exempt from being preempted by a cancellation.
-// A state marked wrongly either never cancels or never finishes cancelling.
+// a canceled deployment up, are exempt from being preempted by a cancellation.
+// A state marked wrongly either never cancels or never finishes canceling.
 func Test_deploymentStatesCancelPhase(t *testing.T) {
 	t.Parallel()
 

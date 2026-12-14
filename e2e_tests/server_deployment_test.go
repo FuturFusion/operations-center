@@ -67,7 +67,7 @@ func removeDeployedServer(ctx context.Context, t *testing.T, name string) {
 		resp = runWithContext(waitCtx, t, `../bin/operations-center.linux.%s provisioning server deploy-status %s --wait`, cpuArch, name)
 		cancel()
 
-		t.Logf("Cancelled the deployment of server %q: %s", name, resp.OutputTrimmed())
+		t.Logf("Canceled the deployment of server %q: %s", name, resp.OutputTrimmed())
 	}
 
 	resp = runWithContext(ctx, t, `../bin/operations-center.linux.%s provisioning server remove %s`, cpuArch, name)
@@ -102,7 +102,7 @@ func serverDeploymentCleanup(t *testing.T, name string, cleanup func(ctx context
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(2*time.Minute))
 		defer cancel()
 

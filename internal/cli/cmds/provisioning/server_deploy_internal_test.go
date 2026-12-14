@@ -252,7 +252,7 @@ func TestDeploymentResultError(t *testing.T) {
 		{
 			name: "a deployment, that has been cancelled",
 			deployment: api.ServerDeploymentStatus{
-				State: api.ServerDeploymentStateCancelled,
+				State: api.ServerDeploymentStateCanceled,
 			},
 
 			assertErr: func(t require.TestingT, err error, _ ...any) {
