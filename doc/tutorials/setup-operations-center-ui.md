@@ -124,10 +124,10 @@ these steps:
       click `Finish`.
    ````
 
-   ````{group-tab} MacOS
+   ````{group-tab} macOS
    ```{note}
    The certificate must be protected by password. An empty password will fail to
-   be imported on MacOS.
+   be imported on macOS.
    ```
 
    1. Start the Keychain Access app on your Mac, select the login Keychain.

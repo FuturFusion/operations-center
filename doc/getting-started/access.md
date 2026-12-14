@@ -1,11 +1,10 @@
 # Accessing the system
 
-Operations Center runs as an application on
-[IncusOS](https://linuxcontainers.org/incus-os/docs/main/). IncusOS does not
-provide a local shell. You manage Operations Center over the network with the
+Operations Center runs as an application on Hypervisor OS. Hypervisor OS does
+not provide a local shell. You manage Operations Center over the network with the
 `operations-center` CLI tool or the web UI.
 
-The client certificates trusted by Operations Center are set in the IncusOS
+The client certificates trusted by Operations Center are set in the Hypervisor OS
 seed during the installation. See
 [Deploy an IncusOS cluster](../tutorials/deploy-incusos-cluster.md) for an
 example.

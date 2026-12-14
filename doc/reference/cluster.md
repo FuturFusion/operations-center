@@ -1,6 +1,6 @@
 # Cluster
 
-Clusters represent a group of Incus servers running on top of IncusOS, that
+Clusters represent a group of Incus servers running on top of Hypervisor OS, that
 allow to spread workloads across multiple servers.
 
 Operations Center allows to provision clusters from registered [servers](server.md).
@@ -19,15 +19,15 @@ keep track of their [inventory](inventory.md).
 
 ## Service Configuration
 
-IncusOS system services are optional system-wide features, typically used to
+Hypervisor OS system services are optional system-wide features, typically used to
 integrate with an external system like storage or networking. The complete
 list of services can be found in the
-[IncusOS services documentation](https://linuxcontainers.org/incus-os/docs/main/reference/services/).
+[Hypervisor OS services documentation](https://docs.futurfusion.io/hypervisor-os/main/reference/services/).
 
 During clustering, service configuration is applied on each server.
 The clustering process accepts a single configuration file (YAML or JSON)
 containing the configuration for all services, where each
-[service name](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/services/services_get)
+[service name](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/services/services_get)
 is a top-level key with the respective configuration underneath it.
 
 Example with LVM and nvme service:
@@ -57,7 +57,7 @@ Center takes the address from the network interface with the same role and of
 the same IP family. The port of the `listen_address` is kept as it is.
 
 Empty and wildcard addresses (e.g. `[::]:3366`) are applied as they are on each
-server. If the `tunnel_address` is empty, IncusOS uses the address of the
+server. If the `tunnel_address` is empty, Hypervisor OS uses the address of the
 network interface with the `cluster` role on each server. This is the
 recommended setting.
 
@@ -105,7 +105,7 @@ For those, the address of the added server is used, which is taken from the
 network interface with the same role and of the same IP family as the address of
 the cluster member the configuration is copied from. Empty and wildcard
 addresses (e.g. `[::]:3366`) are copied as they are. If the `tunnel_address` is
-empty, IncusOS uses the address of the network interface with the `cluster` role
+empty, Hypervisor OS uses the address of the network interface with the `cluster` role
 of the added server.
 
 The configuration is copied before the servers join the cluster. If one of the
@@ -168,7 +168,7 @@ the cluster. Providing at least one certificate disables this.
 
 Certificates, which the cluster does already trust, e.g. because they have been
 applied with the seed config of the servers, are not added a second time. They
-are imported into the state of the generated Terraform configuration instead, so
+are imported into the state of the generated OpenTofu configuration instead, so
 they are managed the same way as the ones added by it.
 
 ## One Off Clustering
@@ -178,9 +178,9 @@ configuration file and the list of to be clustered servers as arguments.
 
 ## Template Based Clustering
 
-Template based clustering uses a [cluster-template](cluster-template.md),
+Template based clustering uses a [cluster template](cluster-template.md),
 a file containing key-value pairs for the defined variables in the
-cluster-template and the list of to be clustered servers as arguments.
+cluster template and the list of to be clustered servers as arguments.
 
 The file containing the variables has the following format (YAML):
 
@@ -206,8 +206,8 @@ removed from Operations Center as part of the factory reset.
 
 ### Removing a Lost Cluster Member
 
-A server, which has been lost and is not expected to come back online, can not
-be evacuated and can not be factory reset, so the regular removal does not
+A server, which has been lost and is not expected to come back online, cannot
+be evacuated and cannot be factory reset, so the regular removal does not
 apply to it. Such a server is removed with the `--force` flag:
 
 ```
@@ -237,7 +237,7 @@ operations-center provisioning server remove <server>
 ```
 
 At least one reachable member has to remain in the cluster to perform the
-removal, so the last member of a cluster can not be removed this way. Use
+removal, so the last member of a cluster cannot be removed this way. Use
 `operations-center provisioning cluster remove <cluster> --force` to remove a
 cluster, which is gone entirely.
 
@@ -292,7 +292,7 @@ provided.
 }
 ```
 
-see [Update System Logging](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system/system_put_logging)
+see [Update System Logging](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system/system_put_logging)
 for the full list of accepted parameters.
 
 `update_system_kernel`:
@@ -321,7 +321,7 @@ for the full list of accepted parameters.
 }
 ```
 
-see [Update System Kernel](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system/system_put_kernel)
+see [Update System Kernel](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system/system_put_kernel)
 for the full list of accepted parameters.
 
 `add_application`:
@@ -332,7 +332,7 @@ for the full list of accepted parameters.
 }
 ```
 
-see [Non-primary applications](https://linuxcontainers.org/incus-os/docs/main/reference/applications/non-primary/)
+see [Non-primary applications](https://docs.futurfusion.io/hypervisor-os/main/reference/applications/non-primary/)
 for the list of supported applications.
 
 `add_iscsi_storage_target`:

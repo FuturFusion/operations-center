@@ -23,6 +23,14 @@
  - See `doc/development/error-handling.md` for the conventions.
  - `make lint` runs `cmd/tools/domain-errors`, which reports the places not following them. An error, which is internal by design, says so with a `//domain-errors:internal <why>` comment on the line above.
 
+# Documentation and user-facing text
+
+ - The rules for all user-facing text (docs, CLI help, web UI, REST API descriptions) and code comments are in `doc/development/writing-style.md`.
+ - Use the terms from `doc/reference/glossary.md`. Add new terms there.
+ - Use simple American English, short sentences and the active voice. Do not use dashes as punctuation.
+ - Use sentence case in the web UI, except for product and feature names.
+ - A change that affects users updates the docs, the CLI help and the web UI text in the same commit.
+
 # Testing / validation
 
  - The commit structure described in `CONTRIBUTING.md` should generally be followed.

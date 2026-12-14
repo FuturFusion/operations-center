@@ -1,14 +1,14 @@
 # Token
 
-Tokens are used to register new IncusOS servers with Operations Center. The
+Tokens are used to register new Hypervisor OS servers with Operations Center. The
 tokens are time bound by an expiration time and usage count limited by a
 maximum usage count.
 
 Tokens are created by an administrator in Operations Center.
 
 Operations Center allows to then generated pre-seeded installation images
-(ISO and raw) for easy bootstrapping of new IncusOS servers.
-The newly installed IncusOS servers will then use the token to self-register
+(ISO and raw) for easy bootstrapping of new Hypervisor OS servers.
+The newly installed Hypervisor OS servers will then use the token to self-register
 with Operations Center.
 
 ## Token Seed
@@ -19,7 +19,7 @@ applications to be installed as well as seed configuration for the applications
 themselves.
 
 The details about the installation seed is documented in
-[IncusOS Installation Seed](https://linuxcontainers.org/incus-os/docs/main/reference/seed/).
+[Hypervisor OS installation seed](https://docs.futurfusion.io/hypervisor-os/main/reference/seed/).
 
 The seed configuration is only accepted, if it exclusively contains fields,
 which are part of the respective seed definition. Unknown fields are rejected.
@@ -68,7 +68,7 @@ REST API to apply the operation anyway.
 A forced operation can break the server deployments, which use the token seed.
 ```
 
-### Seed Configuration (`pre-seed.yaml`)
+### Seed file (`pre-seed.yaml`)
 
 When generating an image or using a named token seed for a factory reset,
 Operations Center defaults an empty application list to its default

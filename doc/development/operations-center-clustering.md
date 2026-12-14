@@ -103,7 +103,7 @@ if err != nil {
     return err
 }
 
-// Delete the files only after the commit. A rollback can not restore them.
+// Delete the files only after the commit. A rollback cannot restore them.
 for _, update := range removed {
     err = s.files.Delete(ctx, update)
     ...
@@ -212,7 +212,7 @@ Rules:
 * A route that touches the database must be behind `requireDatabase`. Before
   the database is open, the database handle is `nil`.
 * A route that members need while they start must not use
-  `authn.WithRefuseWhileStarting`. The internal API and the IncusOS API stay
+  `authn.WithRefuseWhileStarting`. The internal API and the Hypervisor OS API stay
   available during startup. Members need them to open the database.
 * A wrapper of `http.ResponseWriter` must implement `http.Hijacker`. The cowsql
   gateway hijacks connections between members.
@@ -284,10 +284,10 @@ The configuration has two parts:
   and pprof settings.
 
 A change of the shared configuration is stored in the database, then every
-member reloads it. If an online member can not apply the change, the change is
+member reloads it. If an online member cannot apply the change, the change is
 reverted. A member that is offline applies the stored configuration when it
 starts. Only the changed section is written. This way a member that missed a
-change can not overwrite it.
+change cannot overwrite it.
 
 ### Add a shared configuration option
 
@@ -320,7 +320,7 @@ change can not overwrite it.
   `config.WithIfMatch`. The `GET` must compute the ETag from the shared part
   only. Otherwise concurrent changes through different members are lost.
 * A listener of a shared signal runs on every member. It must be idempotent. It
-  must return an error if it can not apply the change.
+  must return an error if it cannot apply the change.
 * If only one member must act on a change, the listener must check that it runs
   on the leader. An example is the ACME certificate renewal.
 * A listener must not react to the initial load of the configuration
@@ -440,7 +440,7 @@ reverter.Add(func() {
 * The daemon needs the raft and cowsql libraries. Run `make deps` once. Use
   the build tag `libsqlite3`, as the `Makefile` does.
 * The CLI builds without cgo. Packages that the CLI imports must not need cgo.
-* IncusOS does not yet ship the libraries. The end to end tests copy them into
+* Hypervisor OS does not yet ship the libraries. The end to end tests copy them into
   the virtual machine.
 
 ## Testing

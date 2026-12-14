@@ -1,7 +1,7 @@
 # Server
 
-Servers are the managed IncusOS instances that are registered with Operations
-Center. Servers are deployed using a pre-seeded IncusOS installation image.
+Servers are the managed servers that are registered with Operations
+Center. Servers are deployed using a pre-seeded Hypervisor OS installation image.
 After installation, they automatically self-register themselves with Operations
 Center using a [token](token.md).
 
@@ -29,7 +29,7 @@ operations-center provisioning server deploy <name> <token-uuid> <seed>
 ```
 
 Operations Center then configures the BIOS of the server from the BIOS profiles
-matching it, enrolls the secure boot certificates of IncusOS, attaches the
+matching it, enrolls the secure boot certificates of Hypervisor OS, attaches the
 installation media generated from the token seed and boots it, and watches the
 server until it has registered itself. The progress is followed with
 `operations-center provisioning server deploy-status <name>`, which with
@@ -65,7 +65,7 @@ UEFI keys rewritten for nothing.
 
 Not every BMC allows the UEFI key databases to be modified through its Redfish
 API. Add `--skip-secure-boot-certificates` for such a server, in which case the
-secure boot certificates of IncusOS have to be enrolled manually before the
+secure boot certificates of Hypervisor OS have to be enrolled manually before the
 deployment is triggered, everything else being unchanged.
 
 While a deployment is running, the server is in status `deploying` with one of
@@ -95,7 +95,7 @@ More detailed information about the deployment can be found in
 
 Operations Center allows to update the network configuration of registered
 servers. This is in particular useful for managing servers with multiple network
-interfaces. See [IncusOS Network Configuration](https://linuxcontainers.org/incus-os/docs/main/reference/system/network/#configuration-options)
+interfaces. See [Hypervisor OS network configuration](https://docs.futurfusion.io/hypervisor-os/main/reference/system/network/#configuration-options)
 for more details.
 
 ## Update Operating System

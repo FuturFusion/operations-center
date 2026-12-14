@@ -1,11 +1,11 @@
 # Update
 
-Operations Center acts as the update hub for IncusOS servers. IncusOS servers
+Operations Center acts as the update hub for Hypervisor OS servers. Hypervisor OS servers
 contact Operations Center to look for newer software and download updates if
 available. This allows deployments to easily operate in an air gaped environment
 by only having one place to push new update files to.
 
-Operations Center handles the central IncusOS update management. In this role,
+Operations Center handles the central Hypervisor OS update management. In this role,
 Operations Center keeps the relevant updates available locally.
 
 Operations Center has a single source configured in the config file. If
@@ -91,7 +91,7 @@ updated.
 
 `--os` restricts the update to the operating system and leaves the installed
 applications on the version they are on, while `--application` updates the given
-applications only. The two flags can not be combined.
+applications only. The two flags cannot be combined.
 
 An update of the operating system is staged and applied with the next reboot of
 the server, while an application is updated right away, which restarts that
@@ -116,7 +116,7 @@ operations-center provisioning cluster update <cluster> --application incus
 
 With `--reboot`, the update is followed by a rolling reboot of the servers,
 which applies the staged update of the operating system. Since an application is
-updated right away, `--reboot` can not be combined with `--application`.
+updated right away, `--reboot` cannot be combined with `--application`.
 
 An application given with `--application` has to be installed on at least one
 server of the cluster. Servers, which do not have it installed, are skipped. A
@@ -131,7 +131,7 @@ components still need an update.
 ## Filtering
 
 The updates, which should be downloaded and be made available for the managed
-IncusOS instances, can be filtered based on various criteria.
+Hypervisor OS servers, can be filtered based on various criteria.
 
 See [filtering](filters) for more information on the syntax of the filtering
 expression.

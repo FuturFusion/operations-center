@@ -7,6 +7,7 @@ authenticator
 authorizer
 Backend
 backoff
+backticks
 balancer
 Balancer
 bitness
@@ -55,10 +56,12 @@ keypair
 lang
 Lenovo
 lifecycle
+LINSTOR
 linuxcontainers
 LLMs
 LVM
 MacOS
+macOS
 MiB
 middleware
 multipath
@@ -70,6 +73,7 @@ NVMe
 OC
 OIDC
 OpenFGA
+OpenID
 OpenMetrics
 OpenSSL
 OpenTofu
@@ -91,6 +95,7 @@ rollout
 ROMs
 scriptlet
 SHA
+simplestreams
 snapshotted
 sso
 starlark

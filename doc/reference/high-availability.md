@@ -70,9 +70,9 @@ its logging, metrics and pprof settings. The API presents both parts together,
 so a client configures a member the same way it configures a standalone server.
 
 The shared configuration is applied by all members at once. A change is refused
-and reverted if an online member can not apply it. A member counted as offline
+and reverted if an online member cannot apply it. A member counted as offline
 by the heartbeats is asked as well, since a member which just started counts as
-offline for a while. If it can not apply the change, it applies the shared
+offline for a while. If it cannot apply the change, it applies the shared
 configuration when it starts.
 
 ## Server records of the members
@@ -80,13 +80,13 @@ configuration when it starts.
 Every member is listed as server of type `operations-center`, named after its
 `server-name` if clustering is enabled.
 
-On IncusOS, the hosts of the members are managed through these records:
+On Hypervisor OS, the hosts of the members are managed through these records:
 
 * A member is not powered off, rebooted or updated, while another member can
   not be reached, since the cluster could lose its quorum.
-* IncusOS does not reboot the hosts on its own after an update, so the members
+* Hypervisor OS does not reboot the hosts on its own after an update, so the members
   are rebooted one at a time.
 * All members follow `updates.server_default_channel`, since they have to run
   the same version.
-* The network of a member can not be changed, since its address is part of the
+* The network of a member cannot be changed, since its address is part of the
   cluster.
