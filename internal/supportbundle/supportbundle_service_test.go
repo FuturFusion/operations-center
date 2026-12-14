@@ -446,14 +446,153 @@ func TestSupportBundleService_Create_timeout(t *testing.T) {
 	files := readBundle(t, filename, rc)
 
 	// Assert
+	require.Contains(t, manifestNotes(t, files), "The collection timed out after 10ms. The sections after the timeout are reported as errors", "the manifest reports the timeout of the collection")
+	require.Equal(t, "context deadline exceeded\n", files["servers/stalled/unreachable.error.txt"], "the server is not probed after the timeout")
+}
+
+func TestSupportBundleService_Create_serverIncusData(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name             string
+		serverType       api.ServerType
+		applicationNames func(ctx context.Context, server provisioning.Server) ([]string, error)
+
+		wantIncusServer bool
+		wantIncusLogs   string
+		wantNotes       []string
+	}{
+		{
+			name:       "unknown type with Incus application",
+			serverType: api.ServerTypeUnknown,
+			applicationNames: func(ctx context.Context, server provisioning.Server) ([]string, error) {
+				return []string{"incus-lts-7.0"}, nil
+			},
+
+			wantIncusServer: true,
+			wantIncusLogs:   "incus-lts-7.0",
+			wantNotes:       nil,
+		},
+		{
+			name:       "Incus type with applications unknown",
+			serverType: api.ServerTypeIncus,
+			applicationNames: func(ctx context.Context, server provisioning.Server) ([]string, error) {
+				return nil, boom.Error
+			},
+
+			wantIncusServer: true,
+			wantIncusLogs:   "incus",
+			wantNotes:       nil,
+		},
+		{
+			name:       "unknown type with applications unknown",
+			serverType: api.ServerTypeUnknown,
+			applicationNames: func(ctx context.Context, server provisioning.Server) ([]string, error) {
+				return nil, boom.Error
+			},
+
+			wantIncusServer: false,
+			wantIncusLogs:   "",
+			wantNotes:       []string{`The type of server "s1" is unknown, its Incus data is not included`},
+		},
+		{
+			name:       "Incus type without Incus application",
+			serverType: api.ServerTypeIncus,
+			applicationNames: func(ctx context.Context, server provisioning.Server) ([]string, error) {
+				return []string{"migration-manager"}, nil
+			},
+
+			wantIncusServer: false,
+			wantIncusLogs:   "",
+			wantNotes:       nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			clusterSvc := &mock.ProvisioningClusterServiceMock{
+				GetRecordByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					return &provisioning.Cluster{Name: name}, nil
+				},
+			}
+
+			serverSvc := &mock.ProvisioningServerServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+					return provisioning.Servers{{Name: "s1", Cluster: new("one"), Type: tc.serverType}}, nil
+				},
+			}
+
+			client := osClient()
+			client.GetOSApplicationNamesFunc = tc.applicationNames
+
+			svc := supportbundle.New(clusterSvc, serverSvc, client, task.NewDetached())
+
+			// Run test
+			filename, rc, err := svc.Create(t.Context(), api.SupportBundlePost{Type: api.SupportBundleTypeCluster, Cluster: "one"})
+			require.NoError(t, err)
+
+			files := readBundle(t, filename, rc)
+
+			// Assert
+			_, gotIncusServer := files["servers/s1/incus/server.json.error.txt"]
+			require.Equal(t, tc.wantIncusServer, gotIncusServer, "the Incus server data is collected")
+			require.Equal(t, tc.wantIncusLogs, files["servers/s1/os/debug/incus-logs.tar.gz"], "the Incus logs are collected from the Incus application")
+			require.Equal(t, tc.wantNotes, manifestNotes(t, files), "the manifest notes")
+		})
+	}
+}
+
+// osClient returns a client, whose IncusOS calls succeed. Its Incus calls fail.
+func osClient() *adapterMock.SupportBundleClientPortMock {
+	return &adapterMock.SupportBundleClientPortMock{
+		PingFunc: func(ctx context.Context, endpoint provisioning.Endpoint) error {
+			return nil
+		},
+		IncusClientFunc: func(ctx context.Context, endpoint provisioning.Endpoint) (provisioning.InstanceServer, error) {
+			return nil, boom.Error
+		},
+		GetOSFunc: func(ctx context.Context, server provisioning.Server) (json.RawMessage, error) {
+			return json.RawMessage(`{}`), nil
+		},
+		GetSystemFunc: func(ctx context.Context, server provisioning.Server, resource string) (map[string]any, error) {
+			return map[string]any{}, nil
+		},
+		GetOSApplicationNamesFunc: func(ctx context.Context, server provisioning.Server) ([]string, error) {
+			return []string{"incus"}, nil
+		},
+		GetOSApplicationFunc: func(ctx context.Context, server provisioning.Server, name string) (json.RawMessage, error) {
+			return json.RawMessage(`{}`), nil
+		},
+		GetOSDebugLogFunc: func(ctx context.Context, server provisioning.Server, entries int) ([]map[string]any, error) {
+			return []map[string]any{}, nil
+		},
+		GetOSDebugKernelFunc: func(ctx context.Context, server provisioning.Server) (incusosapi.DebugKernel, error) {
+			return incusosapi.DebugKernel{}, nil
+		},
+		GetOSDebugProcessesFunc: func(ctx context.Context, server provisioning.Server) (string, error) {
+			return "", nil
+		},
+		GetOSApplicationDebugLogsFunc: func(ctx context.Context, server provisioning.Server, application string) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(application)), nil
+		},
+	}
+}
+
+// manifestNotes returns the notes of the manifest of a support bundle.
+func manifestNotes(t *testing.T, files map[string]string) []string {
+	t.Helper()
+
 	var m struct {
 		Notes []string `json:"notes"`
 	}
 
-	err = json.Unmarshal([]byte(files["manifest.json"]), &m)
+	err := json.Unmarshal([]byte(files["manifest.json"]), &m)
 	require.NoError(t, err)
-	require.Contains(t, m.Notes, "The collection timed out after 10ms. The sections after the timeout are reported as errors", "the manifest reports the timeout of the collection")
-	require.Equal(t, "context deadline exceeded\n", files["servers/stalled/unreachable.error.txt"], "the server is not probed after the timeout")
+
+	return m.Notes
 }
 
 // readBundle returns the content of the files of a support bundle by their path below the root of the archive.

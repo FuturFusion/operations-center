@@ -335,17 +335,6 @@ func (c *collector) collectServer(ctx context.Context, server provisioning.Serve
 		return
 	}
 
-	if server.Type.IsIncus() {
-		c.b.json(ctx, path.Join(base, "incus/server.json"), sectionTimeout, c.incus(&server, "", func(client provisioning.InstanceServer) (any, error) {
-			info, _, err := client.GetServer()
-			return info, err
-		}))
-
-		c.b.json(ctx, path.Join(base, "incus/resources.json"), sectionTimeout, c.incus(&server, "", func(client provisioning.InstanceServer) (any, error) {
-			return client.GetServerResources()
-		}))
-	}
-
 	c.b.json(ctx, path.Join(base, "os/os.json"), sectionTimeout, func(ctx context.Context) (any, error) {
 		return c.client.GetOS(ctx, server)
 	})
@@ -369,6 +358,18 @@ func (c *collector) collectServer(ctx context.Context, server provisioning.Serve
 		})
 	}
 
+	incusApplication := c.incusApplication(server, applications)
+	if incusApplication != "" {
+		c.b.json(ctx, path.Join(base, "incus/server.json"), sectionTimeout, c.incus(&server, "", func(client provisioning.InstanceServer) (any, error) {
+			info, _, err := client.GetServer()
+			return info, err
+		}))
+
+		c.b.json(ctx, path.Join(base, "incus/resources.json"), sectionTimeout, c.incus(&server, "", func(client provisioning.InstanceServer) (any, error) {
+			return client.GetServerResources()
+		}))
+	}
+
 	var journal []map[string]any
 	c.b.json(ctx, path.Join(base, "os/debug/journal.json"), journalTimeout, func(ctx context.Context) (any, error) {
 		var err error
@@ -390,11 +391,34 @@ func (c *collector) collectServer(ctx context.Context, server provisioning.Serve
 		return c.client.GetOSDebugProcesses(ctx, server)
 	})
 
-	if server.Type.IsIncus() {
+	if incusApplication != "" {
 		c.b.section(ctx, path.Join(base, "os/debug/incus-logs.tar.gz"), incusLogsTimeout, incusLogsSizeLimit, func(ctx context.Context) (io.ReadCloser, error) {
-			return c.client.GetOSApplicationDebugLogs(ctx, server, server.Type.String())
+			return c.client.GetOSApplicationDebugLogs(ctx, server, incusApplication)
 		})
 	}
+}
+
+// incusApplication returns the IncusOS application that runs Incus on the server. It returns an empty string, if the server does not run Incus.
+func (c *collector) incusApplication(server provisioning.Server, applications []string) string {
+	// A failed poll records the type of the server as unknown. The applications are up to date.
+	if applications != nil {
+		idx := slices.IndexFunc(applications, func(name string) bool { return api.ServerType(name).IsIncus() })
+		if idx < 0 {
+			return ""
+		}
+
+		return applications[idx]
+	}
+
+	if server.Type == api.ServerTypeUnknown {
+		c.b.note("The type of server %q is unknown, its Incus data is not included", server.Name)
+	}
+
+	if !server.Type.IsIncus() {
+		return ""
+	}
+
+	return server.Type.String()
 }
 
 func static(v any) func(ctx context.Context) (any, error) {
