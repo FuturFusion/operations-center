@@ -1316,6 +1316,9 @@ func (m *membership) checkLeadership(ctx context.Context) {
 	if isLeader {
 		slog.InfoContext(ctx, "Starting background tasks on the cluster leader, once the other members stopped them")
 
+		// The tasks of a term, which ended without being stopped, are stopped first, so the new term can start them again.
+		m.stopBackgroundTasks(ctx)
+
 		term, endTerm := context.WithCancel(m.ctx)
 		m.termMu.Lock()
 		m.term, m.endTerm = term, endTerm
@@ -1381,25 +1384,41 @@ func (m *membership) handOverTasks(term context.Context) {
 	busyAtTimeout := map[string][]string{}
 
 	for len(pending) > 0 {
-		// The leadership can move again while the other members stop their tasks.
 		isLeader, err := m.gateway.IsLeader(term)
 		if term.Err() != nil {
 			return
 		}
 
-		if err == nil && !isLeader {
-			m.checkLeadership(m.ctx)
-			return
+		// Without confirmed leadership the round starts no task and restarts the timeout. Only the leadership check ends the term.
+		if err != nil || !isLeader {
+			if err != nil {
+				slog.WarnContext(term, "Failed to check for cluster leadership during the handover of the leader tasks", logger.Err(err))
+			} else {
+				// Another member led meanwhile and may have started the tasks again. A failed check keeps the timeout, so it still fires.
+				deadline = time.Now().Add(m.handoverTimeout)
+			}
+
+			if !m.waitHandoverRound(term) {
+				return
+			}
+
+			continue
 		}
 
-		// While the leadership is unknown, no task is started and the round is repeated.
-		var busy map[string][]string
+		busy, err := m.busyMemberTasks(term)
 		if err != nil {
-			slog.WarnContext(term, "Failed to check for cluster leadership during the handover of the leader tasks", logger.Err(err))
-		} else {
-			busy, err = m.busyMemberTasks(term)
-			if err != nil {
-				slog.WarnContext(term, "Failed to get the leader tasks of the other cluster members", logger.Err(err))
+			slog.WarnContext(term, "Failed to get the leader tasks of the other cluster members", logger.Err(err))
+		}
+
+		// Wait for work of a former term on this member like for work of another member.
+		// The local state is known even if the other members cannot be asked, so the warning at the timeout names this member.
+		for _, t := range pending {
+			if m.taskStatus.stopping(t.Name) {
+				if busy == nil {
+					busy = map[string][]string{}
+				}
+
+				busy[t.Name] = append(busy[t.Name], m.gateway.State().ClusterAddress())
 			}
 		}
 
@@ -1431,11 +1450,8 @@ func (m *membership) handOverTasks(term context.Context) {
 			break
 		}
 
-		select {
-		case <-term.Done():
+		if !m.waitHandoverRound(term) {
 			return
-
-		case <-time.After(m.handoverInterval):
 		}
 	}
 
@@ -1443,7 +1459,18 @@ func (m *membership) handOverTasks(term context.Context) {
 	m.reportHandover(term, busyAtTimeout)
 }
 
-// startLeaderTask starts the leader task t of term, false if the term has ended.
+// waitHandoverRound waits for the next handover round. It returns false if the term ends first.
+func (m *membership) waitHandoverRound(term context.Context) bool {
+	select {
+	case <-term.Done():
+		return false
+
+	case <-time.After(m.handoverInterval):
+		return true
+	}
+}
+
+// startLeaderTask starts the leader task t of term, unless it runs on this member already, false if the term has ended.
 func (m *membership) startLeaderTask(term context.Context, t LeaderTask) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1453,7 +1480,10 @@ func (m *membership) startLeaderTask(term context.Context, t LeaderTask) bool {
 	}
 
 	// Marked first, so the first run of the task already counts as its work.
-	m.taskStatus.setStarted(t.Name, true)
+	if !m.taskStatus.start(t.Name) {
+		return true
+	}
+
 	m.shutdownFuncs = append(m.shutdownFuncs, t.Start(term))
 
 	return true

@@ -56,6 +56,31 @@ func (s *leaderTaskStatus) setStarted(name string, started bool) {
 	s.state(name).started = started
 }
 
+// start marks the task name as started, false if it is started already.
+func (s *leaderTaskStatus) start(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	state := s.state(name)
+	if state.started {
+		return false
+	}
+
+	state.started = true
+
+	return true
+}
+
+// stopping reports whether work of the stopped task name is still in flight on this member.
+func (s *leaderTaskStatus) stopping(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	state := s.state(name)
+
+	return !state.started && state.inFlight > 0
+}
+
 // begin records work of the task name in flight and returns the function ending it, false if the task is not started.
 func (s *leaderTaskStatus) begin(name string) (func(), bool) {
 	s.mu.Lock()

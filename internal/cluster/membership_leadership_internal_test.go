@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	cowsqlcluster "github.com/cowsql/go-cowsql/cluster"
+	cowstate "github.com/cowsql/go-cowsql/cluster/state"
 	"github.com/stretchr/testify/require"
 
 	membershipapi "github.com/FuturFusion/operations-center/internal/cluster/api"
@@ -25,6 +27,9 @@ type leaderGateway struct {
 
 	isLeader atomic.Bool
 	err      atomic.Bool
+
+	// notLeader is how many of the next checks report that this member is not the leader.
+	notLeader atomic.Int32
 }
 
 func (g *leaderGateway) IsLeader(context.Context) (bool, error) {
@@ -32,7 +37,29 @@ func (g *leaderGateway) IsLeader(context.Context) (bool, error) {
 		return false, errors.New("Leadership check failed")
 	}
 
+	if g.notLeader.Add(-1) >= 0 {
+		return false, nil
+	}
+
+	g.notLeader.Store(0)
+
 	return g.isLeader.Load(), nil
+}
+
+// localAddress is the cluster address of the member under test.
+const localAddress = "192.0.2.1:8443"
+
+// addressState is a state only answering the cluster address.
+type addressState struct {
+	cowstate.State
+}
+
+func (addressState) ClusterAddress() string {
+	return localAddress
+}
+
+func (g *leaderGateway) State() cowstate.State {
+	return addressState{}
 }
 
 // recordingTask is a leader task reporting its starts and stops.
@@ -61,6 +88,9 @@ func newRecordingTask(name string) recordingTask {
 type busyTasks struct {
 	mu    sync.Mutex
 	tasks map[string][]string
+
+	// err makes asking the other members fail.
+	err atomic.Bool
 }
 
 // clear lets the other members stop all tasks.
@@ -71,7 +101,19 @@ func (b *busyTasks) clear() {
 	b.tasks = nil
 }
 
+// set sets the tasks that other members run.
+func (b *busyTasks) set(tasks map[string][]string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.tasks = tasks
+}
+
 func (b *busyTasks) get(context.Context) (map[string][]string, error) {
+	if b.err.Load() {
+		return nil, errors.New("Failed to ask the other members")
+	}
+
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -107,87 +149,98 @@ func taskState(m *membership, name string) string {
 }
 
 func TestMembership_checkLeadership(t *testing.T) {
-	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+		leaderTask := newRecordingTask("task")
+		g := &leaderGateway{}
+		m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, leaderTask)
 
-	leaderTask := newRecordingTask("task")
-	g := &leaderGateway{}
-	m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, leaderTask)
+		// A member, which is not the leader, has no term and runs no leader tasks.
+		m.checkLeadership(ctx)
+		_, _, ok := m.LeaderContext("task")
+		require.False(t, ok)
+		require.Empty(t, leaderTask.started)
 
-	// A member, which is not the leader, has no term and runs no leader tasks.
-	m.checkLeadership(ctx)
-	_, _, ok := m.LeaderContext("task")
-	require.False(t, ok)
-	require.Empty(t, leaderTask.started)
+		// The leader tasks run on the term, which starts with the leadership.
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		synctest.Wait()
 
-	// The leader tasks run on the term, which starts with the leadership.
-	g.isLeader.Store(true)
-	m.checkLeadership(ctx)
+		require.Len(t, leaderTask.started, 1, "the leader tasks start with the term")
+		term := <-leaderTask.started
+		leaderCtx, done, ok := m.LeaderContext("task")
+		require.True(t, ok)
+		require.Equal(t, term, leaderCtx)
+		require.NoError(t, term.Err())
+		require.Equal(t, membershipapi.TaskRunning, taskState(m, "task"))
 
-	term := <-leaderTask.started
-	leaderCtx, done, ok := m.LeaderContext("task")
-	require.True(t, ok)
-	require.Equal(t, term, leaderCtx)
-	require.NoError(t, term.Err())
-	require.Equal(t, membershipapi.TaskRunning, taskState(m, "task"))
+		// A further check during the term keeps the tasks running.
+		m.checkLeadership(ctx)
+		require.Empty(t, leaderTask.started)
 
-	// A further check during the term keeps the tasks running.
-	m.checkLeadership(ctx)
-	require.Empty(t, leaderTask.started)
+		// The term ends with the leadership, which stops the tasks; the work still in flight keeps the task stopping.
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
 
-	// The term ends with the leadership, which stops the tasks; the work still in flight keeps the task stopping.
-	g.isLeader.Store(false)
-	m.checkLeadership(ctx)
+		require.Error(t, term.Err())
+		require.Len(t, leaderTask.stopped, 1, "the leader tasks stop with the term")
+		<-leaderTask.stopped
+		_, _, ok = m.LeaderContext("task")
+		require.False(t, ok)
+		require.Equal(t, membershipapi.TaskStopping, taskState(m, "task"))
 
-	require.Error(t, term.Err())
-	<-leaderTask.stopped
-	_, _, ok = m.LeaderContext("task")
-	require.False(t, ok)
-	require.Equal(t, membershipapi.TaskStopping, taskState(m, "task"))
+		done()
+		require.Equal(t, membershipapi.TaskStopped, taskState(m, "task"))
 
-	done()
-	require.Equal(t, membershipapi.TaskStopped, taskState(m, "task"))
+		// A new leadership starts a new term.
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		synctest.Wait()
 
-	// A new leadership starts a new term.
-	g.isLeader.Store(true)
-	m.checkLeadership(ctx)
+		require.Len(t, leaderTask.started, 1, "the leader tasks start with the second term")
+		secondTerm := <-leaderTask.started
+		require.NoError(t, secondTerm.Err())
 
-	secondTerm := <-leaderTask.started
-	require.NoError(t, secondTerm.Err())
+		// A failed check leaves the leadership unknown, so the term goes on: every run of a task checks the leadership itself.
+		g.err.Store(true)
+		m.checkLeadership(ctx)
 
-	// A failed check leaves the leadership unknown, so the term goes on: every run of a task checks the leadership itself.
-	g.err.Store(true)
-	m.checkLeadership(ctx)
+		require.NoError(t, secondTerm.Err())
+		require.Empty(t, leaderTask.stopped)
+		require.Empty(t, leaderTask.started)
 
-	require.NoError(t, secondTerm.Err())
-	require.Empty(t, leaderTask.stopped)
-	require.Empty(t, leaderTask.started)
+		g.err.Store(false)
+		m.checkLeadership(ctx)
+		require.NoError(t, secondTerm.Err())
+		require.Empty(t, leaderTask.started)
 
-	g.err.Store(false)
-	m.checkLeadership(ctx)
-	require.NoError(t, secondTerm.Err())
-	require.Empty(t, leaderTask.started)
+		// A term, which ended without the leadership moving, is started again by the next check.
+		m.termMu.Lock()
+		m.endTerm()
+		m.termMu.Unlock()
 
-	// A term, which ended without the leadership moving, is started again by the next check.
-	m.termMu.Lock()
-	m.endTerm()
-	m.termMu.Unlock()
+		m.checkLeadership(ctx)
+		synctest.Wait()
 
-	m.checkLeadership(ctx)
-	thirdTerm := <-leaderTask.started
-	require.NoError(t, thirdTerm.Err())
+		require.Len(t, leaderTask.stopped, 1, "the tasks of the ended term are stopped before the new term starts them")
+		<-leaderTask.stopped
+		require.Len(t, leaderTask.started, 1, "the leader tasks start with the third term")
+		thirdTerm := <-leaderTask.started
+		require.NoError(t, thirdTerm.Err())
 
-	// Once stopped, the leader tasks don't start again.
-	require.Empty(t, m.stopLeaderTasks(ctx))
-	require.Error(t, thirdTerm.Err())
-	<-leaderTask.stopped
+		// Once stopped, the leader tasks don't start again.
+		require.Empty(t, m.stopLeaderTasks(ctx))
+		require.Error(t, thirdTerm.Err())
+		require.Len(t, leaderTask.stopped, 1, "the leader tasks stop for good")
+		<-leaderTask.stopped
 
-	m.checkLeadership(ctx)
-	_, _, ok = m.LeaderContext("task")
-	require.False(t, ok)
-	require.Empty(t, leaderTask.started)
+		m.checkLeadership(ctx)
+		_, _, ok = m.LeaderContext("task")
+		require.False(t, ok)
+		require.Empty(t, leaderTask.started)
+	})
 }
 
 func TestMembership_handOverTasks_perTask(t *testing.T) {
@@ -245,9 +298,15 @@ func TestMembership_handOverTasks_leadershipLost(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, free.started, 1)
 
-		// The leadership moves on while waiting: the handover notices it in its next round, before the leadership check does.
+		// The leadership moves to another member. The handover starts no more tasks. The leadership check stops the started task.
 		g.isLeader.Store(false)
+		busy.clear()
 		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+		require.Empty(t, waiting.started, "no task starts without the leadership")
+		require.Empty(t, free.stopped, "only the leadership check ends the term")
+
+		m.checkLeadership(ctx)
 		synctest.Wait()
 
 		require.Len(t, free.stopped, 1, "the started task is stopped")
@@ -266,6 +325,167 @@ func TestMembership_handOverTasks_leadershipLost(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, waiting.started, 1)
 		require.Len(t, free.started, 2)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_leadershipFlip(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		waiting := newRecordingTask("waiting")
+		var beforeStart atomic.Int32
+		waiting.BeforeStart = func(context.Context) { beforeStart.Add(1) }
+
+		free := newRecordingTask("free")
+		busy := &busyTasks{tasks: map[string][]string{"waiting": {"192.0.2.2:8443"}}}
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, waiting, free)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, free.started, 1)
+
+		// Shortly before the timeout the handover misses the leadership for two rounds. The term keeps running.
+		time.Sleep(m.handoverTimeout - 2*time.Second)
+		synctest.Wait()
+		g.notLeader.Store(2)
+		busy.clear()
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+
+		require.Empty(t, waiting.started, "no task starts in a round without the leadership")
+		require.Zero(t, beforeStart.Load(), "BeforeStart does not run in a round without the leadership")
+
+		// The handover continues with a new timeout. A busy task still waits for the other member.
+		busy.set(map[string][]string{"waiting": {"192.0.2.2:8443"}})
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		require.Empty(t, waiting.started, "the task waits while another member runs it")
+		require.Empty(t, free.stopped, "the started task keeps running")
+
+		busy.clear()
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+		require.Len(t, waiting.started, 1, "the task starts once the other member stopped it")
+		require.Equal(t, int32(1), beforeStart.Load())
+		require.Len(t, free.started, 1)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_localWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		task := newRecordingTask("task")
+		busy := &busyTasks{}
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, task)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, task.started, 1)
+
+		// Work of the task is still in flight, when the leadership moves on.
+		_, done, ok := m.LeaderContext("task")
+		require.True(t, ok)
+
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
+		<-task.stopped
+
+		// The leadership returns: the task waits for its own work of the former term.
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		require.Len(t, task.started, 1, "the task does not start, while its work of the former term is in flight on this member")
+
+		done()
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+		require.Len(t, task.started, 2)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_localWorkMembersFailed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		task := newRecordingTask("task")
+		busy := &busyTasks{}
+
+		var emitted []warning.Warning
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, task)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, task.started, 1, "the task starts with the first term")
+
+		_, done, ok := m.LeaderContext("task")
+		require.True(t, ok, "the task accepts work in its term")
+
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
+		<-task.stopped
+
+		// The other members cannot be asked, while the work of the former term is still in flight.
+		m.warnings = &warningMock.WarningServiceMock{
+			EmitFunc: func(ctx context.Context, w warning.Warning) {
+				emitted = append(emitted, w)
+			},
+		}
+		busy.err.Store(true)
+		g.isLeader.Store(true)
+		m.checkLeadership(ctx)
+		time.Sleep(m.handoverTimeout + m.handoverInterval)
+		synctest.Wait()
+
+		require.Len(t, task.started, 2, "the task starts once the handover timed out")
+		require.Len(t, emitted, 1, "the incomplete handover is reported")
+		require.Contains(t, emitted[0].Messages[0], strconv.Quote(localAddress), "the warning names this member, which still has work in flight")
+
+		done()
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_startLeaderTask_once(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		task := newRecordingTask("task")
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, task)
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+		require.Len(t, task.started, 1)
+
+		m.termMu.Lock()
+		term := m.term
+		m.termMu.Unlock()
+
+		require.True(t, m.startLeaderTask(term, task.LeaderTask))
+		require.Len(t, task.started, 1, "a task runs only once on this member")
 
 		require.Empty(t, m.stopLeaderTasks(ctx))
 	})
@@ -307,6 +527,46 @@ func TestMembership_handOverTasks_checkFailed(t *testing.T) {
 		synctest.Wait()
 		require.Len(t, free.started, 1)
 		require.Len(t, waiting.started, 1)
+
+		require.Empty(t, m.stopLeaderTasks(ctx))
+	})
+}
+
+func TestMembership_handOverTasks_checkFailedTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		waiting := newRecordingTask("waiting")
+		busy := &busyTasks{tasks: map[string][]string{"waiting": {"192.0.2.2:8443"}}}
+
+		var emitted []warning.Warning
+
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, busy, waiting)
+		m.warnings = &warningMock.WarningServiceMock{
+			EmitFunc: func(ctx context.Context, w warning.Warning) {
+				emitted = append(emitted, w)
+			},
+		}
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+
+		// The leadership check fails until the timeout has passed.
+		g.err.Store(true)
+		time.Sleep(m.handoverTimeout)
+		synctest.Wait()
+		require.Empty(t, waiting.started, "no task starts while the leadership check fails")
+
+		g.err.Store(false)
+		time.Sleep(m.handoverInterval)
+		synctest.Wait()
+
+		require.Len(t, waiting.started, 1, "failed checks do not restart the timeout")
+		require.Len(t, emitted, 1, "the incomplete handover is reported")
+		require.Contains(t, emitted[0].Messages[0], `"192.0.2.2:8443"`, "the warning names the member still running the task")
 
 		require.Empty(t, m.stopLeaderTasks(ctx))
 	})
