@@ -340,6 +340,37 @@ func (_d MembershipServiceWithSlog) DetermineNodeID(ctx context.Context, address
 	return _d._base.DetermineNodeID(ctx, address)
 }
 
+// DumpGlobalDatabase implements cluster.MembershipService.
+func (_d MembershipServiceWithSlog) DumpGlobalDatabase(ctx context.Context) (databaseDump cluster.DatabaseDump, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+		)
+	}
+	log.DebugContext(ctx, "=> calling DumpGlobalDatabase")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("databaseDump", databaseDump),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method DumpGlobalDatabase returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method DumpGlobalDatabase finished")
+		}
+	}()
+	return _d._base.DumpGlobalDatabase(ctx)
+}
+
 // Enable implements cluster.MembershipService.
 func (_d MembershipServiceWithSlog) Enable(ctx context.Context, clusterAddress string, tokenRepo cluster.JoinTokenRepo, configRepo cluster.ConfigRepo, globalRepo cluster.GlobalRaftRepo) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

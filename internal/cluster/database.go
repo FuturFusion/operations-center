@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -16,6 +17,22 @@ import (
 	"github.com/FuturFusion/operations-center/internal/sql/dbschema"
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 )
+
+// DatabaseDump holds the files of a copy of the global database by file name.
+type DatabaseDump map[string][]byte
+
+// LogValue logs the file sizes only, the content holds secrets.
+func (d DatabaseDump) LogValue() slog.Value {
+	attrs := make([]slog.Attr, 0, len(d))
+	for name, data := range d {
+		attrs = append(attrs, slog.Int(name, len(data)))
+	}
+
+	return slog.GroupValue(attrs...)
+}
+
+// GlobalDatabaseName is the name of the global database in cowsql.
+const GlobalDatabaseName = "db.bin"
 
 // OpenLocalDB opens the database of this member in the database directory of varRoot.
 func OpenLocalDB(ctx context.Context, varRoot *os.Root) (*clusterRepo.LocalDB, error) {
@@ -79,5 +96,5 @@ func OpenGlobalDB(ctx context.Context, membership MembershipService, isClustered
 
 	dir := filepath.Dir(membership.Gateway().Node().GlobalDatabaseDir())
 
-	return cowsql.Open(ctx, "db.bin", membership.Gateway().NodeStore(), clusterAddress, dir, 36*time.Hour, options...)
+	return cowsql.Open(ctx, GlobalDatabaseName, membership.Gateway().NodeStore(), clusterAddress, dir, 36*time.Hour, options...)
 }

@@ -164,6 +164,20 @@ func (_d MembershipServiceWithMetrics) DetermineNodeID(ctx context.Context, addr
 	return _d.base.DetermineNodeID(ctx, address)
 }
 
+// DumpGlobalDatabase implements cluster.MembershipService.
+func (_d MembershipServiceWithMetrics) DumpGlobalDatabase(ctx context.Context) (databaseDump cluster.DatabaseDump, err error) {
+	if !metricsComponentMembershipService.Enabled() {
+		return _d.base.DumpGlobalDatabase(ctx)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentMembershipService, "DumpGlobalDatabase", _since, err)
+	}()
+
+	return _d.base.DumpGlobalDatabase(ctx)
+}
+
 // Enable implements cluster.MembershipService.
 func (_d MembershipServiceWithMetrics) Enable(ctx context.Context, clusterAddress string, tokenRepo cluster.JoinTokenRepo, configRepo cluster.ConfigRepo, globalRepo cluster.GlobalRaftRepo) (err error) {
 	if !metricsComponentMembershipService.Enabled() {

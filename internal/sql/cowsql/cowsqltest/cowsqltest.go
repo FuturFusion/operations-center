@@ -34,6 +34,41 @@ func Open(t *testing.T) (*cowsql.GlobalDB, error) {
 	return cowsql.Open(context.Background(), "test.db", store, address, dir, 5*time.Second, driver.WithDialFunc(dial))
 }
 
+// OpenWithDump is like [Open] and also returns a function, which dumps the files of the database by name.
+func OpenWithDump(t *testing.T) (*cowsql.GlobalDB, func(ctx context.Context) (map[string][]byte, error), error) {
+	t.Helper()
+
+	dir := filepath.Join(t.TempDir(), "global")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+
+	address, store, dial := startNode(t, dir)
+
+	db, err := cowsql.Open(context.Background(), "test.db", store, address, dir, 5*time.Second, driver.WithDialFunc(dial))
+
+	dump := func(ctx context.Context) (map[string][]byte, error) {
+		c, err := client.New(ctx, address, client.WithDialFunc(dial))
+		if err != nil {
+			return nil, err
+		}
+
+		defer func() { _ = c.Close() }()
+
+		files, err := c.Dump(ctx, "test.db")
+		if err != nil {
+			return nil, err
+		}
+
+		result := make(map[string][]byte, len(files))
+		for _, f := range files {
+			result[f.Name] = f.Data
+		}
+
+		return result, nil
+	}
+
+	return db, dump, err
+}
+
 // OpenEmpty starts a single cowsql node in dir and returns its global database
 // without any schema. The node stops when the test ends.
 func OpenEmpty(t *testing.T, dir string) *sql.DB {

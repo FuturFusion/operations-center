@@ -28,6 +28,7 @@ type MembershipService interface {
 	SetGlobalDB(repo GlobalRaftRepo)
 	DetermineNodeID(ctx context.Context, address string) error
 	Gateway() cluster.Gateway
+	DumpGlobalDatabase(ctx context.Context) (DatabaseDump, error)
 	NotifyUpgradeCompleted(ctx context.Context) error
 	HandlerFuncs() map[string]http.HandlerFunc
 
