@@ -50,7 +50,7 @@ SOME_VARIABLE:
 
 ## Use of Cluster Templates
 
-During [template based clustering](cluster.md#template-based-clustering), the
+During [template based clustering](cluster.md#create-a-cluster-from-a-template), the
 administrator may specify a cluster templates together with a variables file
 containing the concrete values, that should be used to replace the variables in
 the template.
