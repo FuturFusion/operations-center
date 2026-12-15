@@ -76,12 +76,46 @@ func (g *joinTokenRepo) CreateToken(ctx context.Context, token entities.ClusterJ
 	})
 }
 
-// SetJoinerFingerprint records the fingerprint of the certificate of the server, which presented the token of serverName.
+// SetJoinerFingerprint binds the valid token of serverName to the certificate of its joiner.
+// A bound token keeps its fingerprint, and a fingerprint is bound to one valid token at most.
 func (g *joinTokenRepo) SetJoinerFingerprint(ctx context.Context, serverName string, fingerprint string) error {
 	return transaction.ForceTx(ctx, g.db, func(ctx context.Context, tx transaction.TX) error {
-		token, err := entities.GetClusterJoinToken(ctx, tx, serverName)
+		tokens, err := entities.GetClusterJoinTokens(ctx, tx)
 		if err != nil {
-			return mapTokenError(err, serverName)
+			return err
+		}
+
+		now := time.Now()
+		var token *entities.ClusterJoinToken
+		boundElsewhere := false
+		for i := range tokens {
+			if tokens[i].Expired(now) {
+				continue
+			}
+
+			if tokens[i].ServerName == serverName {
+				token = &tokens[i]
+			} else if tokens[i].JoinerFingerprint == fingerprint {
+				boundElsewhere = true
+			}
+		}
+
+		if token == nil {
+			return mapTokenError(entities.ErrNotFound, serverName)
+		}
+
+		if boundElsewhere {
+			return domain.NewErrorf(domain.ErrConstraintViolation, "", "The joiner certificate is bound to another join token already").
+				WithHintf("Join with a new certificate.")
+		}
+
+		if token.JoinerFingerprint == fingerprint {
+			return nil
+		}
+
+		if token.JoinerFingerprint != "" {
+			return domain.NewErrorf(domain.ErrConstraintViolation, "", "The join token for server %q is bound to another joiner already", serverName).
+				WithHintf("Delete the join token and issue a new one.")
 		}
 
 		token.JoinerFingerprint = fingerprint

@@ -29,6 +29,7 @@ type ClusterMemberMoveFilesPost struct {
 type ClusterBootstrapPost struct {
 	ServerName string `json:"server_name" yaml:"server_name"`
 
+	// ClusterAddress is the address of this member within the cluster, the configured one if empty.
 	ClusterAddress string `json:"cluster_address" yaml:"cluster_address"`
 }
 
@@ -37,6 +38,7 @@ type ClusterJoinPost struct {
 
 	Token string `json:"token" yaml:"token"`
 
+	// ClusterAddress is the address of this member within the cluster, the configured one if empty.
 	ClusterAddress string `json:"cluster_address" yaml:"cluster_address"`
 
 	// Force joins although this server manages servers or clusters, which the join discards.

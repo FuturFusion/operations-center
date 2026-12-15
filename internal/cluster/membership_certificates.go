@@ -19,9 +19,9 @@ import (
 	apisystem "github.com/FuturFusion/operations-center/shared/api/system"
 )
 
-// prepareServerCertificate replaces the server certificate with a self-signed one before this member becomes clustered.
+// prepareServerCertificate replaces the server certificate with the self-signed certPEM and keyPEM before this member becomes clustered.
 // If requested and ACME is configured, it also prepares an ACME issued cluster certificate. The returned function reverts the changes.
-func (m *membership) prepareServerCertificate(ctx context.Context, requestACMEClusterCertificate bool) (func(), error) {
+func (m *membership) prepareServerCertificate(ctx context.Context, requestACMEClusterCertificate bool, certPEM []byte, keyPEM []byte) (func(), error) {
 	oldCert := m.serverCert.Load()
 
 	if requestACMEClusterCertificate {
@@ -65,12 +65,6 @@ func (m *membership) prepareServerCertificate(ctx context.Context, requestACMECl
 		}
 
 		m.serverCert.Store(oldCert)
-	}
-
-	certPEM, keyPEM, err := incustls.GenerateMemCert(false, true)
-	if err != nil {
-		revert()
-		return nil, fmt.Errorf("Failed to generate self-signed server certificate: %w", err)
 	}
 
 	err = errors.Join(m.varRoot.WriteFile(config.ServerCertificateFilename, certPEM, 0o644), m.varRoot.WriteFile(config.ServerKeyFilename, keyPEM, 0o600))

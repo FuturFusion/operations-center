@@ -511,12 +511,12 @@ func (m *membership) Bootstrap(ctx context.Context, cfg api.ClusterBootstrapPost
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "This server is already clustered")
 	}
 
-	err = config.ValidateClusterAddress(cfg.ClusterAddress)
+	address, err := clusterAddress(cfg.ClusterAddress)
 	if err != nil {
 		return err
 	}
 
-	err = config.UpdateNetworkClusterAddress(ctx, cfg.ClusterAddress)
+	err = config.UpdateNetworkClusterAddress(ctx, address)
 	if err != nil {
 		return err
 	}
@@ -548,7 +548,12 @@ func (m *membership) Bootstrap(ctx context.Context, cfg api.ClusterBootstrapPost
 		})
 	}
 
-	revertServerCert, err := m.prepareServerCertificate(ctx, true)
+	certPEM, keyPEM, err := incustls.GenerateMemCert(false, true)
+	if err != nil {
+		return fmt.Errorf("Failed to generate self-signed server certificate: %w", err)
+	}
+
+	revertServerCert, err := m.prepareServerCertificate(ctx, true, certPEM, keyPEM)
 	if err != nil {
 		return err
 	}
@@ -587,6 +592,20 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 	// Adding the joiner waits for other role changes, like a rebalance or handover.
 	m.rolesMu.Lock()
 	defer m.rolesMu.Unlock()
+
+	reverter := revert.New()
+	defer reverter.Fail()
+
+	// A failed accept removes the pending member and its trust, so the name can join again.
+	// Add the revert before the accept. Cowsql adds the pending member before later steps of its accept can fail.
+	reverter.Add(func() {
+		err := cowsqlmembership.Purge[struct{}](m.gateway, req.ServerName, true)
+		if err != nil && !api.StatusErrorCheck(err, http.StatusNotFound) {
+			slog.ErrorContext(ctx, "Failed to remove the pending cluster member of a failed accept", slog.String("name", req.ServerName), logger.Err(err))
+		}
+
+		m.updateCertificateCacheFromGlobal(context.WithoutCancel(ctx))
+	})
 
 	nodes, err := cowsqlmembership.Accept(m.Gateway(), req.Certificate.Certificate, req.ServerName, req.Address, req.SchemaVersion, req.APIVersion, req.Architecture)
 	if err != nil {
@@ -644,7 +663,28 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 		resp.RaftNodes = append(resp.RaftNodes, membershipapi.InternalRaftNode{ID: n.ID, Address: n.Address, Role: int(n.Role)})
 	}
 
+	reverter.Success()
+
 	return &resp, nil
+}
+
+// clusterAddress returns the requested cluster address, or the configured one if none is requested.
+func clusterAddress(requested string) (string, error) {
+	address := requested
+	if address == "" {
+		address = config.GetLocalNetwork().ClusterAddress
+	}
+
+	if address == "" {
+		return "", domain.NewValidationErrf("A cluster address is required, since none is configured")
+	}
+
+	err := config.ValidateClusterAddress(address)
+	if err != nil {
+		return "", err
+	}
+
+	return address, nil
 }
 
 // RemoveMember removes the named cluster member and, unless force is set, tries to reset it to a standalone server.
@@ -879,12 +919,12 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		}
 	}
 
-	err = config.ValidateClusterAddress(req.ClusterAddress)
+	address, err := clusterAddress(req.ClusterAddress)
 	if err != nil {
 		return err
 	}
 
-	err = config.UpdateNetworkClusterAddress(ctx, req.ClusterAddress)
+	err = config.UpdateNetworkClusterAddress(ctx, address)
 	if err != nil {
 		return err
 	}
@@ -941,8 +981,14 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 	reverter := revert.New()
 	defer reverter.Fail()
 
+	// A retry with the same token presents the certificate the token is bound to.
+	certPEM, keyPEM, err := m.joinKeypair(ctx, tokenObj.Secret)
+	if err != nil {
+		return err
+	}
+
 	// Replace the server certificate before joining.
-	revertServerCert, err := m.prepareServerCertificate(ctx, false)
+	revertServerCert, err := m.prepareServerCertificate(ctx, false, certPEM, keyPEM)
 	if err != nil {
 		return err
 	}
@@ -995,19 +1041,16 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		return err
 	}
 
-	resp, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:accept", nil, b)
-	if err != nil {
-		return fmt.Errorf("Failed to connect to cluster accept endpoint: %w", err)
-	}
-
-	if resp.Code != 0 {
-		//domain-errors:internal Unexpected response of another cluster member.
-		return fmt.Errorf("Unexpected status code from accept endpoint %d: %q", resp.Code, resp.Error)
-	}
-
-	// Remove the pending member from the leader on failure.
+	// Remove the pending member from the leader on failure, also if the answer to the accept got lost.
+	// The removal authenticates with the certificate of this joiner, which only the accept trusts.
+	acceptRejected := false
 	leaderAddress := reachableAddress
 	reverter.Add(func() {
+		// The leader reverts an accept it rejected itself.
+		if acceptRejected {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 
@@ -1020,6 +1063,19 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 			slog.ErrorContext(ctx, "Failed to remove pending cluster member after failed join", logger.Err(err))
 		}
 	})
+
+	resp, err = c.DoInternalRequest(ctx, http.MethodPost, "/membership/:accept", nil, b)
+	if err != nil {
+		var serverErr *client.ServerError
+		acceptRejected = errors.As(err, &serverErr)
+
+		return fmt.Errorf("Failed to connect to cluster accept endpoint: %w", err)
+	}
+
+	if resp.Code != 0 {
+		//domain-errors:internal Unexpected response of another cluster member.
+		return fmt.Errorf("Unexpected status code from accept endpoint %d: %q", resp.Code, resp.Error)
+	}
 
 	var cfg membershipapi.InternalClusterAcceptResponse
 	err = json.Unmarshal(resp.Metadata, &cfg)
@@ -1041,18 +1097,18 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		dbCerts = append(dbCerts, c.Certificate)
 	}
 
-	m.setCertificateCache(dbCerts)
-
 	networkCert, err := tls.X509KeyPair([]byte(cfg.PublicKey), []byte(cfg.PrivateKey))
 	if err != nil {
 		return err
 	}
 
-	// Reset this member to an empty standalone server on failure.
+	// Reset this member to an empty standalone server on failure, which also clears the certificate cache.
 	reverter.Add(func() {
 		m.resetToStandalone(context.WithoutCancel(ctx))
 		err = fmt.Errorf("%w (%w)", err, ErrJoinReset)
 	})
+
+	m.setCertificateCache(dbCerts)
 
 	// Stop the background tasks before the files and the database are replaced.
 	m.stopLeaderTasks(ctx)
@@ -1091,6 +1147,9 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 
 	reverter.Success()
 
+	// The accept used up the token.
+	m.removeJoinKeypair(ctx)
+
 	return nil
 }
 
@@ -1128,6 +1187,8 @@ func (m *membership) resetToStandalone(ctx context.Context) {
 			slog.ErrorContext(ctx, "Failed to remove cluster certificate", logger.Err(err))
 		}
 	}
+
+	m.removeJoinKeypair(ctx)
 
 	// Remove the database on shutdown, since another member could still restore the raft members.
 	m.resetPending.Store(true)

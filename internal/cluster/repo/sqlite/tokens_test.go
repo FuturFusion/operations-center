@@ -61,6 +61,29 @@ func TestJoinTokenRepo(t *testing.T) {
 	err = repo.SetJoinerFingerprint(ctx, "unknown", "joiner-fp")
 	require.ErrorIs(t, err, domain.ErrNotFound)
 
+	// A bound token keeps its fingerprint, binding it again changes nothing.
+	require.NoError(t, repo.SetJoinerFingerprint(ctx, "m2", "joiner-fp"))
+
+	err = repo.SetJoinerFingerprint(ctx, "m2", "other-fp")
+	require.ErrorIs(t, err, domain.ErrConstraintViolation)
+
+	// A fingerprint is bound to one valid token at most.
+	other := entities.ClusterJoinToken{ServerName: "m4", Secret: "secret-m4", ClusterFingerprint: "fp", ClusterAddresses: []string{"192.0.2.1:8443"}, ExpirationDate: time.Now().Add(time.Hour)}
+	require.NoError(t, repo.CreateToken(ctx, other))
+
+	err = repo.SetJoinerFingerprint(ctx, "m4", "joiner-fp")
+	require.ErrorIs(t, err, domain.ErrConstraintViolation)
+
+	require.NoError(t, repo.DeleteTokenByName(ctx, "m4"))
+
+	// An expired token can not be bound.
+	err = repo.SetJoinerFingerprint(ctx, "m3", "expired-fp")
+	require.ErrorIs(t, err, domain.ErrNotFound)
+
+	token, err = repo.GetTokenByServerName(ctx, "m2")
+	require.NoError(t, err)
+	require.Equal(t, "joiner-fp", token.JoinerFingerprint)
+
 	// A change of the tokens removes the expired ones.
 	require.NoError(t, repo.DeleteTokenByName(ctx, "m2"))
 

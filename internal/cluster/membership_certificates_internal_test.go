@@ -145,8 +145,11 @@ func TestMembership_prepareServerCertificate_acme(t *testing.T) {
 
 			m.serverCert.Store(oldCert)
 
+			certPEM, keyPEM, err := incustls.GenerateMemCert(false, true)
+			require.NoError(t, err)
+
 			// Run test
-			revert, err := m.prepareServerCertificate(t.Context(), true)
+			revert, err := m.prepareServerCertificate(t.Context(), true, certPEM, keyPEM)
 
 			// Assert
 			require.NoError(t, err, "the server certificate is prepared")
