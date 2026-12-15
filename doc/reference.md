@@ -22,6 +22,7 @@ Settings </reference/settings>
 Metrics </reference/metrics>
 Support bundle </reference/support-bundle>
 Filters </reference/filters>
+CLI </reference/cli>
 REST API </reference/api>
 Glossary </reference/glossary>
 ```
