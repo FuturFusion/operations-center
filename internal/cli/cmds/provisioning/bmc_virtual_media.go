@@ -20,29 +20,28 @@ type cmdServerBMCAttachMedia struct {
 
 func (c *cmdServerBMCAttachMedia) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "attach-media <name> <virtual-media-id> <token-uuid> <seed>"
-	cmd.Short = "Attach installation media to a server via BMC"
+	cmd.Use = "attach-media <name> <virtual-media-id> <token-uuid> <token-seed-name>"
+	cmd.Short = "Attach installation media to a server"
 	cmd.Long = `Description:
-  Attach installation media to a server via BMC.
+  Attach installation media to a server
 
-  The installation media is generated from a public token seed (the same image
-  served by the "token seed get-image" command) and attached to the given
-  virtual media device as a virtual CD/DVD. The BMC streams the image directly
-  from Operations Center, so the token seed must be public.
+  Attaches the installation image of a token seed to a virtual media device of
+  the server through its BMC. The BMC downloads the image from Operations
+  Center without authentication, so the token seed must be public.
 
-  The virtual media device is selected by its ID in the "<service>:<id>"
-  notation (e.g. "system:1" or "manager:2"), as reported in the server's BMC
-  virtual media data.
+  <virtual-media-id> is the ID of a virtual media device in the form
+  <service>:<id>, for example system:1 or manager:2. The BMC data of the
+  server lists the devices.
 
-  With --set-boot-device, the virtual media is in addition registered as the
-  boot device for the next boot of the server, so the server boots the attached
-  installation media without changing the persistent boot order. Detaching the
-  media restores the default boot configuration of the system.
+  With --set-boot-device, the server boots from the media at the next boot.
+  The permanent boot order is not changed. Detaching the media restores the
+  default boot configuration.
 `
+	cmd.Example = `  operations-center provisioning server bmc attach-media server1 system:1 <token-uuid> bmc-seed --set-boot-device`
 
-	cmd.Flags().StringVar(&c.flagType, "type", "iso", "type of image (iso|raw)")
-	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture for the image (x86_64|aarch64)")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel, the most recent update should be taken from to generate the image")
+	cmd.Flags().StringVar(&c.flagType, "type", "iso", "Type of the image (iso|raw)")
+	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture of the image (x86_64|aarch64)")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image")
 	cmd.Flags().BoolVar(&c.flagSetBootDevice, "set-boot-device", false, "Register the virtual media as the boot device for the next boot")
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -91,17 +90,18 @@ type cmdServerBMCDetachMedia struct {
 func (c *cmdServerBMCDetachMedia) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "detach-media <name> <virtual-media-id>"
-	cmd.Short = "Detach installation media from a server via BMC"
+	cmd.Short = "Detach installation media from a server"
 	cmd.Long = `Description:
-  Detach installation media from a server via BMC.
+  Detach installation media from a server
 
-  The virtual media device is selected by its ID in the "<service>:<id>"
-  notation (e.g. "system:1" or "manager:2"), as reported in the server's BMC
-  virtual media data.
+  <virtual-media-id> is the ID of a virtual media device in the form
+  <service>:<id>, for example system:1 or manager:2. The BMC data of the
+  server lists the devices.
 
-  If the server is currently set to boot from the detached virtual media, the
-  default boot configuration of the system is restored as well.
+  If the server boots from this media, the default boot configuration is
+  restored as well.
 `
+	cmd.Example = `  operations-center provisioning server bmc detach-media server1 system:1`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

@@ -26,9 +26,11 @@ type cmdServerBMCBIOSAttributes struct {
 func (c *cmdServerBMCBIOSAttributes) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "bios-attributes"
-	cmd.Short = "Interact with a server's BIOS attributes via BMC"
+	cmd.Short = "Manage the BIOS attributes of a server"
 	cmd.Long = `Description:
-  Interact with a server's BIOS attributes via BMC.
+  Manage the BIOS attributes of a server
+
+  Reads and changes the BIOS attributes of a server through its BMC.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -69,10 +71,12 @@ type cmdServerBMCBIOSAttributesList struct {
 func (c *cmdServerBMCBIOSAttributesList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list <name>"
-	cmd.Short = "List a server's BIOS attributes"
+	cmd.Short = "List the BIOS attributes of a server"
 	cmd.Long = `Description:
-  List the BIOS attributes known to a server's BMC, along with their type,
-  boundaries and current value.
+  List the BIOS attributes of a server
+
+  Lists the BIOS attributes that the BMC knows, with their type, limits and
+  current value.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
@@ -162,9 +166,12 @@ type cmdServerBMCBIOSAttributesShow struct {
 func (c *cmdServerBMCBIOSAttributesShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name> <attribute>"
-	cmd.Short = "Show the acceptable values of a server's BIOS attribute"
+	cmd.Short = "Show a BIOS attribute of a server"
 	cmd.Long = `Description:
-  Show the current value of a BIOS attribute together with its type.
+  Show a BIOS attribute of a server
+
+  Shows the current value, the type and the allowed values of a BIOS
+  attribute.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -232,18 +239,19 @@ type cmdServerBMCApplyBIOSAttributes struct {
 
 func (c *cmdServerBMCApplyBIOSAttributes) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "apply <name> [attributes.yaml]"
-	cmd.Short = "Apply BIOS attributes to a server via BMC"
+	cmd.Use = "apply <name> [<attributes.yaml>]"
+	cmd.Short = "Apply BIOS attributes to a server"
 	cmd.Long = `Description:
-  Apply BIOS attributes to a server via BMC
+  Apply BIOS attributes to a server
 
-  Applies the given BIOS attributes to the server via BMC. The settings are
-  applied on the next reset of the server.
+  Sets BIOS attributes through the BMC. The server uses them after its next
+  reset.
 
-  The attributes are provided as a YAML document with attribute names and
-  values at the root level, either from the given file or, if no file is
-  given, from stdin.
+  The attributes are a YAML document with the attribute names and values at
+  the top level. Without a file, the attributes are read from the standard
+  input.
 `
+	cmd.Example = `  echo 'SecureBoot: Enabled' | operations-center provisioning server bmc bios-attributes apply server1`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
