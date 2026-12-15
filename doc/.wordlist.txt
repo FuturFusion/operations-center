@@ -55,6 +55,7 @@ js
 JSON
 KEK
 Keychain
+keychain
 keypair
 lang
 Lenovo
