@@ -14,11 +14,12 @@ type CmdProvisioning struct {
 func (c *CmdProvisioning) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "provisioning"
-	cmd.Short = "Interact with provisioning"
+	cmd.Short = "Manage servers, clusters and their updates"
 	cmd.Long = `Description:
-  Interact with operations center provisioning
+  Manage servers, clusters and their updates
 
-  Configure provisioning of operations center.
+  Manages the servers, the Incus clusters, the cluster templates, the
+  provisioning tokens, the updates and the update channels.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
