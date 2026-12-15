@@ -762,6 +762,38 @@ func (_d ClusterServiceWithSlog) GetEndpoint(ctx context.Context, name string) (
 	return _d._base.GetEndpoint(ctx, name)
 }
 
+// GetRecordByName implements provisioning.ClusterService.
+func (_d ClusterServiceWithSlog) GetRecordByName(ctx context.Context, name string) (cluster *provisioning.Cluster, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("name", name),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetRecordByName")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("cluster", cluster),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetRecordByName returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetRecordByName finished")
+		}
+	}()
+	return _d._base.GetRecordByName(ctx, name)
+}
+
 // IsInstanceLifecycleOperationPermitted implements provisioning.ClusterService.
 func (_d ClusterServiceWithSlog) IsInstanceLifecycleOperationPermitted(ctx context.Context, name string) (b bool) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

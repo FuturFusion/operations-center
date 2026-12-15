@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// Task executes a certain function periodically, according to a certain
+// Periodic executes a certain function periodically, according to a certain
 // schedule.
-type Task struct {
+type Periodic struct {
 	f        Func          // Function to execute.
 	schedule Schedule      // Decides if and when to execute f.
 	reset    chan struct{} // Resets the schedule and starts over.
@@ -18,13 +18,13 @@ type Task struct {
 // This is handy if the schedule logic has changed, since the schedule function
 // will be invoked immediately to determine whether and when to run the task
 // function again.
-func (t *Task) Reset() {
+func (t *Periodic) Reset() {
 	t.reset <- struct{}{}
 }
 
 // Execute the our task function according to our schedule, until the given
 // context gets cancelled.
-func (t *Task) loop(ctx context.Context) {
+func (t *Periodic) loop(ctx context.Context) {
 	// Kick off the task immediately (as long as the schedule is
 	// greater than zero, see below).
 	delay := immediately

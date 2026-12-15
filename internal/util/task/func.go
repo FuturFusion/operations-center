@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-// Func captures the signature of a function executable by a Task.
+// Func captures the signature of a function executable by a Periodic or a Detached task.
 //
 // When the given context is done, the function must gracefully terminate
 // whatever logic it's executing.

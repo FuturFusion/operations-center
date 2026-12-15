@@ -14,7 +14,7 @@ import (
 //
 // If it returns a duration greater than zero, the task function gets run once
 // immediately and then again after the specified amount of time. At that point
-// the Task re-invokes the schedule function and repeats the same logic.
+// the Periodic task re-invokes the schedule function and repeats the same logic.
 //
 // If ErrSkip is returned, the immediate execution of the task function gets
 // skipped, and it will only be possibly executed after the returned interval.
