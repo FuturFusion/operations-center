@@ -98,3 +98,8 @@ func Spawn(inPath string, inContent []byte) ([]byte, error) {
 
 	return content, nil
 }
+
+// HelpText is the shared help text of the CLI edit commands. Continuation
+// lines are indented for the "Description:" section of the help.
+const HelpText = `Opens the object as YAML in the text editor from VISUAL or EDITOR. If the
+  standard input is not a terminal, reads the new YAML from the standard input.`

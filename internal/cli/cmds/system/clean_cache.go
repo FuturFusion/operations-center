@@ -14,14 +14,13 @@ type CmdCleanCache struct {
 func (c *CmdCleanCache) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "clean-cache"
-	cmd.Short = "Purge operations-center's cache"
+	cmd.Short = "Clean up the cache"
 	cmd.Long = `Description:
-  Purge the operations-center's cache
+  Clean up the cache
 
-  Removes the reproducible, cached data.
-
-  Data, which is being generated, may be removed as well, in which case that
-  operation has to be retried.
+  Removes the cached installation images of token seeds. Operations Center
+  creates them again on the next download. An image that is being created at
+  this moment is removed as well. Its download fails and must be retried.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

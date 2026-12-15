@@ -14,11 +14,14 @@ type CmdSystem struct {
 func (c *CmdSystem) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "system"
-	cmd.Short = "Interact with system"
+	cmd.Short = "Configure Operations Center"
 	cmd.Long = `Description:
-  Interact with operations center system
+  Configure Operations Center
 
-  Configure system of operations center.
+  Shows and changes the configuration of Operations Center itself. To configure
+  the Hypervisor OS of a server, use
+  "operations-center provisioning server system". To configure the Hypervisor
+  OS of Operations Center, use "operations-center admin os system".
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706

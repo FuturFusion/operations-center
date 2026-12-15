@@ -24,11 +24,12 @@ type CmdSettings struct {
 func (c *CmdSettings) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "settings"
-	cmd.Short = "Interact with settings config"
+	cmd.Short = "Show and change the settings"
 	cmd.Long = `Description:
-  Interact with settings config
+  Show and change the settings
 
-  Configure settings config for operations center.
+  The settings hold the log levels, pprof, the metrics endpoint and the
+  scriptlet that runs when a server registers.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -62,9 +63,11 @@ type cmdSettingsShow struct {
 func (c *cmdSettingsShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show"
-	cmd.Short = "Show settings config"
+	cmd.Short = "Show the settings"
 	cmd.Long = `Description:
-  Show settings config.
+  Show the settings
+
+  The output is YAML, unless --format is set.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -119,10 +122,14 @@ type cmdSettingsEdit struct {
 func (c *cmdSettingsEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit"
-	cmd.Short = "Edit settings configuration"
+	cmd.Short = "Edit the settings"
 	cmd.Long = `Description:
-  Edit settings configuration
+  Edit the settings
+
+  ` + editor.HelpText + `
 `
+	cmd.Example = `  operations-center system settings show > settings.yaml
+  operations-center system settings edit < settings.yaml`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -133,7 +140,7 @@ func (c *cmdSettingsEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing instance configurations.
 func (c *cmdSettingsEdit) helpTemplate() string {
 	return `### This is a YAML representation of the settings configuration.
-### Any line starting with a '# will be ignored.`
+### Any line starting with a '#' is ignored.`
 }
 
 func (c *cmdSettingsEdit) validateArgsAndFlags(cmd *cobra.Command, args []string) error {

@@ -24,11 +24,13 @@ type CmdSecurity struct {
 func (c *CmdSecurity) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "security"
-	cmd.Short = "Interact with security config"
+	cmd.Short = "Show and change the security configuration"
 	cmd.Long = `Description:
-  Interact with security config
+  Show and change the security configuration
 
-  Configure security config for operations center.
+  The security configuration holds OpenID Connect (OIDC), OpenFGA, ACME
+  (automatic certificates), the trusted client certificates and the trusted
+  HTTPS proxies.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -62,9 +64,11 @@ type cmdSecurityShow struct {
 func (c *cmdSecurityShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show"
-	cmd.Short = "Show security config"
+	cmd.Short = "Show the security configuration"
 	cmd.Long = `Description:
-  Show security config.
+  Show the security configuration
+
+  The output is YAML, unless --format is set.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -119,10 +123,14 @@ type cmdSecurityEdit struct {
 func (c *cmdSecurityEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit"
-	cmd.Short = "Edit security configuration"
+	cmd.Short = "Edit the security configuration"
 	cmd.Long = `Description:
-  Edit security configuration
+  Edit the security configuration
+
+  ` + editor.HelpText + `
 `
+	cmd.Example = `  operations-center system security show > security.yaml
+  operations-center system security edit < security.yaml`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -133,7 +141,7 @@ func (c *cmdSecurityEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing instance configurations.
 func (c *cmdSecurityEdit) helpTemplate() string {
 	return `### This is a YAML representation of the security configuration.
-### Any line starting with a '# will be ignored.`
+### Any line starting with a '#' is ignored.`
 }
 
 func (c *cmdSecurityEdit) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
