@@ -24,12 +24,12 @@ type CmdCluster struct {
 func (c *CmdCluster) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "cluster"
-	cmd.Short = "Interact with cluster config"
+	cmd.Short = "Show and change the cluster configuration"
 	cmd.Long = `Description:
-  Interact with cluster config
+  Show and change the cluster configuration
 
-  Configure the offline threshold of the cluster members, after which a member
-  missing heartbeats counts as offline.
+  The cluster configuration holds the time without heartbeats after which a
+  member of the Operations Center cluster counts as offline.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -63,9 +63,11 @@ type cmdClusterShow struct {
 func (c *cmdClusterShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show"
-	cmd.Short = "Show cluster config"
+	cmd.Short = "Show the cluster configuration"
 	cmd.Long = `Description:
-  Show cluster config.
+  Show the cluster configuration
+
+  The output is YAML, unless --format is set.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -120,10 +122,14 @@ type cmdClusterEdit struct {
 func (c *cmdClusterEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit"
-	cmd.Short = "Edit cluster configuration"
+	cmd.Short = "Edit the cluster configuration"
 	cmd.Long = `Description:
-  Edit cluster configuration
+  Edit the cluster configuration
+
+  ` + editor.HelpText + `
 `
+	cmd.Example = `  operations-center system cluster show > cluster.yaml
+  operations-center system cluster edit < cluster.yaml`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -134,7 +140,7 @@ func (c *cmdClusterEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing instance configurations.
 func (c *cmdClusterEdit) helpTemplate() string {
 	return `### This is a YAML representation of the cluster configuration.
-### Any line starting with a '# will be ignored.`
+### Any line starting with a '#' is ignored.`
 }
 
 func (c *cmdClusterEdit) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
