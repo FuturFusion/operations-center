@@ -13,6 +13,7 @@ Cluster template </reference/cluster-template>
 Update </reference/update>
 Update channel </reference/channel>
 Inventory </reference/inventory>
+Warnings </reference/warning>
 Operations Center cluster </reference/high-availability>
 Settings </reference/settings>
 Backup and restore </reference/backup>
