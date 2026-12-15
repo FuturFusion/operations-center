@@ -26,7 +26,11 @@ func (c *CmdWarning) Command() *cobra.Command {
 	cmd.Use = "warning"
 	cmd.Short = "Manage warnings"
 	cmd.Long = `Description:
-  View and acknowledge warnings
+  Manage warnings
+
+  Operations Center creates a warning when a background task fails, for
+  example the inventory update of a cluster. The warning is removed when the
+  task succeeds again.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -67,9 +71,9 @@ type cmdWarningList struct {
 func (c *cmdWarningList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List warnings"
+	cmd.Short = "List the warnings"
 	cmd.Long = `Description:
-  List all available warnings.
+  List the warnings
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
@@ -132,12 +136,14 @@ type cmdWarningShow struct {
 func (c *cmdWarningShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show warning messages"
+	cmd.Short = "Show a warning"
 	cmd.Long = `Description:
-  Show warning messages and data.
+  Show a warning
+
+  Shows the fields and the messages of a warning.
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -216,9 +222,12 @@ func (c *cmdWarningAck) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "acknowledge <uuid>"
 	cmd.Aliases = []string{"ack"}
-	cmd.Short = "Acknowledge warning"
+	cmd.Short = "Acknowledge a warning"
 	cmd.Long = `Description:
-  Acknowledge the warning.
+  Acknowledge a warning
+
+  Sets the status of the warning to "acknowledged". If the problem occurs
+  again, the status changes back to "new".
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
