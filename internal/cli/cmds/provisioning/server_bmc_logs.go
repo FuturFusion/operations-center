@@ -30,7 +30,7 @@ func (c *cmdServerBMCLogs) Command() *cobra.Command {
   List the log sources available via a server's BMC.
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -87,7 +87,7 @@ func (c *cmdServerBMCLogEntries) Command() *cobra.Command {
   The available log sources can be listed with the "logs" command.
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
