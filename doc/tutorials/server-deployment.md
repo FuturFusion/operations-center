@@ -1,40 +1,45 @@
-# Automated Server Deployment
+# Deploy a server automatically
 
-This guide walks through the unattended deployment of Hypervisor OS onto a physical
-server with Operations Center.
+This tutorial shows how to install a physical Hypervisor OS server without
+manual steps. This is called an automated deployment.
 
-Operations Center drives the whole installation through the BMC of the server:
-it configures the BIOS from the BIOS profiles matching the server, enrolls the
-secure boot certificates of Hypervisor OS, attaches the installation media generated
-from a token seed and boots the server from it, and then watches the server
-until it has registered itself.
+Operations Center controls the installation through the BMC (baseboard
+management controller) of the server. It uses the Redfish API of the BMC. The
+deployment has these steps:
 
-A deployment usually takes quite some time, most of which is the server running
-through its POST and through the first stage of the installation.
+1. Operations Center configures the BIOS from the BIOS profiles that match the
+   server.
+1. It enrolls the Secure Boot certificates of Hypervisor OS.
+1. It attaches the installation image of a token seed as virtual media and
+   boots the server from it.
+1. It waits until the server registers.
+
+A deployment can take up to two hours. Most of the time is spent in the
+power-on self-test (POST) of the server and in the first stage of the
+installation.
 
 ## Prerequisites
 
-In order to execute this guide, you need:
+You need:
 
-* A running Operations Center instance, see
-  [Deploy Hypervisor OS Cluster](./deploy-incusos-cluster.md) for how to get one.
-* A recent version of the `operations-center` CLI with a remote pointing at your
-  Operations Center instance, get the suitable version for your system from
+* A running Operations Center. See
+  [Deploy Operations Center and an Incus cluster](./deploy-incusos-cluster.md).
+* A recent version of the `operations-center` CLI with a remote for your
+  Operations Center. Download the version for your system from
   [GitHub releases](https://github.com/FuturFusion/operations-center/releases).
-* A supported server with a BMC, that speaks the Redfish API, and the
-  credentials for it.
-* Network connectivity in both directions: Operations Center has to reach the
-  Redfish API of the BMC, and the BMC has to reach Operations Center, since it
-  streams the installation media from there.
-* An empty target disk in the server. The installer refuses to overwrite an
-  existing Hypervisor OS installation, see [Retry a Deployment](#retry-a-deployment).
+* A supported server with a BMC that provides the Redfish API, and the
+  credentials of the BMC.
+* A network connection in both directions. Operations Center must reach the
+  Redfish API of the BMC. The BMC must reach Operations Center to download the
+  installation image.
+* An empty target disk in the server. The installer does not overwrite an
+  existing Hypervisor OS installation. See [Retry a deployment](#retry-a-deployment).
 
-### Configure the Address of Operations Center
+### Configure the address of Operations Center
 
-The installation media URL handed to the BMC is built from the `address`
-setting of Operations Center, so it has to be set to an address, that the BMC
-can actually reach. A deployment is rejected right away, if it is not
-configured.
+Operations Center builds the URL of the installation image from its `address`
+setting. The BMC must be able to reach this address. If `address` is not set,
+Operations Center rejects the deployment.
 
 Show the current network configuration:
 
@@ -42,96 +47,97 @@ Show the current network configuration:
 operations-center system network show
 ```
 
-If `address` is empty or not reachable for the BMC, set it:
+If `address` is empty or the BMC cannot reach it, set it:
 
 ```shell
 operations-center system network edit
 ```
 
 ```yaml
-address: https://operations-center.some.tld:8443
 rest_server_address: :8443
+address: https://operations-center.example.com:8443
 ```
 
 ```{note}
-Keep the address short. Some BMCs cut the image URL off after 255 characters,
-and BMC firmware is known to parse the combination of an IPv6 address with a
-non-default port incorrectly.
+Keep the address short. Some BMCs cut the image URL after 255 characters.
+Some BMC firmware also parses an IPv6 address with a non-default port
+incorrectly.
 ```
 
-### Wait for Updates
+### Wait for updates
 
-The installation media is generated from the updates cached by Operations
-Center, so at least one update has to be in state `ready` before a deployment
-can be started:
+Operations Center builds the installation image from the updates that it
+stores. At least one update must have the status `ready` before you start a
+deployment:
 
 ```shell
 operations-center provisioning update list
 ```
 
-## Check the Target System
+## Check the target server
 
-Hypervisor OS relies on a TPM 2.0 and on secure boot for its security features. At
-least one of the two has to be available for the installation to work, and the
-answers to the following questions determine, what the token seed created below
-has to contain.
+Hypervisor OS uses a TPM (Trusted Platform Module) 2.0 and Secure Boot for its
+security features. At least one of the two must be available. Your answers to
+the following questions decide what the token seed must contain.
 
-**Does the target system have a TPM 2.0?**
+**Does the server have a TPM 2.0?**
 
-* If yes, nothing needs to be done.
-* If no, set `install.security.missing_tpm: true` in the token seed. This only
-  works, if secure boot is available, see the next question.
+* Yes: nothing to do.
+* No: set `install.security.missing_tpm: true` in the token seed. This works
+  only if Secure Boot is available.
 
-**Does the target system support secure boot?**
+**Does the server support Secure Boot?**
 
-* If yes, does the BMC allow the secure boot certificates to be configured
-  through its Redfish API?
-   * If yes, nothing needs to be done, the deployment enrolls the secure boot
-     certificates of Hypervisor OS automatically.
-   * If no, enroll the certificates manually, see
-     [Enroll the Secure Boot Certificates Manually](#enroll-the-secure-boot-certificates-manually),
-     and pass `--skip-secure-boot-certificates` to the deployment later on.
-* If no, set `install.security.missing_secure_boot: true` in the token seed.
-  This only works, if a TPM 2.0 is available, see the previous question.
+* Yes, and the BMC can configure the Secure Boot certificates through its
+  Redfish API: nothing to do. The deployment enrolls the certificates of
+  Hypervisor OS automatically.
+* Yes, but the BMC cannot configure the Secure Boot certificates through its
+  Redfish API: choose one option:
+   * Pass `--secure-boot-enrollment-media` to `server deploy`. Operations Center
+     then clears the key databases through the BMC and boots an enrollment
+     image that enrolls the certificates.
+   * Enroll the certificates manually. See
+     [Enroll the Secure Boot certificates manually](#enroll-the-secure-boot-certificates-manually).
+     Then pass `--skip-secure-boot-certificates` to `server deploy`.
+* No: set `install.security.missing_secure_boot: true` in the token seed and
+  pass `--skip-secure-boot-certificates` to `server deploy`. This works only if
+  a TPM 2.0 is available.
 
 ```{note}
-Remember, at least one of TPM 2.0 and secure boot needs to be available for the
-installation to work. Both `missing_tpm` and `missing_secure_boot` reduce the
-security of the system compared to properly configured secure boot and a TPM,
-so only use them when you have to.
+`missing_tpm` and `missing_secure_boot` reduce the security of the server. Use
+them only if the hardware requires it.
 ```
 
-Whether the BMC reports a TPM can also be read from Operations Center itself
-once the server is pre-registered, see
-[Check what Operations Center Sees](#check-what-operations-center-sees).
+After you pre-register the server, Operations Center shows whether the BMC
+reports a TPM. See [Check the data of the BMC](#check-the-data-of-the-bmc).
 
-## Create a Token
+## Create a token
 
-Create a new provisioning [token](../reference/token.md), which the server uses
-to register itself with Operations Center after the installation:
+Create a [provisioning token](../reference/token.md). The server uses it to
+register with Operations Center after the installation:
 
 ```shell
 operations-center provisioning token add --description "Server deployment tutorial" --uses 5
 ```
 
-List the tokens to get the `UUID` of the token just created and note it down:
+List the tokens and note the UUID of the new token:
 
 ```shell
 operations-center provisioning token list
 ```
 
 ```{note}
-Give the token enough uses for the retries you might need. Every deployment
-consumes one use of the token when the server registers itself. The token also
-has to stay valid for the whole deployment, which takes up to two hours, unless
-the BIOS profiles of the server grant it more time.
+Give the token enough uses for retries. Each deployment uses the token once,
+when the server registers. The token must stay valid for the whole deployment.
+A deployment takes up to two hours, unless the BIOS profiles of the server
+allow more time.
 ```
 
-## Create the Token Seed
+## Create the token seed
 
-The [token seed](../reference/token.md#token-seed) describes what is installed
-on the server and how. Create a file `deploy-seed.yaml` with the following
-content and adjust it to your target system:
+The [token seed](../reference/token.md#token-seed) defines what is installed on
+the server and how. Create the file `deploy-seed.yaml` and adjust it to your
+server:
 
 ```yaml
 applications:
@@ -149,7 +155,7 @@ install:
 network:
   version: "1"
   dns:
-    domain: some.tld
+    domain: example.com
     hostname: myhost
     nameservers:
       - 1.0.0.1
@@ -160,39 +166,37 @@ network:
     timezone: UTC
 ```
 
-The important aspects are:
+The important fields are:
 
-* `applications`: the application to be installed, for example `incus-lts-7.0`.
+* `applications`: the application to install, for example `incus-lts-7.0`.
   The applications that Operations Center can deploy depend on its operating
-  system, see [Seed Configuration](../reference/token.md#seed-configuration-pre-seedyaml).
-* `install.target`: only needed, if the system has more than one installation
-  target (disk) to choose from. Without it, the installer expects a single disk
-  to be present. The target can be selected by `bus`, `id`, `min_size`,
-  `max_size` or `sort_order`, see
+  system. See [token](../reference/token.md).
+* `install.force_install`: set it to `true` to overwrite an existing
+  installation. See [Retry a deployment](#retry-a-deployment).
+* `install.target`: needed only if the server has more than one disk. Without
+  it, the installer expects exactly one disk. You can select the disk by `bus`,
+  `id`, `min_size`, `max_size` or `sort_order`. See
   [Hypervisor OS installation seed](https://docs.futurfusion.io/hypervisor-os/main/reference/seed/).
-* `install.security`: set `missing_tpm` or `missing_secure_boot` according to
-  [Check the Target System](#check-the-target-system).
-* `network`: only needed, if the network configuration is not obtained via DHCP.
+* `install.security`: set `missing_tpm` or `missing_secure_boot` as described
+  in [Check the target server](#check-the-target-server).
+* `install.force_reboot`: recommended. With `true`, the server reboots on its
+  own after the first stage of the installation. This makes the deployment
+  faster, but it does not work on all servers. Without it, pass `--force` to
+  `server deploy`. The deployment then detects the end of the first stage only
+  from the read progress of the installation image.
+* `network`: needed only if the server does not get its network configuration
+  through DHCP.
 
-Optional, but recommended:
-
-* `install.force_reboot: true` lets the server reboot on its own once the first
-  stage of the installation is done, which speeds the deployment up. It does not
-  work on all systems though. Without it, the deployment relies on the read
-  progress of the installation media alone and `--force` has to be passed to
-  `server deploy`.
-
-Now add the seed to the token. Replace `<token-uuid>` with the `UUID` noted down
-above:
+Add the seed to the token. Replace `<token-uuid>` with the UUID of the token:
 
 ```shell
 operations-center provisioning token seed add <token-uuid> server-deployment-tutorial deploy-seed.yaml --public --description "Server deployment tutorial"
 ```
 
 ```{note}
-The `--public` flag is required for the automated deployment. The BMC fetches
-the installation media without authentication, so a deployment referencing a
-token seed, that is not public, is rejected.
+The automated deployment requires `--public`. The BMC downloads the
+installation image without authentication. Operations Center rejects a
+deployment with a token seed that is not public.
 ```
 
 Verify the seed:
@@ -202,11 +206,11 @@ operations-center provisioning token seed list <token-uuid>
 operations-center provisioning token seed show <token-uuid> server-deployment-tutorial
 ```
 
-## Pre-register the Server
+## Pre-register the server
 
-A server, that is to be deployed, has to be known to Operations Center together
-with the connection details of its BMC. Replace the placeholders with the name
-you want to give the server and the address and credentials of its BMC:
+Pre-register the server with the connection details of its BMC. Replace the
+placeholders with the name of the server and the address and credentials of
+its BMC:
 
 ```shell
 operations-center provisioning server pre-register <server-name> \
@@ -218,39 +222,36 @@ operations-center provisioning server pre-register <server-name> \
   --description "Some description of the server"
 ```
 
-`--bmc-auto-pin-certificate` accepts and pins the certificate presented by the
-BMC on first contact. If you have the server certificate of the BMC at hand,
-provide it with `--bmc-certificate-file <filename>` instead. The two flags are
-mutually exclusive.
+`--bmc-auto-pin-certificate` accepts the certificate of the BMC on the first
+connection and pins it. If you have the certificate of the BMC, pass it with
+`--bmc-certificate-file <filename>` instead. You cannot use both flags.
 
-The pre-registered server shows up in status `unregistered`:
+The pre-registered server has the status `unregistered`:
 
 ```shell
 operations-center provisioning server list
 ```
 
-## Check what Operations Center Sees
+## Check the data of the BMC
 
-Pre-registering the server makes Operations Center collect the data of its BMC,
-which is worth a look before the deployment is started.
-
-Show the BMC data of the server:
+After the pre-registration, Operations Center reads data from the BMC. Check
+this data before you start the deployment:
 
 ```shell
 operations-center provisioning server show <server-name> --bmc-data
 ```
 
-Interesting fields are:
+Important fields:
 
-* `server_manufacturer` and `server_model`: what the BIOS profiles are matched
-  against.
-* `server_has_tpm`: whether the BMC reports a TPM, which answers the first of
-  the questions in [Check the Target System](#check-the-target-system).
-* `virtual_media`: the virtual media devices the installation media can be
-  attached to, keyed by `<service>:<id>`, e.g. `system:1`.
+* `server_manufacturer` and `server_model`: the BIOS profiles are matched
+  against these values.
+* `server_has_tpm`: whether the BMC reports a TPM. This answers the first
+  question in [Check the target server](#check-the-target-server).
+* `virtual_media`: the virtual media devices for the installation image. The
+  key has the format `<service>:<id>`, for example `system:1`.
 
-Show the BIOS attributes, that would be applied to the server before Hypervisor OS is
-installed on it:
+Show the BIOS attributes that the deployment applies before it installs
+Hypervisor OS:
 
 ```shell
 operations-center provisioning server bios-profile <server-name>
@@ -267,107 +268,116 @@ Deferred attributes:
   Tpm2Algorithm: SHA256
 ```
 
-The attributes are accumulated from all the BIOS profiles matching the data
-reported by the BMC. The [BIOS profile priority rules](https://github.com/FuturFusion/operations-center/blob/main/internal/provisioning/adapter/bios/profiles/README.md#priority-and-resolution-order)
-describes the order in which they are applied. The catalog shipped with
-Operations Center currently covers Dell, Lenovo and HPE systems. A deployment of
-a server, that no profile matches, is rejected.
+Operations Center combines the attributes of all BIOS profiles that match the
+data of the BMC. See [Automated deployment](../reference/server.md#automated-deployment)
+for the order. The BIOS profiles of Operations Center cover Dell, Lenovo and
+HPE servers. If no BIOS profile matches, Operations Center rejects the
+deployment. To use your own BIOS profiles, pass `--bios-profiles <file>` to
+`server deploy`.
 
-Add `--validate` to check the resolved attributes against the BIOS attribute
-registry of the BMC, which catches an attribute name or value the firmware of
-this particular system does not know:
+Add `--validate` to check the attributes against the BIOS attribute registry of
+the BMC. This finds attribute names or values that the firmware of the server
+does not know:
 
 ```shell
 operations-center provisioning server bios-profile <server-name> --validate
 ```
 
-## Enroll the Secure Boot Certificates Manually
+## Enroll the Secure Boot certificates manually
 
-Not every BMC allows the UEFI key databases to be modified through its Redfish
-API. For such a system, the secure boot certificates of Hypervisor OS have to be
-enrolled through the BIOS setup **before** the deployment is started, and
-`--skip-secure-boot-certificates` has to be passed to `server deploy`.
+Some BMCs cannot change the Unified Extensible Firmware Interface (UEFI) key
+databases through their Redfish API. For such a server, either use
+`--secure-boot-enrollment-media`, or enroll the Secure Boot certificates of
+Hypervisor OS manually in the BIOS setup. Enroll them **before** you start the
+deployment, and pass
+`--skip-secure-boot-certificates` to `server deploy`.
 
 ```{note}
-The order matters. With secure boot enabled and the certificates of Hypervisor OS
-missing from the key databases, the firmware refuses to boot the installation
-media at all, so the deployment does not get anywhere. The certificates have to
-be in place before the server is booted from the installation media.
+The order is important. If Secure Boot is enabled and the certificates of
+Hypervisor OS are missing, the firmware does not boot the installation image.
 ```
 
-The certificates are shipped as `.der` files in the `keys` folder of the
-installation media, so fetch the image of the token seed to get at them:
+The certificates are `.der` files in the `keys` folder of the installation
+image. Download the image of the token seed to get them:
 
 ```shell
 operations-center provisioning token seed get-image <token-uuid> server-deployment-tutorial ~/Downloads/IncusOS.iso --type iso
 ```
 
-Then enroll them through the BIOS setup of the server. The exact mechanism
-differs widely between vendors, but the sequence is always the same:
+Then enroll them in the BIOS setup of the server. The steps differ between
+vendors, but the order is always the same:
 
-1. Enable secure boot.
-1. Wipe the KEK and enroll the Hypervisor OS KEK key (`secureboot-KEK-R1.der`).
+1. Enable Secure Boot.
+1. Wipe the key exchange key (KEK) database and enroll the Hypervisor OS KEK
+   (`secureboot-KEK-R1.der`).
 1. Wipe the DB and enroll the Hypervisor OS DB key(s).
 1. Save the settings and power the server off.
 
-The KEK has to be enrolled before the DB keys.
+Enroll the KEK before the keys of the DB (signature database).
 
 ```{note}
-Do not blindly wipe everything from the DB. The NVMe and storage controllers of
-some servers rely on the Microsoft UEFI CA or the vendors own certificates to
-boot, so on such a system those keys have to be retained.
+Do not delete all keys from the DB. On some servers, the NVMe and storage
+controllers need the Microsoft UEFI CA or the certificates of the vendor to
+boot. Keep these keys on such servers.
 ```
 
-See [Installing on a physical machine](https://docs.futurfusion.io/hypervisor-os/main/getting-started/installation/physical/)
-in the Hypervisor OS documentation for the vendor specific details.
+For the details of each vendor, see
+[Installing on a physical machine](https://docs.futurfusion.io/hypervisor-os/main/getting-started/installation/physical/)
+in the Hypervisor OS documentation.
 
-The BIOS attributes are still applied by the deployment in this case, only the
-enrollment of the certificates is skipped.
+The deployment still applies the BIOS attributes. It skips only the enrollment
+of the certificates.
 
-## Start the Deployment
+## Start the deployment
 
-Everything is in place now, so the deployment can be started. Replace
-`<server-name>` with the name used for the pre-registration and `<token-uuid>`
-with the `UUID` of the token:
+Start the deployment. Replace `<server-name>` with the name of the
+pre-registered server and `<token-uuid>` with the UUID of the token:
 
 ```shell
 operations-center provisioning server deploy <server-name> <token-uuid> server-deployment-tutorial --wait
 ```
 
-The relevant flags are:
+The flags of `server deploy`:
 
-* `--wait`: watch the progress and wait for the deployment to complete. Without
-  it, the command returns as soon as the deployment has been accepted.
-* `--skip-secure-boot-certificates`: pass this, if the system does not support
-  the management of the secure boot certificates through its Redfish API. The
-  certificates have to be enrolled manually before the deployment is triggered
-  in this case, see
-  [Enroll the Secure Boot Certificates Manually](#enroll-the-secure-boot-certificates-manually).
-* `--virtual-media-id <virtual-media-id>`: only needed, if the automatically
-  selected virtual media device is not the wanted one. Without the flag, the
-  first device advertising support for the requested image type is used, the
-  devices offered by the system taking precedence over the ones offered by the
-  manager.
-* `--type raw`: by default, the ISO image is used for the installation. Some
-  virtual media implementations do not support the ISO, in which case the raw
-  image has to be used. The virtual media device is selected accordingly, and a
-  server, whose devices all reject the requested image type, is refused right
-  away.
-* `--force`: needed, if the token seed does not set `force_reboot`. The
-  deployment then relies on the read progress of the installation media alone to
-  detect the end of the first installation stage, so it needs a virtual media
-  device, that streams the media. A BMC, that uploads the media before the server
-  boots, produces no read progress at all, and such a device is refused for this
-  kind of deployment.
+* `--wait`: show the progress and wait until the deployment ends. Without it,
+  the command returns as soon as Operations Center accepts the deployment.
+* `--secure-boot-enrollment-media`: enroll the Secure Boot certificates with
+  an enrollment image instead of through the Redfish API. Use it if the BMC
+  cannot change the key databases.
+* `--skip-secure-boot-certificates`: do not enroll the Secure Boot
+  certificates. Use it if you enrolled them manually, or if the server does not
+  support Secure Boot. See
+  [Enroll the Secure Boot certificates manually](#enroll-the-secure-boot-certificates-manually).
+* `--virtual-media-id <virtual-media-id>`: the virtual media device for the
+  installation image. Without the flag, Operations Center uses the first device
+  that supports the image type. Devices of the system come before devices of
+  the manager.
+* `--type raw`: use the raw image instead of the ISO image. Some virtual media
+  devices do not support ISO images. If no device supports the image type,
+  Operations Center rejects the deployment.
+* `--architecture <architecture>`: the CPU architecture of the image, `x86_64`
+  or `aarch64`. Without the flag, Operations Center takes it from the BMC.
+* `--channel <channel>`: the update channel to build the image from.
+* `--force`: accept a token seed without `force_reboot`. The deployment then
+  detects the end of the first installation stage only from the read progress
+  of the installation image. This requires a virtual media device that streams
+  the image. A BMC that uploads the whole image before the server boots shows
+  no read progress. Operations Center rejects such a device for this kind of
+  deployment.
+* `--bios-profiles <file>`: use the BIOS profiles from the file instead of the
+  BIOS profiles of Operations Center. See
+  [Automated deployment](../reference/server.md#automated-deployment).
+* `--secure-boot-certificate <file>`: an additional Secure Boot certificate that
+  your own BIOS profiles keep. Requires `--bios-profiles` and
+  `--secure-boot-enrollment-media`.
 
-Everything, that can be checked up front, is checked when the deployment is
-requested, so an impossible deployment fails right here rather than halfway
-through.
+Operations Center checks everything that it can check before the deployment
+starts. An impossible deployment fails right away and not halfway through.
 
-## Watch the Progress
+## Watch the progress
 
-With `--wait`, the CLI prints every state the deployment enters together with
-the time it entered it:
+With `--wait`, the CLI prints each state of the deployment and the time when
+the deployment entered it:
 
 ```text
 2026-09-02T09:12:01Z refresh-bmc-data
@@ -386,11 +396,11 @@ the time it entered it:
 2026-09-02T09:58:21Z completed
 ```
 
-A step, that had to be repeated is printed a second time with the time it was
-left and how often it was retried.
+If a step is repeated, the CLI prints it a second time. The line shows the time
+when the step ended and the number of retries.
 
-The same information, plus what the deployment is applying, is available at any
-time from another terminal:
+To show the same information and the applied settings at any time, for example
+from another terminal:
 
 ```shell
 operations-center provisioning server deploy-status <server-name>
@@ -401,11 +411,12 @@ State: wait-install
 Started at: 2026-09-02T09:12:01Z
 State entered at: 2026-09-02T09:21:47Z
 Token: 4b2d1c9e-6f3a-4c58-9a7d-2e5b8c1f0a34
-Seed: deploy
+Seed: server-deployment-tutorial
 Virtual media: system:1
 Force reboot: true
 Skip secure boot certificates: false
-Media URL: https://operations-center.some.tld:8443/1.0/provisioning/tokens/...
+Secure boot enrollment media: false
+Media URL: https://operations-center.example.com:8443/1.0/provisioning/tokens/...
 Media read: 423.01MB
 BIOS profiles: dell, dell-with-tpm
 BIOS attributes:
@@ -421,132 +432,145 @@ History:
   ...
 ```
 
-Add `--format yaml` or `--format json` to get the full status for further
-processing.
+Add `--format yaml` or `--format json` to get the full status for scripts.
 
-Add `--wait` to follow the deployment from there to its end, which reports the
-states exactly like `deploy --wait` does, starting with the ones the deployment
-has gone through already. Combined with `--format`, the command stays quiet
-until the deployment is done and then prints its final status.
+Add `--wait` to follow the deployment until it ends. The command prints the
+states like `deploy --wait`, starting with the states that the deployment
+already passed. With `--format`, the command prints nothing until the
+deployment ends, and then prints the final status.
 
 ```shell
 operations-center provisioning server deploy-status <server-name> --wait
 ```
 
-While the deployment runs, the server is in status `deploying` with a status
-detail telling what is going on:
+While the deployment runs, the server has the status `deploying`. The status
+detail shows the current step:
 
 ```shell
 operations-center provisioning server list
 ```
 
-The status details and what they mean are documented in
-[Automated Deployment](../reference/server.md#automated-deployment).
+For the meaning of each status detail, see
+[Automated deployment](../reference/server.md#automated-deployment).
 
-A running deployment can be stopped at any time:
+To stop a running deployment:
 
 ```shell
 operations-center provisioning server deploy-cancel <server-name>
 ```
 
-This ejects the installation media and powers the server off. A deployment,
-that failed on its own, is deliberately left untouched instead, so the server
-can be inspected through the BMC console. Add `--skip-cleanup` to stop the
-deployment and leave the server untouched the same way:
+This ejects the installation image and powers off the server. A failed
+deployment does not do this, so you can inspect the server through the BMC
+console. To stop a deployment and leave the server as it is, add
+`--skip-cleanup`:
 
 ```shell
 operations-center provisioning server deploy-cancel <server-name> --skip-cleanup
 ```
 
-## After the Deployment
+## Use the web UI
 
-A successful deployment ends with the server registering itself, so it shows up
-in status `pending` and eventually graduates to `ready`:
+The web UI supports the same steps:
+
+* To pre-register a server, go to *Servers* and click *Pre register*.
+* To start a deployment, click the deploy action of the server in the server
+  list. The dialog asks for the token, the token seed and the virtual media,
+  and has options for the Secure Boot certificates and `--force`.
+* The server list shows the deployment status. It also has an action to cancel
+  the deployment.
+* The *BMC* tab of a server shows the data of the BMC.
+
+## After the deployment
+
+After a successful deployment, the server registers with Operations Center. It
+first has the status `pending` and then `ready`:
 
 ```shell
 operations-center provisioning server list
 ```
 
-The server name defaults to the host name of the machine, which, if not set via
-the `network.dns.hostname` of the token seed, falls back to the machine ID. To
-give it a more meaningful name:
+The name of the server is its host name. Set the host name with
+`network.dns.hostname` in the token seed. Without a host name, the name is the
+machine ID. To rename the server:
 
 ```shell
 operations-center provisioning server rename <current-server-name> <new-server-name>
 ```
 
-From here on, the server is an ordinary [server](../reference/server.md) in
-Operations Center and can be clustered, as described in the
-[Deploy Hypervisor OS Cluster](./deploy-incusos-cluster.md#cluster-the-servers)
-tutorial.
+The server is now a normal [server](../reference/server.md) in Operations
+Center. You can add it to a cluster. See
+[Create the cluster](./deploy-incusos-cluster.md#create-the-cluster).
 
-## Retry a Deployment
+## Retry a deployment
 
-The installer refuses to overwrite an existing installation, so a server, that
-has already been installed once, needs its disks wiped before it can be deployed
-again.
+The installer does not overwrite an existing installation. To deploy an
+installed server again, either wipe its disks, or set
+`install.force_install: true` in the token seed. `server remove` does not wipe
+the disks.
 
-To start over with the same server:
+To start over with the same server, remove it:
 
 ```shell
 operations-center provisioning server remove <server-name>
 ```
 
-Then continue with [Pre-register the Server](#pre-register-the-server) again.
+Then continue with [Pre-register the server](#pre-register-the-server).
 
 ```{note}
-Removing the server is only necessary, if it registered itself in the meantime.
-A server, whose deployment failed, stays `unregistered` and can simply be
-deployed again.
+Remove the server only if it registered. After a failed deployment, the server
+stays `unregistered`. You can deploy it again directly.
 ```
 
 ## Troubleshooting
 
-* **The deployment is rejected right away.** The pre-flight checks report what
-  is wrong: a missing address of Operations Center, a token that is exhausted or
-  expired, a token seed that is not public or does not set `force_reboot`, a BMC
-  reporting no virtual media device, or no BIOS profile matching the server.
-* **The deployment fails in `wait-install`.** The server did not get through the
-  first stage of the installation. The installation media stays attached and the
-  power state is left as it is, so open the BMC console and look at what the
-  installer reported. If the server fails to boot from the ISO, try
-  with `--type raw`.
+* **Operations Center rejects the deployment right away.** The error shows the
+  reason, for example:
+   * The address of Operations Center is not set.
+   * The token has no uses left or is expired.
+   * The token seed is not public.
+   * The token seed does not set `force_reboot`, and `--force` is not given.
+   * The BMC reports no virtual media device.
+   * No BIOS profile matches the server.
+* **The deployment fails in `wait-install`.** The server did not complete the
+  first stage of the installation. The installation image stays attached and
+  the server stays powered on. Open the BMC console and read the messages of
+  the installer. If the server does not boot from the ISO image, try
+  `--type raw`.
 * **The deployment fails while applying the BIOS.** Check the resolved
   attributes against the attribute registry of the BMC with
   `operations-center provisioning server bios-profile <server-name> --validate`
-  and have a look at the BIOS attributes the BMC reports with
+  Show the BIOS attributes that the BMC reports with
   `operations-center provisioning server bmc bios-attributes list <server-name>`.
-  If there is a mismatch, reach out such that the profiles in Operations Center
-  can be extended.
-* **The deployment fails in `wait-registration`.** The installation finished,
-  but the server did not reach Operations Center. Check that the network
-  configuration in the token seed is correct and that the server can reach the
-  address of Operations Center.
-* **The deployment fails in `wait-secure-boot-settled`.** Look at the reported
-  error. If the key databases do not hold the expected certificates, the BMC
-  accepted the secure boot certificates, but the key databases hold something
-  else than what was enrolled: certificates are missing or unexpected entries
-  are present. Check the key databases through the BMC and consider enrolling
-  the certificates with `--secure-boot-enrollment-media` instead.
-* **The deployment fails in `wait-reboot` or the server ends up failing to boot.**
-  The server did not come back from its disk after the installation.
-  Open the BMC console and check, whether the installation completed and whether
-  the firmware accepts the installed system with secure boot.
-* **A state in the history shows an error, but the deployment went on.** The
-  history records the last error of a state along with its retries. A state,
-  that is followed by another one, either succeeded on a later attempt or sent
-  the deployment back to an earlier state. The deployment only failed, if it
-  ends in `failed`.
-* **Look at the BMC logs** for what the BMC itself has to say about the server:
+  If they do not match, report it to the Operations Center maintainers, so
+  they can extend the BIOS profiles. Until then, use your own BIOS profiles
+  with `--bios-profiles`.
+* **The deployment fails in `wait-registration`.** The installation is
+  complete, but the server did not reach Operations Center. Check the network
+  configuration in the token seed. Check that the server can reach the address
+  of Operations Center.
+* **The deployment fails in `wait-secure-boot-settled`.** Read the error. If
+  the key databases do not hold the expected certificates, the BMC accepted the
+  certificates, but the key databases differ: certificates are missing or
+  there are unexpected entries. Check the key databases through the BMC. Try
+  `--secure-boot-enrollment-media` instead.
+* **The deployment fails in `wait-reboot`, or the server does not boot.** The
+  server did not boot from its disk after the installation. Open the BMC
+  console. Check that the installation completed and that the firmware accepts
+  the installed system with Secure Boot.
+* **A state in the history shows an error, but the deployment continued.** The
+  history records the last error of each state and its retries. If another
+  state follows, the state succeeded on a later attempt, or the deployment
+  went back to an earlier state. The deployment failed only if it ends in
+  `failed`.
+* **Read the logs of the BMC:**
 
   ```shell
   operations-center provisioning server bmc logs <server-name>
-  operations-center provisioning server bmc log-entries <server-name> <log-source>
+  operations-center provisioning server bmc log-entries <server-name> <source>
   ```
 
-  The log source has the structure `<service>/<logService>`, e.g.
-  `chassis/Logs`, and the available sources are listed by the `logs` command.
+  The log source has the format `<service>/<log-service>`, for example
+  `chassis/Logs`. The `logs` command lists the available log sources.
 
-The internals of the automated deployment, including the state machine and the
-timeouts bounding every step, are documented in
-[Server Deployment](../development/server-deployment.md).
+For the internals of the automated deployment, including the states and the
+timeouts of each step, see [Server deployment](../development/server-deployment.md).
