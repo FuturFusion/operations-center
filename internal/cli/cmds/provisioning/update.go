@@ -30,11 +30,12 @@ type CmdUpdate struct {
 func (c *CmdUpdate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "update"
-	cmd.Short = "Interact with updates"
+	cmd.Short = "Manage updates"
 	cmd.Long = `Description:
-  Interact with updates
+  Manage updates
 
-  Manage updates provided by operations center.
+  Operations Center downloads the updates for Hypervisor OS from the update
+  source every hour and provides them to the servers.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -115,15 +116,15 @@ type cmdUpdateList struct {
 func (c *cmdUpdateList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available updates"
+	cmd.Short = "List the updates"
 	cmd.Long = `Description:
-  List the available updates
+  List the updates
 `
 
-	cmd.Flags().StringVar(&c.flagFilterUpstreamChannel, "upstream-channel", "", "upstream channel name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterChannel, "channel", "", "channel name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterOrigin, "origin", "", "origin to filter for")
-	cmd.Flags().StringVar(&c.flagFilterStatus, "status", "", "status to filter for, valid values: pending, ready")
+	cmd.Flags().StringVar(&c.flagFilterUpstreamChannel, "upstream-channel", "", "Show only updates of this upstream channel, for example stable")
+	cmd.Flags().StringVar(&c.flagFilterChannel, "channel", "", "Show only updates of this update channel")
+	cmd.Flags().StringVar(&c.flagFilterOrigin, "origin", "", "Show only updates of this origin, for example linuxcontainers.org")
+	cmd.Flags().StringVar(&c.flagFilterStatus, "status", "", "Show only updates with this status (unknown|pending|ready)")
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
@@ -210,9 +211,9 @@ type cmdUpdateShow struct {
 func (c *cmdUpdateShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about an update"
+	cmd.Short = "Show an update"
 	cmd.Long = `Description:
-  Show information about an update.
+  Show an update
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -299,14 +300,16 @@ type cmdUpdateChangelog struct {
 func (c *cmdUpdateChangelog) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "changelog <uuid>"
-	cmd.Short = "Changelog information about an update"
+	cmd.Short = "Show the changelog of an update"
 	cmd.Long = `Description:
-  Changelog information about a update.
+  Show the changelog of an update
+
+  Shows the changes from the previous update in the channel to this update.
 `
 
-	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", string(images.UpdateFileArchitecture64BitX86), "architecture the changelog should be shown for")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "stable", "Channel the changelog should be shown for")
-	cmd.Flags().BoolVar(&c.flagUpstream, "upstream", false, "if set, channel is an upstream channel, otherwise an update channel")
+	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", string(images.UpdateFileArchitecture64BitX86), "Architecture of the changelog (x86_64|aarch64)")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "stable", "Channel of the changelog")
+	cmd.Flags().BoolVar(&c.flagUpstream, "upstream", false, "Use an upstream channel of the update source instead of an update channel")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -349,11 +352,17 @@ type cmdUpdateAdd struct {
 
 func (c *cmdUpdateAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "add <filename>"
-	cmd.Short = "Add an update"
+	cmd.Use = "add <archive-file>"
+	cmd.Short = "Upload an update"
 	cmd.Long = `Description:
-  Add an update.
+  Upload an update
+
+  Uploads an update for an air-gapped environment. The archive is a tar file
+  with the file update.sjson and a directory for each architecture with the
+  update files. Operations Center checks the signature and the checksums, and
+  assigns the update to the default update channel.
 `
+	cmd.Example = `  operations-center provisioning update add update.tar`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -399,9 +408,13 @@ func (c *cmdUpdateAssignChannels) Command() *cobra.Command {
 	cmd.Use = "assign-channels <uuid>"
 	cmd.Short = "Assign channels to an update"
 	cmd.Long = `Description:
-  Assign channels to an update.
+  Assign channels to an update
+
+  The update leaves all channels that are not named.
 `
-	cmd.Flags().StringSliceVar(&c.flagChannels, "channel", []string{}, "channel the update should be assigned to")
+	cmd.Example = `  operations-center provisioning update assign-channels <uuid> --channel stable --channel testing`
+
+	cmd.Flags().StringSliceVar(&c.flagChannels, "channel", []string{}, "Update channel of the update. Can be repeated")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -442,22 +455,26 @@ type cmdUpdateCleanup struct {
 func (c *cmdUpdateCleanup) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "cleanup"
-	cmd.Short = "Cleanup updates"
+	cmd.Short = "Clean up updates"
 	cmd.Long = `Description:
-  Remove update artifacts from Operations Center.
+  Clean up updates
 
-  By default, protected updates are kept. An update is protected, if a server
-  uses its version or if it was uploaded. A server uses the versions of its OS
-  and its applications, and the OS version staged for the next reboot.
+  Removes updates and their files from Operations Center, without asking.
+  The cleanup keeps protected updates. An update is protected if a server uses
+  its version or if it was uploaded. A server uses the versions of its
+  operating system and its applications. It also uses the operating system
+  version that is staged for the next reboot.
 
-  Updates that are pending for at most 24 hours are kept as well, since their
-  download might still be in progress.
+  The cleanup also keeps updates that are pending for at most 24 hours, because
+  their download might still be in progress.
 
-  With --force, all updates are removed, including the protected and pending
-  ones. Use this only if the disk is full and the default cleanup fails.
+  With --force, the cleanup removes all updates, including the protected and
+  pending ones. Use it only if the disk is full and the default cleanup fails.
+  Run "operations-center provisioning update refresh" afterwards to download
+  the updates again.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "remove all updates, including the protected and pending ones")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Remove all updates, including the protected and pending ones")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -499,12 +516,15 @@ type cmdUpdateRefresh struct {
 func (c *cmdUpdateRefresh) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "refresh"
-	cmd.Short = "Refresh updates"
+	cmd.Short = "Check the update source now"
 	cmd.Long = `Description:
-  Refresh updates provided by Operations Center.
+  Check the update source now
+
+  Downloads new updates and removes old updates. Operations Center also does
+  this every hour.
 `
 
-	cmd.Flags().BoolVar(&c.flagWait, "wait", false, "wait for the operation to complete")
+	cmd.Flags().BoolVar(&c.flagWait, "wait", false, "Wait until the refresh is done")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -539,11 +559,9 @@ type cmdUpdateFiles struct {
 func (c *cmdUpdateFiles) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "file"
-	cmd.Short = "Interact with update file"
+	cmd.Short = "Read the files of an update"
 	cmd.Long = `Description:
-  Interact with update file
-
-  Manage update file provided by operations-center.
+  Read the files of an update
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -584,9 +602,9 @@ type cmdUpdateFileList struct {
 func (c *cmdUpdateFileList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list <uuid>"
-	cmd.Short = "List available update files"
+	cmd.Short = "List the files of an update"
 	cmd.Long = `Description:
-  List the available update files
+  List the files of an update
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
@@ -639,9 +657,9 @@ type cmdUpdateFileShow struct {
 func (c *cmdUpdateFileShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid> <filename>"
-	cmd.Short = "Show information about an update file"
+	cmd.Short = "Show an update file"
 	cmd.Long = `Description:
-  Show information about an update file.
+  Show an update file
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -700,11 +718,16 @@ type cmdUpdateFileGet struct {
 
 func (c *cmdUpdateFileGet) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "get <uuid> <sourc-filename> <target-filename>"
-	cmd.Short = "Get an update file"
+	cmd.Use = "get <uuid> <source-filename> <target-file>"
+	cmd.Short = "Download an update file"
 	cmd.Long = `Description:
-  Get an update file.
+  Download an update file
+
+  Writes the update file <source-filename> to <target-file>. The target file
+  must not exist. Get the file names with
+  "operations-center provisioning update file list".
 `
+	cmd.Example = `  operations-center provisioning update file get <uuid> x86_64/incus.raw.gz incus.raw.gz`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
