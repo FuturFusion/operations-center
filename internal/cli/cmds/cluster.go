@@ -18,7 +18,14 @@ type CmdCluster struct {
 func (c *CmdCluster) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "cluster"
-	cmd.Short = "Manage Operations Center cluster"
+	cmd.Short = "Manage the Operations Center cluster"
+	cmd.Long = `Description:
+  Manage the Operations Center cluster
+
+  Operations Center can run as a cluster of several members for high
+  availability. This is not an Incus cluster. To manage Incus clusters, use
+  "operations-center provisioning cluster".
+`
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
 	cmd.Args = cobra.NoArgs
@@ -45,12 +52,20 @@ func (c *cmdClusterEnable) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "enable"
 	cmd.Short = "Enable clustering"
+	cmd.Long = `Description:
+  Enable clustering
+
+  Makes this Operations Center the first member of a new Operations Center
+  cluster. Other Operations Center instances join with
+  "operations-center cluster join". The server address cannot be changed later.
+`
+	cmd.Example = `  operations-center cluster enable --server-name m1 --server-address 192.0.2.11:8443`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
 
-	cmd.Flags().StringVarP(&c.flagName, "server-name", "n", "", "Name representing this member in the cluster")
-	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address used for intra-cluster communication to this member by the cluster, the configured cluster address if not given")
+	cmd.Flags().StringVarP(&c.flagName, "server-name", "n", "", "Name of this member in the cluster")
+	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address for the communication between the members, in the form <ip>:<port>. Without it, the cluster_address network setting is used")
 
 	return cmd
 }
@@ -84,17 +99,25 @@ func (c *cmdClusterJoin) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "join <token>"
 	cmd.Short = "Join an existing cluster"
-	cmd.Long = `Join an existing cluster
+	cmd.Long = `Description:
+  Join an existing cluster
 
-The data of this server is replaced by the data of the cluster. A server, which
-manages servers or clusters, refuses to join unless --force is given.`
+  Makes this Operations Center a member of an existing Operations Center
+  cluster. Get the token with "operations-center cluster tokens issue <name>"
+  on a member of the cluster. Use the same name for --server-name.
+
+  The data of the cluster replaces the data of this Operations Center. If this
+  Operations Center manages servers or clusters, the command fails. Use --force
+  to join anyway.
+`
+	cmd.Example = `  operations-center cluster join <token> --server-name m2 --server-address 192.0.2.12:8443`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
 
-	cmd.Flags().StringVarP(&c.flagName, "server-name", "n", "", "Name representing this member in the cluster")
-	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address used for intra-cluster communication to this member by the cluster, the configured cluster address if not given")
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Join although this server manages servers or clusters, which are discarded")
+	cmd.Flags().StringVarP(&c.flagName, "server-name", "n", "", "Name of this member in the cluster")
+	cmd.Flags().StringVarP(&c.flagAddress, "server-address", "a", "", "Address for the communication between the members, in the form <ip>:<port>. Without it, the cluster_address network setting is used")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Join even if this Operations Center manages servers or clusters. Their data is deleted")
 
 	return cmd
 }
