@@ -1,60 +1,79 @@
-# Cluster Template
+# Cluster template
 
-Cluster templates provide a convenient way to create multiple clusters with
-similar configurations by defining a reusable template with variables that can
-be customized for each cluster instance.
+A cluster template is a reusable cluster configuration with variables. Use it
+to create several clusters with a similar configuration. For each cluster, you
+provide only the values that differ.
 
-A cluster template consists of 3 parts:
+A cluster template has these parts:
 
-* [Service Configuration Template](#service-configuration-template)
-* [Application Configuration Template](#application-configuration-template)
-* [Variable Definitions](#variable-definitions)
+| Part                                                                      | JSON field                    | CLI flag                          |
+| ---                                                                       | ---                           | ---                               |
+| [Service configuration template](#service-configuration-template)         | `service_config_template`     | `--services-config`, `-c`         |
+| [Application configuration template](#application-configuration-template) | `application_config_template` | `--application-seed-config`, `-a` |
+| [Variable definitions](#variable-definitions)                             | `variables`                   | `--variables`                     |
 
-The variables used in the cluster templates have the format `@VARIABLE_NAME@`,
-where only alphanumeric characters and underscores are allowed.
+A cluster template also has a `name` and a `description`.
 
-During creation of a cluster template, Operations Center verifies, that all
-variables in the templates are contained in the variable definitions and that
-all variables defined in the variable definition are actually used in the
-templates.
+## Variables
 
-The placeholders are replaced with the actual value provided "as-is". It is the
-administrator's responsibility to ensure that the resulting configuration file
-stays valid (e.g. strings in double quotes). As of now, there is no
-sophisticated logic (e.g. conditions) possible beside of pure string replacement.
+A variable in a template has the format `@VARIABLE_NAME@`. The name contains
+only letters, digits and underscores. In the variable definitions, write the
+name without the `@` characters.
 
-## Service Configuration Template
+Operations Center checks the cluster template when you create or change it:
 
-Service configuration templates have the exact same structure as regular
-[service configurations](cluster.md#service-configuration), but they can include
-variables that will be replaced with actual values when the template is used.
+* Each variable in the templates must have a definition.
+* Each variable definition must be used in at least one template.
 
-## Application Configuration Template
+Operations Center replaces each variable with its value as plain text. It does
+not support conditions or other logic. Make sure that the result is a valid
+configuration file. For example, put a string value in double quotes in the
+template if the value can contain special characters.
 
-Application configuration templates follow the same principle, taking the same
-structure as [application configurations](cluster.md#application-configuration)
-allowing variables to be defined and substituted during cluster creation.
+## Service configuration template
 
-## Variable Definitions
+A service configuration template has the same structure as a
+[service configuration](cluster.md#service-configuration). It can contain
+variables.
 
-The variable definition file (YAML) defines each variable as a top-level key.
-For each variable a description and optionally a default value can be provided.
+## Application configuration template
 
-For example:
+An application configuration template has the same structure as an
+[application configuration](cluster.md#application-configuration). It can
+contain variables.
+
+## Variable definitions
+
+The variable definition file is a YAML file. Each variable is a top-level key.
+Each variable has a `description` and an optional `default`:
 
 ```yaml
-SOME_VARIABLE:
-  description: Description of the variable
-  default: Default value # (optional)
+CLUSTER_TITLE:
+  description: Title of the cluster in the web UI
+  default: Incus cluster
+STORAGE_TARGET:
+  description: Address of the NVMe target
 ```
 
-## Use of Cluster Templates
+A variable without a `default`, or with an empty `default`, is required. In
+this example, `STORAGE_TARGET` is required.
 
-During [template based clustering](cluster.md#create-a-cluster-from-a-template), the
-administrator may specify a cluster templates together with a variables file
-containing the concrete values, that should be used to replace the variables in
-the template.
+## Manage cluster templates
 
-When the cluster template is used, the administrator provides a file containing
-key value pairs for the variables. Operations Center then checks, that the
-provided values cover all variables without default values.
+Create a cluster template:
+
+```shell
+operations-center provisioning cluster-template add <name> --services-config <file> --application-seed-config <file> --variables <file>
+```
+
+The commands `edit`, `rename`, `remove`, `show` and `list` of
+`operations-center provisioning cluster-template` manage existing cluster
+templates.
+
+## Use a cluster template
+
+Use a cluster template to [create a
+cluster](cluster.md#create-a-cluster-from-a-template). You provide a file with
+the values of the variables. Operations Center checks that the file has a value
+for each required variable. For a variable without a value, Operations Center
+uses the default.
