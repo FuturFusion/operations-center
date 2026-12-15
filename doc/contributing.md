@@ -2,35 +2,60 @@
 ```{include} ../CONTRIBUTING.md
 ```
 
-## Building locally
+## Build locally
 
-Building Operations Center locally requires a recent version of the Go toolchain.
-The UI additionally requires `yarn`.
+To build Operations Center, you need:
 
-After cloning the repository from GitHub, simply run:
+* A recent Go toolchain.
+* cowsql and raft for the daemon. Run `make deps` to build them. `make deps`
+  prints the environment variables that you need to build or run the daemon
+  without `make`. Or set `COWSQL_AUTO_DEPS=1` to let `make` build them.
+* Node.js and `yarn` for the web UI.
+* OpenTofu for `make static-analysis`.
+
+The development container in `.devcontainer/` provides a ready build
+environment.
+
+To build the daemon for the host platform and the CLI for all supported
+platforms:
 
     make
 
-This will build the daemon and the multi architecture CLI.
-
-To build the UI, run:
+To build the web UI:
 
     make build-ui
 
-Then, simply run `bin/operations-centerd` to start the daemon, and `bin/operations-center` for the CLI.
+The daemon is `bin/operations-centerd`. The CLI binaries are
+`bin/operations-center.<os>.<arch>`, for example
+`bin/operations-center.linux.amd64`.
 
-## Testing
+The daemon stores its data in `/var/lib/operations-center` by default. The
+environment variable `OPERATIONS_CENTER_DIR` overrides this directory.
 
-To run the test suite, run:
+## Test
+
+To run the tests:
 
     make test
 
 ## Static analysis
 
-To run the static analysis tools, run:
+To run the static analysis tools:
 
     make static-analysis
 
-or for just linting:
+To run only the lint checks:
 
     make lint
+
+## Documentation
+
+To build the documentation, check it and view it locally:
+
+    make doc
+    make doc-lint
+    make doc-spellcheck
+    make doc-serve
+
+See the [Development](development.md) section for the architecture and the
+writing style.

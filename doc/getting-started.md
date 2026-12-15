@@ -1,7 +1,11 @@
 # Getting started
 
-Operations Center runs as an application on Hypervisor OS. The CLI and UI can
-be run on any of Linux, macOS, or Windows.
+Operations Center runs as an application on Hypervisor OS. You manage it over
+the network:
+
+* With the `operations-center` CLI. The CLI runs on Linux, macOS and Windows.
+* With the web UI in a web browser. Operations Center serves the web UI
+  itself.
 
 ```{note}
 Hypervisor OS is the commercial variant of IncusOS. For open source use of
@@ -10,12 +14,11 @@ Operations Center, you can use
 documentation says Hypervisor OS. See the [glossary](reference/glossary.md).
 ```
 
-See the [Contributing](contributing.md) page for more information on building
-Operations Center from source.
+To build Operations Center from source, see [Contributing](contributing.md).
 
 ```{toctree}
 :maxdepth: 1
 
-Requirements  </getting-started/requirements>
-Accessing Operations Center </getting-started/access>
+Requirements </getting-started/requirements>
+Access Operations Center </getting-started/access>
 ```

@@ -19,6 +19,7 @@ changelog
 CLI
 config
 cowsql
+CPUs
 dbx
 DCO
 DHCP
@@ -32,6 +33,7 @@ futurfusion
 FuturFusion
 gapped
 getter
+GiB
 github
 GitHub
 goroutine
@@ -49,6 +51,7 @@ IncusOS
 InitLocalPreseed
 IPv
 iSCSI
+js
 JSON
 KEK
 Keychain
