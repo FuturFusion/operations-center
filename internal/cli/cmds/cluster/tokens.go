@@ -22,7 +22,12 @@ type CmdTokens struct {
 func (c *CmdTokens) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "tokens"
-	cmd.Short = "Manage cluster membership tokens"
+	cmd.Short = "Manage the join tokens of the Operations Center cluster"
+	cmd.Long = `Description:
+  Manage the join tokens of the Operations Center cluster
+
+  A join token allows a new member to join the Operations Center cluster.
+`
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
 	cmd.Args = cobra.NoArgs
@@ -48,7 +53,7 @@ type cmdTokensList struct {
 func (c *cmdTokensList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List cluster membership tokens"
+	cmd.Short = "List the join tokens"
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
@@ -110,14 +115,22 @@ type cmdTokensIssue struct {
 
 func (c *cmdTokensIssue) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "issue"
+	cmd.Use = "issue <name>"
 	cmd.Aliases = []string{"add"}
-	cmd.Short = "Issue cluster membership tokens"
+	cmd.Short = "Issue a join token"
+	cmd.Long = `Description:
+  Issue a join token
+
+  Issues a join token for a new member and prints the token. <name> is the
+  name of the new member. Use the token with "operations-center cluster join"
+  on the new member. The token can be used once.
+`
+	cmd.Example = `  operations-center cluster tokens issue m2 --expiry 24h`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
 
-	cmd.Flags().DurationVarP(&c.flagExpiry, "expiry", "e", 3*time.Hour, "Duraton that the token will remain valid for (default: 3 hours)")
+	cmd.Flags().DurationVarP(&c.flagExpiry, "expiry", "e", 3*time.Hour, "Time until the token expires")
 
 	return cmd
 }
@@ -161,9 +174,15 @@ type cmdTokensDelete struct {
 
 func (c *cmdTokensDelete) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "delete"
+	cmd.Use = "delete <name>"
 	cmd.Aliases = []string{"remove", "rm", "del"}
-	cmd.Short = "Delete cluster membership tokens"
+	cmd.Short = "Delete a join token"
+	cmd.Long = `Description:
+  Delete a join token
+
+  Deletes the join token that was issued for the member <name>. The token can
+  no longer be used to join the Operations Center cluster.
+`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
