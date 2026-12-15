@@ -25,9 +25,9 @@ type cmdServerBMCLogs struct {
 func (c *cmdServerBMCLogs) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "logs <name>"
-	cmd.Short = "List a server's BMC log sources"
+	cmd.Short = "List the log sources of the BMC of a server"
 	cmd.Long = `Description:
-  List the log sources available via a server's BMC.
+  List the log sources of the BMC of a server
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
@@ -79,13 +79,15 @@ type cmdServerBMCLogEntries struct {
 func (c *cmdServerBMCLogEntries) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "log-entries <name> <source>"
-	cmd.Short = "List a server's BMC log entries of a log source"
+	cmd.Short = "List the entries of a BMC log source"
 	cmd.Long = `Description:
-  List the log entries of a log source available via a server's BMC.
+  List the entries of a BMC log source
 
-  The log source has the structure "service/logService", e.g. "chassis/Logs".
-  The available log sources can be listed with the "logs" command.
+  <source> is a log source in the form <service>/<log-service>, for example
+  chassis/Logs. List the log sources with
+  "operations-center provisioning server bmc logs".
 `
+	cmd.Example = `  operations-center provisioning server bmc log-entries server1 chassis/Logs`
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
@@ -145,23 +147,21 @@ type cmdServerBMCDump struct {
 func (c *cmdServerBMCDump) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "dump <name>"
-	cmd.Short = "Dump the raw responses of a server's BMC API"
+	cmd.Short = "Download the raw data of the BMC of a server"
 	cmd.Long = `Description:
-  Dump the raw responses of a curated set of a server's BMC API (e.g. Redfish)
-  endpoints.
+  Download the raw data of the BMC of a server
 
-  Additional endpoints can be dumped alongside the predefined set via
-  --endpoint/--endpoint-file, or --skip-predefined can be used to skip the
-  predefined set entirely and dump only the additional endpoints.
+  Downloads the responses of a predefined set of BMC API endpoints, for example
+  for a bug report. Add more endpoints with --endpoint or --endpoint-file. Use
+  --skip-predefined to download only these endpoints.
 
-  The dump is best effort: a failing endpoint is included with its error
-  instead of stopping the dump.
+  A failing endpoint is included with its error. The dump continues.
 `
 
-	cmd.Flags().StringSliceVar(&c.flagEndpoints, "endpoint", nil, "additional BMC endpoint(s) to dump alongside the predefined set")
-	cmd.Flags().StringVar(&c.flagEndpointFile, "endpoint-file", "", "file with additional BMC endpoints to dump, one per line")
-	cmd.Flags().BoolVar(&c.flagSkipPredefined, "skip-predefined", false, "skip the predefined endpoint set and dump only the additional endpoint(s)")
-	cmd.Flags().BoolVar(&c.flagTrace, "trace", false, "include additional opaque trace information (e.g. HTTP headers)")
+	cmd.Flags().StringSliceVar(&c.flagEndpoints, "endpoint", nil, "Additional BMC endpoint to download. Can be repeated")
+	cmd.Flags().StringVar(&c.flagEndpointFile, "endpoint-file", "", "File with additional BMC endpoints, one per line")
+	cmd.Flags().BoolVar(&c.flagSkipPredefined, "skip-predefined", false, "Download only the additional endpoints")
+	cmd.Flags().BoolVar(&c.flagTrace, "trace", false, "Include trace information, for example the HTTP headers")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
