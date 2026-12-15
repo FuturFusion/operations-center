@@ -14,18 +14,18 @@ import (
 type Group struct {
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
-	tasks   []Task
+	tasks   []Periodic
 	running map[int]bool
 	mu      sync.Mutex
 }
 
 // Add a new task to the group, returning its index.
-func (g *Group) Add(f Func, schedule Schedule) *Task {
+func (g *Group) Add(f Func, schedule Schedule) *Periodic {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	i := len(g.tasks)
-	g.tasks = append(g.tasks, Task{
+	g.tasks = append(g.tasks, Periodic{
 		f:        f,
 		schedule: schedule,
 		reset:    make(chan struct{}, 16), // Buffered to not block senders
