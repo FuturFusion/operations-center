@@ -9043,37 +9043,28 @@ definitions:
     Updates:
         properties:
             file_filter_expression:
-                default: |-
-                    applies_to_architecture(architecture, "x86_64")
-
-                    Examples:
-                    architecture == "x86_64"
+                default: applies_to_architecture(architecture, "x86_64")
                 description: |-
-                    Filter expression for update files using https://expr-lang.org/ on struct
-                    provisioning.UpdateFile.
-                    If a filter is defined, the filter needs to evaluate to true for the file
-                    being fetched by Operations Center.
-                    Empty filter expression does fallback to the default value defined below.
-                    To disable filtering, set to "true", which causes the filter to allow all
-                    files.
+                    Filter expression for update files in the expr language
+                    (https://expr-lang.org/) on the fields of an update file. Operations
+                    Center only downloads a file if the filter returns true. An empty value
+                    disables the filter, so Operations Center downloads all files.
 
-                    For file filter expression, the following helper functions are available:
-                    - applies_to_architecture(arch string, expected_arch ...string) bool
-                    Returns true if the 'arch' string matches one of the given
-                    'expected_arch' strings or if 'architecure' is not set.
+                    The file filter has the function
+                    applies_to_architecture(architecture, expected_architecture...). It
+                    returns true if architecture matches one of the expected architectures or
+                    if architecture is empty.
+                example: architecture == "x86_64"
                 type: string
                 x-go-name: FileFilterExpression
             filter_expression:
-                default: '''stable'' in upstream_channels'
+                default: '"stable" in upstream_channels'
                 description: |-
-                    Filter expression for updates using https://expr-lang.org/ on struct
-                    provisioning.Update.
-                    If a filter is defined, the filter needs to evaluate to true for the update
-                    being fetched by Operations Center.
-                    Empty filter expression does fallback to the default value defined below.
-                    To disable filtering, set to "true", which causes the filter to allow all
-                    updates.
-                example: '''stable'' in upstream_channels'
+                    Filter expression for updates in the expr language
+                    (https://expr-lang.org/) on the fields of an update. Operations Center
+                    only downloads an update if the filter returns true. An empty value
+                    disables the filter, so Operations Center downloads all updates.
+                example: '"stable" in upstream_channels'
                 type: string
                 x-go-name: FilterExpression
             image_server_authentication_by_query_param:
@@ -9114,37 +9105,28 @@ definitions:
             system's updates configuration.
         properties:
             file_filter_expression:
-                default: |-
-                    applies_to_architecture(architecture, "x86_64")
-
-                    Examples:
-                    architecture == "x86_64"
+                default: applies_to_architecture(architecture, "x86_64")
                 description: |-
-                    Filter expression for update files using https://expr-lang.org/ on struct
-                    provisioning.UpdateFile.
-                    If a filter is defined, the filter needs to evaluate to true for the file
-                    being fetched by Operations Center.
-                    Empty filter expression does fallback to the default value defined below.
-                    To disable filtering, set to "true", which causes the filter to allow all
-                    files.
+                    Filter expression for update files in the expr language
+                    (https://expr-lang.org/) on the fields of an update file. Operations
+                    Center only downloads a file if the filter returns true. An empty value
+                    disables the filter, so Operations Center downloads all files.
 
-                    For file filter expression, the following helper functions are available:
-                    - applies_to_architecture(arch string, expected_arch ...string) bool
-                    Returns true if the 'arch' string matches one of the given
-                    'expected_arch' strings or if 'architecure' is not set.
+                    The file filter has the function
+                    applies_to_architecture(architecture, expected_architecture...). It
+                    returns true if architecture matches one of the expected architectures or
+                    if architecture is empty.
+                example: architecture == "x86_64"
                 type: string
                 x-go-name: FileFilterExpression
             filter_expression:
-                default: '''stable'' in upstream_channels'
+                default: '"stable" in upstream_channels'
                 description: |-
-                    Filter expression for updates using https://expr-lang.org/ on struct
-                    provisioning.Update.
-                    If a filter is defined, the filter needs to evaluate to true for the update
-                    being fetched by Operations Center.
-                    Empty filter expression does fallback to the default value defined below.
-                    To disable filtering, set to "true", which causes the filter to allow all
-                    updates.
-                example: '''stable'' in upstream_channels'
+                    Filter expression for updates in the expr language
+                    (https://expr-lang.org/) on the fields of an update. Operations Center
+                    only downloads an update if the filter returns true. An empty value
+                    disables the filter, so Operations Center downloads all updates.
+                example: '"stable" in upstream_channels'
                 type: string
                 x-go-name: FilterExpression
             image_server_authentication_by_query_param:
