@@ -14,11 +14,11 @@ type CmdImage struct {
 func (c *CmdImage) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "image"
-	cmd.Short = "Interact with images"
+	cmd.Short = "Manage images"
 	cmd.Long = `Description:
-  Interact with operations center images
+  Manage images
 
-  Interact with operations center images.
+  Manages the images that Operations Center provides to Incus.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
