@@ -63,6 +63,7 @@ lifecycle
 LINSTOR
 linuxcontainers
 LLMs
+LTS
 LVM
 MacOS
 macOS
