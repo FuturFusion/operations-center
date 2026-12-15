@@ -26,11 +26,11 @@ type cmdServerSystemNetwork struct {
 func (c *cmdServerSystemNetwork) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "network"
-	cmd.Short = "Interact with system network configuration of servers"
+	cmd.Short = "Show and change the network configuration of a server"
 	cmd.Long = `Description:
-  Interact with system network configuration of servers
+  Show and change the network configuration of a server
 
-  Configure system network of servers.
+  The configuration has the format of the Hypervisor OS API.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -62,9 +62,11 @@ type cmdServerSystemNetworkEdit struct {
 func (c *cmdServerSystemNetworkEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit <name>"
-	cmd.Short = "Edit server system network"
+	cmd.Short = "Edit the network configuration of a server"
 	cmd.Long = `Description:
-  Edit server system network
+  Edit the network configuration of a server
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -147,9 +149,9 @@ type cmdServerSystemNetworkShow struct {
 func (c *cmdServerSystemNetworkShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name>"
-	cmd.Short = "Show server system network"
+	cmd.Short = "Show the network configuration of a server"
 	cmd.Long = `Description:
-  Show server system network.
+  Show the network configuration of a server
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)

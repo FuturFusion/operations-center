@@ -19,11 +19,12 @@ type cmdServerSystem struct {
 func (c *cmdServerSystem) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "system"
-	cmd.Short = "Interact with system configuration of servers"
+	cmd.Short = "Run system actions on a server"
 	cmd.Long = `Description:
-  Interact with system configuration of servers
+  Run system actions on a server
 
-  Configure system of servers.
+  Evacuates, restores, reboots, powers off, updates and resets servers, and
+  changes their network and storage configuration.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -103,10 +104,11 @@ func (c *cmdServerEvacuate) Command() *cobra.Command {
 	cmd.Long = `Description:
   Evacuate a server
 
-  Evacuates a server.
+  Moves all instances away from a server of an Incus cluster and puts the
+  server in maintenance.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger an evacuation")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Run even if a cluster-wide update or reboot is in progress")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -142,18 +144,19 @@ type cmdServerFactoryReset struct {
 
 func (c *cmdServerFactoryReset) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "factory-reset <name> [<token> [<token-seed-name>]]"
+	cmd.Use = "factory-reset <name> [<token-uuid> [<token-seed-name>]]"
 	cmd.Short = "Factory reset a server"
 	cmd.Long = `Description:
   Factory reset a server
 
-  Factory resets a server. The server record including all associated inventory
-  information is removed from operations center. Additionally a factory reset is
-  performed on the server.
+  Performs a factory reset on the server. This deletes all data on the server.
+  The server and its inventory are removed from Operations Center. A server in
+  a cluster cannot be reset.
 
-  For the factory reset an optional token and the name of a token seed can
-  be provided. If they are not provided, Operations Center will generate a
-  token and use default seed values.
+  <token-uuid> is the UUID of a provisioning token. <token-seed-name> is the
+  name of a token seed of this token. The server uses them to register again.
+  Without them, Operations Center creates a token and uses the default seed
+  values.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -211,14 +214,14 @@ type cmdServerPoweroff struct {
 func (c *cmdServerPoweroff) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "poweroff <name>"
-	cmd.Short = "Poweroff a server"
+	cmd.Short = "Power off a server"
 	cmd.Long = `Description:
-  Poweroff a server
+  Power off a server
 
-  Powers off a server.
+  Shuts the server down through Hypervisor OS.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger a power off")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Run even if a cluster-wide update or reboot is in progress, or a member of the Operations Center cluster is offline")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -261,10 +264,10 @@ func (c *cmdServerReboot) Command() *cobra.Command {
 	cmd.Long = `Description:
   Reboot a server
 
-  Reboots a server.
+  Reboots the server through Hypervisor OS.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger a reboot")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Run even if a cluster-wide update or reboot is in progress, or a member of the Operations Center cluster is offline")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -307,10 +310,11 @@ func (c *cmdServerRestore) Command() *cobra.Command {
 	cmd.Long = `Description:
   Restore a server
 
-  Restores a server.
+  Brings a server back from maintenance after an evacuation. The instances
+  move back to the server.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger a restore")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Run even if a cluster-wide update or reboot is in progress")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -355,16 +359,16 @@ func (c *cmdServerUpdate) Command() *cobra.Command {
 	cmd.Long = `Description:
   Update a server
 
-  Triggers an update on a server.
+  Updates the Hypervisor OS and the applications of a server.
 
   Without any flag, the OS and every installed application are updated. Use
   "--os" to update the OS on its own or "--application" to update the given
   applications. The two flags can not be combined.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger an update")
-	cmd.Flags().BoolVar(&c.flagUpdateOS, "os", false, "trigger update of the OS only and leave the installed applications untouched")
-	cmd.Flags().StringSliceVar(&c.flagApplications, "application", nil, "trigger update for the given application only, can be provided multiple times")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Run even if a cluster-wide update or reboot is in progress, or a member of the Operations Center cluster is offline")
+	cmd.Flags().BoolVar(&c.flagUpdateOS, "os", false, "Update only the OS, not the applications")
+	cmd.Flags().StringSliceVar(&c.flagApplications, "application", nil, "Update only this application. Can be repeated")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
