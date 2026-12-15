@@ -13,6 +13,7 @@ Cluster template </reference/cluster-template>
 Update </reference/update>
 Update channel </reference/channel>
 Inventory </reference/inventory>
+Incus image server </reference/image-server>
 Warnings </reference/warning>
 Authentication </reference/authentication>
 Operations Center cluster </reference/high-availability>

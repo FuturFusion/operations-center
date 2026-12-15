@@ -93,6 +93,7 @@ pprof
 pre
 preseed
 protobuf
+qcow
 Redfish
 resolvers
 resync
@@ -104,6 +105,7 @@ scriptlet
 SHA
 simplestreams
 snapshotted
+squashfs
 sso
 starlark
 struct

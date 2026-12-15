@@ -77,7 +77,7 @@ These requests need no authentication:
 * The download of the installation image of a public
   [token seed](token.md)
 * The Secure Boot enrollment media of the automated deployment
-* The Incus image server below `/incus-images`
+* The [Incus image server](image-server.md) below `/incus-images`
 * The registration of a new server with a [provisioning token](token.md)
 * The update of a registered server with its own certificate
 
