@@ -75,6 +75,7 @@ namespace
 namespaces
 nvme
 NVMe
+OAuth
 OC
 OIDC
 OpenFGA
@@ -85,6 +86,7 @@ OpenTofu
 OVN
 PEM
 PFX
+PKCE
 PKCS
 PowerEdge
 pprof

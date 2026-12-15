@@ -14,6 +14,7 @@ Update </reference/update>
 Update channel </reference/channel>
 Inventory </reference/inventory>
 Warnings </reference/warning>
+Authentication </reference/authentication>
 Operations Center cluster </reference/high-availability>
 Settings </reference/settings>
 Metrics </reference/metrics>
