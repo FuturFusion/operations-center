@@ -49,11 +49,14 @@ type cmdDaemon struct {
 func (c *cmdDaemon) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = config.BinaryName
-	cmd.Short = "The operations center daemon"
+	cmd.Short = "Run the Operations Center daemon"
 	cmd.Long = `Description:
-  The operations center daemon
+  Run the Operations Center daemon
 
-  This is the operations center daemon command line.
+  The daemon serves the REST API, the web UI and the local Unix socket.
+
+  Set OPERATIONS_CENTER_DIR to change the directory for the data and the logs.
+  Set OPERATIONS_CENTER_SOCKET to change the path of the Unix socket.
 `
 	cmd.RunE = c.Run
 
