@@ -365,6 +365,8 @@ Go to *Servers*, select the *Tokens* tab and click *Issue token*.
 
 ![Operations Center UI - Tokens](../images/tutorial-deploy-incusos-cluster-tokens.png)
 
+Enter a description, set *Remaining uses* to `20` and click *Submit*.
+
 ![Operations Center UI - Issue Token](../images/tutorial-deploy-incusos-cluster-issue-token.png)
 
 Click the download icon of the new token. In the *Download image* dialog:
