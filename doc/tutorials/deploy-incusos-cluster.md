@@ -1,28 +1,42 @@
-# Deploy IncusOS Cluster
+# Deploy Operations Center and an Incus cluster
 
-This is an example guide for deploying an IncusOS cluster using Operations
-Center. For this guide, we use Incus to run the IncusOS instances as virtual
-machines.
+This tutorial shows how to:
 
-For additional information about running IncusOS on Incus also refer to the
+1. Install Operations Center.
+1. Install Hypervisor OS servers with an installation image from Operations
+   Center.
+1. Create an Incus cluster from these servers.
+
+All servers run as virtual machines (VMs) in Incus.
+
+```{note}
+This tutorial uses IncusOS, because the IncusOS installation images are
+publicly available. With Hypervisor OS, download the installation image for
+Operations Center from the FuturFusion Customer Portal instead. See
+[Downloading Hypervisor OS](https://docs.futurfusion.io/hypervisor-os/main/getting-started/download/).
+All other steps are the same.
+```
+
+For more information about running IncusOS in Incus, see the
 [IncusOS documentation](https://linuxcontainers.org/incus-os/docs/main/getting-started/installation/virtual-incus/).
 
 ## Prerequisites
 
-In order to execute this guide, you need:
+You need:
 
-* a working Incus installation
-* enough resources to run the virtual machines:
-   * CPU (the more the better)
-   * RAM, recommended 16 GB to allow 2 VM with 4 GB each + headroom for the host
-     (it also works with 2 GB for each VM), for a cluster with multiple nodes,
-     factor in additional RAM accordingly.
-   * Disk space (~100 GB)
-* Client certificate (`incus remote generate-certificate`)
-* Recent version of the `operations-center` CLI, get the suitable version for
-  your system from [GitHub releases](https://github.com/FuturFusion/operations-center/releases)
+* A working Incus installation.
+* Enough resources for the VMs. Each VM uses 4 CPUs, 4 GiB of memory and a
+  50 GiB disk. With one server, you need two VMs: one for Operations Center
+  and one for the server. Add one VM for each additional server.
+* An Incus client certificate. To create one, run
+  `incus remote generate-certificate`.
+* A recent version of the `operations-center` CLI. Download the version for
+  your system from
+  [GitHub releases](https://github.com/FuturFusion/operations-center/releases).
 
-## Create a project (optional, but recommended)
+## Create a project (optional)
+
+A separate project makes it easy to start over. See [Start over](#start-over).
 
 ```shell
 incus project create tutorial-incusos-cluster
@@ -32,37 +46,40 @@ incus profile device add default eth0 nic network=incusbr0 name=eth0
 incus profile device add default root disk pool=default path=/
 ```
 
-## Get Operations Center ISO
+## Get the Operations Center installation image
 
-Make sure, you have your client certificate ready.
+Show your client certificate. You add it to the installation image, so that
+Operations Center trusts it.
 
 ```shell
 incus remote get-client-certificate
 ```
 
 `````{tabs}
-````{group-tab} IncusOS Image Downloader
+````{group-tab} IncusOS image downloader
 
-Visit [IncusOS image downloader](https://incusos-customizer.linuxcontainers.org/)
-and configure your ISO as follows:
+Open the [IncusOS image downloader](https://incusos-customizer.linuxcontainers.org/)
+and configure the image:
 
-* Image type: `ISO`
-* Image usage: `Installation`
+* Image type: *ISO*
+* Image usage: *Installation*
 * Image architecture: according to your system's architecture
-* Image application: `Operations Center`
-* Don't select `Wipe the target drive` and `Automatic reboot after installation`.
-* Select `Apply default configuration`
-* Insert your TLS client certificate
-* Optionally use OIDC authentication provided by https://sso.linuxcontainers.org
-* No _Advanced settings_ are necessary
+* Image application: *Operations Center*
+* Do not select *Wipe the target drive* and *Automatic reboot after
+  installation*.
+* Select *Apply default configuration*.
+* Paste your client certificate.
+* Optional: use OpenID Connect (OIDC) authentication with
+  [`https://sso.linuxcontainers.org`](https://sso.linuxcontainers.org).
+* Leave the *Advanced settings* unchanged.
 
-Hit **Download** to get the ISO and store it as `~/Downloads/IncusOS_OperationsCenter.iso`.
+Click *Download* and save the image as `~/Downloads/IncusOS_OperationsCenter.iso`.
 
 ````
 
 ````{group-tab} Command line
 
-Download the Operations Center ISO using the command-line:
+Download the Operations Center installation image on the command line:
 
 ```shell
 OPERATIONS_CENTER_SEED_FILE=$(mktemp --suffix=.json)
@@ -99,7 +116,8 @@ DOWNLOAD_PATH=$(echo ${IMAGES_RESP} | jq -r '.metadata.image')
 curl -o ~/Downloads/IncusOS_OperationsCenter.iso --compressed "https://incusos-customizer.linuxcontainers.org${DOWNLOAD_PATH}"
 ```
 
-Optionally add the OIDC client configuration in the `seeds.operations-center` section:
+Optional: add the OIDC client configuration to the `seeds.operations-center`
+section:
 
 ```text
 {
@@ -129,8 +147,8 @@ Optionally add the OIDC client configuration in the `seeds.operations-center` se
 
 ## Install Operations Center
 
-Import the ISO image as storage volume, create the Operations Center VM and
-start the VM for the first time:
+Import the image as a storage volume. Create the Operations Center VM and start
+it:
 
 ```shell
 incus storage volume import default ~/Downloads/IncusOS_OperationsCenter.iso IncusOS_OperationsCenter.iso --type=iso
@@ -146,8 +164,7 @@ incus config device add OperationsCenter boot-media disk pool=default source=Inc
 incus start OperationsCenter --console
 ```
 
-This will first enroll the secure boot keys. After this is done, the following
-message will be displayed:
+The VM first enrolls the Secure Boot keys. Then it shows this message:
 
 ```text
 Enrolling secure boot keys from directory: \loader\keys\auto
@@ -160,17 +177,17 @@ Attach again to the console with:
 incus console OperationsCenter
 ```
 
-Wait for the first installation stage to complete with the following message:
+Wait until the first installation stage shows this message:
 
 ```text
 IncusOS was successfully installed.
 Please remove the install media to complete the installation.
 ```
 
-Exit the console (press `<ctrl>+a q`). You might want to reset your terminal
-afterwards with `reset`.
+Exit the console with `<ctrl>+a q`. If your terminal looks wrong afterward,
+run `reset`.
 
-Stop the VM, remove the install media and start the VM again:
+Stop the VM, remove the installation image and start the VM again:
 
 ```shell
 incus stop OperationsCenter
@@ -178,45 +195,44 @@ incus config device remove OperationsCenter boot-media
 incus start OperationsCenter --console
 ```
 
-Wait for Operations Center to fully installed, which is the case when you see
-the following message in the log output:
+Wait until Operations Center is installed. The console then shows this
+message:
 
 ```text
 System is ready
 ```
 
 ```{note}
-It might happen, that on the first boot after the installation, an update is
-applied. In this case, the system will reboot automatically after the update is
-installed.\
-Just re-attach to the console with `incus console OperationsCenter` again after
-the reboot.
+The first boot can install an update. The VM then reboots automatically.
+After the reboot, attach to the console again with
+`incus console OperationsCenter`.
 ```
 
-Note down the IP address displayed at the bottom of the screen.
+Note the IP address at the bottom of the screen.
 
-Note down the server certificate fingerprint shown in the logs looking like this:
+Note the server certificate fingerprint from this log line. You compare it in
+the next step.
 
 ```text
 2025-12-02 13:24:43 INFO Application TLS certificate fingerprint fingerprint=d3e2f6e179f062b29e1243af9b3826c4b1dbeac303586c1243ef5119da05fa93 name=operations-center
 ```
 
-Exit the console again (`<ctrl>+a q`) and reset the terminal if necessary (`reset`).
+Exit the console again with `<ctrl>+a q`.
 
 ## Access Operations Center
 
 `````{tabs}
 ````{group-tab} CLI
 
-Make sure, Operations Center CLI is using the client certificate and key we
-used to seed the IncusOS installation ISO with and add the newly installed
-Operations Center instance as a new remote `tutorial-operations-center` for
-`operations-center` CLI.
+Operations Center trusts the Incus client certificate that you added to the
+installation image. Copy this certificate and its key to the configuration
+directory of the `operations-center` CLI. Then add Operations Center as the
+remote `tutorial-operations-center`.
 
-Replace `<operations-center-ip>` with the IP address you noted down earlier.
+Replace `<operations-center-ip>` with the IP address that you noted.
 
-While adding the new remote, `operations-center` CLI will prompt you to confirm
-the server certificate fingerprint.
+`remote add` asks you to confirm the server certificate fingerprint. Compare it
+with the fingerprint that you noted.
 
 ```shell
 mkdir -p ~/.config/operations-center
@@ -228,32 +244,24 @@ operations-center remote switch tutorial-operations-center
 ````
 ````{group-tab} Web UI
 
-If you have setup OIDC authentication during the ISO creation, you can log in
-using your OIDC credentials. If not, you need to set up certificate-based
-authentication first.
+If you added OIDC to the installation image, log in with OIDC. Otherwise, set
+up certificate based authentication first. See
+[Set up the web UI](./setup-operations-center-ui.md).
 
-Follow the instructions in the
-[Setup Operations Center UI tutorial](./setup-operations-center-ui.md) to set up
-certificate-based authentication for the Operations Center UI.
+Open `https://<operations-center-ip>:8443` in your web browser. Replace
+`<operations-center-ip>` with the IP address that you noted.
 
-Point your web browser to `https://<operations-center-ip>:8443` (replace
-`<operations-center-ip>` with the IP address you noted down earlier) and log in
-using your client certificate.
-
-If everything worked as expected, you should see the Operations Center UI like
-this:
+The web UI looks like this:
 
 ![Operations Center UI - Logged in](../images/tutorial-setup-operations-center-ui-logged-in.png)
 
 ````
 `````
 
-## Operations Center Self Registration
+## Check the self-registration
 
-As part of the initialization, Operations Center automatically registers itself
-as a server in its own provisioning system.
-
-You can verify this your self by having a look at the list of servers.
+Operations Center registers itself as a server when it starts for the first
+time. Check that it is in the list of servers.
 
 `````{tabs}
 ````{group-tab} CLI
@@ -272,19 +280,16 @@ Navigate to *Servers*.
 ````
 `````
 
-## Wait for Updates
+## Wait for updates
 
-As soon as Operations Center is up and running, it starts checking for updates
-and will download them automatically.
-The cached updates are also used as source for the pre-seeded IncusOS
-installation images. Therefore, we need to wait for the updates to be downloaded
-before we can continue with the deployment of the IncusOS instances.
+Operations Center checks for updates and downloads them automatically. It
+builds the installation images for the servers from these updates. Wait until
+at least one update is downloaded before you continue.
 
 `````{tabs}
 ````{group-tab} CLI
 
-The following command lists all the available updates. As soon as there is
-at least one update in state `ready` you can continue with the deployment.
+List the updates. Continue when at least one update has the status `ready`.
 
 ```shell
 operations-center provisioning update list
@@ -297,34 +302,27 @@ Navigate to *Updates*.
 
 ![Operations Center UI - Updates](../images/tutorial-deploy-incusos-cluster-updates.png)
 
-Wait until at least one update is in state `ready` before you continue with the
-deployment.
+Continue when at least one update has the status `ready`.
 
 ````
 `````
 
-## Prepare for IncusOS Installation
+## Get the installation image for the servers
 
 `````{tabs}
 ````{group-tab} CLI
 
-Create a new provisioning [token](../reference/token.md) for the IncusOS
-installations and list the tokens to get the token `UUID`:
+Create a [provisioning token](../reference/token.md) for the servers. Then list
+the tokens to get the UUID of the token:
 
 ```shell
 operations-center provisioning token add --description "IncusOS Cluster Tutorial" --uses 20
 operations-center provisioning token list
 ```
 
-```{note}
-By default, IncusOS will prefer IPv6 connectivity if available and after the
-installation, Incus will only be available on the IPv6 address by default. If
-you want to use IPv4 or both instead, you can create a seed file with network
-configuration.
-```
-
-Create a seed file `pre-seed.yaml` for the pre-seeded installation ISO with the
-following content:
+By default, IncusOS prefers IPv6. After the installation, Incus listens only on
+the IPv6 address. To use IPv4 as well, create the seed file `pre-seed.yaml`
+with a network configuration:
 
 ```yaml
 network:
@@ -339,49 +337,59 @@ network:
       - slaac
 ```
 
+The seed file is optional. `hwaddr` selects the network interface. It
+accepts a MAC address or, as in this example, an interface name.
+
 ```{note}
 Operations Center manages the `incus` and `update` seeds itself. A seed file
-must not contain them. Operations Center adds the client certificates from its
+must not contain them.
+
+Operations Center adds the certificates from its
 `security.trusted_tls_client_certificates` setting to the Incus seed of every
-image. You configure other Incus settings, for example `core.https_address` or
-OIDC, in the clustering step below.
+image. In this tutorial, this list is empty. The installation image of
+Operations Center adds your client certificate only as a fingerprint to
+`security.trusted_tls_client_cert_fingerprints`. Therefore, you add your client
+certificate to the application configuration when you create the cluster.
 ```
 
-Now get the pre-seeded installation ISO (this process may take a while):
+Get the installation image. This can take a while:
 
 ```shell
-operations-center provisioning token get-image <token> ~/Downloads/IncusOS.iso pre-seed.yaml --architecture x86_64 --type iso
+operations-center provisioning token get-image <token-uuid> ~/Downloads/IncusOS.iso pre-seed.yaml --architecture x86_64 --type iso --application incus
 ```
 
 ````
 ````{group-tab} Web UI
 
-Navigate to *Tokens* and click *Issue token*.
+Go to *Servers*, select the *Tokens* tab and click *Issue token*.
 
 ![Operations Center UI - Tokens](../images/tutorial-deploy-incusos-cluster-tokens.png)
 
 ![Operations Center UI - Issue Token](../images/tutorial-deploy-incusos-cluster-issue-token.png)
 
-Now get the pre-seeded installation ISO by clicking on the download action of
-the newly created token and save it as `~/Downloads/IncusOS.iso`.
+Click the download icon of the new token. In the *Download image* dialog:
+
+* Select *ISO* as the image type.
+* Select *Incus* as the *Application*.
+* Optional: paste the network configuration from the CLI tab into
+  *Network configuration*.
+
+Click *Download* and save the image as `~/Downloads/IncusOS.iso`.
 
 ![Operations Center UI - Download ISO](../images/tutorial-deploy-incusos-cluster-token-download-iso.png)
 
 ````
 `````
 
-## Install IncusOS
+## Install the servers
 
 ```{note}
-In order to create a cluster with multiple IncusOS instances, repeat the steps
-below for each instance.
-
-Instead of naming all instances `IncusOS`, use unique names for each instance,
-e.g. `IncusOS01`, `IncusOS02`, etc.
+For a cluster with more than one server, repeat these steps for each server.
+Give each VM a unique name, for example `IncusOS01` and `IncusOS02`.
 ```
 
-Import the ISO image as storage volume, create the IncusOS VM and
-start the VM for the first time:
+Import the image as a storage volume. Create the VM for the server and start
+it:
 
 ```shell
 incus storage volume import default ~/Downloads/IncusOS.iso IncusOS.iso --type=iso
@@ -397,8 +405,7 @@ incus config device add IncusOS boot-media disk pool=default source=IncusOS.iso 
 incus start IncusOS --console
 ```
 
-This will first enroll the secure boot keys. After this is done, the following
-message will be displayed:
+The VM first enrolls the Secure Boot keys. Then it shows this message:
 
 ```text
 Enrolling secure boot keys from directory: \loader\keys\auto
@@ -411,17 +418,17 @@ Attach again to the console with:
 incus console IncusOS
 ```
 
-Wait for the first installation stage to complete with the following message:
+Wait until the first installation stage shows this message:
 
 ```text
 IncusOS was successfully installed.
 Please remove the install media to complete the installation.
 ```
 
-Exit the console (press `<ctrl>+a q`). You might want to reset your terminal
-afterwards with `reset`.
+Exit the console with `<ctrl>+a q`. If your terminal looks wrong afterward,
+run `reset`.
 
-Stop the VM, remove the install media and start the VM again:
+Stop the VM, remove the installation image and start the VM again:
 
 ```shell
 incus stop IncusOS
@@ -429,29 +436,24 @@ incus config device remove IncusOS boot-media
 incus start IncusOS --console
 ```
 
-Wait for Operations Center to fully installed, which is the case when you see
-the following message in the log output:
+Wait until IncusOS is installed. The console then shows this message:
 
 ```text
 System is ready
 ```
 
 ```{note}
-It might happen, that on the first boot after the installation, an update is
-applied. In this case, the system will reboot automatically after the update is
-installed.\
-Just re-attach to the console with `incus console IncusOS` again after
-the reboot.
+The first boot can install an update. The VM then reboots automatically.
+After the reboot, attach to the console again with `incus console IncusOS`.
 ```
 
-## Rename IncusOS Servers (Optional)
+The server then registers with Operations Center.
 
-By default, the server name of the IncusOS instances is the machine's host name,
-which if not defined will default to the machine ID. Therefore it is normal for
-setup using IncusOS, as we do in this guide, to have random UUID as the server
-names.\
-To make it easier to identify the servers later on, it is therefore recommended
-to rename them to something more meaningful.
+## Rename the servers (optional)
+
+The name of a server is its host name. If the host name is not set, the name is
+the machine ID. In this tutorial, the servers therefore have random UUIDs as
+names. Rename them, so you can identify them more easily.
 
 `````{tabs}
 ````{group-tab} CLI
@@ -462,7 +464,7 @@ List the servers to get their current names:
 operations-center provisioning server list
 ```
 
-Rename the server from `<current-server-name>` to e.g. `IncusOS`:
+Rename the server from `<current-server-name>` to `IncusOS`:
 
 ```shell
 operations-center provisioning server rename <current-server-name> IncusOS
@@ -471,8 +473,8 @@ operations-center provisioning server rename <current-server-name> IncusOS
 ````
 ````{group-tab} Web UI
 
-Navigate to *Servers*, click on the server, switch to the tab *Configuration*,
-change the *Name* and click *Rename* to rename the server.
+Go to *Servers* and click the server. Select the *Configuration* tab, change
+the *Name* and click *Rename*.
 
 ![Operations Center UI - Rename Server](../images/tutorial-deploy-incusos-cluster-rename-server.png)
 
@@ -480,26 +482,23 @@ change the *Name* and click *Rename* to rename the server.
 
 `````
 
-## Cluster the Servers
+## Create the cluster
 
-In order to be able to connect to the [cluster](../reference/cluster.md) with
-Incus later on, we need to provide our client certificate as part of the
-application configuration.
-
-Make sure, you have your client certificate at hand (see at the beginning of
-this guide, get it with `incus remote get-client-certificate`).
+To connect to the [cluster](../reference/cluster.md) with Incus later, add your
+client certificate to the application configuration. Run
+`incus remote get-client-certificate` to show it.
 
 ```{note}
-To get the indentation right when pasting your client certificate in the YAML
-you may execute: `incus remote get-client-certificate | sed 's/^/      /'`
-
+To get the indentation right, run
+`incus remote get-client-certificate | sed 's/^/      /'` and paste the
+output.
 ```
 
 `````{tabs}
 ````{group-tab} CLI
 
-Create a file `application-config.yaml` like this, past your client certificate
-and make sure the indentation is correct:
+Create the file `application-config.yaml`. Paste your client certificate and
+check the indentation:
 
 ```yaml
 certificates:
@@ -512,47 +511,38 @@ config:
   core.https_address: ":8443"
 ```
 
-Optionally add the OIDC client configuration in the `config` section:
+Optional: for OIDC, add the OIDC settings to the same `config` section:
 
 ```yaml
 config:
+  core.https_address: ":8443"
   oidc.claim: "preferred_username"
   oidc.client.id: "<your_client_id>"
   oidc.issuer: "https://sso.linuxcontainers.org"
   oidc.scopes: "openid,offline_access"
 ```
 
-For the clustering step, the respective [servers](../reference/server.md),
-that should be clustered, need to be registered with Operations Center and in
-`ready` state.
-
-If this is the case can be verified with the following command to list all
-servers:
+The [servers](../reference/server.md) for the cluster must be registered and
+have the status `ready`. Check this in the list of servers:
 
 ```shell
 operations-center provisioning server list
 ```
 
+Note the name and the connection URL of each server. The list shows them in
+the columns *Name* and *Connection URL*.
+
 ```{note}
-The server name in the server list defaults to the machine's host name, which if
-not defined will default to the machine ID. Therefore it is normal for
-setups based on this guide to have random UUID as the server names.
+For more than one server, repeat the flag `--server-names` (short `-s`) for
+each server.
 ```
 
-Note the server names from the list output for the following command.
+The cluster name is `tutorial-incusos-cluster`. Use the connection URL of the
+first server as the `<connection-url>` of the cluster.
 
 ```{note}
-If you have created multiple IncusOS instances in the previous step, you need
-to note all the server names and repeat the `--server-names` (or short `-s`)
-flag for each server.
-```
-
-We use `tutorial-incusos-cluster` as the name of the cluster and the connection
-URL of the first server as the `<connection-url>` of the cluster.
-
-```{note}
-For more serious setups, it is good practice to use e.g. DNS round robin or
-a load balancer to access the cluster through all servers.
+In production, use DNS round robin or a load balancer, so that clients reach
+the cluster through all servers.
 ```
 
 ```shell
@@ -565,7 +555,7 @@ Check the existence of the newly created cluster with:
 operations-center provisioning cluster list
 ```
 
-Note down the fingerprint of the cluster by showing it with:
+Show the cluster and note its certificate fingerprint:
 
 ```shell
 operations-center provisioning cluster show tutorial-incusos-cluster
@@ -574,65 +564,53 @@ operations-center provisioning cluster show tutorial-incusos-cluster
 ````
 ````{group-tab} Web UI
 
-Navigate to *Clusters* and click *Create cluster*.
+Go to *Clusters* and click *Create cluster*. Select the *Manually* tab.
 
 ![Operations Center UI - Clusters](../images/tutorial-deploy-incusos-cluster-clusters.png)
 
-Fill in the following details:
+Fill in the form:
 
-* Name: `tutorial-incusos-cluster`
-* Connection URL: `<connection-url>` (use the connection URL of the first server)
-* Select the servers to be part of the cluster (select all servers you created
-  previously)
-* Server type: `incus`
-* Services configuration: leave empty for this tutorial
-* Application seed config (make sure, the config is valid YAML):
-  ```yaml
-  certificates:
-    - type: client
-      name: my-client-cert
-      description: "Client certificate for accessing the cluster"
-      certificate: |-
-        <paste your client certificate here>
-  ```
+* *Name*: `tutorial-incusos-cluster`
+* *Description* and *Properties*: leave empty.
+* *Connection URL*: the connection URL of the first server.
+* *Channel*: leave the default.
+* *Server type*: *Incus*
+* *Servers*: select all servers that you installed.
+* *Services config*: leave empty.
+* *Application seed config*: paste the content of `application-config.yaml`
+  from the CLI tab. Check that it is valid YAML.
 
 ![Operations Center UI - Create Cluster](../images/tutorial-deploy-incusos-cluster-create-cluster.png)
 
-Click the *Create* button to create the cluster.
+Click *Create*. The new cluster appears in the list.
 
-After successful cluster creation, you should see the cluster in the list.
-
-Click on the cluster to see its details and note down the fingerprint shown
-there.
+Click the cluster and note its certificate fingerprint.
 
 ````
 `````
 
 ```{note}
-If the clustering fails, the cluster can be removed from Operations Center and
-all the servers can be reset (factory reset) with the following command:
+If the cluster creation fails, run
 `operations-center provisioning cluster factory-reset tutorial-incusos-cluster`.
+This command removes the cluster from Operations Center and resets all its
+servers to the factory state. All data on the servers is deleted. The command
+optionally accepts a token and the name of a token seed for the new installation.
 
-After this command, wait for all the servers to register again with Operations
-Center. You can check the status with: `operations-center provisioning server list`.
-Wait until all the server are in status `ready` again.
+Then wait until all servers are registered again and have the status `ready`.
+Check this with `operations-center provisioning server list`.
 ```
 
 ```{note}
-For the sake of this guide, we have only specified a very minimal
+This tutorial uses a minimal
 [application configuration](../reference/cluster.md#application-configuration)
-and no [service configuration](../reference/cluster.md#service-configuration)
-at all during the clustering.
-
-For more serious setups, you might want to look into the options these config
-files offer.
+and no [service configuration](../reference/cluster.md#service-configuration).
+For a production setup, review the options of both.
 ```
 
-Note down the connection URL and the fingerprint of the cluster for the next step.
+## Access the cluster
 
-## Access the IncusOS Cluster
-
-In order to access the newly created Incus cluster, add it as a remote to Incus:
+Add the cluster as a remote to Incus. `incus remote add` asks you to confirm the
+certificate fingerprint. Compare it with the fingerprint that you noted.
 
 ```shell
 incus remote add tutorial-incusos-cluster <connection-url> --auth-type tls
@@ -645,29 +623,24 @@ Test the connection to Incus:
 incus cluster list
 ```
 
-If you want to access the Incus Web UI of the cluster, add your client
-certificate to the trusted certificates:
+The cluster already trusts your client certificate through the application
+configuration. To use the Incus web UI, import the certificate into your web
+browser. See [Set up the web UI](./setup-operations-center-ui.md#certificate-based-authentication).
+Then open the connection URL of the cluster in your web browser.
 
-```shell
-incus config trust add-certificate .config/incus/client.crt
-```
+## Get the OpenTofu configuration
 
-Now point your web browser to the connection URL of the cluster and you
-should be able to log in using your client certificate.
-
-## Terraform Configuration
-
-In order to continue the configuration of the cluster with
-[Terraform](https://developer.hashicorp.com/terraform) or
-[OpenTofu](https://opentofu.org/), fetch the `terraform-configuration` artifact:
+To manage the cluster with [OpenTofu](https://opentofu.org/) or
+[Terraform](https://developer.hashicorp.com/terraform), download the
+`terraform-configuration` cluster artifact:
 
 ```shell
 operations-center provisioning cluster artifact archive tutorial-incusos-cluster terraform-configuration ~/Downloads/tutorial-incusos-cluster-terraform.zip
 ```
 
-Extract the content of the archive somewhere convenient, e.g.
-`~/Downloads/tutorial-incusos-cluster-terraform`, enter the directory and
-use `terraform` or `tofu` to manage your cluster:
+Extract the archive, for example to
+`~/Downloads/tutorial-incusos-cluster-terraform`. Then use `tofu` or
+`terraform` in this directory:
 
 ```shell
 mkdir -p ~/Downloads/tutorial-incusos-cluster-terraform
@@ -678,15 +651,12 @@ tofu plan
 cd -
 ```
 
-## Explore the Inventory (Optional)
+## Explore the inventory (optional)
 
-After having deployed the IncusOS cluster, you may want to explore the
-Inventory feature of Operations Center to get an overview of the automatically
-created resources (like projects, profiles, networks, storage pools, etc.).
+The inventory shows the resources of the cluster, for example projects,
+profiles, networks and storage pools.
 
-```{note}
-If the inventory is empty, trigger a resync.
-```
+If the inventory is empty, resync the cluster.
 
 `````{tabs}
 ````{group-tab} CLI
@@ -698,13 +668,12 @@ operations-center provisioning cluster resync tutorial-incusos-cluster
 ````
 ````{group-tab} Web UI
 
-Navigate to *Clusters*, click on the *Resync cluster inventory* icon for the
-respective cluster.
+Go to *Clusters* and click the *Resync cluster inventory* icon of the cluster.
 
 ````
 `````
 
-Now explore the inventory.
+Then explore the inventory.
 
 `````{tabs}
 ````{group-tab} CLI
@@ -720,16 +689,15 @@ operations-center inventory profile list
 ````
 ````{group-tab} Web UI
 
-Navigate to the respective section of interest in the *Inventory*.
+Go to *Inventory* and select a resource type.
 
 ````
 `````
 
-## Start Over
+## Start over
 
-If you want to start over with this tutorial and you created the project
-at the beginning of this tutorial, you can simply delete the project including
-all everything contained in the project with the following command:
+If you created the project at the beginning of this tutorial, delete it with
+everything in it. Then remove the remotes:
 
 ```shell
 incus project switch default
@@ -739,17 +707,17 @@ incus remote switch local
 incus remote remove tutorial-incusos-cluster
 ```
 
-## Debugging / Inspection
+## Debug a server
 
-Since we are running the IncusOS instances as VM inside of Incus, you may enter
-the respective VM with `incus exec <vm-name> -- bash` to inspect and debug.
+The servers run as VMs in Incus. To open a shell in a VM, run
+`incus exec <vm-name> -- bash`.
 
-For this to work, you have to fully enable `incus-agent` support in the virtual
-machine by running the following command before starting the VM:
+This requires the full `incus-agent` support in the VM. Enable it before you
+start the VM for the first time:
 
 ```shell
 incus config set <vm> systemd.credential.fully-enable-incus-agent=true
 ```
 
-See also the [Debugging](https://linuxcontainers.org/incus-os/docs/main/contributing/#debugging)
-section in the IncusOS documentation.
+See also [Debugging](https://linuxcontainers.org/incus-os/docs/main/contributing/#debugging)
+in the IncusOS documentation.
