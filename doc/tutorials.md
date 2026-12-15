@@ -6,6 +6,6 @@ Operations Center.
 ```{toctree}
 :maxdepth: 1
 Deploy Operations Center and an Incus cluster </tutorials/deploy-incusos-cluster>
-Automated Server Deployment </tutorials/server-deployment>
+Deploy a server automatically </tutorials/server-deployment>
 Setup Operations Center UI </tutorials/setup-operations-center-ui>
 ```
