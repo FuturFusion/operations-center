@@ -14,11 +14,12 @@ type CmdInventory struct {
 func (c *CmdInventory) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "inventory"
-	cmd.Short = "Interact with inventory"
+	cmd.Short = "Query the inventory"
 	cmd.Long = `Description:
-  Interact with operations center inventory
+  Query the inventory
 
-  Configure inventory of operations center.
+  The inventory holds the resources of the managed Incus clusters. Operations
+  Center reads them from the clusters. The inventory is read-only.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706

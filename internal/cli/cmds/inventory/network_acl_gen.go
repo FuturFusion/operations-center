@@ -28,9 +28,9 @@ type CmdNetworkACL struct {
 func (c *CmdNetworkACL) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "network-acl"
-	cmd.Short = "Interact with network ACLs"
+	cmd.Short = "Query the network ACLs in the inventory"
 	cmd.Long = `Description:
-  Interact with network ACLs
+  Query the network ACLs in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -103,16 +103,20 @@ var networkACLShowColumnPipelines = map[string]string{
 func (c *cmdNetworkACLList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available network_acls"
+	cmd.Short = "List the network ACLs"
 	cmd.Long = `Description:
-  List the available network_acls
+  List the network ACLs
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "project name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "Show only the resources of this project")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", networkACLDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", networkACLDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -218,13 +222,13 @@ type cmdNetworkACLShow struct {
 func (c *cmdNetworkACLShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a network_acl"
+	cmd.Short = "Show an inventory network ACL"
 	cmd.Long = `Description:
-  Show information about a network_acl.
+  Show an inventory network ACL
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -324,11 +328,12 @@ type cmdNetworkACLResync struct {
 func (c *cmdNetworkACLResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a network ACL"
+	cmd.Short = "Resync an inventory network ACL"
 	cmd.Long = `Description:
-  Resync a network ACL
+  Resync an inventory network ACL
 
-  Resyncs the state of a network ACL from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
