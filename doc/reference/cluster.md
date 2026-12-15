@@ -304,6 +304,26 @@ is gone entirely, use
 `operations-center provisioning cluster remove <name> --force`. See
 [remove a cluster](#remove-a-cluster).
 
+## Manage clusters
+
+| Command                                           | Description                                                                                                             |
+| :---                                              | :---                                                                                                                    |
+| `list`                                            | List the clusters. `--filter` selects clusters, see [filters](filters.md)                                               |
+| `show <name>`                                     | Show a cluster, with its certificate and its update status                                                              |
+| `edit <name>`                                     | Change the connection URL, the channel, the description, the properties and the [configuration](#cluster-configuration) |
+| `rename <name> <new-name>`                        | Rename the cluster                                                                                                      |
+| `resync <name>`                                   | Update the [inventory](inventory.md) of the cluster now                                                                 |
+| `update <name>`                                   | Update the servers, see [update a cluster](update.md#update-a-cluster)                                                  |
+| `reboot <name>`                                   | Reboot the servers one after the other, see [reboot a cluster](#reboot-a-cluster)                                       |
+| `cancel-operation <name>`                         | Cancel a running update or reboot                                                                                       |
+| `update-certificate <name> <cert.crt> <cert.key>` | Replace the cluster certificate, see [cluster certificate](#cluster-certificate)                                        |
+| `artifact <subcommand>`                           | Read the [cluster artifacts](#cluster-artifacts)                                                                        |
+
+All commands start with `operations-center provisioning cluster`.
+
+The `connection_url` of a cluster is the URL that users use to reach the
+cluster. Operations Center itself connects to the servers of the cluster.
+
 ## Cluster status
 
 | Status    | Meaning                                              |
@@ -353,8 +373,84 @@ need a reboot or are in maintenance. While a cluster-wide operation runs,
 | `rolling reboot`               | Operations Center reboots the servers one after the other.                     |
 | `error`                        | The operation failed. The field `error` describes the reason.                  |
 
-Cancel a running operation with
-`operations-center provisioning cluster cancel-operation <cluster>`.
+`update_status.in_progress_status.status_description` shows the progress,
+for example `[3/20] Evacuating server server01`.
+
+An operation in the state `error` still counts as running. Cancel it with
+`operations-center provisioning cluster cancel-operation <name>` before you
+start a new update or reboot. While an operation runs, you cannot evacuate or
+restore a single server of the cluster.
+
+## Reboot a cluster
+
+To reboot all servers of a cluster one after the other, run:
+
+```shell
+operations-center provisioning cluster reboot <name>
+```
+
+The reboot also runs if no update is pending. All servers must be `ready`, and
+no other operation may run. For each server, Operations Center runs these
+steps:
+
+1. It evacuates the server.
+1. It reboots the server.
+1. It restores the server.
+1. It waits for the `post_restore_delay` of the
+   [cluster configuration](#cluster-configuration).
+
+Operations Center tries each step up to 3 times. The evacuation and the
+restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
+operation fails with the state `error`.
+
+## Cluster certificate
+
+Each Incus cluster has a Transport Layer Security (TLS) certificate. Operations
+Center stores this certificate and trusts only this certificate for the
+connections to the servers of the cluster. `show` displays the certificate and
+its fingerprint.
+
+To replace the certificate of an Incus cluster, run:
+
+```shell
+operations-center provisioning cluster update-certificate <name> <cert.crt> <cert.key>
+```
+
+Operations Center checks that the key matches the certificate. It then sets the
+new certificate on the Incus cluster and stores it.
+
+If the cluster gets a certificate from a trusted certificate authority (CA), for
+example through the Automatic Certificate Management Environment (ACME)
+protocol, Operations Center notices that the stored certificate no longer
+matches. It then removes the stored certificate and checks the certificate of
+the cluster against the trusted CAs. The host name in the `connection_url` must
+then match the certificate.
+
+## Cluster artifacts
+
+A cluster artifact is a set of files that Operations Center creates for a
+cluster. Operations Center creates the artifact `terraform-configuration` when
+it creates a cluster. It contains the OpenTofu configuration that Operations
+Center used to configure the cluster. Use it to manage the cluster with
+OpenTofu or Terraform. Operations Center does not update the artifact after the
+creation of the cluster.
+
+```shell
+operations-center provisioning cluster artifact list <cluster-name>
+operations-center provisioning cluster artifact show <cluster-name> <artifact>
+operations-center provisioning cluster artifact archive <cluster-name> <artifact> <target-file>
+operations-center provisioning cluster artifact file <cluster-name> <artifact> <filename> <target-file>
+```
+
+`archive` downloads all files of the artifact as a ZIP file. `file` downloads
+one file. Neither command overwrites an existing target file. See the
+[cluster tutorial](../tutorials/deploy-incusos-cluster.md) for an example.
+
+The files can contain sensitive data, for example certificates. Store them in
+a safe place. One member of an
+[Operations Center cluster](high-availability.md) stores the files of an
+artifact. When you remove the cluster, Operations Center removes its
+artifacts.
 
 ## Remove a cluster
 
