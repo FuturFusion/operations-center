@@ -262,7 +262,7 @@ func (c *cmdTokenSeedEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing token seed configurations.
 func (c *cmdTokenSeedEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###

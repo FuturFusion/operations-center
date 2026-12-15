@@ -78,7 +78,7 @@ func (c *cmdServerSystemStorageEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing system storage configuration.
 func (c *cmdServerSystemStorageEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### scrub_schedule: ""
 ### pools:

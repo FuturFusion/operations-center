@@ -341,7 +341,7 @@ func (c *cmdChannelEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing channel configurations.
 func (c *cmdChannelEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###

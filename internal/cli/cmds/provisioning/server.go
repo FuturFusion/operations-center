@@ -370,7 +370,7 @@ func (c *cmdServerEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing server configurations.
 func (c *cmdServerEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
