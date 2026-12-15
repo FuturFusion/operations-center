@@ -27,11 +27,12 @@ type CmdChannel struct {
 func (c *CmdChannel) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "channel"
-	cmd.Short = "Interact with channels"
+	cmd.Short = "Manage update channels"
 	cmd.Long = `Description:
-  Interact with channels
+  Manage update channels
 
-  Manage channels.
+  An update channel is a group of updates. Each server and each cluster
+  follows one channel and considers only the updates of this channel.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -93,9 +94,9 @@ type cmdChannelList struct {
 func (c *cmdChannelList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available channels"
+	cmd.Short = "List the update channels"
 	cmd.Long = `Description:
-  List the available channels
+  List the update channels
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
@@ -150,9 +151,9 @@ type cmdChannelShow struct {
 func (c *cmdChannelShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name>"
-	cmd.Short = "Show information about a channel"
+	cmd.Short = "Show an update channel"
 	cmd.Long = `Description:
-  Show information about a channel.
+  Show an update channel
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -272,9 +273,12 @@ type cmdChannelAdd struct {
 func (c *cmdChannelAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "add <name>"
-	cmd.Short = "Add a channel"
+	cmd.Short = "Add an update channel"
 	cmd.Long = `Description:
-  Add a channel.
+  Add an update channel
+
+  Assign updates to the channel with
+  "operations-center provisioning update assign-channels".
 `
 
 	cmd.Flags().StringVar(&c.description, "description", "", "Description of the channel")
@@ -319,9 +323,13 @@ type cmdChannelEdit struct {
 func (c *cmdChannelEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit <name>"
-	cmd.Short = "Edit a channel"
+	cmd.Short = "Edit an update channel"
 	cmd.Long = `Description:
-  Edit a channel.
+  Edit an update channel
+
+  Edits the description of an update channel.
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -397,9 +405,12 @@ type cmdChannelRemove struct {
 func (c *cmdChannelRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "remove <name>"
-	cmd.Short = "Remove a channel"
+	cmd.Short = "Remove an update channel"
 	cmd.Long = `Description:
-  Remove a channel.
+  Remove an update channel
+
+  A channel is not removed if it is a default channel of the update settings,
+  or if an update, a server, a cluster or a token uses it.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -439,12 +450,15 @@ type cmdChannelChangelog struct {
 func (c *cmdChannelChangelog) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "changelog <name>"
-	cmd.Short = "Changelog information of a channel"
+	cmd.Short = "Show the changelog of an update channel"
 	cmd.Long = `Description:
-  Changelog from one update to the next for all updates in a channel.
+  Show the changelog of an update channel
+
+  Shows the changes from one update to the next for all updates in the
+  channel.
 `
 
-	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "architecture the changelog should be shown for")
+	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "Architecture of the changelog (x86_64|aarch64)")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
