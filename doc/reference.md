@@ -20,7 +20,7 @@ High availability </reference/high-availability>
 Settings </reference/settings>
 Backup and restore </reference/backup>
 Metrics </reference/metrics>
-Filtering </reference/filters>
+Filters </reference/filters>
 REST API </reference/api>
 Glossary </reference/glossary>
 ```
