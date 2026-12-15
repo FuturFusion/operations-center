@@ -602,6 +602,28 @@ func (offlineMemberCluster) HeartbeatOfflineThreshold() time.Duration {
 	return time.Minute
 }
 
+func TestMedia_PruneRemovesTheCopyRecordedForAnotherMember(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	repo := mediarecordtest.NewRepo()
+	records := mediarecordtest.ClusterRecords(repo, offlineMemberCluster{}, provisioning.MediaTypeSecureBoot, time.Hour)
+
+	require.NoError(t, records.Record(t.Context(), "AAAAAAAAAAAA", map[string]string{}))
+	repo.SetMember(2)
+
+	copyOfOther := writeInto(t, dir, "AAAAAAAAAAAA.iso", time.Now())
+
+	err := securebootmedia.New(fsroot.Open(t, dir), records).Prune(t.Context(), time.Hour, []string{"AAAAAAAAAAAA"})
+	require.NoError(t, err)
+
+	require.NoFileExists(t, copyOfOther, "Only the copy of the recorded member is kept even while a BMC reads it")
+
+	memberID, err := securebootmedia.New(fsroot.Open(t, dir), records).Holder(t.Context(), api.ImageTypeISO, "AAAAAAAAAAAA")
+	require.NoError(t, err)
+	require.Equal(t, int64(2), memberID, "The record of the other member is kept")
+}
+
 func TestMedia_GenerateRetriesWhileTheMemberStoringItIsOffline(t *testing.T) {
 	t.Parallel()
 

@@ -124,12 +124,12 @@ func (s updateService) CreateFromArchive(ctx context.Context, tarReader *tar.Rea
 
 	update.MemberID, err = s.localMemberID(ctx)
 	if err != nil {
-		return uuid.UUID{}, err
+		return uuid.UUID{}, errors.Join(err, s.filesRepo.Delete(ctx, *update))
 	}
 
 	err = update.Validate()
 	if err != nil {
-		return uuid.UUID{}, fmt.Errorf("Validate update: %w", err)
+		return uuid.UUID{}, errors.Join(fmt.Errorf("Validate update: %w", err), s.filesRepo.Delete(ctx, *update))
 	}
 
 	err = transaction.Do(ctx, func(ctx context.Context) error {
@@ -332,7 +332,7 @@ func (s updateService) CheckLocalFiles(ctx context.Context, updates provisioning
 func (s updateService) RefreshLocalFiles(ctx context.Context, id uuid.UUID) error {
 	_, running := s.refreshing.LoadOrStore(id, true)
 	if running {
-		return nil
+		return provisioning.ErrRefreshRunning
 	}
 
 	defer s.refreshing.Delete(id)

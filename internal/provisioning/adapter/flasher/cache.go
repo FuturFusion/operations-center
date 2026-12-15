@@ -251,6 +251,11 @@ func (f *Flasher) openOrGenerate(ctx context.Context, image seedImage) (io.ReadS
 			return content, info, err
 		}
 
+		err = f.cache.storedByOther(ctx, image)
+		if err != nil {
+			return nil, provisioning.SeedImageInfo{}, err
+		}
+
 		other, release := f.cache.acquire(image.key())
 		if release != nil {
 			return f.generateForRequest(ctx, image, release)
@@ -335,7 +340,7 @@ func (f *Flasher) RegenerateSeededImage(ctx context.Context, cacheID string, gen
 type startWorkFunc func(ctx context.Context) (context.Context, func(), error)
 
 // prepare returns the generation in the background it started or joined, nil if
-// the image is stored. resultCallers is the number of callers that call
+// this or another online member stores the image. resultCallers is the number of callers that call
 // waitForResult for the returned generation.
 func (f *Flasher) prepare(ctx context.Context, image seedImage, startWork startWorkFunc, resultCallers int) (*imageGeneration, error) {
 	content, _, err := f.openCurrent(ctx, image)
@@ -343,7 +348,21 @@ func (f *Flasher) prepare(ctx context.Context, image seedImage, startWork startW
 		return nil, content.Close()
 	}
 
+	// The requests for the image are forwarded to the member storing it.
+	if errors.As(err, new(provisioning.SeedImageStoredByMemberError)) {
+		return nil, nil
+	}
+
 	if !errors.Is(err, errCacheMiss) {
+		return nil, domain.RetryableIfTemporary(ctx, err)
+	}
+
+	err = f.cache.storedByOther(ctx, image)
+	if errors.As(err, new(provisioning.SeedImageStoredByMemberError)) {
+		return nil, nil
+	}
+
+	if err != nil {
 		return nil, domain.RetryableIfTemporary(ctx, err)
 	}
 
@@ -413,7 +432,9 @@ func (f *Flasher) prepare(ctx context.Context, image seedImage, startWork startW
 		defer workDone()
 		defer func() {
 			returned := release(err)
-			if err != nil && !returned {
+
+			// Another member stored the image first, so its copy is used.
+			if err != nil && !returned && !errors.As(err, new(provisioning.SeedImageStoredByMemberError)) {
 				slog.WarnContext(workCtx, "Failed to prepare seed image", logger.Err(err), slog.String("cache_id", image.cacheID), slog.String("fingerprint", image.fingerprintID))
 			}
 		}()
@@ -1009,7 +1030,11 @@ func (c *imageCache) write(ctx context.Context, public bool, cacheID string, gen
 
 // used records, that a cached image has been handed out or stored. An image of a
 // public token seed is recorded as stored by this member, which takes it over
-// from a member, whose lease ended or which is gone.
+// from a member, whose lease ended or which is offline or gone.
+//
+// If another online member stores the image, its record is kept and the copy
+// of this member is removed. The returned SeedImageStoredByMemberError names
+// that member.
 func (c *imageCache) used(ctx context.Context, public bool, cacheID string, fingerprintID string) error {
 	if !public || c.records == nil {
 		c.touch(cacheKey(public, cacheID, fingerprintID))
@@ -1027,7 +1052,66 @@ func (c *imageCache) used(ctx context.Context, public bool, cacheID string, fing
 		return err
 	}
 
-	return c.records.Record(ctx, name, seedImageConfig{CacheID: cacheID, FingerprintID: fingerprintID})
+	if err == nil && !holder.Offline {
+		return c.dropCopy(cacheID, fingerprintID, record.MemberID)
+	}
+
+	err = c.records.Record(ctx, name, seedImageConfig{CacheID: cacheID, FingerprintID: fingerprintID})
+	if !errors.Is(err, domain.ErrConstraintViolation) {
+		return err
+	}
+
+	// Another request recorded the image first.
+	record, holder, holderErr := c.records.Holder(ctx, name)
+	if holderErr != nil {
+		return errors.Join(err, holderErr)
+	}
+
+	if holder.Local {
+		return c.records.Renew(ctx, *record)
+	}
+
+	if holder.Offline {
+		return err
+	}
+
+	return c.dropCopy(cacheID, fingerprintID, record.MemberID)
+}
+
+// dropCopy removes the copy of a public image, which memberID stores.
+func (c *imageCache) dropCopy(cacheID string, fingerprintID string, memberID int64) error {
+	c.mu.Lock()
+	err := c.root.Remove(c.imageFilename(true, cacheID, fingerprintID))
+	c.mu.Unlock()
+
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("Failed to remove the copy of seed image %q stored by another member: %w", fingerprintID, err)
+	}
+
+	return provisioning.SeedImageStoredByMemberError{MemberID: memberID}
+}
+
+// storedByOther returns a SeedImageStoredByMemberError, if another online member
+// stores the public image, so it isn't generated a second time.
+func (c *imageCache) storedByOther(ctx context.Context, image seedImage) error {
+	if !image.public || c.records == nil {
+		return nil
+	}
+
+	record, holder, err := c.records.Holder(ctx, imageBasename(image.cacheID, image.fingerprintID))
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if holder.Local || holder.Offline {
+		return nil
+	}
+
+	return provisioning.SeedImageStoredByMemberError{MemberID: record.MemberID}
 }
 
 // moveIntoPlace makes the generated image available, unless its cache generation

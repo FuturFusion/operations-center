@@ -3,6 +3,7 @@ package provisioning
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -23,6 +24,9 @@ import (
 // the update source, because no update source is configured.
 var ErrUpdateSourceNotConfigured = domain.NewErrorf(domain.ErrOperationNotPermitted, "", "No update source is configured. Refresh of updates is not possible").
 	WithHintf(`Set "updates.source" in the system configuration.`)
+
+// ErrRefreshRunning reports that the files of an update are refreshed already, the running refresh reports its own result.
+var ErrRefreshRunning = errors.New("The files of the update are refreshed already")
 
 //
 //generate-expr: Update

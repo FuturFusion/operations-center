@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lxc/incus-os/incus-osd/api/images"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
@@ -926,7 +928,7 @@ func (t *tokenHandler) tokenSeedImageGet(r *http.Request) response.Response {
 
 		image, err := t.service.GetPreparedTokenSeedImage(r.Context(), UUID, name, imageType, architecture, channel, params.fingerprintID)
 		if err != nil {
-			return response.SmartError(err)
+			return t.seedImageErrorResponse(r, err)
 		}
 
 		content := t.trackSeedImageRead(r, params.deploymentID, image.SeedImageInfo, image.Content)
@@ -961,10 +963,27 @@ func (t *tokenHandler) tokenSeedImageGet(r *http.Request) response.Response {
 
 	image, err := t.service.GetSeekableTokenImageFromTokenSeed(r.Context(), UUID, name, imageType, architecture, channel)
 	if err != nil {
-		return response.SmartError(err)
+		return t.seedImageErrorResponse(r, err)
 	}
 
 	return response.ServeContentResponse(r, image.Content, filename, image.ModTime, image.Size, nil)
+}
+
+// seedImageErrorResponse forwards r to the member storing the seed image, if err names one, and otherwise reports err.
+func (t *tokenHandler) seedImageErrorResponse(r *http.Request, err error) response.Response {
+	var stored provisioning.SeedImageStoredByMemberError
+	if !errors.As(err, &stored) {
+		return response.SmartError(err)
+	}
+
+	resp := t.forward.toMember(r, stored.MemberID)
+	if resp != nil {
+		return resp
+	}
+
+	// A request forwarded to this member already isn't forwarded a second time.
+	return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "The seed image is moving to another cluster member").
+		WithHintf("Retry the request."))
 }
 
 // trackSeedImageRead wraps the image, so that the reads a BMC performs while

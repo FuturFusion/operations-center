@@ -278,6 +278,61 @@ func TestTokenService_preparedSeedImageAccess(t *testing.T) {
 	}
 }
 
+func TestTokenService_seedImageStoredByOtherMember(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	w := newSeedImageWorld(t)
+
+	image, err := w.oldLeader.svc.GetSeekableTokenImageFromTokenSeed(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel)
+	require.NoError(t, err)
+	require.NoError(t, image.Content.Close())
+
+	generationsBefore := w.generations.Load()
+
+	// Run test
+	_, err = w.leader.svc.GetSeekableTokenImageFromTokenSeed(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel)
+
+	// Assert
+	require.ErrorIs(t, err, provisioning.SeedImageStoredByMemberError{MemberID: w.oldLeader.id}, "the new leader forwards to the member storing the image")
+	require.Equal(t, generationsBefore, w.generations.Load(), "the image is not generated a second time")
+	copies, err := filepath.Glob(filepath.Join(w.leader.cacheDir, "*", "*.img"))
+	require.NoError(t, err)
+	require.Empty(t, copies, "the new leader stores no copy")
+
+	records := w.records.All(t)
+	require.Len(t, records, 1)
+	require.Equal(t, w.oldLeader.id, records[0].MemberID, "the record of the member storing the image is kept")
+}
+
+func TestTokenService_prepareSeedImageStoredByOtherMember(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	w := newSeedImageWorld(t)
+
+	_, err := w.oldLeader.svc.PrepareTokenSeedImage(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel)
+	require.NoError(t, err)
+	w.waitForPreparedImage(t)
+
+	// The new leader took over the record while the old leader was offline.
+	w.records.repo.SetMember(w.leader.id)
+
+	generationsBefore := w.generations.Load()
+
+	// Run test
+	_, err = w.oldLeader.svc.PrepareTokenSeedImage(t.Context(), w.tokenID, seedImageAccessSeed, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, seedImageAccessChannel)
+
+	// Assert
+	require.NoError(t, err, "The image is prepared, because another member stores it")
+	require.Equal(t, generationsBefore, w.generations.Load(), "The image is not generated a second time")
+	require.Empty(t, w.oldLeader.cachedImages(t), "The old leader removes its leftover copy")
+
+	records := w.records.All(t)
+	require.Len(t, records, 1, "The image has one record")
+	require.Equal(t, w.leader.id, records[0].MemberID, "The record of the member storing the image is kept")
+}
+
 func noSeedImageChange(t *testing.T, _ *seedImageWorld) {
 	t.Helper()
 }

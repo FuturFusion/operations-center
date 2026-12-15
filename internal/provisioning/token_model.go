@@ -195,6 +195,17 @@ type SeedImageInfo struct {
 	ModTime time.Time
 }
 
+// SeedImageStoredByMemberError reports that another online cluster member stores
+// a seed image. Only the recorded copy is served, so the request is forwarded to
+// that member.
+type SeedImageStoredByMemberError struct {
+	MemberID int64
+}
+
+func (e SeedImageStoredByMemberError) Error() string {
+	return fmt.Sprintf("The seed image is stored by cluster member %d", e.MemberID)
+}
+
 // SeedImageSource opens the update file a seed image is generated from. Each
 // call returns a new reader from the start of the file. A call can happen after
 // the function that received the source returns.
