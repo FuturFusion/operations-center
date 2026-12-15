@@ -19,14 +19,21 @@ type CmdQuery struct {
 
 func (c *CmdQuery) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "query <API path>"
-	cmd.Short = "Send a raw query to the server"
+	cmd.Use = "query <api-path>"
+	cmd.Short = "Send a request to the REST API"
 	cmd.Long = `Description:
-  Send a raw query to the server
-`
+  Send a request to the REST API
 
-	cmd.Flags().StringVarP(&c.flagData, "data", "d", "", "Input data")
-	cmd.Flags().StringVarP(&c.flagRequest, "request", "X", "GET", "Action (defaults to GET)")
+  Sends a request to the REST API of Operations Center and prints the JSON
+  response. The path can start with /1.0 or with /internal. A path without
+  either prefix is sent below /1.0. The path cannot contain query parameters.
+`
+	cmd.Example = `  operations-center query /1.0
+  operations-center query /1.0/provisioning/servers
+  operations-center query -X PUT -d '{"offline_threshold_seconds": 30}' /1.0/system/cluster`
+
+	cmd.Flags().StringVarP(&c.flagData, "data", "d", "", "Request body as JSON")
+	cmd.Flags().StringVarP(&c.flagRequest, "request", "X", "GET", "HTTP method")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
