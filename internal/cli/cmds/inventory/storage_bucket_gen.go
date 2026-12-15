@@ -28,9 +28,9 @@ type CmdStorageBucket struct {
 func (c *CmdStorageBucket) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "storage-bucket"
-	cmd.Short = "Interact with storage buckets"
+	cmd.Short = "Query the storage buckets in the inventory"
 	cmd.Long = `Description:
-  Interact with storage buckets
+  Query the storage buckets in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -111,17 +111,21 @@ var storageBucketShowColumnPipelines = map[string]string{
 func (c *cmdStorageBucketList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available storage_buckets"
+	cmd.Short = "List the storage buckets"
 	cmd.Long = `Description:
-  List the available storage_buckets
+  List the storage buckets
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterServer, "server", "", "server name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "project name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterServer, "server", "", "Show only the resources of this server")
+	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "Show only the resources of this project")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", storageBucketDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", storageBucketDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -231,13 +235,13 @@ type cmdStorageBucketShow struct {
 func (c *cmdStorageBucketShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a storage_bucket"
+	cmd.Short = "Show an inventory storage bucket"
 	cmd.Long = `Description:
-  Show information about a storage_bucket.
+  Show an inventory storage bucket
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -337,11 +341,12 @@ type cmdStorageBucketResync struct {
 func (c *cmdStorageBucketResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a storage bucket"
+	cmd.Short = "Resync an inventory storage bucket"
 	cmd.Long = `Description:
-  Resync a storage bucket
+  Resync an inventory storage bucket
 
-  Resyncs the state of a storage bucket from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

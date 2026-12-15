@@ -28,9 +28,9 @@ type CmdNetworkLoadBalancer struct {
 func (c *CmdNetworkLoadBalancer) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "network-load-balancer"
-	cmd.Short = "Interact with network load balancers"
+	cmd.Short = "Query the network load balancers in the inventory"
 	cmd.Long = `Description:
-  Interact with network load balancers
+  Query the network load balancers in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -108,16 +108,20 @@ var networkLoadBalancerShowColumnPipelines = map[string]string{
 func (c *cmdNetworkLoadBalancerList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available network_load_balancers"
+	cmd.Short = "List the network load balancers"
 	cmd.Long = `Description:
-  List the available network_load_balancers
+  List the network load balancers
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "project name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "Show only the resources of this project")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", networkLoadBalancerDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", networkLoadBalancerDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -223,13 +227,13 @@ type cmdNetworkLoadBalancerShow struct {
 func (c *cmdNetworkLoadBalancerShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a network_load_balancer"
+	cmd.Short = "Show an inventory network load balancer"
 	cmd.Long = `Description:
-  Show information about a network_load_balancer.
+  Show an inventory network load balancer
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -329,11 +333,12 @@ type cmdNetworkLoadBalancerResync struct {
 func (c *cmdNetworkLoadBalancerResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a network load balancer"
+	cmd.Short = "Resync an inventory network load balancer"
 	cmd.Long = `Description:
-  Resync a network load balancer
+  Resync an inventory network load balancer
 
-  Resyncs the state of a network load balancer from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

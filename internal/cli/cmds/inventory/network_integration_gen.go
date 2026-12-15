@@ -28,9 +28,9 @@ type CmdNetworkIntegration struct {
 func (c *CmdNetworkIntegration) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "network-integration"
-	cmd.Short = "Interact with network integrations"
+	cmd.Short = "Query the network integrations in the inventory"
 	cmd.Long = `Description:
-  Interact with network integrations
+  Query the network integrations in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -99,15 +99,19 @@ var networkIntegrationShowColumnPipelines = map[string]string{
 func (c *cmdNetworkIntegrationList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available network_integrations"
+	cmd.Short = "List the network integrations"
 	cmd.Long = `Description:
-  List the available network_integrations
+  List the network integrations
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", networkIntegrationDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", networkIntegrationDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -209,13 +213,13 @@ type cmdNetworkIntegrationShow struct {
 func (c *cmdNetworkIntegrationShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a network_integration"
+	cmd.Short = "Show an inventory network integration"
 	cmd.Long = `Description:
-  Show information about a network_integration.
+  Show an inventory network integration
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -315,11 +319,12 @@ type cmdNetworkIntegrationResync struct {
 func (c *cmdNetworkIntegrationResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a network integration"
+	cmd.Short = "Resync an inventory network integration"
 	cmd.Long = `Description:
-  Resync a network integration
+  Resync an inventory network integration
 
-  Resyncs the state of a network integration from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

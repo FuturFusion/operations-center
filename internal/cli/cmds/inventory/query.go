@@ -45,25 +45,41 @@ type CmdQuery struct {
 func (c *CmdQuery) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "query"
-	cmd.Short = "Query the inventory"
+	cmd.Short = "Search the inventory across all kinds"
 	cmd.Long = `Description:
-  Query the aggregated resource from the inventory.
+  Search the inventory across all kinds
+
+  Searches the resources of all kinds at once and groups them by cluster. The
+  command needs at least one filter flag or --no-filter, because a query
+  without a filter can cause a high load.
+
+  The kinds are image, instance, network, network_acl, network_forward,
+  network_integration, network_load_balancer, network_peer, network_zone,
+  profile, project, storage_bucket, storage_pool and storage_volume.
+
+  The parent is the network of a network forward, load balancer or peer, and
+  the storage pool of a storage bucket or volume.
+
+  The output is rendered with a Go template. The built-in templates are
+  :resource_tree and :cluster_names.
 `
+	cmd.Example = `  operations-center inventory query --cluster cluster1 --kind instance --kind network
+  operations-center inventory query --kind storage_volume --parent default --template :cluster_names`
 
 	cmd.RunE = c.Run
 
-	cmd.Flags().StringSliceVar(&c.flagFilterKinds, "kind", nil, "list of resource kinds to filter for")
-	cmd.Flags().StringSliceVar(&c.flagFilterCluster, "cluster", nil, "cluster name to filter for")
-	cmd.Flags().StringSliceVar(&c.flagFilterServer, "server", nil, "server name to filter for")
-	cmd.Flags().BoolVar(&c.flagFilterServerIncludeNull, "server-include-empty", false, "include resources where server is not set")
-	cmd.Flags().StringSliceVar(&c.flagFilterProject, "project", nil, "project name to filter for")
-	cmd.Flags().BoolVar(&c.flagFilterProjectIncludeNull, "project-include-empty", false, "include resources where project is not set")
-	cmd.Flags().StringSliceVar(&c.flagFilterParent, "parent", nil, "parent name to filter for")
-	cmd.Flags().BoolVar(&c.flagFilterParentIncludeNull, "parent-include-empty", false, "include resources where parent is not set")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
-	cmd.Flags().BoolVar(&c.flagNoFilter, "no-filter", false, "force query without filter")
+	cmd.Flags().StringSliceVar(&c.flagFilterKinds, "kind", nil, "Show only resources of this kind. Can be repeated")
+	cmd.Flags().StringSliceVar(&c.flagFilterCluster, "cluster", nil, "Show only resources of this cluster. Can be repeated")
+	cmd.Flags().StringSliceVar(&c.flagFilterServer, "server", nil, "Show only resources of this server. Can be repeated")
+	cmd.Flags().BoolVar(&c.flagFilterServerIncludeNull, "server-include-empty", false, "Also show resources without a server")
+	cmd.Flags().StringSliceVar(&c.flagFilterProject, "project", nil, "Show only resources of this project. Can be repeated")
+	cmd.Flags().BoolVar(&c.flagFilterProjectIncludeNull, "project-include-empty", false, "Also show resources without a project")
+	cmd.Flags().StringSliceVar(&c.flagFilterParent, "parent", nil, "Show only resources with this parent. Can be repeated")
+	cmd.Flags().BoolVar(&c.flagFilterParentIncludeNull, "parent-include-empty", false, "Also show resources without a parent")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
+	cmd.Flags().BoolVar(&c.flagNoFilter, "no-filter", false, "Allow a query without any filter. This can return a very large result")
 
-	cmd.Flags().StringVar(&c.flagOutputTemplate, "template", ":resource_tree", `path to Go template file or the name of an embedded template. Name of embedded templates require the prefix ":".`)
+	cmd.Flags().StringVar(&c.flagOutputTemplate, "template", ":resource_tree", `Go template file, or the name of a built-in template with the prefix ":"`)
 
 	cmd.Args = cobra.NoArgs
 	cmd.Run = func(cmd *cobra.Command, args []string) { _ = cmd.Usage() }
