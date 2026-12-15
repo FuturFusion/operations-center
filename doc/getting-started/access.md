@@ -13,8 +13,7 @@ OIDC (OpenID Connect).
 You set the first trusted client certificate when you install Operations
 Center. Add the certificate to `trusted_client_certificates` in the
 `operations-center` seed of the installation image. See
-[Deploy an IncusOS cluster](../tutorials/deploy-incusos-cluster.md) for an
-example.
+[install Operations Center](install.md).
 
 A trusted client can then trust more clients. See
 [Trust more clients](#trust-more-clients).

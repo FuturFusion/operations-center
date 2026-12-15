@@ -17,6 +17,7 @@ Incus image server </reference/image-server>
 Warnings </reference/warning>
 Authentication </reference/authentication>
 Operations Center cluster </reference/high-availability>
+Operations Center host </reference/operations-center-host>
 Settings </reference/settings>
 Backup and restore </reference/backup>
 Metrics </reference/metrics>

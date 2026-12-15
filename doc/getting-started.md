@@ -20,5 +20,6 @@ To build Operations Center from source, see [Contributing](contributing.md).
 :maxdepth: 1
 
 Requirements </getting-started/requirements>
+Install Operations Center </getting-started/install>
 Access Operations Center </getting-started/access>
 ```

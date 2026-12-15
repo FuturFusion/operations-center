@@ -125,6 +125,11 @@ the terms to the commands and fields.
 : A YAML file with installation settings. You pass it to the CLI, for example
   as the `<seed.yaml>` argument.
 
+**seed**
+: A configuration file in an installation image. Hypervisor OS reads it at
+  the first start. For example, the `operations-center` seed sets the first
+  trusted client certificate. A token seed contains seeds.
+
 **installation image**
 : A Hypervisor OS image that contains a provisioning token and a token seed.
   A new server boots from it to install Hypervisor OS and to register with
@@ -206,6 +211,10 @@ the terms to the commands and fields.
 : An external image server that the Incus image server copies images from.
 
 ## Operations Center itself
+
+**Operations Center host**
+: The Hypervisor OS server that runs Operations Center. It is listed as a
+  server of the type `operations-center`.
 
 **Operations Center cluster**
 : Two or more Operations Center instances that work together for high
