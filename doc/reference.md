@@ -19,7 +19,7 @@ Inventory </reference/inventory>
 High availability </reference/high-availability>
 Settings </reference/settings>
 Metrics </reference/metrics>
-Filtering </reference/filters>
+Filters </reference/filters>
 REST API </reference/api>
 Glossary </reference/glossary>
 ```
