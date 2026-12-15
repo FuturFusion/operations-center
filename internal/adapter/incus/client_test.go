@@ -560,6 +560,20 @@ func TestClient_Endpoint(t *testing.T) {
 
 					assertErr: require.NoError,
 					wantPaths: []string{"POST /os/1.0/system/:factory-reset"},
+					assertBodies: func(t *testing.T, gotBodies []string) {
+						t.Helper()
+
+						var body struct {
+							Seeds struct {
+								Update json.RawMessage `json:"update"`
+							} `json:"seeds"`
+						}
+
+						err := json.Unmarshal([]byte(gotBodies[0]), &body)
+						require.NoError(t, err)
+
+						require.JSONEq(t, `{"auto_reboot":false,"channel":"","check_frequency":"","version":"1"}`, string(body.Seeds.Update), "update seed must not contain skip_startup_check if it is false")
+					},
 				},
 				{
 					name: "error - unexpected http status code",

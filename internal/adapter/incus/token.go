@@ -34,7 +34,7 @@ func (c Client) SystemFactoryReset(ctx context.Context, endpoint provisioning.En
 	}
 
 	if seedConfig.Update.Version != "" {
-		seedData["update"] = seedConfig.Update
+		seedData["update"] = seedConfig.IncusOSUpdateSeed()
 	}
 
 	resetData := map[string]any{

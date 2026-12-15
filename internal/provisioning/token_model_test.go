@@ -2,13 +2,17 @@ package provisioning_test
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	"github.com/lxc/incus-os/incus-osd/api/images"
+	"github.com/lxc/incus-os/incus-osd/api/seed"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
@@ -560,6 +564,96 @@ func TestTokenImageSeedConfigs_ApplyApplicationsDefault(t *testing.T) {
 
 			// Assert
 			require.Equal(t, tc.wantApplications, seeds.Applications, "applications seed after applying the default")
+		})
+	}
+}
+
+func TestTokenImageSeedConfigs_IncusOSUpdateSeed(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		update api.SeedUpdate
+
+		wantYAML string
+		wantJSON string
+	}{
+		{
+			name: "optional fields not set",
+			update: api.SeedUpdate{
+				Version: "1",
+				SystemUpdateConfig: api.SeedUpdateConfig{
+					AutoReboot:     false,
+					Channel:        "stable",
+					CheckFrequency: "never",
+				},
+			},
+
+			wantYAML: `auto_reboot: false
+channel: stable
+check_frequency: never
+version: "1"
+`,
+			wantJSON: `{"auto_reboot":false,"channel":"stable","check_frequency":"never","version":"1"}`,
+		},
+		{
+			name: "all fields set",
+			update: api.SeedUpdate{
+				Version: "1",
+				SystemUpdateConfig: api.SeedUpdateConfig{
+					AutoReboot:     true,
+					Channel:        "testing",
+					CheckFrequency: "1h",
+					MaintenanceWindows: []incusosapi.SystemUpdateMaintenanceWindow{
+						{
+							StartHour: 6,
+							EndHour:   16,
+						},
+					},
+					SkipStartupCheck: true,
+				},
+			},
+
+			wantYAML: `auto_reboot: true
+channel: testing
+check_frequency: 1h
+maintenance_windows:
+    - start_hour: 6
+      start_minute: 0
+      end_hour: 16
+      end_minute: 0
+skip_startup_check: true
+version: "1"
+`,
+			wantJSON: `{"auto_reboot":true,"channel":"testing","check_frequency":"1h","maintenance_windows":[{"start_hour":6,"start_minute":0,"end_hour":16,"end_minute":0}],"skip_startup_check":true,"version":"1"}`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			seeds := provisioning.TokenImageSeedConfigs{
+				Update: tc.update,
+			}
+
+			updateSeed := seeds.IncusOSUpdateSeed()
+
+			yamlBody, err := yaml.Marshal(updateSeed)
+			require.NoError(t, err)
+			jsonBody, err := json.Marshal(updateSeed)
+			require.NoError(t, err)
+
+			loader, err := yaml.NewLoader(strings.NewReader(string(yamlBody)), yaml.WithKnownFields())
+			require.NoError(t, err)
+
+			var gotUpdate seed.Update
+			err = loader.Load(&gotUpdate)
+			require.NoError(t, err)
+
+			require.YAMLEq(t, tc.wantYAML, string(yamlBody))
+			require.JSONEq(t, tc.wantJSON, string(jsonBody))
+			require.Equal(t, tc.update, gotUpdate, "IncusOS must read back the same update seed")
 		})
 	}
 }

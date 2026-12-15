@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	"github.com/lxc/incus-os/incus-osd/api/images"
 	incusapi "github.com/lxc/incus/v7/shared/api"
 
@@ -63,6 +64,31 @@ type TokenImageSeedConfigs struct {
 	OperationsCenter api.SeedOperationsCenter `json:"operations_center"`
 	Security         api.SeedSecurity         `json:"security"`
 	Update           api.SeedUpdate           `json:"update"`
+}
+
+// incusOSUpdateSeed is seed.Update with omitempty on skip_startup_check.
+// Older IncusOS versions reject seeds with unknown fields.
+// TODO: Remove once incus-osd api.SystemUpdateConfig has omitempty on skip_startup_check.
+type incusOSUpdateSeed struct {
+	AutoReboot         bool                                       `json:"auto_reboot"                   yaml:"auto_reboot"`
+	Channel            string                                     `json:"channel"                       yaml:"channel"`
+	CheckFrequency     string                                     `json:"check_frequency"               yaml:"check_frequency"`
+	MaintenanceWindows []incusosapi.SystemUpdateMaintenanceWindow `json:"maintenance_windows,omitempty" yaml:"maintenance_windows,omitempty"`
+	SkipStartupCheck   bool                                       `json:"skip_startup_check,omitempty"  yaml:"skip_startup_check,omitempty"`
+	Version            string                                     `json:"version"                       yaml:"version"`
+}
+
+// IncusOSUpdateSeed returns the update seed without skip_startup_check if it
+// is false, so older IncusOS versions accept it.
+func (t TokenImageSeedConfigs) IncusOSUpdateSeed() incusOSUpdateSeed {
+	return incusOSUpdateSeed{
+		AutoReboot:         t.Update.AutoReboot,
+		Channel:            t.Update.Channel,
+		CheckFrequency:     t.Update.CheckFrequency,
+		MaintenanceWindows: t.Update.MaintenanceWindows,
+		SkipStartupCheck:   t.Update.SkipStartupCheck,
+		Version:            t.Update.Version,
+	}
 }
 
 // ApplyApplicationsDefault fills an empty application list with incus and an empty version with "1".
