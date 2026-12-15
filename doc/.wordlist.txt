@@ -114,6 +114,8 @@ UEFI
 UI
 URI
 UUID
+UUIDs
 vlan
 VM
+VMs
 YAML
