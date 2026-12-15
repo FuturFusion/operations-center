@@ -38,7 +38,7 @@ members. A few settings are local to each member:
   `metrics_components` of the system settings
 
 All other settings are shared. A change to a shared setting applies to all
-members. See [high availability](high-availability.md#configuration) for
+members. See [Operations Center cluster](high-availability.md#configuration) for
 details.
 
 ## Network settings
@@ -483,9 +483,8 @@ not accept the header.
 
 ## Cluster settings
 
-The cluster settings are shared by all members of a cluster, see
-[high availability](high-availability.md). They are changed through
-`/1.0/system/cluster` or `operations-center system cluster edit`.
+All members of an [Operations Center cluster](high-availability.md) share the
+cluster settings.
 
 | Configuration               | Description                                                                                         | Value(s)              | Default |
 | :---                        | :---                                                                                                | :---                  | :---    |
