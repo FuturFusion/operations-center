@@ -77,8 +77,8 @@ const OCClusterRemoveMemberBtn: FC<Props> = ({ member, isLocal }) => {
         {isLocal && (
           <Alert variant="warning">
             This member serves this page. After the removal, it restarts as a
-            standalone server. Open Operations Center through another member or
-            the load balancer to continue.
+            standalone Operations Center. Open Operations Center through another
+            member or the load balancer to continue.
           </Alert>
         )}
         {member.file_sets > 0 && !force && (

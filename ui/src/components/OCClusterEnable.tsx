@@ -133,23 +133,24 @@ const OCClusterEnable: FC = () => {
         {phase === "form" && (
           <>
             <Alert variant="warning">
-              Clustering can not be disabled again, and the server address can
-              not be changed later. Operations Center restarts, and afterwards
-              presents the cluster certificate, which the browser might ask you
-              to accept.
+              You cannot disable clustering again, and you cannot change the
+              member address later. Operations Center restarts. Then it presents
+              the cluster certificate. The browser can ask you to accept it.
             </Alert>
             <Form.Group className="mb-3" controlId="enableServerName">
-              <Form.Label>Server name</Form.Label>
+              <Form.Label>Member name</Form.Label>
               <Form.Control
                 type="text"
                 value={serverName}
                 disabled={opInProgress}
                 onChange={(e) => setServerName(e.target.value)}
               />
-              <Form.Text>Name of this server as cluster member.</Form.Text>
+              <Form.Text>
+                Name of this Operations Center as a member of the cluster.
+              </Form.Text>
             </Form.Group>
             <Form.Group className="mb-3" controlId="enableClusterAddress">
-              <Form.Label>Server address</Form.Label>
+              <Form.Label>Member address</Form.Label>
               <Form.Control
                 type="text"
                 value={clusterAddress}
@@ -158,7 +159,8 @@ const OCClusterEnable: FC = () => {
                 onChange={(e) => setClusterAddress(e.target.value)}
               />
               <Form.Text>
-                IP address and port the other members reach this server on.
+                IP address and port on which the other members reach this
+                member.
               </Form.Text>
             </Form.Group>
           </>
@@ -169,8 +171,8 @@ const OCClusterEnable: FC = () => {
         {phase === "timeout" && (
           <p>
             Operations Center did not answer as a cluster member yet. It now
-            presents the cluster certificate, which the browser might have to
-            accept. Reload the page to continue.
+            presents the cluster certificate. The browser can ask you to accept
+            it. Reload the page to continue.
           </p>
         )}
       </ModalWindow>
