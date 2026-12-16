@@ -86,6 +86,10 @@ const ClusterForm: FC<Props> = ({ cluster, onRename, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-3" controlId="properties">
             <Form.Label>Properties</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Key value pairs to label the cluster, for example{" "}
+              <code>env: lab</code>.
+            </Form.Text>
             <KeyValueWidget
               value={formik.values.properties}
               onChange={(value) => formik.setFieldValue("properties", value)}
@@ -93,6 +97,11 @@ const ClusterForm: FC<Props> = ({ cluster, onRename, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-3" controlId="connection_url">
             <Form.Label>Connection URL</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              URL that users use to reach the cluster, for example the address
+              of a load balancer. Operations Center shows this URL, but does not
+              use it to connect to the cluster.
+            </Form.Text>
             <Form.Control
               type="text"
               name="connection_url"
@@ -109,9 +118,15 @@ const ClusterForm: FC<Props> = ({ cluster, onRename, onSubmit }) => {
           </Form.Group>
           <ChannelSelect
             formClasses="mb-3"
+            hint="Update channel of the cluster. All members follow it. A change also changes the channel of all members."
             value={formik.values.channel}
             onChange={(val) => formik.setFieldValue("channel", val)}
           />
+          <h6 className="mt-4">Rolling restart</h6>
+          <Form.Text muted className="d-block mb-2">
+            How Operations Center restarts the servers one at a time, for
+            example during an update.
+          </Form.Text>
           <RestoreModeSelect
             formClasses="mb-3"
             value={formik.values.restore_mode}
@@ -119,6 +134,11 @@ const ClusterForm: FC<Props> = ({ cluster, onRename, onSubmit }) => {
           />
           <Form.Group className="mb-3" controlId="post_restore_delay">
             <Form.Label>Post restore delay</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Time to wait after the restore of a server, before Operations
+              Center evacuates the next server, for example <code>15m</code>. If
+              it is empty, Operations Center waits 1 minute.
+            </Form.Text>
             <Form.Control
               type="text"
               name="post_restore_delay"

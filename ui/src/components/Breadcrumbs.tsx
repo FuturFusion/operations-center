@@ -32,6 +32,12 @@ const customLabels: Record<string, string> = {
   "/ui/oc-cluster/configuration": "Operations Center cluster",
 };
 
+// Tabs whose URL key differs from their title.
+const tabLabels: Record<string, string> = {
+  "/ui/provisioning/clusters/create/manual": "From configuration",
+  "/ui/provisioning/clusters/create/template": "From template",
+};
+
 const Breadcrumbs = () => {
   const location = useLocation();
   const pathnames = location.pathname.split("/").filter((x) => x);
@@ -78,14 +84,15 @@ const Breadcrumbs = () => {
           const matchedItems = match.path.split("/").filter((x) => x);
           const lastMatched = matchedItems[matchedItems.length - 1];
           const routeName =
-            (lastMatched.startsWith(":") &&
+            tabLabels[to] ??
+            ((lastMatched.startsWith(":") &&
               lastMatched != ":activeTab" &&
               lastMatched != ":subTab") ||
             (lastMatched === ":subTab" &&
               (to.includes("/ui/os/applications") ||
                 to.includes("/ui/os/services")))
               ? pathnames[index]
-              : formatBreadcrumb(pathnames[index]);
+              : formatBreadcrumb(pathnames[index]));
 
           return (
             <span>

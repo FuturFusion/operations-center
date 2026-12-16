@@ -19,7 +19,7 @@ const RestoreModeSelect: FC<Props> = ({
 }) => {
   return (
     <Form.Group className={formClasses}>
-      <Form.Label>{label ?? "Restore Mode"}</Form.Label>
+      <Form.Label>{label ?? "Restore mode"}</Form.Label>
       <Form.Select
         value={value}
         onChange={(e) => onChange(e.target.value)}
