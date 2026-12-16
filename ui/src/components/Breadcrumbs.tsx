@@ -55,6 +55,10 @@ const Breadcrumbs = () => {
       return "BMC";
     }
 
+    if (str === "pre-register") {
+      return "Pre-register";
+    }
+
     return (str.charAt(0).toUpperCase() + str.slice(1)).replace("-", " ");
   };
 

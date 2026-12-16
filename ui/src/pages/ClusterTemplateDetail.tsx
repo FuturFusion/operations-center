@@ -92,7 +92,7 @@ const ClusterTemplateDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Cluster template?"
+        title="Delete cluster template?"
         footer={
           <>
             <Button variant="danger" onClick={handleDelete}>

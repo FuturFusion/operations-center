@@ -95,7 +95,7 @@ const TokenSeedDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Token Seed?"
+        title="Delete token seed?"
         footer={
           <>
             <Button variant="danger" onClick={handleDelete}>

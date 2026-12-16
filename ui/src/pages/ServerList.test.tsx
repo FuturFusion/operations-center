@@ -102,7 +102,7 @@ test("opens the pre registration", async () => {
   mockFetch({ "GET /1.0/provisioning/servers": ok([]) });
   const { user, pathname } = renderList();
 
-  await user.click(screen.getByRole("button", { name: "Pre register" }));
+  await user.click(screen.getByRole("button", { name: "Pre-register" }));
 
   expect(pathname()).toBe("/ui/provisioning/servers/pre-register");
 });

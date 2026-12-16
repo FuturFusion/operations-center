@@ -40,7 +40,7 @@ const TokenOverview = () => {
         <div className="col-10 detail-table-cell">{token?.description}</div>
       </div>
       <div className="row">
-        <div className="col-2 detail-table-header">Expiry</div>
+        <div className="col-2 detail-table-header">Expires at</div>
         <div className="col-10 detail-table-cell">
           {formatDate(token?.expire_at || "")}
         </div>

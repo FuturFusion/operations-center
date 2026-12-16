@@ -77,7 +77,7 @@ const ClusterRebootBtn: FC<Props> = ({ cluster, recommended }) => {
           </div>
           <div className="mb-3">
             Every server of the cluster is evacuated, rebooted and restored
-            again, one server at a time. If an OS update has already been staged
+            again, one server at a time. If an operating system update is staged
             on a server, the reboot applies it.
           </div>
         </div>

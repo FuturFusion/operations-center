@@ -133,7 +133,7 @@ const ClusterForm: FC<Props> = ({ cluster, onRename, onSubmit }) => {
             onChange={(val) => formik.setFieldValue("restore_mode", val)}
           />
           <Form.Group className="mb-3" controlId="post_restore_delay">
-            <Form.Label>Post restore delay</Form.Label>
+            <Form.Label>Post-restore delay</Form.Label>
             <Form.Text muted className="d-block mb-1">
               Time to wait after the restore of a server, before Operations
               Center evacuates the next server, for example <code>15m</code>. If

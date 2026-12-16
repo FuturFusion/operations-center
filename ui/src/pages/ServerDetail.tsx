@@ -100,7 +100,7 @@ const ServerDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Server?"
+        title="Delete server?"
         footer={
           <>
             <Button variant="danger" onClick={handleDelete}>

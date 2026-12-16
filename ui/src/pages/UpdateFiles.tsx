@@ -26,7 +26,14 @@ const UpdateFiles = () => {
     return <div>Error while loading files: {error.message}</div>;
   }
 
-  const headers = ["Filename", "Size", "Component", "Type", "Architecture", ""];
+  const headers = [
+    "Filename",
+    "Size",
+    "Component",
+    "Type",
+    "Architecture",
+    "Actions",
+  ];
 
   const rows = files.map((item) => {
     return {
