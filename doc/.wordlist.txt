@@ -48,7 +48,6 @@ gzip
 hostname
 HPE
 https
-HypervisorOS
 iLO
 Incus
 incusos
