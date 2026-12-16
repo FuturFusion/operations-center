@@ -365,3 +365,69 @@ func TestMover_Move_pendingUnits(t *testing.T) {
 		})
 	}
 }
+
+func TestMover_RemoteUnits(t *testing.T) {
+	t.Parallel()
+
+	units := []memberfiles.Unit{
+		{Store: "images", Name: "unit-a"},
+		{Store: "updates", Name: "unit-b"},
+		{Store: "images", Name: "unit-c"},
+	}
+
+	tests := []struct {
+		name    string
+		targets map[string]int64
+
+		wantErr   require.ErrorAssertionFunc
+		wantUnits []string
+	}{
+		{
+			name:    "units of the other members in the stores",
+			targets: map[string]int64{"unit-a": 2, "unit-b": 2, "unit-c": 1},
+
+			wantErr:   require.NoError,
+			wantUnits: []string{"member02 images/unit-a"},
+		},
+		{
+			name:    "an offline member storing units fails",
+			targets: map[string]int64{"unit-a": 3, "unit-b": 2, "unit-c": 1},
+
+			wantErr: errassert.Is(domain.ErrUnavailable),
+		},
+		{
+			name:    "an offline member storing only other stores is fine",
+			targets: map[string]int64{"unit-a": 1, "unit-b": 3, "unit-c": 1},
+
+			wantErr: require.NoError,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cluster := moverCluster{members: map[int64]cowsqldb.NodeInfo{
+				1: {Name: "member01", Address: "192.0.2.1:8443", Heartbeat: time.Now()},
+				2: {Name: "member02", Address: "192.0.2.2:8443", Heartbeat: time.Now()},
+				3: {Name: "member03", Address: "192.0.2.3:8443", Heartbeat: time.Now().Add(-time.Hour)},
+			}}
+
+			mover := memberfiles.NewMover(func() memberfiles.Cluster { return cluster }, &fileTargets{units: units, targets: tc.targets})
+
+			remote, err := mover.RemoteUnits(t.Context(), []string{"images"})
+			tc.wantErr(t, err)
+
+			var got []string
+			for _, unit := range remote {
+				got = append(got, unit.MemberName+" "+unit.Store+"/"+unit.Name)
+			}
+
+			require.Equal(t, tc.wantUnits, got)
+		})
+	}
+
+	mover := memberfiles.NewMover(func() memberfiles.Cluster { return moverCluster{} }, &fileTargets{})
+	_, err := mover.RemoteUnits(t.Context(), []string{"image"})
+	require.ErrorIs(t, err, domain.ErrNotFound)
+}
