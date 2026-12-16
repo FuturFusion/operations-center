@@ -1,4 +1,4 @@
-# Server Deployment
+# Server deployment
 
 ## Overview
 

@@ -1,4 +1,4 @@
-# Architecture Rules
+# Architecture rules
 
 ## Overview
 

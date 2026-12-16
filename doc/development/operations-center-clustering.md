@@ -1,4 +1,4 @@
-# Operations Center Clustering
+# Operations Center clustering
 
 This page lists the rules for code that runs in an Operations Center cluster.
 Follow them when you change Operations Center.
