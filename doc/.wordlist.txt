@@ -10,12 +10,16 @@ backoff
 backticks
 balancer
 Balancer
+balancers
 bitness
 BMC
 BMCs
+booleans
 CAs
+Ceph
 cgo
 changelog
+changelogs
 CLI
 config
 cowsql
@@ -28,6 +32,7 @@ downloader
 ETag
 ETags
 expr
+fallbacks
 Furo
 futurfusion
 FuturFusion
@@ -49,6 +54,8 @@ Incus
 incusos
 IncusOS
 InitLocalPreseed
+integrations
+intra
 IPv
 iSCSI
 js
@@ -67,6 +74,7 @@ LTS
 LVM
 MacOS
 macOS
+mainboard
 MiB
 middleware
 multipath
@@ -84,6 +92,7 @@ OpenMetrics
 OpenSSL
 OpenTofu
 OVN
+PCI
 PEM
 PFX
 PKCE
@@ -95,6 +104,7 @@ preseed
 protobuf
 qcow
 Redfish
+reinitializes
 resolvers
 resync
 Resync
@@ -102,13 +112,16 @@ retryable
 rollout
 ROMs
 scriptlet
+semver
 SHA
 simplestreams
+SKU
 snapshotted
 squashfs
 sso
 starlark
 struct
+structs
 supportbundle
 Terraform
 ThinkSystem
@@ -118,6 +131,8 @@ TPM
 TTL
 UEFI
 UI
+untrusted
+updatable
 URI
 UUID
 UUIDs
