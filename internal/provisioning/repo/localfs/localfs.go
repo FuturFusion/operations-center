@@ -339,8 +339,6 @@ type Update struct {
 
 var UpdateSourceSpaceUUID = uuid.MustParse(`00000000-0000-0000-0000-000000000001`)
 
-const originSuffix = " (local)"
-
 const idSeparator = ":"
 
 func uuidFromUpdate(u Update) uuid.UUID {
@@ -428,7 +426,7 @@ func readUpdateJSONAndChangelog(updateJSONBody []byte, extractedFiles map[string
 		return nil, fmt.Errorf(`Invalid archive, failed to read "update.sjson": %w`, err)
 	}
 
-	updateManifest.Origin += originSuffix
+	updateManifest.Origin += provisioning.UpdateOriginUploadedSuffix
 
 	update := &provisioning.Update{
 		Format:      updateManifest.Format,

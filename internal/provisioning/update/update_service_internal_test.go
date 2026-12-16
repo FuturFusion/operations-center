@@ -725,3 +725,114 @@ func TestUpdateService_validateUpdatesConfig(t *testing.T) {
 		})
 	}
 }
+
+func Test_versionsInUse(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		servers provisioning.Servers
+
+		want map[string]bool
+	}{
+		{
+			name:    "no servers",
+			servers: nil,
+
+			want: map[string]bool{},
+		},
+		{
+			name: "running, staged and application versions",
+			servers: provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS:           api.OSVersionData{Version: "1", VersionNext: "2"},
+						Applications: []api.ApplicationVersionData{{Version: "3"}, {Version: "4"}},
+					},
+				},
+			},
+
+			want: map[string]bool{"1": true, "2": true, "3": true, "4": true},
+		},
+		{
+			name: "empty versions are ignored",
+			servers: provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS:           api.OSVersionData{Version: "1", VersionNext: ""},
+						Applications: []api.ApplicationVersionData{{Version: ""}},
+					},
+				},
+			},
+
+			want: map[string]bool{"1": true},
+		},
+		{
+			name: "triggered OS and application versions",
+			servers: provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{Version: "1"},
+					},
+					StatusInternal: provisioning.ServerStatusInternal{
+						Update: &provisioning.ServerUpdate{
+							Triggered: &provisioning.ServerTriggeredUpdate{
+								OS:           "2",
+								Applications: map[string]string{"incus": "3"},
+							},
+						},
+					},
+				},
+			},
+
+			want: map[string]bool{"1": true, "2": true, "3": true},
+		},
+		{
+			name: "triggered update without OS version",
+			servers: provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{Version: "1"},
+					},
+					StatusInternal: provisioning.ServerStatusInternal{
+						Update: &provisioning.ServerUpdate{
+							Triggered: &provisioning.ServerTriggeredUpdate{
+								OS:           "",
+								Applications: map[string]string{"incus": "3"},
+							},
+						},
+					},
+				},
+			},
+
+			want: map[string]bool{"1": true, "3": true},
+		},
+		{
+			name: "update record without triggered update",
+			servers: provisioning.Servers{
+				{
+					VersionData: api.ServerVersionData{
+						OS: api.OSVersionData{Version: "1"},
+					},
+					StatusInternal: provisioning.ServerStatusInternal{
+						Update: &provisioning.ServerUpdate{},
+					},
+				},
+			},
+
+			want: map[string]bool{"1": true},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := versionsInUse(tc.servers)
+
+			// Assert
+			require.Equal(t, tc.want, got, "unexpected versions in use")
+		})
+	}
+}
