@@ -11,7 +11,10 @@ import (
 // map[string]string it provides unmarshal methods for JSON and YAML, which
 // gracefully handle numbers and bools.
 //
-// swagger:model
+// The model name is set explicitly, because the type name collides with
+// ConfigMap of github.com/lxc/incus/v7/shared/api.
+//
+// swagger:model OperationsCenterConfigMap
 // swagger:type object
 //
 // Example:

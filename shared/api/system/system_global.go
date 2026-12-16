@@ -4,7 +4,10 @@ import "fmt"
 
 // Network represents the network config, the part of this member and the part shared by all cluster members.
 //
-// swagger:model
+// The model name is set explicitly, because the type name collides with a
+// type of an imported package.
+//
+// swagger:model SystemNetworkSettings
 type Network struct {
 	NetworkLocal  `yaml:",inline"`
 	NetworkGlobal `yaml:",inline"`
@@ -82,7 +85,10 @@ type ClusterPut struct {
 
 // Security represents the system's security configuration.
 //
-// swagger:model
+// The model name is set explicitly, because the type name collides with a
+// type of an imported package.
+//
+// swagger:model SystemSecuritySettings
 type Security struct {
 	SecurityPut `yaml:",inline"`
 }
@@ -157,6 +163,11 @@ type SecurityOpenFGA struct {
 }
 
 // ACMEChallengeType represents challenge types for ACME configuration.
+//
+// The model name is set explicitly, because the type name collides with a
+// type of an imported package.
+//
+// swagger:model SystemACMEChallengeType
 type ACMEChallengeType string
 
 const (
