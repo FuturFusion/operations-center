@@ -79,7 +79,7 @@ const ServerPreRegisterForm: FC<Props> = ({ onSubmit }) => {
               />
             </Form.Group>
             <Form.Group className="mb-3" controlId="public_connection_url">
-              <Form.Label>Connection URL</Form.Label>
+              <Form.Label>Public connection URL</Form.Label>
               <Form.Control
                 type="text"
                 name="public_connection_url"

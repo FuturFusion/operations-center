@@ -65,7 +65,7 @@ const ClusterCancelOperationBtn: FC<Props> = ({ cluster, recommended }) => {
               variant="danger"
               onClick={onCancelOperation}
             >
-              Cancel
+              Cancel operation
             </LoadingButton>
           </>
         }
@@ -74,6 +74,10 @@ const ClusterCancelOperationBtn: FC<Props> = ({ cluster, recommended }) => {
           <div className="mb-3">
             Are you sure that you want to cancel the ongoing operation of
             cluster "{cluster.name}"?
+          </div>
+          <div>
+            Also cancel an operation that failed with the state{" "}
+            <code>error</code>, before you start a new update or reboot.
           </div>
         </div>
       </ModalWindow>

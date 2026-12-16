@@ -75,9 +75,7 @@ test("updates the operating system by default", async () => {
   expect(
     within(dialog).getByText(/202611010000 -> 202611180000/),
   ).toBeInTheDocument();
-  expect(
-    within(dialog).getByLabelText("Operating system (incusos)"),
-  ).toBeChecked();
+  expect(within(dialog).getByLabelText("Operating system")).toBeChecked();
 
   await user.click(within(dialog).getByRole("button", { name: "Update" }));
 
@@ -109,9 +107,7 @@ test("restricts the update to the operating system", async () => {
 test("updates the selected applications", async () => {
   const { user, dialog, api } = await openModal(server(false, apps));
 
-  expect(
-    within(dialog).getByLabelText("Operating system (incusos)"),
-  ).toBeDisabled();
+  expect(within(dialog).getByLabelText("Operating system")).toBeDisabled();
   expect(
     within(dialog).getByLabelText("Individual applications"),
   ).toBeChecked();

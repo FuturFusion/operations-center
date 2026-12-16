@@ -68,7 +68,7 @@ const Server = () => {
               to={item.public_connection_url || item.connection_url}
               target="_blank"
               className="data-table-link"
-              title="Access server through external URL"
+              title="Open the public connection URL of the server"
             >
               <BsLink45Deg color="grey" size={25} />
             </Link>,
