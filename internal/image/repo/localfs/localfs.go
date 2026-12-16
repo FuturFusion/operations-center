@@ -89,7 +89,7 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 		return nil, content.Close, 0, err
 	}
 
-	temporaryName := name + ".partial"
+	var temporaryName string
 	var target *os.File
 	committed := false
 
@@ -108,7 +108,7 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 			targetCloseErr = target.Close()
 		}
 
-		if file.PathExistsIn(l.root, temporaryName) {
+		if temporaryName != "" && file.PathExistsIn(l.root, temporaryName) {
 			temporaryFileRemoveErr = l.root.Remove(temporaryName)
 		}
 
@@ -120,7 +120,8 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 		return nil, cancel, 0, err
 	}
 
-	target, err = l.root.OpenFile(temporaryName, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	// Parallel downloads of the same file must not write to the same temporary file.
+	target, temporaryName, err = file.CreateTempIn(l.root, filepath.Dir(name), filepath.Base(name)+".*.partial")
 	if err != nil {
 		return nil, cancel, 0, err
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -303,6 +304,97 @@ func TestLocalfs_Put(t *testing.T) {
 			require.Equal(t, tc.wantSize, size)
 		})
 	}
+}
+
+func TestLocalfs_PutSameFileTwice(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+	img := &image.IncusImage{
+		Name:            "os:release:arch:variant",
+		OperatingSystem: "os",
+		Release:         "release",
+		Architecture:    "arch",
+		Variant:         "variant",
+	}
+
+	// Run test
+	firstCommit, firstCancel, _, firstErr := lfs.Put(t.Context(), img, "1", "file.name", io.NopCloser(bytes.NewBufferString("first")))
+	secondCommit, secondCancel, _, secondErr := lfs.Put(t.Context(), img, "1", "file.name", io.NopCloser(bytes.NewBufferString("second")))
+
+	firstCommitErr := firstCommit()
+	secondCommitErr := secondCommit()
+	firstCancelErr := firstCancel()
+	secondCancelErr := secondCancel()
+
+	// Assert
+	require.NoError(t, firstErr, "The first download is stored")
+	require.NoError(t, secondErr, "A parallel download of the same file is stored")
+	require.NoError(t, firstCommitErr, "The first download is committed")
+	require.NoError(t, secondCommitErr, "A parallel download of the same file is committed")
+	require.NoError(t, firstCancelErr, "Cancel after commit does nothing")
+	require.NoError(t, secondCancelErr, "Cancel after commit does nothing")
+
+	content, err := os.ReadFile(filepath.Join(tmpDir, "os/release/arch/variant/1/file.name"))
+	require.NoError(t, err)
+	require.Equal(t, "second", string(content), "The last commit wins")
+
+	entries, err := os.ReadDir(filepath.Join(tmpDir, "os/release/arch/variant/1"))
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "No temporary file is left")
+}
+
+func TestLocalfs_PutCreateTemporaryFileError(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+	img := &image.IncusImage{
+		Name:            "os:release:arch:variant",
+		OperatingSystem: "os",
+		Release:         "release",
+		Architecture:    "arch",
+		Variant:         "variant",
+	}
+
+	versionDir := filepath.Join(tmpDir, "os/release/arch/variant/1")
+	err := os.MkdirAll(versionDir, 0o700)
+	require.NoError(t, err)
+	err = os.Chmod(versionDir, 0o500)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		err := os.Chmod(versionDir, 0o700)
+		require.NoError(t, err)
+	})
+
+	stream := &closeCounter{Reader: bytes.NewBufferString("foobar")}
+
+	// Run test
+	_, cancel, _, err := lfs.Put(t.Context(), img, "1", "file.name", stream)
+	cancelErr := cancel()
+
+	// Assert
+	require.ErrorIs(t, err, fs.ErrPermission, "The temporary file cannot be created")
+	require.NoError(t, cancelErr, "Cancel does not remove a temporary file that was never created")
+	require.Equal(t, 1, stream.closed, "The stream is closed once")
+}
+
+type closeCounter struct {
+	io.Reader
+
+	closed int
+}
+
+func (c *closeCounter) Close() error {
+	c.closed++
+	return nil
 }
 
 func errCloser(r io.Reader, err error) io.ReadCloser {
