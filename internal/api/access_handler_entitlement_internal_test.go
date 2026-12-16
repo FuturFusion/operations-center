@@ -32,6 +32,10 @@ func Test_routeEntitlements(t *testing.T) {
 
 	const tokenUUID = "b32d0079-c48b-4957-b1cb-bef54125c861"
 
+	registerCluster := func(router Router, authorizer *authz.Authorizer) {
+		registerProvisioningClusterHandler(router, authorizer, nil, nil, forwarder{clustered: func() bool { return false }})
+	}
+
 	tests := []struct {
 		name     string
 		register func(router Router, authorizer *authz.Authorizer)
@@ -109,6 +113,22 @@ func Test_routeEntitlements(t *testing.T) {
 			register: registerToken,
 			method:   http.MethodGet,
 			target:   "/" + tokenUUID + "/seeds/one/architecture/x86_64/type/iso/file.iso",
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "cluster artifact archive get",
+			register: registerCluster,
+			method:   http.MethodGet,
+			target:   "/one/artifacts/terraform-configuration?archive=zip",
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "cluster artifact file get",
+			register: registerCluster,
+			method:   http.MethodGet,
+			target:   "/one/artifacts/terraform-configuration/main.tf",
 
 			wantEntitlement: authz.EntitlementCanEdit,
 		},

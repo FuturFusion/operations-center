@@ -452,6 +452,13 @@ a safe place. One member of an
 artifact. When you remove the cluster, Operations Center removes its
 artifacts.
 
+Listing and showing the cluster artifacts requires the `can_view`
+entitlement on the OpenFGA object `server:operations-center`. The files can
+contain secrets of the cluster configuration. For this reason, `archive` and
+`file` require the `can_edit` entitlement. The `operator` and the `admin`
+relations grant this entitlement. See
+[relations and entitlements](authentication.md#relations-and-entitlements).
+
 ## Remove a cluster
 
 There are three ways to remove a cluster. The REST API selects them with the
