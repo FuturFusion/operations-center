@@ -36,10 +36,11 @@ func TestSystemService_Backup(t *testing.T) {
 			assertErr: require.NoError,
 		},
 		{
-			name:      "error - clustered",
-			clustered: true,
+			name:            "success - clustered",
+			clustered:       true,
+			wantCreateCalls: 1,
 
-			assertErr: errassert.OperationNotPermittedError,
+			assertErr: require.NoError,
 		},
 	}
 
