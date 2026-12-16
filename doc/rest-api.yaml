@@ -1152,6 +1152,7 @@ definitions:
             - remove_multipath_storage_target
             - add_nvme_storage_target
             - remove_nvme_storage_target
+            - update_lvm_config
         title: ClusterBulkUpdateAction is the action of a bulk update of a cluster.
         type: string
         x-go-package: github.com/FuturFusion/operations-center/shared/api
@@ -3948,7 +3949,11 @@ definitions:
     NetworkLocal:
         properties:
             cluster_address:
-                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+                description: |-
+                    Address and port of this member for the communication within the
+                    Operations Center cluster. Enabling or joining a cluster uses it if the
+                    request has no address. It cannot be changed while the member is in a
+                    cluster.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -3964,7 +3969,11 @@ definitions:
             network configuration of this member.
         properties:
             cluster_address:
-                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+                description: |-
+                    Address and port of this member for the communication within the
+                    Operations Center cluster. Enabling or joining a cluster uses it if the
+                    request has no address. It cannot be changed while the member is in a
+                    cluster.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -4043,7 +4052,11 @@ definitions:
                 type: string
                 x-go-name: OperationsCenterAddress
             cluster_address:
-                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+                description: |-
+                    Address and port of this member for the communication within the
+                    Operations Center cluster. Enabling or joining a cluster uses it if the
+                    request has no address. It cannot be changed while the member is in a
+                    cluster.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -7833,32 +7846,39 @@ definitions:
     SupportBundlePost:
         properties:
             cluster:
-                description: Cluster holds the name of the cluster, required for the types cluster, project and instance.
+                description: |-
+                    Name of the cluster. Required for the types `cluster`, `project` and
+                    `instance`.
                 example: cluster01
                 type: string
                 x-go-name: Cluster
             name:
-                description: Name holds the name of the instance, required for the type instance.
+                description: Name of the instance. Required for the type `instance`.
                 example: c1
                 type: string
                 x-go-name: Name
             project:
-                description: Project holds the name of the project, required for the types project and instance.
+                description: Name of the project. Required for the types `project` and `instance`.
                 example: default
                 type: string
                 x-go-name: Project
             server:
-                description: Server holds the name of the server, required for the type server.
+                description: Name of the server. Required for the type `server`.
                 example: server01
                 type: string
                 x-go-name: Server
             type:
-                description: Type of the affected resource, one of cluster, project, instance or server.
+                description: Type of the resource.
+                enum:
+                    - cluster
+                    - project
+                    - instance
+                    - server
                 example: instance
                 type: string
                 x-go-name: Type
                 x-go-type: github.com/FuturFusion/operations-center/shared/api.SupportBundleType
-        title: SupportBundlePost selects the affected resource a support bundle is created for.
+        title: SupportBundlePost selects the resource of a support bundle.
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     SystemACMEChallengeType:
@@ -8450,7 +8470,11 @@ definitions:
                 type: string
                 x-go-name: OperationsCenterAddress
             cluster_address:
-                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+                description: |-
+                    Address and port of this member for the communication within the
+                    Operations Center cluster. Enabling or joining a cluster uses it if the
+                    request has no address. It cannot be changed while the member is in a
+                    cluster.
                 type: string
                 x-go-name: ClusterAddress
             rest_server_address:
@@ -15945,10 +15969,12 @@ paths:
             consumes:
                 - application/json
             description: |-
-                Create and return a zip archive with diagnostic data of a cluster, a
-                project, an instance or a server. The data is collected live, a part,
-                which can not be collected, is replaced by an error file in the archive.
-                Secrets in the configuration are redacted, logs are included as is.
+                Creates a zip archive with diagnostic data of a cluster, a project, an
+                instance or a server and returns it. Operations Center collects the data
+                live. If it cannot collect a part of the data, the archive contains an
+                error file instead. Operations Center replaces the secrets in the
+                configuration with `[REDACTED]`. It does not change the logs. The
+                collection stops after 10 minutes.
             operationId: support_bundle_post
             parameters:
                 - description: Affected resource

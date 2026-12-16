@@ -15,7 +15,10 @@ type NetworkLocalPut struct {
 	// Address and port to bind the REST API to.
 	RestServerAddress string `json:"rest_server_address" yaml:"rest_server_address"`
 
-	// Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+	// Address and port of this member for the communication within the
+	// Operations Center cluster. Enabling or joining a cluster uses it if the
+	// request has no address. It cannot be changed while the member is in a
+	// cluster.
 	ClusterAddress string `json:"cluster_address" yaml:"cluster_address"`
 }
 
