@@ -12,3 +12,4 @@ package tools
 //go:generate go run github.com/FuturFusion/operations-center/cmd/tools/generate-filtered-architecture-def
 //go:generate go tool go-arch-lint graph --arch-file .go-arch-lint-overview_gen.yml --out doc/images/architecture-daemon.svg --focus daemon
 //go:generate go tool go-arch-lint graph --arch-file .go-arch-lint-overview_gen.yml --out doc/images/architecture-cli.svg --focus cli
+//go:generate go run github.com/FuturFusion/operations-center/cmd/tools/normalize-svg-font doc/images/architecture-daemon.svg doc/images/architecture-cli.svg
