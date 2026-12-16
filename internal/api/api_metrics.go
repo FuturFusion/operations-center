@@ -52,7 +52,7 @@ func assertMetricsEnabled(next response.HandlerFunc) response.HandlerFunc {
 //	Gets the metrics of Operations Center in the OpenMetrics or the Prometheus
 //	text format. The format depends on the Accept header of the request.
 //
-//	Returns a bad request error if the "metrics_enabled" system setting is
+//	Returns a bad request error if the `metrics_enabled` system setting is
 //	false.
 //
 //	---

@@ -9922,7 +9922,7 @@ paths:
             responses:
                 "200":
                     $ref: '#/responses/APIEndpointsResponse'
-            summary: Get the supported API endpoints
+            summary: Get the supported API versions
             tags:
                 - server
     /1.0:
@@ -9931,7 +9931,7 @@ paths:
                 Shows a small subset of the server environment and configuration
                 which is required by untrusted clients to reach a server.
                 Only trusted clients get the environment of the server.
-                For untrusted clients, auth is "untrusted" and environment is missing.
+                For untrusted clients, `auth` is `untrusted` and environment is missing.
             operationId: server_get_untrusted
             produces:
                 - application/json
@@ -9945,7 +9945,7 @@ paths:
                 - server
     /1.0/images/incus:
         get:
-            description: Returns a list of incus images (URLs).
+            description: Returns a list of Incus images (URLs).
             operationId: incus_images_get
             produces:
                 - application/json
@@ -9956,14 +9956,14 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the list of incus images
+            summary: Get the list of Incus images
             tags:
                 - incus_images
         post:
             consumes:
                 - multipart/form-data
             description: |-
-                Add a new incus image version. Also creates the incus image, if it does not
+                Add a new Incus image version. Also creates the Incus image, if it does not
                 exist.
             operationId: incus_images_post
             parameters:
@@ -9973,7 +9973,7 @@ paths:
                   name: request_json
                   type: string
                 - description: |
-                    A single request may carry multiple files. Except for request_json, the form field names are irrelevant, the CLI prefixes them with "file", followed by an incrementing number, e.g. file00, file01. The type of every image file is detected from its content, the file name is ignored.
+                    A single request may carry multiple files. Except for request_json, the form field names are irrelevant, the CLI prefixes them with `file`, followed by an incrementing number, e.g. `file00`, `file01`. The type of every image file is detected from its content, the file name is ignored.
                   in: formData
                   name: fileNN
                   type: file
@@ -9988,15 +9988,15 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Add an incus image version
+            summary: Add an Incus image version
             tags:
                 - incus_images
     /1.0/images/incus/{name}:
         delete:
-            description: Removes the incus image.
+            description: Removes the Incus image.
             operationId: incus_image_delete
             parameters:
-                - description: Name of the incus image
+                - description: Name of the Incus image
                   in: path
                   name: name
                   required: true
@@ -10014,14 +10014,14 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Delete the incus image
+            summary: Delete the Incus image
             tags:
                 - incus_images
         get:
-            description: Gets a specific incus image.
+            description: Gets a specific Incus image.
             operationId: incus_image_get
             parameters:
-                - description: Name of the incus image
+                - description: Name of the Incus image
                   in: path
                   name: name
                   required: true
@@ -10037,16 +10037,16 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the incus image
+            summary: Get the Incus image
             tags:
                 - incus_images
         put:
             consumes:
                 - application/json
-            description: Updates the incus image.
+            description: Updates the Incus image.
             operationId: incus_image_put
             parameters:
-                - description: Name of the incus image
+                - description: Name of the Incus image
                   in: path
                   name: name
                   required: true
@@ -10072,15 +10072,15 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Update the incus image
+            summary: Update the Incus image
             tags:
                 - incus_images
     /1.0/images/incus/{name}/{version}:
         delete:
-            description: Removes the incus image version.
+            description: Removes the Incus image version.
             operationId: incus_image_version_delete
             parameters:
-                - description: Name of the incus image
+                - description: Name of the Incus image
                   in: path
                   name: name
                   required: true
@@ -10103,15 +10103,15 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Delete the incus image version
+            summary: Delete the Incus image version
             tags:
                 - incus_images
     /1.0/images/incus/{name}/{version}/{filename}:
         get:
-            description: Gets a specific file from an incus image version.
+            description: Gets a specific file from an Incus image version.
             operationId: incus_image_version_file_get
             parameters:
-                - description: Name of the incus image
+                - description: Name of the Incus image
                   in: path
                   name: name
                   required: true
@@ -10141,7 +10141,7 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get a specific file from an incus image version
+            summary: Get a specific file from an Incus image version
             tags:
                 - incus_images
     /1.0/images/incus/sources:
@@ -10301,7 +10301,7 @@ paths:
                 - image_sources
     /1.0/images/incus/sources?recursion=1:
         get:
-            description: Returns a list of image sources (structs).
+            description: Returns a list of image sources.
             operationId: image_sources_get_recursion
             produces:
                 - application/json
@@ -10317,7 +10317,7 @@ paths:
                 - image_sources
     /1.0/images/incus?recursion=1:
         get:
-            description: Returns a list of incus images (structs).
+            description: Returns a list of Incus images.
             operationId: incus_images_get_recursion
             produces:
                 - application/json
@@ -10328,7 +10328,7 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the list of incus images
+            summary: Get the list of Incus images
             tags:
                 - incus_images
     /1.0/inventory/images:
@@ -10346,7 +10346,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10390,7 +10390,9 @@ paths:
                 - images
     /1.0/inventory/images/{uuid}/:resync:
         post:
-            description: Resync a specific image.
+            description: |-
+                Reads the image from Incus again and updates the inventory object.
+                If the image no longer exists, Operations Center removes the inventory object.
             operationId: image_get_resync_post
             parameters:
                 - description: UUID of the image
@@ -10415,7 +10417,7 @@ paths:
                 - images
     /1.0/inventory/images?recursion=1:
         get:
-            description: Returns a list of images (structs).
+            description: Returns a list of images .
             operationId: images_get_recursion
             parameters:
                 - description: Cluster name
@@ -10428,7 +10430,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10465,7 +10467,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10509,7 +10511,9 @@ paths:
                 - instances
     /1.0/inventory/instances/{uuid}/:resync:
         post:
-            description: Resync a specific instance.
+            description: |-
+                Reads the instance from Incus again and updates the inventory object.
+                If the instance no longer exists, Operations Center removes the inventory object.
             operationId: instance_get_resync_post
             parameters:
                 - description: UUID of the instance
@@ -10534,7 +10538,7 @@ paths:
                 - instances
     /1.0/inventory/instances?recursion=1:
         get:
-            description: Returns a list of instances (structs).
+            description: Returns a list of instances .
             operationId: instances_get_recursion
             parameters:
                 - description: Cluster name
@@ -10552,7 +10556,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10584,7 +10588,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10628,7 +10632,9 @@ paths:
                 - network_acls
     /1.0/inventory/network_acls/{uuid}/:resync:
         post:
-            description: Resync a specific network ACL.
+            description: |-
+                Reads the network ACL from Incus again and updates the inventory object.
+                If the network ACL no longer exists, Operations Center removes the inventory object.
             operationId: network_acl_get_resync_post
             parameters:
                 - description: UUID of the network ACL
@@ -10653,7 +10659,7 @@ paths:
                 - network_acls
     /1.0/inventory/network_acls?recursion=1:
         get:
-            description: Returns a list of network ACLs (structs).
+            description: Returns a list of network ACLs .
             operationId: network_acls_get_recursion
             parameters:
                 - description: Cluster name
@@ -10666,7 +10672,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10698,7 +10704,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10742,7 +10748,9 @@ paths:
                 - network_address_sets
     /1.0/inventory/network_address_sets/{uuid}/:resync:
         post:
-            description: Resync a specific network address set.
+            description: |-
+                Reads the network address set from Incus again and updates the inventory object.
+                If the network address set no longer exists, Operations Center removes the inventory object.
             operationId: network_address_set_get_resync_post
             parameters:
                 - description: UUID of the network address set
@@ -10767,7 +10775,7 @@ paths:
                 - network_address_sets
     /1.0/inventory/network_address_sets?recursion=1:
         get:
-            description: Returns a list of network address sets (structs).
+            description: Returns a list of network address sets .
             operationId: network_address_sets_get_recursion
             parameters:
                 - description: Cluster name
@@ -10780,7 +10788,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10812,7 +10820,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10856,7 +10864,9 @@ paths:
                 - network_forwards
     /1.0/inventory/network_forwards/{uuid}/:resync:
         post:
-            description: Resync a specific network forward.
+            description: |-
+                Reads the network forward from Incus again and updates the inventory object.
+                If the network forward no longer exists, Operations Center removes the inventory object.
             operationId: network_forward_get_resync_post
             parameters:
                 - description: UUID of the network forward
@@ -10881,7 +10891,7 @@ paths:
                 - network_forwards
     /1.0/inventory/network_forwards?recursion=1:
         get:
-            description: Returns a list of network forwards (structs).
+            description: Returns a list of network forwards .
             operationId: network_forwards_get_recursion
             parameters:
                 - description: Cluster name
@@ -10894,7 +10904,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10921,7 +10931,7 @@ paths:
                   name: cluster
                   type: string
                   x-example: cluster
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10965,7 +10975,9 @@ paths:
                 - network_integrations
     /1.0/inventory/network_integrations/{uuid}/:resync:
         post:
-            description: Resync a specific network integration.
+            description: |-
+                Reads the network integration from Incus again and updates the inventory object.
+                If the network integration no longer exists, Operations Center removes the inventory object.
             operationId: network_integration_get_resync_post
             parameters:
                 - description: UUID of the network integration
@@ -10990,7 +11002,7 @@ paths:
                 - network_integrations
     /1.0/inventory/network_integrations?recursion=1:
         get:
-            description: Returns a list of network integrations (structs).
+            description: Returns a list of network integrations .
             operationId: network_integrations_get_recursion
             parameters:
                 - description: Cluster name
@@ -10998,7 +11010,7 @@ paths:
                   name: cluster
                   type: string
                   x-example: cluster
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11030,7 +11042,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11074,7 +11086,9 @@ paths:
                 - network_load_balancers
     /1.0/inventory/network_load_balancers/{uuid}/:resync:
         post:
-            description: Resync a specific network load balancer.
+            description: |-
+                Reads the network load balancer from Incus again and updates the inventory object.
+                If the network load balancer no longer exists, Operations Center removes the inventory object.
             operationId: network_load_balancer_get_resync_post
             parameters:
                 - description: UUID of the network load balancer
@@ -11099,7 +11113,7 @@ paths:
                 - network_load_balancers
     /1.0/inventory/network_load_balancers?recursion=1:
         get:
-            description: Returns a list of network load balancers (structs).
+            description: Returns a list of network load balancers .
             operationId: network_load_balancers_get_recursion
             parameters:
                 - description: Cluster name
@@ -11112,7 +11126,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11144,7 +11158,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11188,7 +11202,9 @@ paths:
                 - network_peers
     /1.0/inventory/network_peers/{uuid}/:resync:
         post:
-            description: Resync a specific network peer.
+            description: |-
+                Reads the network peer from Incus again and updates the inventory object.
+                If the network peer no longer exists, Operations Center removes the inventory object.
             operationId: network_peer_get_resync_post
             parameters:
                 - description: UUID of the network peer
@@ -11213,7 +11229,7 @@ paths:
                 - network_peers
     /1.0/inventory/network_peers?recursion=1:
         get:
-            description: Returns a list of network peers (structs).
+            description: Returns a list of network peers .
             operationId: network_peers_get_recursion
             parameters:
                 - description: Cluster name
@@ -11226,7 +11242,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11258,7 +11274,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11302,7 +11318,9 @@ paths:
                 - network_zones
     /1.0/inventory/network_zones/{uuid}/:resync:
         post:
-            description: Resync a specific network zone.
+            description: |-
+                Reads the network zone from Incus again and updates the inventory object.
+                If the network zone no longer exists, Operations Center removes the inventory object.
             operationId: network_zone_get_resync_post
             parameters:
                 - description: UUID of the network zone
@@ -11327,7 +11345,7 @@ paths:
                 - network_zones
     /1.0/inventory/network_zones?recursion=1:
         get:
-            description: Returns a list of network zones (structs).
+            description: Returns a list of network zones .
             operationId: network_zones_get_recursion
             parameters:
                 - description: Cluster name
@@ -11340,7 +11358,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11372,7 +11390,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11416,7 +11434,9 @@ paths:
                 - networks
     /1.0/inventory/networks/{uuid}/:resync:
         post:
-            description: Resync a specific network.
+            description: |-
+                Reads the network from Incus again and updates the inventory object.
+                If the network no longer exists, Operations Center removes the inventory object.
             operationId: network_get_resync_post
             parameters:
                 - description: UUID of the network
@@ -11441,7 +11461,7 @@ paths:
                 - networks
     /1.0/inventory/networks?recursion=1:
         get:
-            description: Returns a list of networks (structs).
+            description: Returns a list of networks .
             operationId: networks_get_recursion
             parameters:
                 - description: Cluster name
@@ -11454,7 +11474,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11486,7 +11506,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11530,7 +11550,9 @@ paths:
                 - profiles
     /1.0/inventory/profiles/{uuid}/:resync:
         post:
-            description: Resync a specific profile.
+            description: |-
+                Reads the profile from Incus again and updates the inventory object.
+                If the profile no longer exists, Operations Center removes the inventory object.
             operationId: profile_get_resync_post
             parameters:
                 - description: UUID of the profile
@@ -11555,7 +11577,7 @@ paths:
                 - profiles
     /1.0/inventory/profiles?recursion=1:
         get:
-            description: Returns a list of profiles (structs).
+            description: Returns a list of profiles .
             operationId: profiles_get_recursion
             parameters:
                 - description: Cluster name
@@ -11568,7 +11590,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11595,7 +11617,7 @@ paths:
                   name: cluster
                   type: string
                   x-example: cluster
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11639,7 +11661,9 @@ paths:
                 - projects
     /1.0/inventory/projects/{uuid}/:resync:
         post:
-            description: Resync a specific project.
+            description: |-
+                Reads the project from Incus again and updates the inventory object.
+                If the project no longer exists, Operations Center removes the inventory object.
             operationId: project_get_resync_post
             parameters:
                 - description: UUID of the project
@@ -11664,7 +11688,7 @@ paths:
                 - projects
     /1.0/inventory/projects?recursion=1:
         get:
-            description: Returns a list of projects (structs).
+            description: Returns a list of projects .
             operationId: projects_get_recursion
             parameters:
                 - description: Cluster name
@@ -11672,7 +11696,7 @@ paths:
                   name: cluster
                   type: string
                   x-example: cluster
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11691,33 +11715,80 @@ paths:
                 - projects
     /1.0/inventory/query:
         get:
-            description: Returns structured resources from the inventory.
+            description: |-
+                Returns the resources of all kinds from the inventory, grouped by cluster.
+                The parent is the network of a network forward, load balancer or peer, and
+                the storage pool of a storage bucket or volume.
             operationId: query_get
             parameters:
-                - description: Cluster name
-                  in: query
-                  name: cluster
-                  type: string
-                  x-example: cluster
-                - description: Project name
-                  in: query
-                  name: project
-                  type: string
-                  x-example: default
-                - description: Server name
-                  in: query
-                  name: server
-                  type: string
-                  x-example: server
                 - collectionFormat: multi
-                  description: Kind of resources to be queried
+                  description: Cluster name. Can be repeated.
                   in: query
                   items:
+                    type: string
+                  name: cluster
+                  type: array
+                  x-example: cluster
+                - collectionFormat: multi
+                  description: Project name. Can be repeated.
+                  in: query
+                  items:
+                    type: string
+                  name: project
+                  type: array
+                  x-example: default
+                - description: If true, also return resources without a project.
+                  in: query
+                  name: project_include_null
+                  type: boolean
+                - collectionFormat: multi
+                  description: Server name. Can be repeated.
+                  in: query
+                  items:
+                    type: string
+                  name: server
+                  type: array
+                  x-example: server
+                - description: If true, also return resources without a server.
+                  in: query
+                  name: server_include_null
+                  type: boolean
+                - collectionFormat: multi
+                  description: Name of the parent. Can be repeated.
+                  in: query
+                  items:
+                    type: string
+                  name: parent
+                  type: array
+                  x-example: default
+                - description: If true, also return resources without a parent.
+                  in: query
+                  name: parent_include_null
+                  type: boolean
+                - collectionFormat: multi
+                  description: Kind of resources to return. Can be repeated.
+                  in: query
+                  items:
+                    enum:
+                        - image
+                        - instance
+                        - network
+                        - network_acl
+                        - network_forward
+                        - network_integration
+                        - network_load_balancer
+                        - network_peer
+                        - network_zone
+                        - profile
+                        - project
+                        - storage_bucket
+                        - storage_pool
+                        - storage_volume
                     type: string
                   name: kind
                   type: array
                   x-example: project
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11756,7 +11827,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11800,7 +11871,9 @@ paths:
                 - storage_buckets
     /1.0/inventory/storage_buckets/{uuid}/:resync:
         post:
-            description: Resync a specific storage bucket.
+            description: |-
+                Reads the storage bucket from Incus again and updates the inventory object.
+                If the storage bucket no longer exists, Operations Center removes the inventory object.
             operationId: storage_bucket_get_resync_post
             parameters:
                 - description: UUID of the storage bucket
@@ -11825,7 +11898,7 @@ paths:
                 - storage_buckets
     /1.0/inventory/storage_buckets?recursion=1:
         get:
-            description: Returns a list of storage buckets (structs).
+            description: Returns a list of storage buckets .
             operationId: storage_buckets_get_recursion
             parameters:
                 - description: Cluster name
@@ -11843,7 +11916,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11870,7 +11943,7 @@ paths:
                   name: cluster
                   type: string
                   x-example: cluster
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11914,7 +11987,9 @@ paths:
                 - storage_pools
     /1.0/inventory/storage_pools/{uuid}/:resync:
         post:
-            description: Resync a specific storage pool.
+            description: |-
+                Reads the storage pool from Incus again and updates the inventory object.
+                If the storage pool no longer exists, Operations Center removes the inventory object.
             operationId: storage_pool_get_resync_post
             parameters:
                 - description: UUID of the storage pool
@@ -11939,7 +12014,7 @@ paths:
                 - storage_pools
     /1.0/inventory/storage_pools?recursion=1:
         get:
-            description: Returns a list of storage pools (structs).
+            description: Returns a list of storage pools .
             operationId: storage_pools_get_recursion
             parameters:
                 - description: Cluster name
@@ -11947,7 +12022,7 @@ paths:
                   name: cluster
                   type: string
                   x-example: cluster
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11984,7 +12059,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -12028,7 +12103,9 @@ paths:
                 - storage_volumes
     /1.0/inventory/storage_volumes/{uuid}/:resync:
         post:
-            description: Resync a specific storage volume.
+            description: |-
+                Reads the storage volume from Incus again and updates the inventory object.
+                If the storage volume no longer exists, Operations Center removes the inventory object.
             operationId: storage_volume_get_resync_post
             parameters:
                 - description: UUID of the storage volume
@@ -12053,7 +12130,7 @@ paths:
                 - storage_volumes
     /1.0/inventory/storage_volumes?recursion=1:
         get:
-            description: Returns a list of storage volumes (structs).
+            description: Returns a list of storage volumes .
             operationId: storage_volumes_get_recursion
             parameters:
                 - description: Cluster name
@@ -12071,7 +12148,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -12094,7 +12171,7 @@ paths:
                 Gets the metrics of Operations Center in the OpenMetrics or the Prometheus
                 text format. The format depends on the Accept header of the request.
 
-                Returns a bad request error if the "metrics_enabled" system setting is
+                Returns a bad request error if the `metrics_enabled` system setting is
                 false.
             operationId: metrics_get
             produces:
@@ -12153,7 +12230,7 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Add an channel
+            summary: Add a channel
             tags:
                 - channels
     /1.0/provisioning/channels/{name}:
@@ -12250,7 +12327,7 @@ paths:
                   name: name
                   required: true
                   type: string
-                - description: Architecture the changelog should be generated for. Defaults to "x86_64".
+                - description: Architecture the changelog should be generated for. Defaults to `x86_64`.
                   in: query
                   name: architecture
                   type: string
@@ -12273,7 +12350,7 @@ paths:
                 - channels
     /1.0/provisioning/channels?recursion=1:
         get:
-            description: Returns a list of channels for updates (structs).
+            description: Returns a list of channels for updates.
             operationId: channels_get_recursion
             produces:
                 - application/json
@@ -12289,7 +12366,7 @@ paths:
                 - channels
     /1.0/provisioning/cluster-templates:
         get:
-            description: Returns a list of cluster config templates (URLs).
+            description: Returns a list of cluster templates (URLs).
             operationId: cluster_config_templates_get
             produces:
                 - application/json
@@ -12300,18 +12377,18 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the cluster config templates
+            summary: Get the cluster templates
             tags:
                 - cluster_templates
         post:
             consumes:
                 - application/json
-            description: Creates a new cluster config template.
+            description: Creates a new cluster template.
             operationId: cluster_config_templates_post
             parameters:
-                - description: ClusterConfigTemplate configuration
+                - description: Cluster template
                   in: body
-                  name: cluster-config-template
+                  name: cluster-template
                   required: true
                   schema:
                     $ref: '#/definitions/ClusterTemplatePost'
@@ -12326,12 +12403,12 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Add a cluster config template
+            summary: Add a cluster template
             tags:
                 - cluster_templates
     /1.0/provisioning/cluster-templates/{name}:
         delete:
-            description: Removes the cluster config template.
+            description: Removes the cluster template.
             operationId: cluster_config_template_delete
             parameters:
                 - description: Name of the cluster template
@@ -12352,11 +12429,11 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Delete the cluster config template
+            summary: Delete the cluster template
             tags:
                 - cluster_templates
         get:
-            description: Gets a specific cluster config template.
+            description: Gets a specific cluster template.
             operationId: cluster_config_template_get
             parameters:
                 - description: Name of the cluster template
@@ -12375,13 +12452,13 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the cluster config template
+            summary: Get the cluster template
             tags:
                 - cluster_templates
         post:
             consumes:
                 - application/json
-            description: Renames the cluster config template.
+            description: Renames the cluster template.
             operationId: cluster_config_template_post
             parameters:
                 - description: Name of the cluster template
@@ -12389,7 +12466,7 @@ paths:
                   name: name
                   required: true
                   type: string
-                - description: ClusterConfigTemplate definition
+                - description: New name of the cluster template. Only the field `name` is used.
                   in: body
                   name: cluster_config_template
                   required: true
@@ -12410,13 +12487,13 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Rename the cluster config template
+            summary: Rename the cluster template
             tags:
                 - cluster_templates
         put:
             consumes:
                 - application/json
-            description: Updates the cluster config template definition.
+            description: Updates the cluster template definition.
             operationId: cluster_config_template_put
             parameters:
                 - description: Name of the cluster template
@@ -12424,7 +12501,7 @@ paths:
                   name: name
                   required: true
                   type: string
-                - description: ClusterConfigTemplate definition
+                - description: Cluster template
                   in: body
                   name: cluster_config_template
                   required: true
@@ -12445,12 +12522,12 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Update the cluster config template
+            summary: Update the cluster template
             tags:
                 - cluster_templates
     /1.0/provisioning/cluster-templates?recursion=1:
         get:
-            description: Returns a list of cluster config templates (structs).
+            description: Returns a list of cluster templates.
             operationId: cluster_config_templates_get_recursion
             produces:
                 - application/json
@@ -12461,7 +12538,7 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the cluster config templates
+            summary: Get the cluster templates
             tags:
                 - cluster_templates
     /1.0/provisioning/clusters:
@@ -12469,7 +12546,7 @@ paths:
             description: Returns a list of clusters (URLs).
             operationId: clusters_get
             parameters:
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -12541,7 +12618,7 @@ paths:
             description: |-
                 Gets a specific cluster's artifact.
 
-                With the "archive" query parameter set, the files of the artifact are
+                With the `archive` query parameter set, the files of the artifact are
                 returned as an archive of that format instead, and the response body is the
                 archive rather than the JSON document described below.
             operationId: cluster_artifact_get
@@ -12557,7 +12634,7 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Format of the archive to be returned. As of now, "zip" is the only
+                    Format of the archive to be returned. As of now, `zip` is the only
                     format supported.
                   enum:
                     - zip
@@ -12618,7 +12695,7 @@ paths:
                 - clusters
     /1.0/provisioning/clusters/{clusterName}/artifacts?recursion=1:
         get:
-            description: Returns a list of a cluster's artifacts (structs).
+            description: Returns a list of a cluster's artifacts.
             operationId: cluster_artifacts_get_recursion
             parameters:
                 - description: Name of the cluster
@@ -12651,21 +12728,28 @@ paths:
                   required: true
                   type: string
                 - description: |
-                    Delete mode, one of "normal", "force" or "factory-reset", defaults to "normal".
+                    Delete mode. Defaults to `normal`. An unknown mode also means `normal`.
 
-                      - normal: cluster record is only removed from operations center if it is in state pending or unknown and there are no servers referencing the cluster.
-                      - force: cluster and server records including all associated inventory information is removed from operations center, does not do any change to the cluster it self.
-                      - factory-reset: everything from "force" and additionally a factory reset is performed on every server, that is part of the cluster.
+                      - normal: removes the cluster from Operations Center. The cluster must have the status `pending` or `unknown` and no servers.
+                      - force: removes the cluster, its servers and its inventory from Operations Center. It does not change the cluster itself.
+                      - factory-reset: does the same as `force`. It also performs a factory reset on each server of the cluster.
+                  enum:
+                    - normal
+                    - force
+                    - factory-reset
                   in: query
                   name: mode
                   type: string
                   x-example: normal
-                - description: Token UUID
+                - description: |-
+                    Only with mode `factory-reset`. UUID of the provisioning token that the
+                    servers use to register again after the reset. Without it, Operations
+                    Center creates a new token.
                   in: query
                   name: token
                   type: string
                   x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
-                - description: Token seed name for the given token.
+                - description: Only with mode `factory-reset`. Token seed of the token, which provides the configuration for the new registration.
                   in: query
                   name: tokenSeedName
                   type: string
@@ -12720,7 +12804,7 @@ paths:
                   name: name
                   required: true
                   type: string
-                - description: Cluster definition
+                - description: New name of the cluster. Only the field `name` is used.
                   in: body
                   name: cluster
                   required: true
@@ -12783,7 +12867,7 @@ paths:
         post:
             consumes:
                 - application/json
-            description: Add servers to an existing cluster.
+            description: Adds servers to an existing cluster.
             operationId: clusters_add_servers_post
             parameters:
                 - description: Name of the cluster
@@ -12810,14 +12894,17 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Add servers to an existing cluster
+            summary: Add servers to a cluster
             tags:
                 - clusters
     /1.0/provisioning/clusters/{name}/:bulk-update:
         post:
             consumes:
                 - application/json
-            description: Apply bulk update to all cluster members.
+            description: |-
+                Runs one action on all servers of the cluster. The request needs `action`
+                and `arguments`. The cluster reference in the documentation describes the
+                arguments of each action.
             operationId: cluster_bulk_update_inventory_post
             parameters:
                 - description: Name of the cluster
@@ -12846,7 +12933,7 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Bulk update to all cluster members
+            summary: Apply a configuration change to all servers of the cluster
             tags:
                 - clusters
     /1.0/provisioning/clusters/{name}/:cancel-operation:
@@ -12910,7 +12997,9 @@ paths:
         post:
             consumes:
                 - application/json
-            description: Remove servers from a cluster.
+            description: |-
+                Removes servers from a cluster. Without `force`, Operations Center performs
+                a factory reset of the servers and removes their records.
             operationId: clusters_remove_servers_post
             parameters:
                 - description: Name of the cluster
@@ -12942,7 +13031,9 @@ paths:
                 - clusters
     /1.0/provisioning/clusters/{name}/:resync-inventory:
         post:
-            description: Resync the inventory of a specific cluster.
+            description: |-
+                Reads all resources of the cluster from Incus again and replaces the
+                inventory data.
             operationId: cluster_resync_inventory_post
             parameters:
                 - description: Name of the cluster
@@ -12961,7 +13052,7 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Resync the cluster's inventory
+            summary: Resync the inventory of the cluster
             tags:
                 - clusters
     /1.0/provisioning/clusters/{name}/:update:
@@ -12991,6 +13082,8 @@ paths:
             responses:
                 "200":
                     $ref: '#/responses/EmptySyncResponse'
+                "400":
+                    $ref: '#/responses/BadRequest'
                 "403":
                     $ref: '#/responses/Forbidden'
                 "404":
@@ -13034,10 +13127,10 @@ paths:
                 - clusters
     /1.0/provisioning/clusters?recursion=1:
         get:
-            description: Returns a list of clusters (structs).
+            description: Returns a list of clusters.
             operationId: clusters_get_recursion
             parameters:
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -13062,11 +13155,11 @@ paths:
 
                 The media is addressed by its content alone, so the endpoint requires no
                 authentication. A media, that has not been generated, is reported as
-                "404 Not Found". Any cluster member serves the media, which is stored by
+                `404 Not Found`. Any cluster member serves the media, which is stored by
                 the member that generated it.
 
                 The filename is the ID of the media with the extension of its image type,
-                e.g. ".iso" or ".raw".
+                e.g. `.iso` or `.raw`.
 
                 The media is served with a Content-Length header and support for byte
                 ranges, so a BMC whose transfer got interrupted can resume it. HEAD is
@@ -13075,12 +13168,12 @@ paths:
             parameters:
                 - description: |-
                     ID of the generated media with the extension of its image type, e.g.
-                    "a1B2c3D4e5F6.iso".
+                    `a1B2c3D4e5F6.iso`.
                   in: path
                   name: filename
                   required: true
                   type: string
-                - description: Byte range of the media to return, e.g. "bytes=1048576-".
+                - description: Byte range of the media to return, e.g. `bytes=1048576-`.
                   in: header
                   name: Range
                   type: string
@@ -13113,11 +13206,18 @@ paths:
                   type: string
                   x-example: cluster
                 - description: Status to filter for.
+                  enum:
+                    - unknown
+                    - unregistered
+                    - deploying
+                    - pending
+                    - ready
+                    - offline
                   in: query
                   name: status
                   type: string
                   x-example: ready
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -13142,14 +13242,19 @@ paths:
             description: |-
                 Adds a server to Operations Center.
 
-                With a registration token, the token authenticates the request and the
-                server is registered: if an existing server record identified by the system
-                UUID or the machine ID and it is in state "unregistered", that record is
-                updated, otherwise a new server is created as registered. The response
-                metadata then holds the client certificate of Operations Center.
+                With a registration token, the server registers itself. The token
+                authenticates the request, which also needs a TLS client certificate. The
+                request uses only the fields `name`, `connection_url`,
+                `public_connection_url`, `channel`, `system_uuid` and `machine_id`. If a
+                server with the status `unregistered` has the same system UUID or machine
+                ID, Operations Center updates this server. Otherwise it creates a new
+                server. The response contains the client certificate of Operations Center.
 
-                Without a registration token the request requires regular authentication
-                and the server is created as unregistered. The response is then empty.
+                Without a registration token, the request pre-registers a server and needs
+                the regular authentication. The request uses only the fields `name`,
+                `description`, `properties`, `public_connection_url`, `channel` and
+                `bmc_config`. The server gets the status `unregistered`. The response is
+                empty.
             operationId: servers_post
             parameters:
                 - description: Registration token, authenticates the request when set
@@ -13182,13 +13287,11 @@ paths:
             consumes:
                 - application/json
             description: |-
-                Update of a server definition by the server it self.
-                Authentication is done by the servers certificate provided during the
-                initial registration.
+                A server updates its own record. The server authenticates with the
+                certificate from its registration.
 
-                Special case is, if this endpoint is called over the unix socket. In this
-                case, it allows to update the server record of this Operations Center
-                itself.
+                Through the local Unix socket, the request updates the server record of
+                this Operations Center.
             operationId: server_put_self
             parameters:
                 - description: Server definition
@@ -13210,14 +13313,14 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Update of a server by it self
+            summary: Update a server by itself
             tags:
                 - servers
     /1.0/provisioning/servers/:self_register:
         post:
             description: |-
-                Register an Operations Center server by it self onto it self.
-                Authentication is done through unix socket.
+                Registers this Operations Center as a server in its own inventory. Only
+                allowed through the local Unix socket.
             operationId: server_post_self_register
             produces:
                 - application/json
@@ -13232,7 +13335,7 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Register an Operations Center server by it self onto it self
+            summary: Register this Operations Center as a server
             tags:
                 - servers
     /1.0/provisioning/servers/{name}:
@@ -13295,7 +13398,7 @@ paths:
                   name: name
                   required: true
                   type: string
-                - description: Server definition
+                - description: New name of the server. Only the field `name` is used.
                   in: body
                   name: server
                   required: true
@@ -13361,7 +13464,7 @@ paths:
             description: |-
                 Asks the deployment in progress for the server to stop. By default the
                 installation media is ejected and the server is powered off, which
-                "skip_cleanup" turns off.
+                `skip_cleanup` turns off.
             operationId: server_cancel_deploy_post
             parameters:
                 - description: Name of the server
@@ -13395,24 +13498,24 @@ paths:
             consumes:
                 - application/json
             description: |-
-                Triggers the automated deployment of IncusOS on a pre-registered server: the
-                BIOS is configured from the BIOS profiles matching the server, the secure
-                boot certificates of IncusOS are enrolled, the installation media generated
-                from the given token seed is attached and booted, and the server is watched
-                until it has registered itself with Operations Center.
+                Triggers the automated deployment of Hypervisor OS on a pre-registered
+                server: the BIOS is configured from the BIOS profiles matching the server,
+                the secure boot certificates of Hypervisor OS are enrolled, the installation
+                media generated from the given token seed is attached and booted, and the
+                server is watched until it has registered itself with Operations Center.
 
                 The enrollment of the secure boot certificates is skipped, if the request
-                sets "skip_secure_boot_certificates", which is what a BMC, that does not
+                sets `skip_secure_boot_certificates`, which is what a BMC, that does not
                 support the modification of the UEFI key databases through its Redfish API,
                 requires. The certificates are then expected to have been enrolled by an
                 operator before the deployment is triggered.
 
-                A request, that provides "bios_profiles", has the BIOS configured from the
+                A request, that provides `bios_profiles`, has the BIOS configured from the
                 provided profiles matching the server, the BIOS profiles of Operations
                 Center are not consulted. The profiles are used for this deployment only.
 
                 The progress of the deployment is reported through the server status and, in
-                more detail, through the "deployment" field of the server.
+                more detail, through the `deployment` field of the server.
             operationId: server_deploy_post
             parameters:
                 - description: Name of the server
@@ -13441,12 +13544,14 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Deploy IncusOS on a server
+            summary: Deploy Hypervisor OS on a server
             tags:
                 - servers
     /1.0/provisioning/servers/{name}/:resync:
         post:
-            description: Trigger re-sync of the server's state.
+            description: |-
+                Reads the current state of the server from Hypervisor OS and updates the
+                server record.
             operationId: server_resync_post
             parameters:
                 - description: Name of the server
@@ -13469,14 +13574,14 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Sync server state
+            summary: Resync the server
             tags:
                 - servers
     /1.0/provisioning/servers/{name}/bios-profile:
         get:
             description: |-
                 Returns the BIOS attributes and the secure boot configuration, that are
-                applied to the server before IncusOS is installed on it. They are
+                applied to the server before Hypervisor OS is installed on it. They are
                 accumulated from all the BIOS profiles matching the data reported by the BMC
                 of the server, processed by priority ascending.
             operationId: server_bios_profile_get
@@ -13551,7 +13656,7 @@ paths:
         post:
             description: |-
                 Wipes the KEK, DB and DBX secure boot databases of the server and
-                reinitializes them with the secure boot certificates provided by IncusOS.
+                reinitializes them with the secure boot certificates of Hypervisor OS.
 
                 The server has to be powered off and its BIOS has to allow the secure boot
                 databases to be modified. The enrolled certificates only take effect once
@@ -13679,7 +13784,7 @@ paths:
                   type: array
                 - description: |-
                     Boolean indicating, if the predefined endpoint set should be skipped
-                    entirely, so that only the endpoints given via "endpoint" are dumped.
+                    entirely, so that only the endpoints given via `endpoint` are dumped.
                     Defaults to false.
                   in: query
                   name: skip-predefined
@@ -13821,8 +13926,8 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not.
+                    If true, turn the power off at once instead of a graceful
+                    shutdown.
                     Defaults to false.
                   in: query
                   name: force
@@ -13857,8 +13962,7 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not.
+                    If true, use the Redfish reset type ForceOn instead of On.
                     Defaults to false.
                   in: query
                   name: force
@@ -13893,8 +13997,7 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not.
+                    If true, reset the server at once instead of a graceful restart.
                     Defaults to false.
                   in: query
                   name: force
@@ -14009,8 +14112,8 @@ paths:
         get:
             description: |-
                 Returns the log entries of the given log source available via the server's
-                BMC. The log source has the structure "service/logService", e.g.
-                "chassis/Logs".
+                BMC. The log source has the structure `service/logService`, e.g.
+                `chassis/Logs`.
             operationId: server_bmc_log_entries_get
             parameters:
                 - description: Name of the server
@@ -14041,7 +14144,9 @@ paths:
                 - servers_bmc
     /1.0/provisioning/servers/{name}/changelog:
         get:
-            description: Gets a specific server's changelog from available update to current update.
+            description: |-
+                Gets the changelog between the update that is installed on the server and
+                the most recent update in its channel.
             operationId: server_changelog_get
             parameters:
                 - description: Name of the server
@@ -14076,10 +14181,8 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not. If the "force" is true-ish, safety checks are bypassed and the
-                    operation is applied forcefully, otherwise the regular safety checks
-                    are applied.
+                    If true, run even if a cluster-wide update or reboot is in
+                    progress.
                     Defaults to false.
                   in: query
                   name: force
@@ -14113,12 +14216,15 @@ paths:
                   name: name
                   required: true
                   type: string
-                - description: Token UUID
+                - description: |-
+                    UUID of the provisioning token that the server uses to register again
+                    after the reset. Without it, Operations Center creates a new token. An
+                    invalid UUID is ignored, together with `tokenSeedName`.
                   in: query
                   name: token
                   type: string
                   x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
-                - description: Token seed name for the given token.
+                - description: Token seed of the token, which provides the configuration for the new registration.
                   in: query
                   name: tokenSeedName
                   type: string
@@ -14143,7 +14249,7 @@ paths:
                 - servers_system
     /1.0/provisioning/servers/{name}/system/:poweroff:
         post:
-            description: Triggers a poweroff operation on the server.
+            description: Powers off the server.
             operationId: server_system_poweroff_post
             parameters:
                 - description: Name of the server
@@ -14152,10 +14258,8 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not. If the "force" is true-ish, safety checks are bypassed and the
-                    operation is applied forcefully, otherwise the regular safety checks
-                    are applied.
+                    If true, run even if a cluster-wide update or reboot is in
+                    progress, or a member of the Operations Center cluster is offline.
                     Defaults to false.
                   in: query
                   name: force
@@ -14176,7 +14280,7 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Poweroff server
+            summary: Power off the server
             tags:
                 - servers_system
     /1.0/provisioning/servers/{name}/system/:reboot:
@@ -14190,10 +14294,8 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not. If the "force" is true-ish, safety checks are bypassed and the
-                    operation is applied forcefully, otherwise the regular safety checks
-                    are applied.
+                    If true, run even if a cluster-wide update or reboot is in
+                    progress, or a member of the Operations Center cluster is offline.
                     Defaults to false.
                   in: query
                   name: force
@@ -14219,7 +14321,7 @@ paths:
                 - servers_system
     /1.0/provisioning/servers/{name}/system/:restore:
         post:
-            description: Triggers an restore operation on the server.
+            description: Triggers a restore operation on the server.
             operationId: server_system_restore_post
             parameters:
                 - description: Name of the server
@@ -14228,10 +14330,8 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not. If the "force" is true-ish, safety checks are bypassed and the
-                    operation is applied forcefully, otherwise the regular safety checks
-                    are applied.
+                    If true, run even if a cluster-wide update or reboot is in
+                    progress.
                     Defaults to false.
                   in: query
                   name: force
@@ -14260,9 +14360,9 @@ paths:
             consumes:
                 - application/json
             description: |-
-                Triggers an update operation on the server, either for the operating system,
-                which covers the installed applications as well unless the update is
-                restricted to the operating system, or for the given applications.
+                Updates the operating system and the installed applications. Set `os_only`
+                to update only the operating system. Set `applications` to update only
+                these applications.
             operationId: server_system_update_post
             parameters:
                 - description: Name of the server
@@ -14277,10 +14377,7 @@ paths:
                   schema:
                     $ref: '#/definitions/ServerUpdatePost'
                 - description: |-
-                    Boolean indicating, if the operations should be applied forcefully or
-                    not. If the "force" is true-ish, safety checks are bypassed and the
-                    operation is applied forcefully, otherwise the regular safety checks
-                    are applied.
+                    If true, run even if a cluster-wide update or reboot is in progress.
                     Defaults to false.
                   in: query
                   name: force
@@ -14483,7 +14580,7 @@ paths:
                 - servers_system
     /1.0/provisioning/servers?recursion=1:
         get:
-            description: Returns a list of servers (structs).
+            description: Returns a list of servers.
             operationId: servers_get_recursion
             parameters:
                 - description: Cluster name
@@ -14492,11 +14589,18 @@ paths:
                   type: string
                   x-example: cluster
                 - description: Status to filter for.
+                  enum:
+                    - unknown
+                    - unregistered
+                    - deploying
+                    - pending
+                    - ready
+                    - offline
                   in: query
                   name: status
                   type: string
                   x-example: ready
-                - description: Filter expression
+                - description: Filter expression in the expr language. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -14648,7 +14752,7 @@ paths:
         post:
             consumes:
                 - application/json
-            description: Prepare pre-seed IncusOS ISO or raw image download.
+            description: Prepare pre-seeded Hypervisor OS image download.
             operationId: token_image_post
             parameters:
                 - description: UUID of the token
@@ -14676,12 +14780,12 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Prepare pre-seed IncusOS ISO or raw image download
+            summary: Prepare pre-seeded Hypervisor OS image download
             tags:
                 - tokens
     /1.0/provisioning/tokens/{uuid}/image/{imageUUID}:
         get:
-            description: Retrieve pre-seed IncusOS ISO or raw image file.
+            description: Retrieve pre-seeded Hypervisor OS image file.
             operationId: token_image_get
             parameters:
                 - description: UUID of the token
@@ -14713,12 +14817,14 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get pre-seed IncusOS ISO or raw image
+            summary: Get pre-seeded Hypervisor OS image
             tags:
                 - tokens
     /1.0/provisioning/tokens/{uuid}/provider-config:
         get:
-            description: Gets the token specific provider config.
+            description: |-
+                Gets the Hypervisor OS provider seed of the token. It contains the URL and
+                the certificate of Operations Center and the token.
             operationId: tokens_provider_config_get
             parameters:
                 - description: UUID of the token
@@ -14738,12 +14844,12 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the provider config for a token
+            summary: Get the provider configuration of a token
             tags:
                 - tokens
     /1.0/provisioning/tokens/{uuid}/seeds:
         get:
-            description: Returns a list of seed configs of a given token (URLs).
+            description: Returns a list of token seeds of a token (URLs).
             operationId: tokens_seeds_get
             parameters:
                 - description: UUID of the token
@@ -14763,13 +14869,13 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the token seed configs
+            summary: Get the token seeds
             tags:
                 - tokens
         post:
             consumes:
                 - application/json
-            description: Add a token seed configuration for later IncusOS ISO or raw image generation.
+            description: Add a token seed for the later generation of installation images.
             operationId: token_seeds_post
             parameters:
                 - description: UUID of the token
@@ -14778,7 +14884,7 @@ paths:
                   name: uuid
                   required: true
                   type: string
-                - description: Token seed configuration record.
+                - description: Token seed.
                   in: body
                   name: tokenSeedsPost
                   required: true
@@ -14797,12 +14903,12 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Add a token seed configuration
+            summary: Add a token seed
             tags:
                 - tokens
     /1.0/provisioning/tokens/{uuid}/seeds/{name}:
         delete:
-            description: Removes the token seed config.
+            description: Removes the token seed.
             operationId: token_seed_delete
             parameters:
                 - description: UUID of the token
@@ -14838,16 +14944,16 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Delete the token seed config
+            summary: Delete the token seed
             tags:
                 - tokens
         get:
             consumes:
                 - application/json
             description: |-
-                Get the token seed config as JSON.
+                Get the token seed as JSON.
 
-                The generated pre-seeded IncusOS ISO or raw image file is served by
+                The generated pre-seeded Hypervisor OS image file is served by
                 `GET /1.0/provisioning/tokens/{uuid}/seeds/{name}/{params}` instead.
             operationId: token_seed_get
             parameters:
@@ -14875,13 +14981,13 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get token seed config
+            summary: Get token seed
             tags:
                 - tokens
         post:
             consumes:
                 - application/json
-            description: Renames the token seed config.
+            description: Renames the token seed.
             operationId: token_seed_post
             parameters:
                 - description: UUID of the token
@@ -14904,7 +15010,7 @@ paths:
                   name: force
                   type: boolean
                   x-example: true
-                - description: Token seed config definition. Only the name is used.
+                - description: Token seed definition. Only the name is used.
                   in: body
                   name: token
                   required: true
@@ -14925,13 +15031,13 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Rename the token seed config
+            summary: Rename the token seed
             tags:
                 - tokens
         put:
             consumes:
                 - application/json
-            description: Updates the token seed config definition.
+            description: Updates the token seed definition.
             operationId: token_seed_put
             parameters:
                 - description: UUID of the token
@@ -14954,7 +15060,7 @@ paths:
                   name: force
                   type: boolean
                   x-example: true
-                - description: Token seed config definition
+                - description: Token seed definition
                   in: body
                   name: token
                   required: true
@@ -14975,42 +15081,43 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Update the token seed config
+            summary: Update the token seed
             tags:
                 - tokens
     /1.0/provisioning/tokens/{uuid}/seeds/{name}/{params}:
         get:
             description: |-
-                Get the generated pre-seeded IncusOS ISO or raw image file for a token
+                Get the generated pre-seeded Hypervisor OS image file for a token
                 seed, with all parameters and the terminal filename encoded as path
                 segments and with the filename having a recognized file extension
-                (e.g. ".iso" or ".raw"). This is required by some BMC/Redfish
+                (e.g. `.iso` or `.raw`). This is required by some BMC/Redfish
                 implementations that reject virtual media image URLs which don't end in a
                 known media extension.
 
-                The path after the seed name is a flat sequence of "<key>/<value>" pairs
+                The path after the seed name is a flat sequence of `<key>/<value>` pairs
                 followed by a final filename segment, e.g.:
 
                 1.0/provisioning/tokens/{uuid}/seeds/{name}/architecture/x86_64/channel/stable/type/iso/file.iso
 
-                Recognized keys are "architecture" (required), "type" (required) and
-                "channel" (optional, defaults to the configured default update channel).
+                Recognized keys are `architecture` (required), `type` (required) and
+                `channel` (optional, defaults to the system setting
+                `updates.updates_default_channel`).
 
                 The filename segment picks one of two ways of asking for an image.
 
-                A filename of twelve characters out of "A-Za-z0-9_-" is the ID of one
-                prepared image, e.g. "a1B2c3D4e5F6.iso". Operations Center uses this form
+                A filename of twelve characters out of `A-Za-z0-9_-` is the ID of one
+                prepared image, e.g. `a1B2c3D4e5F6.iso`. Operations Center uses this form
                 in the virtual media URL it passes to a BMC. Every request checks that the
                 token seed exists and is public. A cached image must match the current image
                 revision of the token seed. Making the token seed private, renaming it, or
                 deleting the token seed or its token makes the existing URL return
-                "404 Not Found", even if a member still caches the image. If the image is
+                `404 Not Found`, even if a member still caches the image. If the image is
                 being generated, the request waits for it. If the image is missing,
                 Operations Center generates it again, but only if the token seed still
                 resolves to this ID. If the ID does not match, the response is
-                "404 Not Found".
+                `404 Not Found`.
 
-                Any other filename, "file.iso" among them, asks for whatever image the
+                Any other filename, `file.iso` among them, asks for whatever image the
                 token seed resolves to right now. That image is looked up, generated if
                 need be, and served subject to the usual authorization for a token seed,
                 which is not public.
@@ -15018,8 +15125,8 @@ paths:
                 The image is served uncompressed, with a Content-Length header and support
                 for byte ranges, so a BMC whose transfer got interrupted can resume it
                 instead of fetching the whole image again.
-                A client asking for "Accept: application/gzip" and not requesting a range
-                gets the gzip compressed image as a ".gz" file instead, without a
+                A client asking for `Accept: application/gzip` and not requesting a range
+                gets the gzip compressed image as a `.gz` file instead, without a
                 Content-Length and without range support.
                 HEAD is answered with the headers alone.
             operationId: token_seed_image_get
@@ -15036,11 +15143,11 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Flat sequence of "<key>/<value>" pairs (architecture, type,
+                    Flat sequence of `<key>/<value>` pairs (architecture, type,
                     optionally channel and deployment) followed by a filename segment,
-                    e.g. "architecture/x86_64/type/iso/file.iso" for the image the token
-                    seed resolves to, or "architecture/x86_64/type/iso/a1B2c3D4e5F6.iso"
-                    for one prepared image. A "deployment" pair names the
+                    e.g. `architecture/x86_64/type/iso/file.iso` for the image the token
+                    seed resolves to, or `architecture/x86_64/type/iso/a1B2c3D4e5F6.iso`
+                    for one prepared image. A `deployment` pair names the
                     automated deployment reading the image, which does not change, which
                     image is served, it only tells the readers of one and the same image
                     apart.
@@ -15049,17 +15156,17 @@ paths:
                   required: true
                   type: string
                 - description: |-
-                    Set to "application/gzip" to get the gzip compressed image as a file,
+                    Set to `application/gzip` to get the gzip compressed image as a file,
                     which is returned without range support.
                   in: header
                   name: Accept
                   type: string
-                - description: Byte range of the image to return, e.g. "bytes=1048576-".
+                - description: Byte range of the image to return, e.g. `bytes=1048576-`.
                   in: header
                   name: Range
                   type: string
                 - description: |-
-                    Last modification the client saw, as returned in "Last-Modified".
+                    Last modification the client saw, as returned in `Last-Modified`.
                     If the image changed since, the complete image is returned instead
                     of the requested range.
                   in: header
@@ -15082,12 +15189,12 @@ paths:
                     $ref: '#/responses/BadRequest'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get pre-seeded IncusOS image
+            summary: Get pre-seeded Hypervisor OS image
             tags:
                 - tokens
     /1.0/provisioning/tokens/{uuid}/seeds?recursion=1:
         get:
-            description: Returns a list of seed configs of a given token (structs).
+            description: Returns a list of token seeds of a token.
             operationId: tokens_seeds_get_recursion
             parameters:
                 - description: UUID of the token
@@ -15107,12 +15214,12 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get the token seed configs
+            summary: Get the token seeds
             tags:
                 - tokens
     /1.0/provisioning/tokens?recursion=1:
         get:
-            description: Returns a list of tokens (structs).
+            description: Returns a list of tokens.
             operationId: tokens_get_recursion
             produces:
                 - application/json
@@ -15168,7 +15275,7 @@ paths:
                 Versions are date strings of the form yyyymmddHHMM, most recent date first.
             operationId: updates_get
             parameters:
-                - description: Upstream channel to filter for.
+                - description: Upstream channel to filter for. This is the channel of the update source, not a channel of Operations Center.
                   in: query
                   name: channel
                   type: string
@@ -15184,6 +15291,10 @@ paths:
                   type: string
                   x-example: images.linuxcontainers.org
                 - description: Status to filter for.
+                  enum:
+                    - unknown
+                    - pending
+                    - ready
                   in: query
                   name: status
                   type: string
@@ -15203,7 +15314,10 @@ paths:
         post:
             consumes:
                 - application/octet-stream
-            description: Creates a new update.
+            description: |-
+                Creates a new update from an update archive. The request body is a tar
+                archive with one update. Use this to provide updates without internet
+                access.
             operationId: updates_post
             produces:
                 - application/json
@@ -15216,7 +15330,7 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Add a update
+            summary: Add an update
             tags:
                 - updates
     /1.0/provisioning/updates/:refresh:
@@ -15325,20 +15439,24 @@ paths:
                   name: uuid
                   required: true
                   type: string
-                - description: Architecture the changelog should be generated for. Defaults to "x86_64".
+                - description: |-
+                    Architecture the changelog is generated for. Defaults to `x86_64`. An
+                    unknown architecture also means `x86_64`.
+                  enum:
+                    - x86_64
+                    - aarch64
                   in: query
                   name: architecture
                   type: string
                   x-example: aarch64
-                - description: Channel the changelog should be generated for. Defaults to "stable".
+                - description: Channel the changelog should be generated for. Defaults to `stable`.
                   in: query
                   name: channel
                   type: string
                   x-example: stable
                 - description: |-
-                    If set, the channel name is an upstream channel. If not set, channel
-                    name is an update channel. By default this is not set.
-                    default.
+                    If true, `channel` names an upstream channel. Otherwise it names a
+                    channel of Operations Center. Defaults to false.
                   in: query
                   name: upstream
                   type: boolean
@@ -15361,7 +15479,7 @@ paths:
                 - updates
     /1.0/provisioning/updates/{uuid}/files:
         get:
-            description: Returns a list of update files (structs).
+            description: Returns a list of update files.
             operationId: updates_files_get
             parameters:
                 - description: UUID of the update
@@ -15415,11 +15533,11 @@ paths:
     /1.0/provisioning/updates?recursion=1:
         get:
             description: |-
-                Returns a list of updates (structs) sorted by version.
+                Returns a list of updates sorted by version.
                 Versions are date strings of the form yyyymmddHHMM, most recent date first.
             operationId: updates_get_recursion
             parameters:
-                - description: Upstream channel to filter for.
+                - description: Upstream channel to filter for. This is the channel of the update source, not a channel of Operations Center.
                   in: query
                   name: channel
                   type: string
@@ -15435,6 +15553,10 @@ paths:
                   type: string
                   x-example: images.linuxcontainers.org
                 - description: Status to filter for.
+                  enum:
+                    - unknown
+                    - pending
+                    - ready
                   in: query
                   name: status
                   type: string
@@ -15524,7 +15646,9 @@ paths:
                 - system
     /1.0/system/:clean-cache:
         post:
-            description: Remove reproducible, cached content.
+            description: |-
+                Removes the cached installation images of the token seeds. Operations
+                Center creates them again when they are needed.
             operationId: system_clean_cache_post
             produces:
                 - application/json
@@ -15535,7 +15659,7 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Clean operations-center's cache
+            summary: Clean the cache of Operations Center
             tags:
                 - system
     /1.0/system/:restore:
@@ -15843,7 +15967,7 @@ paths:
             description: Update the system's updates configuration.
             operationId: system_updates_put
             parameters:
-                - description: System security configuration definition
+                - description: System updates configuration definition
                   in: body
                   name: system_updates_put
                   required: true
@@ -15867,7 +15991,7 @@ paths:
                 - system
     /1.0/warnings:
         get:
-            description: Returns a list of warnings (structs).
+            description: Returns a list of warnings.
             operationId: warnings_get
             produces:
                 - application/json
@@ -15909,7 +16033,7 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Updates the warning definition.
+            description: Updates the status of the warning, for example to acknowledge it.
             operationId: warning_put
             parameters:
                 - description: UUID of the warning
@@ -15945,38 +16069,37 @@ paths:
     /incus-images/streams/v1/images.json:
         get:
             description: |-
-                Returns the details for the publicly available incus images in simplestreams
+                Returns the details for the publicly available Incus images in simplestreams
                 v1 format, served at streams/v1/images.json.
             operationId: simplestreams_images_get
             produces:
                 - application/json
             responses:
                 "200":
-                    description: Simplestreams API for incus images details
+                    description: Simplestreams API for Incus images details
                     schema:
                         $ref: '#/definitions/SimplestreamsProducts'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get incus images simplestreams images
+            summary: Get Incus images simplestreams images
             tags:
                 - simplestreams
     /incus-images/streams/v1/index.json:
         get:
             description: |-
-                Returns the list of publicly available incus images in simplestreams v1
-
+                Returns the list of publicly available Incus images in the simplestreams v1
                 format, served at streams/v1/index.json.
             operationId: simplestreams_index_get
             produces:
                 - application/json
             responses:
                 "200":
-                    description: Simplestreams API for incus images index
+                    description: Simplestreams API for Incus images index
                     schema:
                         $ref: '#/definitions/SimplestreamsStream'
                 "500":
                     $ref: '#/responses/InternalServerError'
-            summary: Get incus images simplestreams index
+            summary: Get Incus images simplestreams index
             tags:
                 - simplestreams
 produces:
@@ -16843,7 +16966,7 @@ responses:
                     x-go-name: Type
             type: object
     NotFound:
-        description: Not found
+        description: Not Found
         schema:
             properties:
                 error:

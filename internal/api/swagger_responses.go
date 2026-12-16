@@ -637,7 +637,7 @@ type swaggerInternalServerError struct {
 	}
 }
 
-// Not found
+// Not Found
 //
 // swagger:response NotFound
 type swaggerNotFound struct {

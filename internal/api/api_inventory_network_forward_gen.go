@@ -50,7 +50,7 @@ func registerInventoryNetworkForwardHandler(router Router, authorizer *authz.Aut
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryNetworkForwardHandler(router Router, authorizer *authz.Aut
 //
 //	Get the network forwards
 //
-//	Returns a list of network forwards (structs).
+//	Returns a list of network forwards .
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryNetworkForwardHandler(router Router, authorizer *authz.Aut
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -192,7 +192,8 @@ func (i *networkForwardHandler) networkForwardGet(r *http.Request) response.Resp
 //
 //	Resync the network forward
 //
-//	Resync a specific network forward.
+//	Reads the network forward from Incus again and updates the inventory object.
+//	If the network forward no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

@@ -80,7 +80,7 @@ func registerProvisioningTokenHandler(router Router, authorizer *authz.Authorize
 //
 //	Get the tokens
 //
-//	Returns a list of tokens (structs).
+//	Returns a list of tokens.
 //
 //	---
 //	produces:
@@ -359,9 +359,9 @@ func (t *tokenHandler) tokenDelete(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/provisioning/tokens/{uuid}/image tokens token_image_post
 //
-//	Prepare pre-seed IncusOS ISO or raw image download
+//	Prepare pre-seeded Hypervisor OS image download
 //
-//	Prepare pre-seed IncusOS ISO or raw image download.
+//	Prepare pre-seeded Hypervisor OS image download.
 //
 //	---
 //	consumes:
@@ -422,9 +422,9 @@ func (t *tokenHandler) tokenImagePost(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/provisioning/tokens/{uuid}/image/{imageUUID} tokens token_image_get
 //
-//	Get pre-seed IncusOS ISO or raw image
+//	Get pre-seeded Hypervisor OS image
 //
-//	Retrieve pre-seed IncusOS ISO or raw image file.
+//	Retrieve pre-seeded Hypervisor OS image file.
 //
 //	---
 //	produces:
@@ -488,9 +488,10 @@ func (t *tokenHandler) tokenImageGet(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/provisioning/tokens/{uuid}/provider-config tokens tokens_provider_config_get
 //
-//	Get the provider config for a token
+//	Get the provider configuration of a token
 //
-//	Gets the token specific provider config.
+//	Gets the Hypervisor OS provider seed of the token. It contains the URL and
+//	the certificate of Operations Center and the token.
 //
 //	---
 //	produces:
@@ -533,9 +534,9 @@ func (t *tokenHandler) tokenProviderConfigGet(r *http.Request) response.Response
 
 // swagger:operation POST /1.0/provisioning/tokens/{uuid}/seeds tokens token_seeds_post
 //
-//	Add a token seed configuration
+//	Add a token seed
 //
-//	Add a token seed configuration for later IncusOS ISO or raw image generation.
+//	Add a token seed for the later generation of installation images.
 //
 //	---
 //	consumes:
@@ -551,7 +552,7 @@ func (t *tokenHandler) tokenProviderConfigGet(r *http.Request) response.Response
 //	    required: true
 //	  - in: body
 //	    name: tokenSeedsPost
-//	    description: Token seed configuration record.
+//	    description: Token seed.
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/TokenSeedPost"
@@ -602,9 +603,9 @@ func (t *tokenHandler) tokenSeedsPost(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/provisioning/tokens/{uuid}/seeds tokens tokens_seeds_get
 //
-//	Get the token seed configs
+//	Get the token seeds
 //
-//	Returns a list of seed configs of a given token (URLs).
+//	Returns a list of token seeds of a token (URLs).
 //
 //	---
 //	produces:
@@ -628,9 +629,9 @@ func (t *tokenHandler) tokenSeedsPost(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/provisioning/tokens/{uuid}/seeds?recursion=1 tokens tokens_seeds_get_recursion
 //
-//	Get the token seed configs
+//	Get the token seeds
 //
-//	Returns a list of seed configs of a given token (structs).
+//	Returns a list of token seeds of a token.
 //
 //	---
 //	produces:
@@ -705,11 +706,11 @@ func (t *tokenHandler) tokenSeedsGet(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/provisioning/tokens/{uuid}/seeds/{name} tokens token_seed_get
 //
-//	Get token seed config
+//	Get token seed
 //
-//	Get the token seed config as JSON.
+//	Get the token seed as JSON.
 //
-//	The generated pre-seeded IncusOS ISO or raw image file is served by
+//	The generated pre-seeded Hypervisor OS image file is served by
 //	`GET /1.0/provisioning/tokens/{uuid}/seeds/{name}/{params}` instead.
 //
 //	---
@@ -781,38 +782,39 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/provisioning/tokens/{uuid}/seeds/{name}/{params} tokens token_seed_image_get
 //
-//	Get pre-seeded IncusOS image
+//	Get pre-seeded Hypervisor OS image
 //
-//	Get the generated pre-seeded IncusOS ISO or raw image file for a token
+//	Get the generated pre-seeded Hypervisor OS image file for a token
 //	seed, with all parameters and the terminal filename encoded as path
 //	segments and with the filename having a recognized file extension
-//	(e.g. ".iso" or ".raw"). This is required by some BMC/Redfish
+//	(e.g. `.iso` or `.raw`). This is required by some BMC/Redfish
 //	implementations that reject virtual media image URLs which don't end in a
 //	known media extension.
 //
-//	The path after the seed name is a flat sequence of "<key>/<value>" pairs
+//	The path after the seed name is a flat sequence of `<key>/<value>` pairs
 //	followed by a final filename segment, e.g.:
 //
 //	  /1.0/provisioning/tokens/{uuid}/seeds/{name}/architecture/x86_64/channel/stable/type/iso/file.iso
 //
-//	Recognized keys are "architecture" (required), "type" (required) and
-//	"channel" (optional, defaults to the configured default update channel).
+//	Recognized keys are `architecture` (required), `type` (required) and
+//	`channel` (optional, defaults to the system setting
+//	`updates.updates_default_channel`).
 //
 //	The filename segment picks one of two ways of asking for an image.
 //
-//	A filename of twelve characters out of "A-Za-z0-9_-" is the ID of one
-//	prepared image, e.g. "a1B2c3D4e5F6.iso". Operations Center uses this form
+//	A filename of twelve characters out of `A-Za-z0-9_-` is the ID of one
+//	prepared image, e.g. `a1B2c3D4e5F6.iso`. Operations Center uses this form
 //	in the virtual media URL it passes to a BMC. Every request checks that the
 //	token seed exists and is public. A cached image must match the current image
 //	revision of the token seed. Making the token seed private, renaming it, or
 //	deleting the token seed or its token makes the existing URL return
-//	"404 Not Found", even if a member still caches the image. If the image is
+//	`404 Not Found`, even if a member still caches the image. If the image is
 //	being generated, the request waits for it. If the image is missing,
 //	Operations Center generates it again, but only if the token seed still
 //	resolves to this ID. If the ID does not match, the response is
-//	"404 Not Found".
+//	`404 Not Found`.
 //
-//	Any other filename, "file.iso" among them, asks for whatever image the
+//	Any other filename, `file.iso` among them, asks for whatever image the
 //	token seed resolves to right now. That image is looked up, generated if
 //	need be, and served subject to the usual authorization for a token seed,
 //	which is not public.
@@ -820,8 +822,8 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //	The image is served uncompressed, with a Content-Length header and support
 //	for byte ranges, so a BMC whose transfer got interrupted can resume it
 //	instead of fetching the whole image again.
-//	A client asking for "Accept: application/gzip" and not requesting a range
-//	gets the gzip compressed image as a ".gz" file instead, without a
+//	A client asking for `Accept: application/gzip` and not requesting a range
+//	gets the gzip compressed image as a `.gz` file instead, without a
 //	Content-Length and without range support.
 //	HEAD is answered with the headers alone.
 //
@@ -843,11 +845,11 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //	  - in: path
 //	    name: params
 //	    description: |-
-//	      Flat sequence of "<key>/<value>" pairs (architecture, type,
+//	      Flat sequence of `<key>/<value>` pairs (architecture, type,
 //	      optionally channel and deployment) followed by a filename segment,
-//	      e.g. "architecture/x86_64/type/iso/file.iso" for the image the token
-//	      seed resolves to, or "architecture/x86_64/type/iso/a1B2c3D4e5F6.iso"
-//	      for one prepared image. A "deployment" pair names the
+//	      e.g. `architecture/x86_64/type/iso/file.iso` for the image the token
+//	      seed resolves to, or `architecture/x86_64/type/iso/a1B2c3D4e5F6.iso`
+//	      for one prepared image. A `deployment` pair names the
 //	      automated deployment reading the image, which does not change, which
 //	      image is served, it only tells the readers of one and the same image
 //	      apart.
@@ -856,20 +858,20 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //	  - in: header
 //	    name: Accept
 //	    description: |-
-//	      Set to "application/gzip" to get the gzip compressed image as a file,
+//	      Set to `application/gzip` to get the gzip compressed image as a file,
 //	      which is returned without range support.
 //	    type: string
 //	    required: false
 //	  - in: header
 //	    name: Range
 //	    description: |-
-//	      Byte range of the image to return, e.g. "bytes=1048576-".
+//	      Byte range of the image to return, e.g. `bytes=1048576-`.
 //	    type: string
 //	    required: false
 //	  - in: header
 //	    name: If-Range
 //	    description: |-
-//	      Last modification the client saw, as returned in "Last-Modified".
+//	      Last modification the client saw, as returned in `Last-Modified`.
 //	      If the image changed since, the complete image is returned instead
 //	      of the requested range.
 //	    type: string
@@ -1100,9 +1102,9 @@ func parseSeedImageParams(params string) (seedImageParams, error) {
 
 // swagger:operation PUT /1.0/provisioning/tokens/{uuid}/seeds/{name} tokens token_seed_put
 //
-//	Update the token seed config
+//	Update the token seed
 //
-//	Updates the token seed config definition.
+//	Updates the token seed definition.
 //
 //	---
 //	consumes:
@@ -1132,7 +1134,7 @@ func parseSeedImageParams(params string) (seedImageParams, error) {
 //	    x-example: true
 //	  - in: body
 //	    name: token
-//	    description: Token seed config definition
+//	    description: Token seed definition
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/TokenSeedPut"
@@ -1208,9 +1210,9 @@ func (t *tokenHandler) tokenSeedPut(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/provisioning/tokens/{uuid}/seeds/{name} tokens token_seed_post
 //
-//	Rename the token seed config
+//	Rename the token seed
 //
-//	Renames the token seed config.
+//	Renames the token seed.
 //
 //	---
 //	consumes:
@@ -1240,7 +1242,7 @@ func (t *tokenHandler) tokenSeedPut(r *http.Request) response.Response {
 //	    x-example: true
 //	  - in: body
 //	    name: token
-//	    description: Token seed config definition. Only the name is used.
+//	    description: Token seed definition. Only the name is used.
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/TokenSeed"
@@ -1303,9 +1305,9 @@ func (t *tokenHandler) tokenSeedPost(r *http.Request) response.Response {
 
 // swagger:operation DELETE /1.0/provisioning/tokens/{uuid}/seeds/{name} tokens token_seed_delete
 //
-//	Delete the token seed config
+//	Delete the token seed
 //
-//	Removes the token seed config.
+//	Removes the token seed.
 //
 //	---
 //	produces:
