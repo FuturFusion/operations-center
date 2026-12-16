@@ -87,3 +87,12 @@ export const handleCtrlA = (
     }
   };
 };
+
+// The user information of a URL ends at the last "@" before the path.
+// The user name cannot contain ":", so the password starts after the first ":".
+const urlPasswordPattern = /^([a-z][a-z0-9+.-]*:\/\/[^:/?#@]*:)[^/?#]*@/i;
+
+// redactURLPassword replaces the password in url, so the UI does not show it.
+export function redactURLPassword(url: string): string {
+  return url.replace(urlPasswordPattern, "$1****@");
+}
