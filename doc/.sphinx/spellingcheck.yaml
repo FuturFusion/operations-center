@@ -27,3 +27,31 @@ matrix:
       - div.visually-hidden
       - img
       - a.p-navigation__link
+- name: REST API
+  aspell:
+    lang: en
+    d: en_US
+  dictionary:
+    wordlists:
+    - doc/.wordlist.txt
+    output: doc/.sphinx/.wordlist.dic
+  sources:
+  - doc/.sphinx/rest-api.txt
+  pipeline:
+  # Skip quoted values, paths, file names, YAML examples, JSON field names and
+  # Go type names.
+  - pyspelling.filters.context:
+      context_visible_first: true
+      delimiters:
+      - open: '"(?=[^"\n]*")'
+        close: '"'
+      - open: '`(?=[^`\n]*`)'
+        close: '`'
+      - open: '(?<!\S)(?=\S*(?:/|\w\.\w))'
+        close: '(?=\s|$)'
+      - open: '^(?=[\w-]+:(?: \S+)?$)'
+        close: '$'
+      - open: '\b(?=\w*[_0-9])\w+'
+        close: '\b'
+      - open: '\b(?=[A-Za-z]*[a-z])(?=[A-Za-z]*[A-Z][A-Za-z]*[A-Z])[A-Za-z]+'
+        close: '\b'
