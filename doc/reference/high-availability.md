@@ -72,8 +72,10 @@ so a client configures a member the same way it configures a standalone server.
 The shared configuration is applied by all members at once. A change is refused
 and reverted if an online member can not apply it. A member counted as offline
 by the heartbeats is asked as well, since a member which just started counts as
-offline for a while. If it can not apply the change, it applies the shared
-configuration when it starts.
+offline for a while. A member that misses a change reloads the stored shared
+configuration when it starts. The leader also requests a reload when it sees
+the member online again and when a new leader takes over. With background tasks
+enabled, each member attempts a reload every minute.
 
 ## Server records of the members
 

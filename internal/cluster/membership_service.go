@@ -1391,7 +1391,10 @@ func (m *membership) checkLeadership(ctx context.Context) {
 		m.shutdownFuncs = make([]func(context.Context) error, 0, len(m.backgroundTasks))
 
 		// The handover runs beside the leadership check, so the check keeps noticing a leadership change meanwhile.
-		m.handover.Go(func() { m.handOverTasks(term) })
+		m.handover.Go(func() {
+			m.resyncSharedConfig(term)
+			m.handOverTasks(term)
+		})
 
 		return
 	}

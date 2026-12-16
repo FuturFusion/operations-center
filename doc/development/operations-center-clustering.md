@@ -287,6 +287,7 @@ configuration in these cases:
 
 * The member starts.
 * The leader sees the member online again. The leader asks it to reload.
+* A new leader takes over. The new leader asks all members to reload.
 * Every member reloads the configuration every minute
   (`SharedConfigReloadInterval`).
 
