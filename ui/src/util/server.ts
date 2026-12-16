@@ -42,8 +42,12 @@ export const primaryApplicationLabel = (
   deployable: string[],
   option: string,
 ): string => {
+  if (option === "") {
+    return "Select an application";
+  }
+
   const label = ServerTypeString[option as ServerTypeKey] ?? option;
-  if (option === "" || deployable.includes(option)) {
+  if (deployable.includes(option)) {
     return label;
   }
 

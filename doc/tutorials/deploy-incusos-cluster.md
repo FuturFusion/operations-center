@@ -372,7 +372,8 @@ Click the download icon of the new token. In the *Download image* dialog:
 * Select *ISO* as the image type.
 * Select *Incus* as the *Application*.
 * Optional: paste the network configuration from the CLI tab into
-  *Network configuration*.
+  *Network seed*. Leave out the first line `network:` and remove the
+  indentation of the other lines.
 
 Click *Download* and save the image as `~/Downloads/IncusOS.iso`.
 

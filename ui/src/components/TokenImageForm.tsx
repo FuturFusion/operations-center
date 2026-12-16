@@ -30,7 +30,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           <Form.Label>Installation target</Form.Label>
           <Form.Check
             type="checkbox"
-            label="Wipe the target drive"
+            label="Install even if the target drive contains data"
             name="seeds.install.force_install"
             checked={formik.values.seeds.install.force_install}
             onChange={formik.handleChange}
@@ -45,13 +45,22 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
             onBlur={formik.handleBlur}
             className="mb-3"
           />
-          <h6 className="mt-4">Specific drive selection</h6>
-          <Form.Label>
-            Drive identifier (as seen in /dev/disk/by-id), can be a partial
-            string but must match exactly one drive. If empty and no other
-            selection criteria are set below, IncusOS will auto-install so long
-            as only one drive is present.
-          </Form.Label>
+          <Form.Text muted className="d-block">
+            If the target drive contains data, Hypervisor OS installs only if
+            you select &quot;Install even if the target drive contains
+            data&quot;. It then overwrites the data. Without automatic reboot,
+            the server waits until you remove the installation media.
+          </Form.Text>
+          <h6 className="mt-4">Drive selection</h6>
+          <Form.Text muted className="d-block mb-2">
+            All criteria that are set must match. If no criterion is set,
+            Hypervisor OS installs only if the server has exactly one drive.
+          </Form.Text>
+          <Form.Label>Drive ID</Form.Label>
+          <Form.Text muted className="d-block mb-1">
+            Part of the drive ID in <code>/dev/disk/by-id/</code>. The match is
+            case sensitive.
+          </Form.Text>
           <Form.Control
             type="text"
             name="seeds.install.target.id"
@@ -59,11 +68,13 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
             value={formik.values.seeds.install.target.id}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
+            className="mb-3"
           />
-          <h6 className="mt-4">Flexible drive selection</h6>
-          <Form.Label>
-            The bus on which to look for a suitable boot drive.
-          </Form.Label>
+          <Form.Label>Bus</Form.Label>
+          <Form.Text muted className="d-block mb-1">
+            Bus type of the drive, for example <code>nvme</code>,{" "}
+            <code>scsi</code> or <code>usb</code>. The case does not matter.
+          </Form.Text>
           <Form.Control
             type="text"
             name="seeds.install.target.bus"
@@ -73,7 +84,10 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
             onBlur={formik.handleBlur}
             className="mb-3"
           />
-          <Form.Label>The minimum size for a suitable boot drive.</Form.Label>
+          <Form.Label>Minimum size</Form.Label>
+          <Form.Text muted className="d-block mb-1">
+            For example 50GiB.
+          </Form.Text>
           <Form.Control
             type="text"
             name="seeds.install.target.min_size"
@@ -83,7 +97,10 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
             onBlur={formik.handleBlur}
             className="mb-3"
           />
-          <Form.Label>The maximum size for a suitable boot drive.</Form.Label>
+          <Form.Label>Maximum size</Form.Label>
+          <Form.Text muted className="d-block mb-1">
+            For example 1TiB.
+          </Form.Text>
           <Form.Control
             type="text"
             name="seeds.install.target.max_size"
@@ -93,10 +110,10 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
             onBlur={formik.handleBlur}
             className="mb-3"
           />
-          <Form.Label>Drive selection criteria</Form.Label>
+          <Form.Label>If more than one drive matches</Form.Label>
           <Form.Check
             type="radio"
-            label="Expect a single drive to match (fail if more than one matches)"
+            label="Fail the installation"
             name="seeds.install.target.sort_order"
             checked={
               formik.values.seeds.install.target.sort_order ==
@@ -111,7 +128,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           />
           <Form.Check
             type="radio"
-            label="Use the smallest matching drive as boot drive"
+            label="Use the smallest drive"
             name="seeds.install.target.sort_order"
             checked={
               formik.values.seeds.install.target.sort_order ==
@@ -126,7 +143,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           />
           <Form.Check
             type="radio"
-            label="Use the largest matching drive as boot drive"
+            label="Use the largest drive"
             name="seeds.install.target.sort_order"
             checked={
               formik.values.seeds.install.target.sort_order ==
@@ -177,7 +194,10 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
         )}
         {formik.values.seeds.application === "migration-manager" && (
           <Form.Group className="mb-4" controlId="migration-manager">
-            <Form.Label>Migration manager seed data</Form.Label>
+            <Form.Label>Migration Manager seed</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Seed of the Migration Manager application in YAML.
+            </Form.Text>
             <Form.Control
               type="text"
               as="textarea"
@@ -192,7 +212,10 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
         )}
         {formik.values.seeds.application === "operations-center" && (
           <Form.Group className="mb-4" controlId="operations-center">
-            <Form.Label>Operations center seed data</Form.Label>
+            <Form.Label>Operations Center seed</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Seed of the Operations Center application in YAML.
+            </Form.Text>
             <Form.Control
               type="text"
               as="textarea"
@@ -206,7 +229,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           </Form.Group>
         )}
         <Form.Group className="mb-4" controlId="network">
-          <Form.Label>Network configuration</Form.Label>
+          <Form.Label>Network seed</Form.Label>
           <Form.Control
             type="text"
             as="textarea"
@@ -218,16 +241,17 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
             className="editor"
           />
           <Form.Text muted>
-            Provide the network configuration in the flat format of the network
-            seed. Do not nest it in a config block, which is only used for the
-            network configuration of an already installed server. See{" "}
+            Network seed in YAML. Use the flat format of the network seed. Do
+            not nest it in a <code>config</code> block. The <code>config</code>{" "}
+            block is only for the network configuration of an installed server.
+            See the{" "}
             <a
-              href="https://linuxcontainers.org/incus-os/docs/main/reference/seed/"
+              href="https://docs.futurfusion.io/hypervisor-os/main/reference/seed/"
               target="_blank"
               rel="noopener noreferrer"
               className="data-table-link"
             >
-              IncusOS Installation Seed
+              Hypervisor OS installation seed
             </a>
             .
           </Form.Text>

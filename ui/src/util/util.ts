@@ -64,7 +64,7 @@ export function humanReadableToBytes(input: string): number {
 
 export const secondaryIncusAppOptions = {
   "incus-ceph": "Ceph",
-  "incus-linstor": "Linstor",
+  "incus-linstor": "LINSTOR",
 };
 
 export function downloadFile(url: string, filename: string) {
