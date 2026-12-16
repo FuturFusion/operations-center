@@ -279,9 +279,20 @@ The configuration has two parts:
 
 A change of the shared configuration is stored in the database, then every
 member reloads it. If an online member can not apply the change, the change is
-reverted. A member that is offline applies the stored configuration when it
-starts. Only the changed section is written. This way a member that missed a
+reverted. Only the changed section is written. This way a member that missed a
 change can not overwrite it.
+
+A member that is offline misses the change. It reloads the stored
+configuration in these cases:
+
+* The member starts.
+* The leader sees the member online again. The leader asks it to reload.
+* Every member reloads the configuration every minute
+  (`SharedConfigReloadInterval`).
+
+If a listener fails during a reload, the next reload notifies the listeners of
+all sections again. ACME is only notified if it changed. A failure of a section
+that did not change is only logged. It does not revert the change.
 
 ### Add a shared configuration option
 
@@ -315,6 +326,8 @@ change can not overwrite it.
   only. Otherwise concurrent changes through different members are lost.
 * A listener of a shared signal runs on every member. It must be idempotent. It
   must return an error if it can not apply the change.
+* A listener must accept the same configuration again. A reload after a failed
+  one notifies the listeners of all sections, also without a change.
 * If only one member must act on a change, the listener must check that it runs
   on the leader. An example is the ACME certificate renewal.
 * A listener must not react to the initial load of the configuration
