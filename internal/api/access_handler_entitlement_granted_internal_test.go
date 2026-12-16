@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -57,6 +58,32 @@ func Test_routeEntitlementsGranted(t *testing.T) {
 			PreparePreSeededImageFunc: func(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, seedConfig provisioning.TokenImageSeedConfigs) (uuid.UUID, error) {
 				return uuid.Nil, domain.ErrNotFound
 			},
+			GetAllUUIDsFunc: func(ctx context.Context) ([]uuid.UUID, error) {
+				return nil, domain.ErrNotFound
+			},
+			GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+				return nil, domain.ErrNotFound
+			},
+			GetPreSeededImageFunc: func(ctx context.Context, id uuid.UUID, imageUUID uuid.UUID) (io.ReadCloser, string, error) {
+				return nil, "", domain.ErrNotFound
+			},
+			GetTokenProviderConfigFunc: func(ctx context.Context, id uuid.UUID) (*api.TokenProviderConfig, error) {
+				return nil, domain.ErrNotFound
+			},
+			GetTokenSeedAllNamesFunc: func(ctx context.Context, id uuid.UUID) ([]string, error) {
+				return nil, domain.ErrNotFound
+			},
+			GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+				switch name {
+				case "private", "public":
+					return &provisioning.TokenSeed{Name: name, Public: name == "public"}, nil
+				}
+
+				return nil, domain.ErrNotFound
+			},
+			GetSeekableTokenImageFromTokenSeedFunc: func(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (*provisioning.TokenImage, error) {
+				return nil, domain.ErrNotFound
+			},
 		}, nil, forwarder{clustered: func() bool { return false }})
 	}
 
@@ -82,6 +109,62 @@ func Test_routeEntitlementsGranted(t *testing.T) {
 			method:   http.MethodPost,
 			target:   "/" + tokenUUID + "/image",
 			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanCreate},
+		},
+		{
+			name:     "token list",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/",
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID,
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token image get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/image/" + tokenUUID,
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token provider config get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/provider-config",
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token seed list",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds",
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token seed get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds/unknown",
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token seed image get of a private seed",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds/private/architecture/x86_64/type/iso/file.iso",
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
+		},
+		{
+			name:     "token seed image get of a public seed",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds/public/architecture/x86_64/type/iso/file.iso",
+			granted:  []authz.Entitlement{authz.EntitlementCanView},
 		},
 	}
 

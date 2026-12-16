@@ -164,18 +164,18 @@ func TestOpenFGAOutage(t *testing.T) {
 		wantStatusCodeDuring int
 	}{
 		{
-			name:     "oidc GET /1.0/provisioning/tokens as admin",
+			name:     "oidc GET /1.0/provisioning/clusters as admin",
 			client:   oidcClient,
-			resource: tcpBaseURL + "/1.0/provisioning/tokens",
+			resource: tcpBaseURL + "/1.0/provisioning/clusters",
 			headers:  map[string]string{"Authorization": "Bearer " + accessTokens[admin]},
 
 			wantStatusCodeBefore: http.StatusOK,
 			wantStatusCodeDuring: http.StatusForbidden,
 		},
 		{
-			name:     "oidc GET /1.0/provisioning/tokens as viewer",
+			name:     "oidc GET /1.0/provisioning/clusters as viewer",
 			client:   oidcClient,
-			resource: tcpBaseURL + "/1.0/provisioning/tokens",
+			resource: tcpBaseURL + "/1.0/provisioning/clusters",
 			headers:  map[string]string{"Authorization": "Bearer " + accessTokens[viewer]},
 
 			wantStatusCodeBefore: http.StatusOK,
@@ -191,9 +191,9 @@ func TestOpenFGAOutage(t *testing.T) {
 			wantStatusCodeDuring: http.StatusForbidden,
 		},
 		{
-			name:     "client cert GET /1.0/provisioning/tokens",
+			name:     "client cert GET /1.0/provisioning/clusters",
 			client:   certClient,
-			resource: tcpBaseURL + "/1.0/provisioning/tokens",
+			resource: tcpBaseURL + "/1.0/provisioning/clusters",
 
 			wantStatusCodeBefore: http.StatusOK,
 			wantStatusCodeDuring: http.StatusOK,
@@ -207,9 +207,9 @@ func TestOpenFGAOutage(t *testing.T) {
 			wantStatusCodeDuring: http.StatusOK,
 		},
 		{
-			name:     "unix socket GET /1.0/provisioning/tokens",
+			name:     "unix socket GET /1.0/provisioning/clusters",
 			client:   socketClient,
-			resource: "http://unix.socket/1.0/provisioning/tokens",
+			resource: "http://unix.socket/1.0/provisioning/clusters",
 
 			wantStatusCodeBefore: http.StatusOK,
 			wantStatusCodeDuring: http.StatusOK,

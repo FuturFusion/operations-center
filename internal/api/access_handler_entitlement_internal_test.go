@@ -1,12 +1,16 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/provisioning"
+	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 )
@@ -19,8 +23,14 @@ func Test_routeEntitlements(t *testing.T) {
 	}
 
 	registerToken := func(router Router, authorizer *authz.Authorizer) {
-		registerProvisioningTokenHandler(router, authorizer, nil, nil, forwarder{clustered: func() bool { return false }})
+		registerProvisioningTokenHandler(router, authorizer, &provisioningMock.TokenServiceMock{
+			GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+				return &provisioning.TokenSeed{Name: name, Public: false}, nil
+			},
+		}, nil, forwarder{clustered: func() bool { return false }})
 	}
+
+	const tokenUUID = "b32d0079-c48b-4957-b1cb-bef54125c861"
 
 	tests := []struct {
 		name     string
@@ -42,9 +52,65 @@ func Test_routeEntitlements(t *testing.T) {
 			name:     "token image post",
 			register: registerToken,
 			method:   http.MethodPost,
-			target:   "/b32d0079-c48b-4957-b1cb-bef54125c861/image",
+			target:   "/" + tokenUUID + "/image",
 
 			wantEntitlement: authz.EntitlementCanCreate,
+		},
+		{
+			name:     "token list",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/",
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "token get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID,
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "token image get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/image/" + tokenUUID,
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "token provider config get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/provider-config",
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "token seed list",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds",
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "token seed get",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds/one",
+
+			wantEntitlement: authz.EntitlementCanEdit,
+		},
+		{
+			name:     "token seed image get of a private seed",
+			register: registerToken,
+			method:   http.MethodGet,
+			target:   "/" + tokenUUID + "/seeds/one/architecture/x86_64/type/iso/file.iso",
+
+			wantEntitlement: authz.EntitlementCanEdit,
 		},
 	}
 
