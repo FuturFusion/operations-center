@@ -51,12 +51,12 @@ const OCClusterTokenModal: FC<Props> = ({
         className="font-monospace"
       />
       <p className="mt-3 mb-0">
-        On the server joining the cluster, run{" "}
+        On the new member, run{" "}
         <code>
           operations-center cluster join &lt;token&gt; --server-name{" "}
           {serverName} --server-address &lt;address&gt;
         </code>
-        . The join replaces the data of that server with the data of the
+        . The join replaces all data of the new member with the data of the
         cluster.
       </p>
     </ModalWindow>

@@ -178,8 +178,10 @@ test("shows the join token after issuing it", async () => {
 
   const { user } = renderOCCluster(true, "tokens");
 
-  await user.click(await screen.findByRole("button", { name: "Issue token" }));
-  await user.type(screen.getByLabelText("Server name"), "m4");
+  await user.click(
+    await screen.findByRole("button", { name: "Issue join token" }),
+  );
+  await user.type(screen.getByLabelText("Member name"), "m4");
   await user.click(screen.getByRole("button", { name: "Issue" }));
 
   expect(await screen.findByLabelText("Join token")).toHaveValue(
@@ -199,14 +201,16 @@ test("closes the issue dialog if only loading the issued token fails", async () 
 
   const { user } = renderOCCluster(true, "tokens");
 
-  await user.click(await screen.findByRole("button", { name: "Issue token" }));
-  await user.type(screen.getByLabelText("Server name"), "m4");
+  await user.click(
+    await screen.findByRole("button", { name: "Issue join token" }),
+  );
+  await user.type(screen.getByLabelText("Member name"), "m4");
   await user.click(screen.getByRole("button", { name: "Issue" }));
 
   await expectToast(/Join token issued, but loading it failed/, "error");
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
-  await user.click(screen.getByRole("button", { name: "Issue token" }));
-  expect(screen.getByLabelText("Server name")).toHaveValue("");
+  await user.click(screen.getByRole("button", { name: "Issue join token" }));
+  expect(screen.getByLabelText("Member name")).toHaveValue("");
 });
