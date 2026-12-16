@@ -224,7 +224,7 @@ func createSeedTarball(seedConfig provisioning.TokenImageSeedConfigs, providerSe
 		},
 		{
 			filename: "update.yaml",
-			data:     seedConfig.Update,
+			data:     seedConfig.IncusOSUpdateSeed(),
 		},
 	}
 
