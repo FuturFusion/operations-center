@@ -11,45 +11,45 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 )
 
-// IncusImagePut represents the fields available for update for an incus image.
+// IncusImagePut represents the fields available for update for an Incus image.
 //
 // swagger:model
 type IncusImagePut struct {
-	// Aliases of the incus image.
+	// Aliases of the Incus image.
 	Aliases IncusImageAlias `json:"aliases" yaml:"aliases"`
 
-	// Description of the incus image.
+	// Description of the Incus image.
 	Description string `json:"description" yaml:"description"`
 }
 
-// IncusImagePost represents the fields available when creating an incus image version.
+// IncusImagePost represents the fields available when creating an Incus image version.
 //
 // swagger:model
 type IncusImagePost struct {
-	// OperatingSystem of the incus image.
+	// Operating system of the Incus image.
 	// Example: almalinux
 	OperatingSystem string `json:"os" yaml:"os"`
 
-	// Release of the operating system of the incus image.
+	// Release of the operating system of the Incus image.
 	// Example: 10
 	Release string `json:"release" yaml:"release"`
 
-	// Architecture the incus image is built for.
+	// Architecture the Incus image is built for.
 	// Example: amd64
 	Architecture string `json:"arch" yaml:"arch"`
 
-	// Variant of the incus image.
+	// Variant of the Incus image.
 	// Example: default
 	Variant string `json:"variant" yaml:"variant"`
 
-	// Version of the incus image.
+	// Version of the Incus image.
 	// Example: 20260616
 	Version string `json:"version" yaml:"version"`
 }
 
 var incusImageArchitectures = []string{"amd64", "arm64", "armhf", "riscv64"}
 
-// ValidateIncusImageArchitecture checks that incus images support the
+// ValidateIncusImageArchitecture checks that Incus images support the
 // architecture.
 func ValidateIncusImageArchitecture(architecture string) error {
 	if !slices.Contains(incusImageArchitectures, architecture) {
@@ -77,7 +77,7 @@ func ValidateIncusImageVersion(version string) error {
 	return nil
 }
 
-// IncusImage defines an incus image.
+// IncusImage defines an Incus image.
 //
 // swagger:model
 type IncusImage struct {
@@ -86,30 +86,30 @@ type IncusImage struct {
 
 	IncusImagePut `yaml:",inline"`
 
-	// Name of the incus image in the format "os:release:architecture:variant".
+	// Name of the Incus image in the format `os:release:architecture:variant`.
 	// Example: almalinux:10:amd64:cloud
 	Name string `json:"name" yaml:"name"`
 
-	// OperatingSystem of the incus image.
+	// Operating system of the Incus image.
 	// Example: almalinux
 	OperatingSystem string `json:"os" yaml:"os"`
 
-	// Release of the operating system of the incus image.
+	// Release of the operating system of the Incus image.
 	// Example: 10
 	Release string `json:"release" yaml:"release"`
 
-	// Architecture the incus image is built for.
+	// Architecture the Incus image is built for.
 	// Example: amd64
 	Architecture string `json:"arch" yaml:"arch"`
 
-	// Variant of the incus image.
+	// Variant of the Incus image.
 	// Example: default
 	Variant string `json:"variant" yaml:"variant,omitempty"`
 
-	// Versions of the incus image.
+	// Versions of the Incus image.
 	Versions map[string]IncusImageVersion `json:"versions" yaml:"versions"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }
@@ -144,38 +144,38 @@ func (i *IncusImageAlias) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("IncusImageAlias: expected string or []string")
 }
 
+// IncusImageVersion defines one version of an Incus image.
 type IncusImageVersion struct {
-	// Items of the incus image version. This is the file artifacts, that are
-	// available for a given incus image version.
+	// Files of the Incus image version. The key is the name of the item.
 	Items map[string]IncusImageVersionItem `json:"items" yaml:"items"`
 }
 
+// IncusImageVersionItem defines one file of an Incus image version.
 type IncusImageVersionItem struct {
-	// CombinedSha256DiskKvmImg holds the combinded sha256 hash of the incus image
-	// versions metadata ("incus.tar.xz") and the "disk.qcow2" image.
+	// Combined SHA256 hash of the metadata of the Incus image version
+	// (`incus.tar.xz`) and the `disk.qcow2` image.
 	CombinedSha256DiskKvmImg string `json:"combined_disk-kvm-img_sha256,omitempty" yaml:"combined_disk-kvm-img_sha256"`
 
-	// CombinedSha256RootXz holds the combinded sha256 hash of the incus image
-	// versions metadata ("incus.tar.xz") and the "root.tar.xz" image.
+	// Combined SHA256 hash of the metadata of the Incus image version
+	// (`incus.tar.xz`) and the `root.tar.xz` image.
 	CombinedSha256RootXz string `json:"combined_rootxz_sha256,omitempty" yaml:"combined_rootxz_sha256"`
 
-	// CombinedSha256SquashFs holds the combinded sha256 hash of the incus image
-	// versions metadata ("incus.tar.xz") and the "root.squashfs" image.
+	// Combined SHA256 hash of the metadata of the Incus image version
+	// (`incus.tar.xz`) and the `root.squashfs` image.
 	CombinedSha256SquashFs string `json:"combined_squashfs_sha256,omitempty" yaml:"combined_squashfs_sha256"`
 
-	// FileType holds the file type, which is derived from the content of the
-	// file. Supported file types are "incus.tar.xz", "root.tar.xz", "squashfs"
-	// and "disk-kvm.img".
+	// File type, derived from the content of the file. Supported file types
+	// are `incus.tar.xz`, `root.tar.xz`, `squashfs` and `disk-kvm.img`.
 	FileType string `json:"ftype" yaml:"ftype"`
 
 	// Path, relative to the repositories root folder, where the particular
 	// file artifact is stored.
 	Path string `json:"path" yaml:"path"`
 
-	// HashSha256 holds the sha256 hash of the file.
+	// SHA256 hash of the file.
 	HashSha256 string `json:"sha256,omitempty" yaml:"sha256"`
 
-	// Size holds the size in bytes of the file.
+	// Size of the file in bytes.
 	Size int64 `json:"size" yaml:"size"`
 }
 

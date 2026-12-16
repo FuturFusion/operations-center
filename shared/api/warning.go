@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// WarningStatus is the acknowledgement status of a warning.
+// WarningStatus is the acknowledgment status of a warning.
 type WarningStatus string
 
 const (
@@ -96,7 +96,7 @@ type WarningScope struct {
 //
 // swagger:model
 type WarningPut struct {
-	// Current acknowledgement status of the warning.
+	// Current acknowledgment status of the warning.
 	// Example: new
 	Status WarningStatus `json:"status" yaml:"status"`
 }
@@ -130,7 +130,7 @@ type Warning struct {
 	// Example: 2025-01-01T01:00:00Z
 	LastOccurrence time.Time `json:"last_occurrence" yaml:"last_occurrence"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 

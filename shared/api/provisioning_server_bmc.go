@@ -12,15 +12,16 @@ import (
 //
 // swagger:model
 type BMCLogEvent struct {
-	// EntryCode holds the entry code for the log entry if the entry type is `SEL`.
+	// Entry code of the log entry if `entry_type` is `SEL`.
 	// Example: Informational
 	EntryCode string `json:"entry_code" yaml:"entry_code"`
 
-	// Message holds the actual message of the log event.
+	// Message of the log event.
 	// Example: This is a test log event.
 	Message string `json:"message" yaml:"message"`
 
-	// Severity of the log event. Possible values: OK, Warning, Critical
+	// Severity of the log event.
+	// Enum: OK,Warning,Critical
 	// Example: OK
 	Severity string `json:"severity" yaml:"severity"`
 
@@ -28,8 +29,8 @@ type BMCLogEvent struct {
 	// Example: 2026-07-30T08:04:00Z
 	Timestamp time.Time `json:"timestamp" yaml:"timestamp"`
 
-	// EntryType holds the type of the entry. Possible values include (but not
-	// limited to): SEL, Event, CXL, Oem.
+	// Type of the log entry. Possible values include `SEL`, `Event`, `CXL` and
+	// `Oem`, but the BMC can report other values.
 	// Example: SEL
 	EntryType string `json:"entry_type" yaml:"entry_type"`
 }
@@ -44,19 +45,19 @@ type BMCDump map[string]BMCDumpEntry
 //
 // swagger:model
 type BMCDumpEntry struct {
-	// Response contains the raw JSON response returned by the BMC.
+	// Raw JSON response of the BMC.
 	Response json.RawMessage `json:"response,omitempty" yaml:"response,omitempty"`
 
-	// Error contains the error details, if the request failed.
+	// Error details if the request failed.
 	Error *BMCDumpError `json:"error,omitempty" yaml:"error,omitempty"`
 
-	// Allow contains the methods the BMC reported as allowed for this endpoint
-	// in the "Allow" response header.
+	// Methods that the BMC reports as allowed for this endpoint in the `Allow`
+	// response header.
 	Allow string `json:"allow,omitempty" yaml:"allow,omitempty"`
 
-	// Trace contains additional dumped request and response details
-	// (e.g. HTTP headers). Opaque field for human inspection only. Populated if
-	// tracing is requested.
+	// Additional request and response details, for example HTTP headers. Only for
+	// human inspection, the format is not defined. Set only if tracing is
+	// requested.
 	Trace string `json:"trace,omitempty" yaml:"trace,omitempty"`
 }
 
@@ -64,16 +65,16 @@ type BMCDumpEntry struct {
 //
 // swagger:model
 type BMCDumpError struct {
-	// Message contains the human readable error message.
+	// Human readable error message.
 	Message string `json:"message" yaml:"message"`
 
 	// Error as reported by the API.
 	Error string `json:"error" yaml:"error"`
 
-	// Code contains the error code, if any.
+	// Error code, if any.
 	Code string `json:"code,omitempty" yaml:"code,omitempty"`
 
-	// StatusCode contains the http status code, if applicable.
+	// HTTP status code, if applicable.
 	StatusCode int `json:"status_code,omitempty" yaml:"status_code,omitempty"`
 }
 
@@ -82,36 +83,38 @@ type BMCDumpError struct {
 //
 // swagger:model
 type BMCVirtualMedia struct {
-	// ID uniquely identifies this virtual media entry among all virtual media
-	// reported by the BMC. It is derived from the service (e.g. "system") and ID.
+	// Unique ID of the virtual media device among all virtual media devices of the
+	// BMC. It combines the service, for example `system`, and the ID that the BMC
+	// reports.
 	// Example: system:1
 	ID string `json:"id" yaml:"id"`
 
-	// Inserted reports, if a virtual media is currently inserted into this slot.
+	// True if a media is inserted into this virtual media device.
 	Inserted bool `json:"inserted" yaml:"inserted"`
 
-	// Image holds the URI of the media attached to the virtual media.
+	// URI of the media attached to the virtual media device.
 	Image string `json:"image" yaml:"image"`
 
-	// ImageName holds the name of the inserted virtual media image.
+	// Name of the inserted media image.
 	ImageName string `json:"image_name" yaml:"image_name"`
 
-	// ConnectedVia holds the connection method of the virtual media (e.g. URI, Applet).
+	// Connection method of the virtual media device, for example `URI` or
+	// `Applet`.
 	ConnectedVia string `json:"connected_via" yaml:"connected_via"`
 
-	// Status holds the reported health status of the virtual media.
+	// Health status of the virtual media device as reported by the BMC.
 	Status string `json:"status" yaml:"status"`
 
-	// MediaTypes holds the media types supported by the virtual media.
+	// Media types that the virtual media device supports.
 	MediaTypes []string `json:"media_types" yaml:"media_types"`
 
-	// TransferMethod describes how the image transfer occurs.
+	// Method of the image transfer.
 	TransferMethod string `json:"transfer_method" yaml:"transfer_method"`
 
-	// TransferProtocolType holds the network protocol used with the image URI.
+	// Network protocol that the virtual media device uses with the image URI.
 	TransferProtocolType string `json:"transfer_protocol_type" yaml:"transfer_protocol_type"`
 
-	// WriteProtected reports, if the remote device media prevents writing to that media.
+	// True if the virtual media device prevents writes to the media.
 	WriteProtected bool `json:"write_protected" yaml:"write_protected"`
 }
 
@@ -119,20 +122,20 @@ type BMCVirtualMedia struct {
 //
 // swagger:model
 type BMCBootProgress struct {
-	// LastState holds the last boot progress state, e.g. "OSRunning" or
-	// "SystemHardwareInitializationComplete". Empty if not reported.
+	// Last boot progress state, for example `OSRunning` or
+	// `SystemHardwareInitializationComplete`. Empty if the BMC does not report it.
 	// Example: OSRunning
 	LastState string `json:"last_state" yaml:"last_state"`
 
-	// LastStateTime holds the time the last boot progress state was reached.
+	// Time when the server reached the last boot progress state.
 	// Example: 2024-11-12T16:15:00Z
 	LastStateTime time.Time `json:"last_state_time" yaml:"last_state_time"`
 
-	// LastBootTimeSeconds holds how long the last boot took.
+	// Duration of the last boot in seconds.
 	// Example: 315.5
 	LastBootTimeSeconds float64 `json:"last_boot_time_seconds" yaml:"last_boot_time_seconds"`
 
-	// OEMLastState holds the vendor specific state, set only when LastState is "OEM".
+	// Vendor specific boot progress state. Set only if `last_state` is `OEM`.
 	OEMLastState string `json:"oem_last_state" yaml:"oem_last_state"`
 }
 
@@ -421,9 +424,9 @@ func bootProgressHasRegressed(previousState string, currentState string) bool {
 //
 // swagger:model
 type ServerBMCApplyBIOSAttributesPost struct {
-	// Attributes contains the BIOS attribute names and values to apply to the
-	// server via BMC. The available attribute names and accepted value types
-	// are BMC/BIOS vendor specific.
+	// BIOS attribute names and values to apply to the server through the BMC. The
+	// attribute names and the value types depend on the vendor of the BMC and the
+	// BIOS.
 	Attributes map[string]any `json:"attributes" yaml:"attributes"`
 }
 
@@ -432,8 +435,7 @@ type ServerBMCApplyBIOSAttributesPost struct {
 //
 // swagger:model
 type ServerBMCLocatePost struct {
-	// Active defines, if the location indicator LED should be turned on (true)
-	// or off (false).
+	// True to turn the location indicator LED on, false to turn it off.
 	// Example: true
 	Active bool `json:"active" yaml:"active"`
 }
@@ -442,42 +444,39 @@ type ServerBMCLocatePost struct {
 //
 // swagger:model
 type BIOSAttribute struct {
-	// Name holds the name of the BIOS attribute.
+	// Name of the BIOS attribute.
 	// Example: NumaNodesPerSocket
 	Name string `json:"name" yaml:"name"`
 
-	// CurrentValue holds the current value of the BIOS attribute on the
-	// server.
+	// Current value of the BIOS attribute on the server.
 	// Example: 4
 	CurrentValue any `json:"current_value" yaml:"current_value"`
 
-	// Type holds the type of the BIOS attribute, e.g. Enumeration, String,
-	// Integer, Boolean or Password.
+	// Type of the BIOS attribute, for example `Enumeration`, `String`, `Integer`,
+	// `Boolean` or `Password`.
 	// Example: Enumeration
 	Type string `json:"type" yaml:"type"`
 
-	// LowerBound holds the lower limit for an Integer attribute, if declared
-	// by the BMC.
+	// Lower limit of an `Integer` attribute, if the BMC declares it.
 	// Example: 0
 	LowerBound *int64 `json:"lower_bound,omitempty" yaml:"lower_bound,omitempty"`
 
-	// UpperBound holds the upper limit for an Integer attribute, if declared
-	// by the BMC.
+	// Upper limit of an `Integer` attribute, if the BMC declares it.
 	// Example: 20
 	UpperBound *int64 `json:"upper_bound,omitempty" yaml:"upper_bound,omitempty"`
 
-	// MinLength holds the minimum character length for a String attribute,
-	// if declared by the BMC.
+	// Minimum length in characters of a `String` attribute, if the BMC declares
+	// it.
 	// Example: 4
 	MinLength *int64 `json:"min_length,omitempty" yaml:"min_length,omitempty"`
 
-	// MaxLength holds the maximum character length for a String attribute,
-	// if declared by the BMC.
+	// Maximum length in characters of a `String` attribute, if the BMC declares
+	// it.
 	// Example: 20
 	MaxLength *int64 `json:"max_length,omitempty" yaml:"max_length,omitempty"`
 
-	// AcceptableValues holds the values the BMC declares as acceptable for
-	// the BIOS attribute. Empty if the attribute is not an enumeration.
+	// Values that the BMC accepts for the BIOS attribute. Empty if the attribute
+	// is not an enumeration.
 	// Example: ["UserMode", "SetupMode"]
 	AcceptableValues []string `json:"acceptable_values" yaml:"acceptable_values"`
 }
@@ -487,38 +486,40 @@ type BIOSAttribute struct {
 //
 // swagger:model
 type ServerBMCAttachMedia struct {
-	// TokenUUID holds the UUID of the provisioning token that owns the seed.
+	// UUID of the provisioning token that owns the token seed in `seed`.
 	// Example: 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f
 	TokenUUID string `json:"token_uuid" yaml:"token_uuid"`
 
-	// Seed holds the name of the token seed used to generate the installation
-	// media. The referenced token seed must be public.
+	// Name of the token seed that Operations Center uses to generate the
+	// installation media. The token seed must be public.
 	// Example: default
 	Seed string `json:"seed" yaml:"seed"`
 
-	// Type holds the type of image to generate. Possible values: iso, raw.
+	// Type of the image to generate.
+	// Enum: iso,raw
 	// Example: iso
 	Type string `json:"type" yaml:"type"`
 
-	// Architecture holds the CPU architecture of the image to generate. Possible
-	// values: x86_64, aarch64.
+	// CPU architecture of the image to generate.
+	// Enum: x86_64,aarch64
 	// Example: x86_64
 	Architecture string `json:"architecture" yaml:"architecture"`
 
-	// Channel holds the channel the most recent update should be taken from to
-	// generate the image. Optional, defaults to the configured default channel.
+	// Update channel that Operations Center takes the most recent update from to
+	// generate the image. Optional. If it is empty, Operations Center uses the
+	// default update channel.
 	// Example: stable
 	Channel string `json:"channel" yaml:"channel"`
 
-	// VirtualMediaID identifies the virtual media device the media is attached
-	// to, using the "<service>:<bmc-id>" notation (e.g. "system:1" or
-	// "manager:2") as reported in the BMC virtual media data.
+	// ID of the virtual media device that the media is attached to, in the
+	// `<service>:<bmc-id>` notation, for example `system:1` or `manager:2`. The
+	// BMC data of the server lists the virtual media devices.
 	// Example: system:1
 	VirtualMediaID string `json:"virtual_media_id" yaml:"virtual_media_id"`
 
-	// SetBootDevice requests, that the virtual media is registered as the boot
-	// device for the next boot of the server in addition to being attached.
-	// Detaching the media restores the default boot configuration of the system.
+	// Also register the virtual media device as the boot device for the next boot
+	// of the server. Detaching the media restores the default boot configuration
+	// of the server.
 	// Example: true
 	SetBootDevice bool `json:"set_boot_device" yaml:"set_boot_device"`
 }
@@ -528,9 +529,9 @@ type ServerBMCAttachMedia struct {
 //
 // swagger:model
 type ServerBMCDetachMedia struct {
-	// VirtualMediaID identifies the virtual media device the media is detached
-	// from, using the "<service>:<bmc-id>" notation (e.g. "system:1" or
-	// "manager:2") as reported in the BMC virtual media data.
+	// ID of the virtual media device that the media is detached from, in the
+	// `<service>:<bmc-id>` notation, for example `system:1` or `manager:2`. The
+	// BMC data of the server lists the virtual media devices.
 	// Example: system:1
 	VirtualMediaID string `json:"virtual_media_id" yaml:"virtual_media_id"`
 }

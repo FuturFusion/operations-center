@@ -20,27 +20,27 @@ type Certificate struct {
 	// Example: fd200419b271f1dc2a5591b693cc5774b7f234e1ff8c6b78ad703b6888fe2b69
 	Fingerprint string `json:"fingerprint" yaml:"fingerprint"`
 
-	// Subject is the name of the subject of the certificate.
+	// Name of the subject of the certificate.
 	// Example: CN=operations-center.example.com,O=Example Inc.
 	Subject string `json:"subject" yaml:"subject"`
 
-	// Issuer is the name of the issuer of the certificate.
+	// Name of the issuer of the certificate.
 	// Example: CN=Example CA,O=Example Inc.
 	Issuer string `json:"issuer" yaml:"issuer"`
 
-	// NotBefore is the start of the validity period of the certificate in RFC3339 format.
+	// Start of the validity period of the certificate in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	NotBefore time.Time `json:"not_before" yaml:"not_before"`
 
-	// NotAfter is the end of the validity period of the certificate in RFC3339 format.
+	// End of the validity period of the certificate in RFC3339 format.
 	// Example: 2025-11-12T16:15:00Z
 	NotAfter time.Time `json:"not_after" yaml:"not_after"`
 
-	// DNSNames holds the DNS subject alternative names of the certificate.
+	// DNS subject alternative names of the certificate.
 	// Example: ["operations-center.example.com"]
 	DNSNames []string `json:"dns_names" yaml:"dns_names"`
 
-	// IPAddresses holds the IP subject alternative names of the certificate.
+	// IP subject alternative names of the certificate.
 	// Example: ["127.0.0.1", "::1"]
 	IPAddresses []string `json:"ip_addresses" yaml:"ip_addresses"`
 }
@@ -57,7 +57,7 @@ type CertificatePost struct {
 	// Example: X509 PEM certificate
 	Certificate string `json:"certificate" yaml:"certificate"`
 
-	// The new certificate key (X509 PEM encoded) for the system (server key).
-	// Example: X509 PEM certificate key
+	// The new PEM encoded private key for the system (server key).
+	// Example: PEM private key
 	Key string `json:"key" yaml:"key"`
 }

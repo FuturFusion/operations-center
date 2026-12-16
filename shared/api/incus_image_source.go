@@ -10,12 +10,14 @@ type ImageSourcePut struct {
 	// Example: https://images.linuxcontainers.org
 	URL string `json:"url" yaml:"url"`
 
-	// FilterExression applied when fetching images from the image source.
-	// Only images matching the filter expression are fetched.
-	// Example: Architecture == "amd64"
+	// Filter expression that selects the files to copy from the image source.
+	// Operations Center only copies the files for which the filter returns
+	// true. The filter is required. To copy all images, use `true`.
+	// Example: architecture == "amd64"
 	FilterExpression string `json:"filter_expression" yaml:"filter_expression"`
 }
 
+// ImageSourcePost represents the fields available for a new image source.
 type ImageSourcePost struct {
 	ImageSourcePut `yaml:",inline"`
 
@@ -24,18 +26,18 @@ type ImageSourcePost struct {
 	Name string `json:"name" yaml:"name"`
 }
 
-// ImageSource defines an image source like images.linuxcontainers.org.
-//
 // The model name is set explicitly, because the type name collides with
 // ImageSource from github.com/lxc/incus/v7/shared/api. Without it, go-swagger
 // derives both names from the package paths, which makes them change whenever
 // an unrelated colliding type is added.
+
+// ImageSource defines an image source like images.linuxcontainers.org.
 //
 // swagger:model IncusImageSource
 type ImageSource struct {
 	ImageSourcePost `yaml:",inline"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }

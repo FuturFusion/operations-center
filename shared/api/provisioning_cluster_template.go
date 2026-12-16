@@ -14,7 +14,7 @@ import (
 type ClusterTemplatePost struct {
 	ClusterTemplatePut `yaml:",inline"`
 
-	// A human-friendly name for this cluster config template.
+	// Name of the cluster template.
 	// Example: MyTemplate
 	Name string `json:"name" yaml:"name"`
 }
@@ -23,31 +23,29 @@ type ClusterTemplatePost struct {
 //
 // swagger:model
 type ClusterTemplatePut struct {
-	// Description of the cluster config template.
+	// Description of the cluster template.
 	// Example: Cluster configuration for production clusters.
 	Description string `json:"description" yaml:"description"`
 
-	// ServiceConfigTemplate represents a template the service config for cluster
-	// creation.
-	// It contains contains the configuration for each service, which should be
-	// configured on Hypervisor OS.
-	// Operations Center is simply passing forward the settings to Hypervisor OS.
-	// For details about the configuration settings available refer to the service
-	// API definitions in https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+	// Template for the service configuration of a new cluster. It contains the
+	// configuration of each Hypervisor OS service that Operations Center
+	// configures on the servers. Operations Center passes the settings to
+	// Hypervisor OS without changes. For the available settings, see the
+	// service API definitions in
+	// https://github.com/lxc/incus-os/tree/main/incus-osd/api.
 	ServiceConfigTemplate string `json:"service_config_template" yaml:"service_config_template"`
 
-	// ApplicationConfigTemplate represents a template for the application config
-	// for cluster creation.
-	// It contains the seed configuration for the application, which is
-	// applied during post clustering. This configuration is application specific.
+	// Template for the application configuration of a new cluster. It contains
+	// the seed configuration of the application. Operations Center applies it
+	// after it creates the cluster. The content depends on the application.
 	ApplicationConfigTemplate string `json:"application_config_template" yaml:"application_config_template"`
 
-	// Variables is a map of variable names to variable definitions.
+	// Variables of the template. The key is the name of the variable.
 	Variables ClusterTemplateVariables `json:"variables" yaml:"variables"`
 }
 
 // ClusterTemplateVariables defines the variables, that can be used in a
-// cluster config template.
+// cluster template.
 type ClusterTemplateVariables map[string]ClusterTemplateVariable
 
 // Value implements the sql driver.Valuer interface.
@@ -84,14 +82,14 @@ func (c *ClusterTemplateVariables) Scan(value any) error {
 }
 
 // ClusterTemplateVariable defines the properties of a variable, that
-// can be used in a cluster config template.
+// can be used in a cluster template.
 type ClusterTemplateVariable struct {
-	// Description describes a cluster config template variable.
+	// Description of the variable.
 	// Example: Long name for the cluster.
 	Description string `json:"description" yaml:"description"`
 
-	// DefaultValue is the default value applied for a cluster config variable
-	// if no value is provided for the variable.
+	// Default value of the variable. Operations Center uses it if no value is
+	// provided for the variable.
 	// Example: Incus cluster
 	DefaultValue string `json:"default" yaml:"default"`
 }
@@ -103,7 +101,7 @@ type ClusterTemplateVariable struct {
 type ClusterTemplate struct {
 	ClusterTemplatePost `yaml:",inline"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }

@@ -11,21 +11,32 @@ import (
 	incusapi "github.com/lxc/incus/v7/shared/api"
 )
 
-// NetworkAddressSet defines a network address set in the inventory.
-//
 // The model name is set explicitly, because the type name collides with
 // NetworkAddressSet from github.com/lxc/incus/v7/shared/api, which is embedded as
 // Object below. Without it, go-swagger derives both names from the package
 // paths, which makes them change whenever an unrelated colliding type is added.
+
+// NetworkAddressSet is the inventory object of an Incus network address set.
 //
 // swagger:model InventoryNetworkAddressSet
 type NetworkAddressSet struct {
-	UUID        uuid.UUID                  `json:"uuid" yaml:"uuid"`
-	Cluster     string                     `json:"cluster" yaml:"cluster"`
-	ProjectName string                     `json:"project_name" yaml:"project_name"`
-	Name        string                     `json:"name" yaml:"name"`
-	Object      incusapi.NetworkAddressSet `json:"object" yaml:"object"`
-	LastUpdated time.Time                  `json:"last_updated" yaml:"last_updated"`
+	// UUID of the inventory object.
+	UUID uuid.UUID `json:"uuid" yaml:"uuid"`
+
+	// Name of the cluster that the inventory object belongs to.
+	Cluster string `json:"cluster" yaml:"cluster"`
+
+	// Name of the Incus project.
+	ProjectName string `json:"project_name" yaml:"project_name"`
+
+	// Name of the resource.
+	Name string `json:"name" yaml:"name"`
+
+	// The resource as Incus returns it.
+	Object incusapi.NetworkAddressSet `json:"object" yaml:"object"`
+
+	// Time of the last update of the inventory object.
+	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }
 
 // NetworkAddressSetFilter holds the query parameters to filter the list of network address sets.
