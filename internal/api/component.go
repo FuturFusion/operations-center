@@ -69,6 +69,10 @@ var (
 		logger.RegisterComponent("daemon.task.prune_seed_image_cache"),
 		metrics.RegisterComponent("daemon.task.prune_seed_image_cache"),
 	)
+	componentTaskReloadSharedConfig = newTaskComponent(
+		logger.RegisterComponent("daemon.task.reload_shared_config"),
+		metrics.RegisterComponent("daemon.task.reload_shared_config"),
+	)
 	componentTaskRefreshBMCData = newTaskComponent(
 		logger.RegisterComponent("daemon.task.refresh_bmc_data"),
 		metrics.RegisterComponent("daemon.task.refresh_bmc_data"),

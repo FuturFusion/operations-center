@@ -43,6 +43,7 @@ daemon:
 - `daemon.task.refresh_image_sources`
 - `daemon.task.refresh_inventory`
 - `daemon.task.refresh_updates`
+- `daemon.task.reload_shared_config`
 - `daemon.task.renew_acme_certificate`
 - `daemon.task.server_deployment`
 
