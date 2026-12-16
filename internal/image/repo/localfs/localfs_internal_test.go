@@ -346,6 +346,39 @@ func TestLocalfs_PutSameFileTwice(t *testing.T) {
 	require.Len(t, entries, 1, "No temporary file is left")
 }
 
+func TestLocalfs_PutCancelAfterFailedCommit(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+	img := &image.IncusImage{
+		Name:            "os:release:arch:variant",
+		OperatingSystem: "os",
+		Release:         "release",
+		Architecture:    "arch",
+		Variant:         "variant",
+	}
+
+	stream := &closeCounter{Reader: bytes.NewBufferString("foobar")}
+
+	commit, cancel, _, err := lfs.Put(t.Context(), img, "1", "file.name", stream)
+	require.NoError(t, err)
+
+	// A parallel delete of the version removes the temporary file.
+	err = os.RemoveAll(filepath.Join(tmpDir, "os/release/arch/variant/1"))
+	require.NoError(t, err)
+
+	// Run test
+	commitErr := commit()
+	cancelErr := cancel()
+
+	// Assert
+	require.ErrorIs(t, commitErr, os.ErrNotExist, "The rename of the removed temporary file fails")
+	require.NoError(t, cancelErr, "Cancel does not close the files again")
+	require.Equal(t, 1, stream.closed, "The stream is closed once")
+}
+
 func TestLocalfs_PutCreateTemporaryFileError(t *testing.T) {
 	t.Parallel()
 

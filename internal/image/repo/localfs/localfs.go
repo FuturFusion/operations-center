@@ -92,27 +92,39 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 	var temporaryName string
 	var target *os.File
 	committed := false
+	closed := false
+
+	// A failed commit closes the files already. Cancel must not close them again.
+	closeFiles := func() error {
+		if closed {
+			return nil
+		}
+
+		closed = true
+
+		contentCloseErr := content.Close()
+
+		var targetCloseErr error
+		if target != nil {
+			targetCloseErr = target.Close()
+		}
+
+		return errors.Join(contentCloseErr, targetCloseErr)
+	}
 
 	cancel := func() error {
 		if committed {
 			return nil
 		}
 
-		var contentCloseErr error
-		var targetCloseErr error
+		closeErr := closeFiles()
+
 		var temporaryFileRemoveErr error
-
-		contentCloseErr = content.Close()
-
-		if target != nil {
-			targetCloseErr = target.Close()
-		}
-
 		if temporaryName != "" && file.PathExistsIn(l.root, temporaryName) {
 			temporaryFileRemoveErr = l.root.Remove(temporaryName)
 		}
 
-		return errors.Join(contentCloseErr, targetCloseErr, temporaryFileRemoveErr)
+		return errors.Join(closeErr, temporaryFileRemoveErr)
 	}
 
 	err = l.root.MkdirAll(filepath.Dir(name), 0o700)
@@ -141,19 +153,10 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 			}
 		}()
 
-		var contentCloseErr error
-		var targetCloseErr error
-		var temporaryFileRenameErr error
+		closeErr := closeFiles()
+		temporaryFileRenameErr := l.root.Rename(temporaryName, name)
 
-		contentCloseErr = content.Close()
-
-		if target != nil {
-			targetCloseErr = target.Close()
-		}
-
-		temporaryFileRenameErr = l.root.Rename(temporaryName, name)
-
-		err = errors.Join(contentCloseErr, targetCloseErr, temporaryFileRenameErr)
+		err = errors.Join(closeErr, temporaryFileRenameErr)
 		if err != nil {
 			return err
 		}
