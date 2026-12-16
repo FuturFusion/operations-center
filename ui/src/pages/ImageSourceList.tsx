@@ -48,11 +48,22 @@ const ImageSourceList = () => {
           sortKey: item.name,
         },
         {
-          content: item.url,
+          content: (
+            <span className="data-table-truncate" title={item.url}>
+              {item.url}
+            </span>
+          ),
           sortKey: item.url,
         },
         {
-          content: item.filter_expression,
+          content: (
+            <span
+              className="data-table-truncate"
+              title={item.filter_expression}
+            >
+              {item.filter_expression}
+            </span>
+          ),
           sortKey: item.filter_expression,
         },
         {

@@ -31,11 +31,11 @@ const ImageSourceOverview = () => {
       </div>
       <div className="row">
         <div className="col-2 detail-table-header">URL</div>
-        <div className="col-10 detail-table-cell">{source?.url}</div>
+        <div className="col-10 detail-table-cell text-break">{source?.url}</div>
       </div>
       <div className="row">
         <div className="col-2 detail-table-header">Filter expression</div>
-        <div className="col-10 detail-table-cell">
+        <div className="col-10 detail-table-cell text-break">
           {source?.filter_expression}
         </div>
       </div>
