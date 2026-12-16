@@ -13,20 +13,10 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
+// Backup creates a backup, the backup of a cluster restores to a standalone server.
 func (s *systemService) Backup(ctx context.Context, options BackupOptions) (io.ReadCloser, error) {
-	err := s.checkNotClustered("created")
-	if err != nil {
-		return nil, err
-	}
-
 	return s.backupRepo.Create(ctx, options, func(ctx context.Context, dir string) error {
-		err := s.databaseRepo.Snapshot(ctx, dir, options)
-		if err != nil {
-			return err
-		}
-
-		// Clustering might have been enabled during the snapshot.
-		return s.checkNotClustered("created")
+		return s.databaseRepo.Snapshot(ctx, dir, options)
 	})
 }
 
@@ -40,7 +30,7 @@ func (s *systemService) Restore(ctx context.Context, archive io.Reader) error {
 
 	reverter.Add(s.restoreMu.Unlock)
 
-	err := s.checkNotClustered("restored")
+	err := s.checkNotClustered()
 	if err != nil {
 		return err
 	}
@@ -68,7 +58,7 @@ func (s *systemService) Restore(ctx context.Context, archive io.Reader) error {
 	}
 
 	// The state might have changed during the upload.
-	err = s.checkNotClustered("restored")
+	err = s.checkNotClustered()
 	if err != nil {
 		return err
 	}
@@ -140,14 +130,14 @@ func (s *systemService) CompleteRestore(ctx context.Context) error {
 	return s.backupRepo.CompleteRestore(ctx)
 }
 
-// checkNotClustered prevents a backup or restore of a cluster, which is not supported yet.
-func (s *systemService) checkNotClustered(operation string) error {
+// checkNotClustered prevents a restore on a cluster, a backup is restored on a standalone server.
+func (s *systemService) checkNotClustered() error {
 	if !s.env.Clustered() {
 		return nil
 	}
 
-	return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Backup can not be %s while Operations Center is clustered", operation).
-		WithHintf("Backup and restore are only supported for a standalone Operations Center.")
+	return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Backup cannot be restored while Operations Center is clustered").
+		WithHintf("Restore the backup on a standalone Operations Center, for example a member removed from the cluster, then enable clustering on it and join the other members.")
 }
 
 // checkNoOperationInProgress prevents a restore, while an operation is in progress.
@@ -187,13 +177,13 @@ func (s *systemService) checkNoOperationInProgress(ctx context.Context) error {
 }
 
 func serverOperationInProgressErr(name string, operation string) error {
-	return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Backup can not be restored while server %q is %s", name, operation).
+	return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Backup cannot be restored while server %q is %s", name, operation).
 		WithHintf("Wait for the operation to complete or abort it first.").
 		WithDetail("server", name)
 }
 
 func clusterOperationInProgressErr(name string, operation string) error {
-	return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Backup can not be restored while cluster %q is %s", name, operation).
+	return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Backup cannot be restored while cluster %q is %s", name, operation).
 		WithHintf("Wait for the operation to complete or abort it first.").
 		WithDetail("cluster", name)
 }
