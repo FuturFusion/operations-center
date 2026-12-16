@@ -62,7 +62,7 @@ func registerProvisioningClusterHandler(router Router, authorizer *authz.Authori
 //	parameters:
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -77,7 +77,7 @@ func registerProvisioningClusterHandler(router Router, authorizer *authz.Authori
 //
 //	Get the clusters
 //
-//	Returns a list of clusters (structs).
+//	Returns a list of clusters.
 //
 //	---
 //	produces:
@@ -85,7 +85,7 @@ func registerProvisioningClusterHandler(router Router, authorizer *authz.Authori
 //	parameters:
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -360,21 +360,25 @@ func (c *clusterHandler) clusterPut(r *http.Request) response.Response {
 //	  - in: query
 //	    name: mode
 //	    description: |
-//	      Delete mode, one of "normal", "force" or "factory-reset", defaults to "normal".
+//	      Delete mode. Defaults to `normal`. An unknown mode also means `normal`.
 //
-//	        - normal: cluster record is only removed from operations center if it is in state pending or unknown and there are no servers referencing the cluster.
-//	        - force: cluster and server records including all associated inventory information is removed from operations center, does not do any change to the cluster it self.
-//	        - factory-reset: everything from "force" and additionally a factory reset is performed on every server, that is part of the cluster.
+//	        - normal: removes the cluster from Operations Center. The cluster must have the status `pending` or `unknown` and no servers.
+//	        - force: removes the cluster, its servers and its inventory from Operations Center. It does not change the cluster itself.
+//	        - factory-reset: does the same as `force`. It also performs a factory reset on each server of the cluster.
 //	    type: string
+//	    enum: [normal, force, factory-reset]
 //	    x-example: normal
 //	  - in: query
 //	    name: token
-//	    description: Token UUID
+//	    description: |-
+//	      Only with mode `factory-reset`. UUID of the provisioning token that the
+//	      servers use to register again after the reset. Without it, Operations
+//	      Center creates a new token.
 //	    type: string
 //	    x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
 //	  - in: query
 //	    name: tokenSeedName
-//	    description: Token seed name for the given token.
+//	    description: Only with mode `factory-reset`. Token seed of the token, which provides the configuration for the new registration.
 //	    type: string
 //	    x-example: token-seed-name
 //	responses:
@@ -451,7 +455,7 @@ func (c *clusterHandler) clusterDelete(r *http.Request) response.Response {
 //	    required: true
 //	  - in: body
 //	    name: cluster
-//	    description: Cluster definition
+//	    description: New name of the cluster. Only the field `name` is used.
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/Cluster"
@@ -506,9 +510,9 @@ func (c *clusterHandler) clusterPost(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/provisioning/clusters/{name}/:add-servers clusters clusters_add_servers_post
 //
-//	Add servers to an existing cluster
+//	Add servers to a cluster
 //
-//	Add servers to an existing cluster.
+//	Adds servers to an existing cluster.
 //
 //	---
 //	consumes:
@@ -560,7 +564,8 @@ func (c *clusterHandler) clusterAddServersPost(r *http.Request) response.Respons
 //
 //	Remove servers from a cluster
 //
-//	Remove servers from a cluster.
+//	Removes servers from a cluster. Without `force`, Operations Center performs
+//	a factory reset of the servers and removes their records.
 //
 //	---
 //	consumes:
@@ -610,9 +615,11 @@ func (c *clusterHandler) clusterRemoveServerPost(r *http.Request) response.Respo
 
 // swagger:operation POST /1.0/provisioning/clusters/{name}/:bulk-update clusters cluster_bulk_update_inventory_post
 //
-//	Bulk update to all cluster members
+//	Apply a configuration change to all servers of the cluster
 //
-//	Apply bulk update to all cluster members.
+//	Runs one action on all servers of the cluster. The request needs `action`
+//	and `arguments`. The cluster reference in the documentation describes the
+//	arguments of each action.
 //
 //	---
 //	consumes:
@@ -798,9 +805,10 @@ func (c *clusterHandler) clusterBulkUpdatePost(r *http.Request) response.Respons
 
 // swagger:operation POST /1.0/provisioning/clusters/{name}/:resync-inventory clusters cluster_resync_inventory_post
 //
-//	Resync the cluster's inventory
+//	Resync the inventory of the cluster
 //
-//	Resync the inventory of a specific cluster.
+//	Reads all resources of the cluster from Incus again and replaces the
+//	inventory data.
 //
 //	---
 //	produces:
@@ -860,6 +868,8 @@ func (c *clusterHandler) clusterResyncInventoryPost(r *http.Request) response.Re
 //	responses:
 //	  "200":
 //	    $ref: "#/responses/EmptySyncResponse"
+//	  "400":
+//	    $ref: "#/responses/BadRequest"
 //	  "403":
 //	    $ref: "#/responses/Forbidden"
 //	  "404":
@@ -1040,7 +1050,7 @@ func (c *clusterHandler) clusterCertificatePut(r *http.Request) response.Respons
 //
 //	Get the cluster's artifacts
 //
-//	Returns a list of a cluster's artifacts (structs).
+//	Returns a list of a cluster's artifacts.
 //
 //	---
 //	produces:
@@ -1112,7 +1122,7 @@ func (c *clusterHandler) clusterArtifactsGet(r *http.Request) response.Response 
 //
 //	Gets a specific cluster's artifact.
 //
-//	With the "archive" query parameter set, the files of the artifact are
+//	With the `archive` query parameter set, the files of the artifact are
 //	returned as an archive of that format instead, and the response body is the
 //	archive rather than the JSON document described below.
 //
@@ -1134,7 +1144,7 @@ func (c *clusterHandler) clusterArtifactsGet(r *http.Request) response.Response 
 //	  - in: query
 //	    name: archive
 //	    description: |-
-//	      Format of the archive to be returned. As of now, "zip" is the only
+//	      Format of the archive to be returned. As of now, `zip` is the only
 //	      format supported.
 //	    type: string
 //	    enum:

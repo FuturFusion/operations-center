@@ -50,7 +50,7 @@ func registerInventoryNetworkACLHandler(router Router, authorizer *authz.Authori
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryNetworkACLHandler(router Router, authorizer *authz.Authori
 //
 //	Get the network ACLs
 //
-//	Returns a list of network ACLs (structs).
+//	Returns a list of network ACLs .
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryNetworkACLHandler(router Router, authorizer *authz.Authori
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -190,7 +190,8 @@ func (i *networkACLHandler) networkACLGet(r *http.Request) response.Response {
 //
 //	Resync the network ACL
 //
-//	Resync a specific network ACL.
+//	Reads the network ACL from Incus again and updates the inventory object.
+//	If the network ACL no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

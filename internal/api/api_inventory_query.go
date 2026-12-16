@@ -25,7 +25,9 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //
 //	Query resources from inventory
 //
-//	Returns structured resources from the inventory.
+//	Returns the resources of all kinds from the inventory, grouped by cluster.
+//	The parent is the network of a network forward, load balancer or peer, and
+//	the storage pool of a storage bucket or volume.
 //
 //	---
 //	produces:
@@ -33,30 +35,60 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	parameters:
 //	  - in: query
 //	    name: cluster
-//	    description: Cluster name
-//	    type: string
-//	    x-example: cluster
-//	  - in: query
-//	    name: project
-//	    description: Project name
-//	    type: string
-//	    x-example: default
-//	  - in: query
-//	    name: server
-//	    description: Server name
-//	    type: string
-//	    x-example: server
-//	  - in: query
-//	    name: kind
-//	    description: Kind of resources to be queried
+//	    description: Cluster name. Can be repeated.
 //	    type: array
 //	    items:
 //	      type: string
 //	    collectionFormat: multi
+//	    x-example: cluster
+//	  - in: query
+//	    name: project
+//	    description: Project name. Can be repeated.
+//	    type: array
+//	    items:
+//	      type: string
+//	    collectionFormat: multi
+//	    x-example: default
+//	  - in: query
+//	    name: project_include_null
+//	    description: If true, also return resources without a project.
+//	    type: boolean
+//	  - in: query
+//	    name: server
+//	    description: Server name. Can be repeated.
+//	    type: array
+//	    items:
+//	      type: string
+//	    collectionFormat: multi
+//	    x-example: server
+//	  - in: query
+//	    name: server_include_null
+//	    description: If true, also return resources without a server.
+//	    type: boolean
+//	  - in: query
+//	    name: parent
+//	    description: Name of the parent. Can be repeated.
+//	    type: array
+//	    items:
+//	      type: string
+//	    collectionFormat: multi
+//	    x-example: default
+//	  - in: query
+//	    name: parent_include_null
+//	    description: If true, also return resources without a parent.
+//	    type: boolean
+//	  - in: query
+//	    name: kind
+//	    description: Kind of resources to return. Can be repeated.
+//	    type: array
+//	    items:
+//	      type: string
+//	      enum: [image, instance, network, network_acl, network_forward, network_integration, network_load_balancer, network_peer, network_zone, profile, project, storage_bucket, storage_pool, storage_volume]
+//	    collectionFormat: multi
 //	    x-example: project
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:

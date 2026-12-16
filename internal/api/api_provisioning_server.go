@@ -131,10 +131,11 @@ func registerProvisioningServerHandler(
 //	    name: status
 //	    description: Status to filter for.
 //	    type: string
+//	    enum: [unknown, unregistered, deploying, pending, ready, offline]
 //	    x-example: ready
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -151,7 +152,7 @@ func registerProvisioningServerHandler(
 //
 //	Get the servers
 //
-//	Returns a list of servers (structs).
+//	Returns a list of servers.
 //
 //	---
 //	produces:
@@ -166,10 +167,11 @@ func registerProvisioningServerHandler(
 //	    name: status
 //	    description: Status to filter for.
 //	    type: string
+//	    enum: [unknown, unregistered, deploying, pending, ready, offline]
 //	    x-example: ready
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -254,14 +256,19 @@ func (s *serverHandler) serversGet(r *http.Request) response.Response {
 //
 //	Adds a server to Operations Center.
 //
-//	With a registration token, the token authenticates the request and the
-//	server is registered: if an existing server record identified by the system
-//	UUID or the machine ID and it is in state "unregistered", that record is
-//	updated, otherwise a new server is created as registered. The response
-//	metadata then holds the client certificate of Operations Center.
+//	With a registration token, the server registers itself. The token
+//	authenticates the request, which also needs a TLS client certificate. The
+//	request uses only the fields `name`, `connection_url`,
+//	`public_connection_url`, `channel`, `system_uuid` and `machine_id`. If a
+//	server with the status `unregistered` has the same system UUID or machine
+//	ID, Operations Center updates this server. Otherwise it creates a new
+//	server. The response contains the client certificate of Operations Center.
 //
-//	Without a registration token the request requires regular authentication
-//	and the server is created as unregistered. The response is then empty.
+//	Without a registration token, the request pre-registers a server and needs
+//	the regular authentication. The request uses only the fields `name`,
+//	`description`, `properties`, `public_connection_url`, `channel` and
+//	`bmc_config`. The server gets the status `unregistered`. The response is
+//	empty.
 //
 //	---
 //	consumes:
@@ -538,15 +545,13 @@ func (s *serverHandler) serverPut(r *http.Request) response.Response {
 
 // swagger:operation PUT /1.0/provisioning/servers/:self servers server_put_self
 //
-//	Update of a server by it self
+//	Update a server by itself
 //
-//	Update of a server definition by the server it self.
-//	Authentication is done by the servers certificate provided during the
-//	initial registration.
+//	A server updates its own record. The server authenticates with the
+//	certificate from its registration.
 //
-//	Special case is, if this endpoint is called over the unix socket. In this
-//	case, it allows to update the server record of this Operations Center
-//	itself.
+//	Through the local Unix socket, the request updates the server record of
+//	this Operations Center.
 //
 //	---
 //	consumes:
@@ -622,10 +627,10 @@ func (s *serverHandler) serverPutSelfUnixSocket(r *http.Request) response.Respon
 
 // swagger:operation POST /1.0/provisioning/servers/:self_register servers server_post_self_register
 //
-//	Register an Operations Center server by it self onto it self
+//	Register this Operations Center as a server
 //
-//	Register an Operations Center server by it self onto it self.
-//	Authentication is done through unix socket.
+//	Registers this Operations Center as a server in its own inventory. Only
+//	allowed through the local Unix socket.
 //
 //	---
 //	produces:
@@ -711,7 +716,7 @@ func (s *serverHandler) serverDelete(r *http.Request) response.Response {
 //	    required: true
 //	  - in: body
 //	    name: server
-//	    description: Server definition
+//	    description: New name of the server. Only the field `name` is used.
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/Server"
@@ -766,9 +771,10 @@ func (s *serverHandler) serverPost(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/provisioning/servers/{name}/:resync servers server_resync_post
 //
-//	Sync server state
+//	Resync the server
 //
-//	Trigger re-sync of the server's state.
+//	Reads the current state of the server from Hypervisor OS and updates the
+//	server record.
 //
 //	---
 //	produces:
@@ -864,8 +870,7 @@ func (s *serverHandler) serverBMCRefreshPost(r *http.Request) response.Response 
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not.
+//	      If true, use the Redfish reset type ForceOn instead of On.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -912,8 +917,8 @@ func (s *serverHandler) serverBMCServerPowerOnPost(r *http.Request) response.Res
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not.
+//	      If true, turn the power off at once instead of a graceful
+//	      shutdown.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -960,8 +965,7 @@ func (s *serverHandler) serverBMCServerPowerOffPost(r *http.Request) response.Re
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not.
+//	      If true, reset the server at once instead of a graceful restart.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -1106,7 +1110,7 @@ func (s *serverHandler) serverBMCApplyBIOSAttributesPost(r *http.Request) respon
 //	Get the BIOS profiles resolved for the server
 //
 //	Returns the BIOS attributes and the secure boot configuration, that are
-//	applied to the server before IncusOS is installed on it. They are
+//	applied to the server before Hypervisor OS is installed on it. They are
 //	accumulated from all the BIOS profiles matching the data reported by the BMC
 //	of the server, processed by priority ascending.
 //
@@ -1257,7 +1261,7 @@ func (s *serverHandler) serverBMCBIOSAttributeGet(r *http.Request) response.Resp
 //	Apply the secure boot certificates via BMC
 //
 //	Wipes the KEK, DB and DBX secure boot databases of the server and
-//	reinitializes them with the secure boot certificates provided by IncusOS.
+//	reinitializes them with the secure boot certificates of Hypervisor OS.
 //
 //	The server has to be powered off and its BIOS has to allow the secure boot
 //	databases to be modified. The enrolled certificates only take effect once
@@ -1384,8 +1388,8 @@ func (s *serverHandler) serverBMCLogSourcesGet(r *http.Request) response.Respons
 //	Get the BMC log entries of a log source
 //
 //	Returns the log entries of the given log source available via the server's
-//	BMC. The log source has the structure "service/logService", e.g.
-//	"chassis/Logs".
+//	BMC. The log source has the structure `service/logService`, e.g.
+//	`chassis/Logs`.
 //
 //	---
 //	produces:
@@ -1453,7 +1457,7 @@ func (s *serverHandler) serverBMCLogEntriesGet(r *http.Request) response.Respons
 //	    name: skip-predefined
 //	    description: |-
 //	      Boolean indicating, if the predefined endpoint set should be skipped
-//	      entirely, so that only the endpoints given via "endpoint" are dumped.
+//	      entirely, so that only the endpoints given via `endpoint` are dumped.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -1513,26 +1517,26 @@ func serverDeploymentStatus(server provisioning.Server) *api.ServerDeploymentSta
 
 // swagger:operation POST /1.0/provisioning/servers/{name}/:deploy servers server_deploy_post
 //
-//	Deploy IncusOS on a server
+//	Deploy Hypervisor OS on a server
 //
-//	Triggers the automated deployment of IncusOS on a pre-registered server: the
-//	BIOS is configured from the BIOS profiles matching the server, the secure
-//	boot certificates of IncusOS are enrolled, the installation media generated
-//	from the given token seed is attached and booted, and the server is watched
-//	until it has registered itself with Operations Center.
+//	Triggers the automated deployment of Hypervisor OS on a pre-registered
+//	server: the BIOS is configured from the BIOS profiles matching the server,
+//	the secure boot certificates of Hypervisor OS are enrolled, the installation
+//	media generated from the given token seed is attached and booted, and the
+//	server is watched until it has registered itself with Operations Center.
 //
 //	The enrollment of the secure boot certificates is skipped, if the request
-//	sets "skip_secure_boot_certificates", which is what a BMC, that does not
+//	sets `skip_secure_boot_certificates`, which is what a BMC, that does not
 //	support the modification of the UEFI key databases through its Redfish API,
 //	requires. The certificates are then expected to have been enrolled by an
 //	operator before the deployment is triggered.
 //
-//	A request, that provides "bios_profiles", has the BIOS configured from the
+//	A request, that provides `bios_profiles`, has the BIOS configured from the
 //	provided profiles matching the server, the BIOS profiles of Operations
 //	Center are not consulted. The profiles are used for this deployment only.
 //
 //	The progress of the deployment is reported through the server status and, in
-//	more detail, through the "deployment" field of the server.
+//	more detail, through the `deployment` field of the server.
 //
 //	---
 //	consumes:
@@ -1593,7 +1597,7 @@ func (s *serverHandler) serverDeployPost(r *http.Request) response.Response {
 //
 //	Asks the deployment in progress for the server to stop. By default the
 //	installation media is ejected and the server is powered off, which
-//	"skip_cleanup" turns off.
+//	`skip_cleanup` turns off.
 //
 //	---
 //	consumes:
@@ -1754,7 +1758,8 @@ func (s *serverHandler) serverBMCDetachMediaPost(r *http.Request) response.Respo
 //
 //	Get the server's changelog
 //
-//	Gets a specific server's changelog from available update to current update.
+//	Gets the changelog between the update that is installed on the server and
+//	the most recent update in its channel.
 //
 //	---
 //	produces:
@@ -1856,10 +1861,8 @@ func (s *serverHandler) serverOSProxy(r *http.Request) response.Response {
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not. If the "force" is true-ish, safety checks are bypassed and the
-//	      operation is applied forcefully, otherwise the regular safety checks
-//	      are applied.
+//	      If true, run even if a cluster-wide update or reboot is in
+//	      progress.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -1905,12 +1908,15 @@ func (s *serverHandler) serverSystemEvacuatePost(r *http.Request) response.Respo
 //	    required: true
 //	  - in: query
 //	    name: token
-//	    description: Token UUID
+//	    description: |-
+//	      UUID of the provisioning token that the server uses to register again
+//	      after the reset. Without it, Operations Center creates a new token. An
+//	      invalid UUID is ignored, together with `tokenSeedName`.
 //	    type: string
 //	    x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
 //	  - in: query
 //	    name: tokenSeedName
-//	    description: Token seed name for the given token.
+//	    description: Token seed of the token, which provides the configuration for the new registration.
 //	    type: string
 //	    x-example: token-seed-name
 //	produces:
@@ -1958,9 +1964,9 @@ func (s *serverHandler) serverSystemFactoryResetPost(r *http.Request) response.R
 
 // swagger:operation POST /1.0/provisioning/servers/{name}/system/:poweroff servers_system server_system_poweroff_post
 //
-//	Poweroff server
+//	Power off the server
 //
-//	Triggers a poweroff operation on the server.
+//	Powers off the server.
 //
 //	---
 //	parameters:
@@ -1972,10 +1978,8 @@ func (s *serverHandler) serverSystemFactoryResetPost(r *http.Request) response.R
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not. If the "force" is true-ish, safety checks are bypassed and the
-//	      operation is applied forcefully, otherwise the regular safety checks
-//	      are applied.
+//	      If true, run even if a cluster-wide update or reboot is in
+//	      progress, or a member of the Operations Center cluster is offline.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -2022,10 +2026,8 @@ func (s *serverHandler) serverSystemPoweroffPost(r *http.Request) response.Respo
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not. If the "force" is true-ish, safety checks are bypassed and the
-//	      operation is applied forcefully, otherwise the regular safety checks
-//	      are applied.
+//	      If true, run even if a cluster-wide update or reboot is in
+//	      progress, or a member of the Operations Center cluster is offline.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -2060,7 +2062,7 @@ func (s *serverHandler) serverSystemRebootPost(r *http.Request) response.Respons
 //
 //	Restore server
 //
-//	Triggers an restore operation on the server.
+//	Triggers a restore operation on the server.
 //
 //	---
 //	parameters:
@@ -2072,10 +2074,8 @@ func (s *serverHandler) serverSystemRebootPost(r *http.Request) response.Respons
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not. If the "force" is true-ish, safety checks are bypassed and the
-//	      operation is applied forcefully, otherwise the regular safety checks
-//	      are applied.
+//	      If true, run even if a cluster-wide update or reboot is in
+//	      progress.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true
@@ -2110,9 +2110,9 @@ func (s *serverHandler) serverSystemRestorePost(r *http.Request) response.Respon
 //
 //	Update server
 //
-//	Triggers an update operation on the server, either for the operating system,
-//	which covers the installed applications as well unless the update is
-//	restricted to the operating system, or for the given applications.
+//	Updates the operating system and the installed applications. Set `os_only`
+//	to update only the operating system. Set `applications` to update only
+//	these applications.
 //
 //	---
 //	consumes:
@@ -2132,10 +2132,7 @@ func (s *serverHandler) serverSystemRestorePost(r *http.Request) response.Respon
 //	  - in: query
 //	    name: force
 //	    description: |-
-//	      Boolean indicating, if the operations should be applied forcefully or
-//	      not. If the "force" is true-ish, safety checks are bypassed and the
-//	      operation is applied forcefully, otherwise the regular safety checks
-//	      are applied.
+//	      If true, run even if a cluster-wide update or reboot is in progress.
 //	      Defaults to false.
 //	    type: boolean
 //	    x-example: true

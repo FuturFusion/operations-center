@@ -33,9 +33,9 @@ func registerProvisioningClusterTemplateHandler(router Router, authorizer *authz
 
 // swagger:operation GET /1.0/provisioning/cluster-templates cluster_templates cluster_config_templates_get
 //
-//	Get the cluster config templates
+//	Get the cluster templates
 //
-//	Returns a list of cluster config templates (URLs).
+//	Returns a list of cluster templates (URLs).
 //
 //	---
 //	produces:
@@ -50,9 +50,9 @@ func registerProvisioningClusterTemplateHandler(router Router, authorizer *authz
 
 // swagger:operation GET /1.0/provisioning/cluster-templates?recursion=1 cluster_templates cluster_config_templates_get_recursion
 //
-//	Get the cluster config templates
+//	Get the cluster templates
 //
-//	Returns a list of cluster config templates (structs).
+//	Returns a list of cluster templates.
 //
 //	---
 //	produces:
@@ -105,9 +105,9 @@ func (c *clusterConfigTemplateHandler) clusterTemplatesGet(r *http.Request) resp
 
 // swagger:operation POST /1.0/provisioning/cluster-templates cluster_templates cluster_config_templates_post
 //
-//	Add a cluster config template
+//	Add a cluster template
 //
-//	Creates a new cluster config template.
+//	Creates a new cluster template.
 //
 //	---
 //	consumes:
@@ -116,8 +116,8 @@ func (c *clusterConfigTemplateHandler) clusterTemplatesGet(r *http.Request) resp
 //	  - application/json
 //	parameters:
 //	  - in: body
-//	    name: cluster-config-template
-//	    description: ClusterConfigTemplate configuration
+//	    name: cluster-template
+//	    description: Cluster template
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/ClusterTemplatePost"
@@ -155,9 +155,9 @@ func (c *clusterConfigTemplateHandler) clusterTemplatesPost(r *http.Request) res
 
 // swagger:operation GET /1.0/provisioning/cluster-templates/{name} cluster_templates cluster_config_template_get
 //
-//	Get the cluster config template
+//	Get the cluster template
 //
-//	Gets a specific cluster config template.
+//	Gets a specific cluster template.
 //
 //	---
 //	produces:
@@ -205,9 +205,9 @@ func (c *clusterConfigTemplateHandler) clusterTemplateGet(r *http.Request) respo
 
 // swagger:operation PUT /1.0/provisioning/cluster-templates/{name} cluster_templates cluster_config_template_put
 //
-//	Update the cluster config template
+//	Update the cluster template
 //
-//	Updates the cluster config template definition.
+//	Updates the cluster template definition.
 //
 //	---
 //	consumes:
@@ -222,7 +222,7 @@ func (c *clusterConfigTemplateHandler) clusterTemplateGet(r *http.Request) respo
 //	    required: true
 //	  - in: body
 //	    name: cluster_config_template
-//	    description: ClusterConfigTemplate definition
+//	    description: Cluster template
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/ClusterTemplatePut"
@@ -282,9 +282,9 @@ func (c *clusterConfigTemplateHandler) clusterTemplatePut(r *http.Request) respo
 
 // swagger:operation DELETE /1.0/provisioning/cluster-templates/{name} cluster_templates cluster_config_template_delete
 //
-//	Delete the cluster config template
+//	Delete the cluster template
 //
-//	Removes the cluster config template.
+//	Removes the cluster template.
 //
 //	---
 //	produces:
@@ -319,9 +319,9 @@ func (c *clusterConfigTemplateHandler) clusterTemplateDelete(r *http.Request) re
 
 // swagger:operation POST /1.0/provisioning/cluster-templates/{name} cluster_templates cluster_config_template_post
 //
-//	Rename the cluster config template
+//	Rename the cluster template
 //
-//	Renames the cluster config template.
+//	Renames the cluster template.
 //
 //	---
 //	consumes:
@@ -336,7 +336,7 @@ func (c *clusterConfigTemplateHandler) clusterTemplateDelete(r *http.Request) re
 //	    required: true
 //	  - in: body
 //	    name: cluster_config_template
-//	    description: ClusterConfigTemplate definition
+//	    description: New name of the cluster template. Only the field `name` is used.
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/ClusterTemplate"

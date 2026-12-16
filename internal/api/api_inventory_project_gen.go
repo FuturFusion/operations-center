@@ -45,7 +45,7 @@ func registerInventoryProjectHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: cluster
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -60,7 +60,7 @@ func registerInventoryProjectHandler(router Router, authorizer *authz.Authorizer
 //
 //	Get the projects
 //
-//	Returns a list of projects (structs).
+//	Returns a list of projects .
 //
 //	---
 //	produces:
@@ -73,7 +73,7 @@ func registerInventoryProjectHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: cluster
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -177,7 +177,8 @@ func (i *projectHandler) projectGet(r *http.Request) response.Response {
 //
 //	Resync the project
 //
-//	Resync a specific project.
+//	Reads the project from Incus again and updates the inventory object.
+//	If the project no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

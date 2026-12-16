@@ -45,7 +45,7 @@ func registerInventoryStoragePoolHandler(router Router, authorizer *authz.Author
 //	    x-example: cluster
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -60,7 +60,7 @@ func registerInventoryStoragePoolHandler(router Router, authorizer *authz.Author
 //
 //	Get the storage pools
 //
-//	Returns a list of storage pools (structs).
+//	Returns a list of storage pools .
 //
 //	---
 //	produces:
@@ -73,7 +73,7 @@ func registerInventoryStoragePoolHandler(router Router, authorizer *authz.Author
 //	    x-example: cluster
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -177,7 +177,8 @@ func (i *storagePoolHandler) storagePoolGet(r *http.Request) response.Response {
 //
 //	Resync the storage pool
 //
-//	Resync a specific storage pool.
+//	Reads the storage pool from Incus again and updates the inventory object.
+//	If the storage pool no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

@@ -392,7 +392,7 @@ func (s *systemHandler) updatesGet(r *http.Request) response.Response {
 //	parameters:
 //	  - in: body
 //	    name: system_updates_put
-//	    description: System security configuration definition
+//	    description: System updates configuration definition
 //	    required: true
 //	    schema:
 //	      $ref: "#/definitions/UpdatesPut"
@@ -501,9 +501,10 @@ func (s *systemHandler) clusterPut(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/system/:clean-cache system system_clean_cache_post
 //
-//	Clean operations-center's cache
+//	Clean the cache of Operations Center
 //
-//	Remove reproducible, cached content.
+//	Removes the cached installation images of the token seeds. Operations
+//	Center creates them again when they are needed.
 //
 //	---
 //	produces:

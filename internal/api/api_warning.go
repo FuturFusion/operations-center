@@ -36,7 +36,7 @@ func registerWarningHandler(router Router, authorizer *authz.Authorizer, service
 //
 //	Get the warnings
 //
-//	Returns a list of warnings (structs).
+//	Returns a list of warnings.
 //
 //	---
 //	produces:
@@ -143,7 +143,7 @@ func (t *warningHandler) warningGet(r *http.Request) response.Response {
 //
 //	Update the warning
 //
-//	Updates the warning definition.
+//	Updates the status of the warning, for example to acknowledge it.
 //
 //	---
 //	consumes:
