@@ -565,7 +565,7 @@ operations-center provisioning cluster show tutorial-incusos-cluster
 ````
 ````{group-tab} Web UI
 
-Go to *Clusters* and click *Create cluster*. Select the *Manually* tab.
+Go to *Clusters* and click *Create cluster*. Select the *From configuration* tab.
 
 ![Operations Center UI - Clusters](../images/tutorial-deploy-incusos-cluster-clusters.png)
 
@@ -577,8 +577,8 @@ Fill in the form:
 * *Channel*: leave the default.
 * *Server type*: *Incus*
 * *Servers*: select all servers that you installed.
-* *Services config*: leave empty.
-* *Application seed config*: paste the content of `application-config.yaml`
+* *Service configuration*: leave empty.
+* *Application configuration*: paste the content of `application-config.yaml`
   from the CLI tab. Check that it is valid YAML.
 
 ![Operations Center UI - Create Cluster](../images/tutorial-deploy-incusos-cluster-create-cluster.png)

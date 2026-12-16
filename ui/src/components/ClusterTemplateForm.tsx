@@ -81,6 +81,11 @@ const ClusterTemplateForm: FC<Props> = ({
           </Form.Group>
           <Form.Group className="mb-3" controlId="serviceTemplate">
             <Form.Label>Service configuration template</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Service configuration with variables. A variable has the format{" "}
+              <code>@VARIABLE_NAME@</code>. Each variable in the templates must
+              have a definition below.
+            </Form.Text>
             <Form.Control
               type="text"
               name="service_config_template"
@@ -94,6 +99,10 @@ const ClusterTemplateForm: FC<Props> = ({
           </Form.Group>
           <Form.Group className="mb-3" controlId="applicationTemplate">
             <Form.Label>Application configuration template</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Application configuration with variables in the format{" "}
+              <code>@VARIABLE_NAME@</code>.
+            </Form.Text>
             <Form.Control
               type="text"
               name="application_config_template"
@@ -107,6 +116,12 @@ const ClusterTemplateForm: FC<Props> = ({
           </Form.Group>
           <Form.Group className="mb-3" controlId="variables">
             <Form.Label>Variables</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Write the names without the <code>@</code> characters. A name
+              contains only letters, digits and underscores. Each variable must
+              be used in at least one template. A variable without a default
+              value is required when you create a cluster.
+            </Form.Text>
             <ClusterTemplateVariablesWidget
               value={formik.values.variables}
               onChange={(value) => formik.setFieldValue("variables", value)}

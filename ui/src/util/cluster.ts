@@ -1,6 +1,6 @@
 export const RestoreModeValues = {
-  "": "Bring back the instances",
-  skip: "Only bring back the server",
+  "": "Move the evacuated instances back (default)",
+  skip: "Leave the instances where they are",
 } as const;
 
 export const ClusterUpdateInProgress = {

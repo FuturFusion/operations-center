@@ -86,7 +86,7 @@ const ClusterTemplateVariablesWidget: FC<Props> = ({ value, onChange }) => {
               <Form.Control
                 type="text"
                 size="sm"
-                placeholder="New variable"
+                placeholder="Variable name"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
               />
