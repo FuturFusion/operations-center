@@ -71,7 +71,9 @@ test("lists the servers sorted by cluster and name", async () => {
   expect(within(row).getByText("6.18")).toBeInTheDocument();
   expect(within(row).getByText("ready")).toBeInTheDocument();
   expect(
-    within(row).getByTitle("Access server through external URL").closest("a"),
+    within(row)
+      .getByTitle("Open the public connection URL of the server")
+      .closest("a"),
   ).toHaveAttribute("href", "https://public:8443");
 });
 

@@ -131,7 +131,7 @@ const Update = () => {
                 className="float-end mx-2"
                 onClick={() => setShowCleanupModal(true)}
               >
-                Cleanup
+                Clean up
               </Button>
               <Button
                 variant="success"
@@ -151,25 +151,25 @@ const Update = () => {
       <ModalWindow
         show={showCleanupModal}
         handleClose={closeCleanupModal}
-        title="Cleanup updates?"
+        title="Clean up updates?"
         footer={
           <>
             <Button variant="danger" onClick={handleCleanup}>
-              Cleanup
+              Clean up
             </Button>
           </>
         }
       >
-        <p>Cleanup removes updates and frees up the disk space used by them.</p>
+        <p>The cleanup removes updates and their files.</p>
         <p>
-          Protected updates are kept. An update is protected if a server uses
-          its version or if it was uploaded. A server uses the versions of its
-          OS and its applications, and the OS version staged for the next
-          reboot.
+          The cleanup keeps protected updates. An update is protected if a
+          server uses its version or if it was uploaded. A server uses the
+          versions of its operating system and its applications. It also uses
+          the operating system version that is staged for the next reboot.
         </p>
         <p>
-          Updates that are pending for at most 24 hours are kept as well, since
-          their download might still be in progress.
+          The cleanup also keeps updates that are pending for at most 24 hours,
+          because their download might still be in progress.
         </p>
         <Form.Check
           type="checkbox"
@@ -180,10 +180,11 @@ const Update = () => {
         />
         {forceCleanup && (
           <p className="text-danger mt-2">
-            All updates and all channel assignments are removed. Updates in use
-            by servers can not be downloaded again if they are no longer
-            available upstream. Uploaded updates have to be uploaded again. Use
-            this only if the disk is full and the default cleanup fails.
+            The cleanup removes all updates and all channel assignments. If the
+            update source no longer provides an update that a server uses, you
+            cannot download it again. You must upload the uploaded updates
+            again. Use this only if the disk is full and the default cleanup
+            fails.
           </p>
         )}
         <p className="mt-2">This action cannot be undone.</p>

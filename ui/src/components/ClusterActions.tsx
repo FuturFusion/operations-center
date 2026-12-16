@@ -94,7 +94,7 @@ const ClusterActions: FC<Props> = ({ cluster }) => {
       )}
       <PiCertificate
         size={25}
-        title="Update certificate"
+        title="Replace cluster certificate"
         style={actionStyle}
         onClick={() => {
           onCertUpdate();

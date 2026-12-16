@@ -136,12 +136,18 @@ const ServerUpdateBtn: FC<Props> = ({ server, recommended }) => {
           {" -> "}
           {changelog?.current_version}
         </p>
+        <p>
+          An update of the operating system also updates all installed
+          applications, unless you leave them on their current version. The
+          server applies the operating system update at its next reboot. An
+          application update applies right away.
+        </p>
         <h3>What to update</h3>
         <Form.Check
           type="radio"
           id={`update-${server.name}-os`}
           name={`update-${server.name}-mode`}
-          label={`Operating system (${server.version_data.os?.name})`}
+          label="Operating system"
           checked={updateMode === "os"}
           disabled={!osNeedsUpdate}
           onChange={() => setUpdateMode("os")}
@@ -183,12 +189,6 @@ const ServerUpdateBtn: FC<Props> = ({ server, recommended }) => {
         {!osNeedsUpdate && applicationsNeedingUpdate.length === 0 && (
           <p>No component of this server needs an update.</p>
         )}
-        <p>
-          An update of the operating system also updates every installed
-          application, unless it is restricted to the operating system. It is
-          applied with the next reboot of the server, while an application is
-          updated right away.
-        </p>
         <p>
           <h3>Changes</h3>
           <ChangelogView

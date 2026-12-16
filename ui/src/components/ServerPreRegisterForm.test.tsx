@@ -33,7 +33,7 @@ test("submits the entered values", async () => {
 
   await user.type(screen.getByLabelText("Name"), "server01");
   await user.type(
-    screen.getByLabelText("Connection URL"),
+    screen.getByLabelText("Public connection URL"),
     "https://server01:8443",
   );
   await user.selectOptions(

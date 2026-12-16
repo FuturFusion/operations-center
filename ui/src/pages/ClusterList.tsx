@@ -48,7 +48,7 @@ const Cluster = () => {
               to={item.connection_url}
               target="_blank"
               className="data-table-link"
-              title="Access server through external URL"
+              title="Open the connection URL of the cluster"
             >
               <BsLink45Deg color="grey" size={25} />
             </Link>,
