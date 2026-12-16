@@ -1487,58 +1487,49 @@ func TestCluster(t *testing.T) {
 		via.mustAPI(t, http.MethodDelete, "/1.0/provisioning/tokens/"+tokenID.String(), nil)
 	})
 
+	t.Run("a member, which missed a shared config change, is asked to reload it", func(t *testing.T) {
+		c.logOnFailure(t)
+
+		leader := c.leader(t)
+		stale := c.others(leader)[1]
+		want := []string{strings.Repeat("ef", 32)}
+		offset := leader.logSize()
+
+		c.missSecurityChange(t, leader, stale, want)
+		c.waitForAllOnline(t)
+
+		// Only the leader logs its request. The periodic reload of the member does not.
+		c.waitFor(t, "the leader to ask "+stale.name+" to reload", func() bool {
+			return strings.Contains(readFrom(filepath.Join(leader.dir, "daemon.log"), offset), "Cluster member available again reloaded the shared config")
+		})
+
+		require.Equal(t, fmt.Sprint(want), trustedFingerprints(t, stale), "the member serves the missed change")
+	})
+
 	t.Run("a member, which missed a shared config change, does not overwrite it", func(t *testing.T) {
 		c.logOnFailure(t)
 
 		leader := c.leader(t)
 		stale := c.others(leader)[1]
+		want := []string{strings.Repeat("ef", 32)}
 
-		fingerprints := func(m *member) string {
-			var security map[string]any
-			require.NoError(t, m.mustGet(t, "/1.0/system/security", &security))
-
-			return fmt.Sprint(security["trusted_tls_client_cert_fingerprints"])
-		}
-
-		var security map[string]any
-		require.NoError(t, leader.mustGet(t, "/1.0/system/security", &security))
-		previous := security["trusted_tls_client_cert_fingerprints"]
-
-		require.NoError(t, stale.cmd.Process.Signal(syscall.SIGSTOP))
-		c.waitFor(t, stale.name+" to be offline", func() bool {
-			members, err := leader.tryMembers()
-			if err != nil {
-				return false
-			}
-
-			for _, member := range members {
-				if member.Name == stale.name {
-					return member.Offline
-				}
-			}
-
-			return false
-		})
-
-		// The change skips the offline member.
-		security["trusted_tls_client_cert_fingerprints"] = []string{strings.Repeat("ef", 32)}
-		leader.mustAPI(t, http.MethodPut, "/1.0/system/security", security)
-
-		require.NoError(t, stale.cmd.Process.Signal(syscall.SIGCONT))
-		c.waitForAllOnline(t)
-
-		// The settings are changed by the member receiving them, which still holds the old security config.
 		var settings map[string]any
 		require.NoError(t, stale.mustGet(t, "/1.0/system/settings", &settings))
-		stale.mustAPI(t, http.MethodPut, "/1.0/system/settings", settings)
 
-		want := fmt.Sprint([]string{strings.Repeat("ef", 32)})
+		c.missSecurityChange(t, leader, stale, want)
+
+		// The member writes right after it continues, so it still holds the old security config.
+		// The leader asks it to reload only in its next heartbeat round.
+		c.waitFor(t, stale.name+" to change the settings", func() bool {
+			resp, err := stale.tryAPI(http.MethodPut, "/1.0/system/settings", settings)
+
+			return err == nil && resp.Error == ""
+		})
+
+		c.waitForAllOnline(t)
 		for _, m := range c.members {
-			require.Equal(t, want, fingerprints(m), m.name)
+			require.Equal(t, fmt.Sprint(want), trustedFingerprints(t, m), m.name)
 		}
-
-		security["trusted_tls_client_cert_fingerprints"] = previous
-		leader.mustAPI(t, http.MethodPut, "/1.0/system/security", security)
 	})
 
 	t.Run("concurrent shared config changes through different members", func(t *testing.T) {
@@ -2012,7 +2003,54 @@ func roles(members []api.ClusterMember) map[string]int {
 	return counts
 }
 
-// waitForRoles waits until all members list the members of the cluster with the given number of members of each role.
+// missSecurityChange stops stale and changes the trusted client certificate fingerprints through leader, so stale misses the change.
+// It continues stale. The previous fingerprints are restored when the test ends.
+func (c *testCluster) missSecurityChange(t *testing.T, leader *member, stale *member, fingerprints []string) {
+	t.Helper()
+
+	var security map[string]any
+	require.NoError(t, leader.mustGet(t, "/1.0/system/security", &security))
+	previous := security["trusted_tls_client_cert_fingerprints"]
+	t.Cleanup(func() {
+		security["trusted_tls_client_cert_fingerprints"] = previous
+		leader.mustAPI(t, http.MethodPut, "/1.0/system/security", security)
+	})
+
+	require.NoError(t, stale.cmd.Process.Signal(syscall.SIGSTOP))
+	// Cleanups run in reverse order. The member continues before the restore publishes the previous fingerprints.
+	t.Cleanup(func() { _ = stale.cmd.Process.Signal(syscall.SIGCONT) })
+	c.waitFor(t, stale.name+" to be offline", func() bool {
+		members, err := leader.tryMembers()
+		if err != nil {
+			return false
+		}
+
+		for _, member := range members {
+			if member.Name == stale.name {
+				return member.Offline
+			}
+		}
+
+		return false
+	})
+
+	// The change skips the offline member.
+	security["trusted_tls_client_cert_fingerprints"] = fingerprints
+	leader.mustAPI(t, http.MethodPut, "/1.0/system/security", security)
+
+	require.NoError(t, stale.cmd.Process.Signal(syscall.SIGCONT))
+}
+
+// trustedFingerprints returns the trusted client certificate fingerprints m serves.
+func trustedFingerprints(t *testing.T, m *member) string {
+	t.Helper()
+
+	var security map[string]any
+	require.NoError(t, m.mustGet(t, "/1.0/system/security", &security))
+
+	return fmt.Sprint(security["trusted_tls_client_cert_fingerprints"])
+}
+
 func (c *testCluster) waitForRoles(t *testing.T, want map[string]int) {
 	t.Helper()
 
