@@ -155,7 +155,8 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 
 			// Run test
 			infoResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s query /1.0 | jq -r -e '.metadata.auth == "oidc"'`, time.Minute, confDir, cpuArch)
-			viewResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token list -f json`, time.Minute, confDir, cpuArch)
+			viewResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning cluster list -f json`, time.Minute, confDir, cpuArch)
+			tokenListResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token list -f json`, time.Minute, confDir, cpuArch)
 			editResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token edit %s < %s`, time.Minute, confDir, cpuArch, token.uuid, token.putFilename)
 			createResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token add --description "%s" --uses 1 --lifetime 1h`, time.Minute, confDir, cpuArch, openFGATokenDescription)
 			deleteResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token remove %s`, time.Minute, confDir, cpuArch, token.uuid)
@@ -163,7 +164,8 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 
 			// Assertions
 			tc.assertInfo(t, infoResp, "role %q: query /1.0", tc.role)
-			tc.assertView(t, viewResp, "role %q: provisioning token list (can_view)", tc.role)
+			tc.assertView(t, viewResp, "role %q: provisioning cluster list (can_view)", tc.role)
+			tc.assertEdit(t, tokenListResp, "role %q: provisioning token list (can_edit)", tc.role)
 			tc.assertEdit(t, editResp, "role %q: provisioning token edit (can_edit)", tc.role)
 			tc.assertCreate(t, createResp, "role %q: provisioning token add (can_create)", tc.role)
 			tc.assertDelete(t, deleteResp, "role %q: provisioning token remove (can_delete)", tc.role)

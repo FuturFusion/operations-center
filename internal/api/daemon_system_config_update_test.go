@@ -158,7 +158,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 		require.Equal(t, "https://127.0.0.1:"+port, serverResponse.Metadata.PublicConnectionURL, "expect the server record to follow the updated public address")
 
 		// Expect unauthorized over http without trusted credentials.
-		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/tokens", port), http.NoBody)
+		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/clusters", port), http.NoBody)
 		require.NoError(t, err)
 		resp, err = tcpClient.Do(req)
 		require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 			},
 		}
 
-		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/tokens", port), http.NoBody)
+		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/clusters", port), http.NoBody)
 		require.NoError(t, err)
 		resp, err = tcpClient.Do(req)
 		require.NoError(t, err)
@@ -203,7 +203,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 			},
 		}
 
-		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/tokens", port), http.NoBody)
+		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/clusters", port), http.NoBody)
 		require.NoError(t, err)
 		req.Header.Add("Authorization", "Bearer "+accessTokens[admin])
 		resp, err = tcpClient.Do(req)
@@ -236,7 +236,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 			},
 		}
 
-		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/tokens", port), http.NoBody)
+		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/clusters", port), http.NoBody)
 		require.NoError(t, err)
 		req.Header.Add("Authorization", "Bearer "+accessTokens[admin])
 		resp, err = tcpClient.Do(req)
@@ -285,7 +285,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 			},
 		}
 
-		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/tokens", port), http.NoBody)
+		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/clusters", port), http.NoBody)
 		require.NoError(t, err)
 		req.Header.Add("Authorization", "Bearer "+accessTokens[viewer])
 		resp, err = tcpClient.Do(req)
@@ -396,7 +396,7 @@ func TestSystemConfigUpdate(t *testing.T) {
 		require.Contains(t, string(body), openFGAEndpoint, "expect the rejected updates to keep the previous OpenFGA API URL")
 		require.NotContains(t, string(body), unreachableEndpoint, "expect the rejected updates not to be applied")
 
-		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/tokens", port), http.NoBody)
+		req, err = http.NewRequest(http.MethodGet, fmt.Sprintf("https://localhost:%s/1.0/provisioning/clusters", port), http.NoBody)
 		require.NoError(t, err)
 		req.Header.Add("Authorization", "Bearer "+accessTokens[viewer])
 		resp, err = tcpClient.Do(req)

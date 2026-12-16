@@ -2,6 +2,7 @@ package provisioning
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/cli/validate"
 	"github.com/FuturFusion/operations-center/internal/client"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment/osenv"
 	"github.com/FuturFusion/operations-center/internal/util/editor"
 	"github.com/FuturFusion/operations-center/internal/util/render"
@@ -219,8 +221,10 @@ func (c *cmdChannelShow) run(cmd *cobra.Command, args []string) error {
 			return err
 		}
 
+		// Reading tokens requires can_edit, viewers get the channel without them.
 		tokens, err := c.ocClient.GetTokens(cmd.Context())
-		if err != nil {
+		showTokens := !errors.Is(err, domain.ErrNotAuthorized)
+		if err != nil && showTokens {
 			return err
 		}
 
@@ -245,13 +249,15 @@ func (c *cmdChannelShow) run(cmd *cobra.Command, args []string) error {
 			fmt.Printf("- %s (%s)\n", server.Name, server.ConnectionURL)
 		}
 
-		fmt.Printf("Assigned Tokens:\n")
-		for _, token := range tokens {
-			if token.Channel != name {
-				continue
-			}
+		if showTokens {
+			fmt.Printf("Assigned Tokens:\n")
+			for _, token := range tokens {
+				if token.Channel != name {
+					continue
+				}
 
-			fmt.Printf("- %s (%s)\n", token.UUID.String(), token.Description)
+				fmt.Printf("- %s (%s)\n", token.UUID.String(), token.Description)
+			}
 		}
 
 		fmt.Printf("Linked Updates:\n")
