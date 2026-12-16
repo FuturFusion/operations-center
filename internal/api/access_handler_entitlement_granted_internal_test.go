@@ -9,9 +9,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/lxc/incus-os/incus-osd/api/images"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
+	"github.com/FuturFusion/operations-center/internal/provisioning"
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
@@ -49,6 +52,16 @@ func Test_routeEntitlementsGranted(t *testing.T) {
 		}, nil)
 	}
 
+	registerToken := func(router Router, authorizer *authz.Authorizer) {
+		registerProvisioningTokenHandler(router, authorizer, &provisioningMock.TokenServiceMock{
+			PreparePreSeededImageFunc: func(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, seedConfig provisioning.TokenImageSeedConfigs) (uuid.UUID, error) {
+				return uuid.Nil, domain.ErrNotFound
+			},
+		}, nil, forwarder{clustered: func() bool { return false }})
+	}
+
+	const tokenUUID = "b32d0079-c48b-4957-b1cb-bef54125c861"
+
 	tests := []struct {
 		name     string
 		register func(router Router, authorizer *authz.Authorizer)
@@ -62,6 +75,13 @@ func Test_routeEntitlementsGranted(t *testing.T) {
 			method:   http.MethodPost,
 			target:   "/one/bmc/:dump",
 			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanDebug},
+		},
+		{
+			name:     "token image post",
+			register: registerToken,
+			method:   http.MethodPost,
+			target:   "/" + tokenUUID + "/image",
+			granted:  []authz.Entitlement{authz.EntitlementCanView, authz.EntitlementCanEdit},
 		},
 	}
 

@@ -18,6 +18,10 @@ func Test_routeEntitlements(t *testing.T) {
 		registerProvisioningServerHandler(router, "", authorizer, nil, nil)
 	}
 
+	registerToken := func(router Router, authorizer *authz.Authorizer) {
+		registerProvisioningTokenHandler(router, authorizer, nil, nil, forwarder{clustered: func() bool { return false }})
+	}
+
 	tests := []struct {
 		name     string
 		register func(router Router, authorizer *authz.Authorizer)
@@ -33,6 +37,14 @@ func Test_routeEntitlements(t *testing.T) {
 			target:   "/one/bmc/:dump",
 
 			wantEntitlement: authz.EntitlementCanDebug,
+		},
+		{
+			name:     "token image post",
+			register: registerToken,
+			method:   http.MethodPost,
+			target:   "/b32d0079-c48b-4957-b1cb-bef54125c861/image",
+
+			wantEntitlement: authz.EntitlementCanEdit,
 		},
 	}
 
