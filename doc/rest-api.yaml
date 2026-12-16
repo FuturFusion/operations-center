@@ -6747,7 +6747,10 @@ definitions:
     ServerEnvironment:
         properties:
             deployable_applications:
-                description: Primary applications, that Operations Center deploys. The first one is the default.
+                description: |-
+                    Primary applications that this Operations Center can deploy. The list
+                    depends on the operating system of Operations Center. On Hypervisor OS, it
+                    does not contain `incus`. The first one is the default.
                 example:
                     - incus-lts-7.0
                     - migration-manager

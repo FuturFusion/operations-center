@@ -61,7 +61,9 @@ type ServerEnvironment struct {
 	// Example: 192.0.2.11:8443
 	ServerAddress string `json:"server_address" yaml:"server_address"`
 
-	// Primary applications, that Operations Center deploys. The first one is the default.
+	// Primary applications that this Operations Center can deploy. The list
+	// depends on the operating system of Operations Center. On Hypervisor OS, it
+	// does not contain `incus`. The first one is the default.
 	// Read only: true
 	// Example: ["incus-lts-7.0", "migration-manager", "operations-center"]
 	DeployableApplications []string `json:"deployable_applications" yaml:"deployable_applications"`
