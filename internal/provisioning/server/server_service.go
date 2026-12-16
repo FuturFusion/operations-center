@@ -100,7 +100,7 @@ var _ provisioning.ServerService = &serverService{}
 
 type Option func(s *serverService)
 
-// WithDeployableApplications sets the primary applications, that a factory
+// WithDeployableApplications sets the primary applications that a factory
 // reset with a token seed accepts. The first one is the default, if the token
 // seed lists no application.
 func WithDeployableApplications(applications []string) Option {

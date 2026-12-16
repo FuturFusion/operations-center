@@ -88,7 +88,7 @@ var _ provisioning.ClusterService = &clusterService{}
 
 type Option func(s *clusterService)
 
-// WithDeployableApplications sets the primary applications, that a factory
+// WithDeployableApplications sets the primary applications that a factory
 // reset with a token seed accepts. The first one is the default, if the token
 // seed lists no application.
 func WithDeployableApplications(applications []string) Option {
@@ -3527,7 +3527,7 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		switch serverUpdateState {
 		case api.ServerUpdateStateUndefined:
 			if nextAction == nil {
-				return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update can not continue, server %q is in a state it does not recognize", server.Name).
+				return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update cannot continue, server %q is in a state it does not recognize", server.Name).
 					WithHintf("Check the state of server %q and start the update again.", server.Name).
 					WithDetail("server", server.Name).
 					WithDetail("connection_url", server.ConnectionURL)

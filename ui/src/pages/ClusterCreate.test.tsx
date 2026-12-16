@@ -56,7 +56,7 @@ test("validates the required fields", async () => {
   expect(await screen.findByText("Name is required")).toBeInTheDocument();
   expect(screen.getByText("Connection URL is required")).toBeInTheDocument();
   expect(
-    screen.getByText("List of server names can not be empty"),
+    screen.getByText("List of server names cannot be empty"),
   ).toBeInTheDocument();
   expect(api.calls(create)).toHaveLength(0);
 });

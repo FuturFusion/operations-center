@@ -36,7 +36,7 @@ export const primaryApplicationOptions = (
   return options;
 };
 
-// Returns the label of a primary application option. It marks a value, that
+// Returns the label of a primary application option. It marks a value that
 // the server rejects, so the user knows to change it.
 export const primaryApplicationLabel = (
   deployable: string[],

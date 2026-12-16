@@ -478,7 +478,7 @@ func (c *cmdTokenGetImage) validateArgsAndFlags(cmd *cobra.Command, args []strin
 			continue
 		}
 
-		// The server checks, which primary applications are deployable.
+		// The server checks which primary applications are deployable.
 		_, ok := images.UpdateFileComponents[images.UpdateFileComponent(application)]
 		if !ok {
 			return fmt.Errorf(`Invalid value for flag "--application": %q`, application)

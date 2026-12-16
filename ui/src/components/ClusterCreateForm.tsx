@@ -41,7 +41,7 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
     }
 
     if (values.server_names.length <= 0) {
-      errors.server_names = "List of server names can not be empty";
+      errors.server_names = "List of server names cannot be empty";
     }
 
     if (mode == CreateType.Template && values.cluster_template == "") {
@@ -217,7 +217,7 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
               }}
               disabled={formik.isSubmitting}
             >
-              {/* Cluster create offers every server type, also incus on HypervisorOS. */}
+              {/* Cluster create offers every server type, also incus on Hypervisor OS. */}
               {/* TODO: Revisit. Operations Center may only manage servers with the same OS as itself in the future. */}
               {Object.entries(IncusServerTypeString).map(([key, value]) => (
                 <option key={key} value={key}>
