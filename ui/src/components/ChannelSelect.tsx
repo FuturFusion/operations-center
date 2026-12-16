@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, ReactNode } from "react";
 import { Form } from "react-bootstrap";
 import { useChannels } from "context/useChannels";
 
@@ -7,6 +7,7 @@ interface Props {
   onChange: (value: string) => void;
   disabled?: boolean;
   label?: string;
+  hint?: ReactNode;
   formClasses?: string;
 }
 
@@ -15,6 +16,7 @@ const ChannelSelect: FC<Props> = ({
   onChange,
   disabled,
   label,
+  hint,
   formClasses,
 }) => {
   const { data: channels } = useChannels();
@@ -22,6 +24,11 @@ const ChannelSelect: FC<Props> = ({
   return (
     <Form.Group className={formClasses}>
       <Form.Label>{label ?? "Channel"}</Form.Label>
+      {hint && (
+        <Form.Text muted className="d-block mb-1">
+          {hint}
+        </Form.Text>
+      )}
       <Form.Select
         value={value}
         onChange={(e) => onChange(e.target.value)}
