@@ -70,7 +70,11 @@ const ServerRestoreBtn: FC<Props> = ({ server, recommended }) => {
           </>
         }
       >
-        <p>Are you sure you want to restore the server "{server.name}"?</p>
+        <p>
+          Are you sure you want to restore the server "{server.name}"?
+          <br />
+          The server leaves maintenance and gets its evacuated instances back.
+        </p>
       </ModalWindow>
     </>
   );

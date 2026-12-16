@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Badge, Form } from "react-bootstrap";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -109,8 +110,8 @@ const writeProtectedBadge = (writeProtected: boolean | undefined) => {
   );
 };
 
-const forceField: OSActionField[] = [
-  { name: "force", label: "Force", type: "checkbox" },
+const forceField = (hint: ReactNode): OSActionField[] => [
+  { name: "force", label: "Force", hint, type: "checkbox" },
 ];
 
 const ServerBMC = () => {
@@ -251,7 +252,12 @@ const ServerBMC = () => {
           label="Power on"
           mode="fields"
           confirmMessage={`Power on the server "${name}" via its BMC?`}
-          fields={forceField}
+          fields={forceField(
+            <>
+              Use the Redfish reset type <code>ForceOn</code> instead of{" "}
+              <code>On</code>.
+            </>,
+          )}
           run={(input) =>
             powerOnServerBMC(name, Boolean((input as OSActionValues).force))
           }
@@ -263,7 +269,9 @@ const ServerBMC = () => {
           mode="fields"
           variant="danger"
           confirmMessage={`Power off the server "${name}" via its BMC?`}
-          fields={forceField}
+          fields={forceField(
+            "Turn the power off at once instead of a graceful shutdown.",
+          )}
           run={(input) =>
             powerOffServerBMC(name, Boolean((input as OSActionValues).force))
           }
@@ -275,7 +283,9 @@ const ServerBMC = () => {
           mode="fields"
           variant="danger"
           confirmMessage={`Restart the server "${name}" via its BMC?`}
-          fields={forceField}
+          fields={forceField(
+            "Reset the server at once instead of a graceful restart.",
+          )}
           run={(input) =>
             restartServerBMC(name, Boolean((input as OSActionValues).force))
           }

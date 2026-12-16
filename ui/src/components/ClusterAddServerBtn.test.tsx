@@ -51,11 +51,11 @@ test("adds the selected servers", async () => {
 
   await user.selectOptions(select, "s2");
   await user.click(
-    within(dialog).getByLabelText("Skip the post join operations"),
+    within(dialog).getByLabelText("Skip the post-join operations"),
   );
   await user.click(
     within(dialog).getByLabelText(
-      "Copy the services config from an existing cluster member",
+      "Copy the service configuration from an existing cluster member",
     ),
   );
   await submit();
