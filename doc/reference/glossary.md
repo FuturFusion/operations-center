@@ -239,6 +239,10 @@ the terms to the commands and fields.
 : A message that Operations Center creates when a background task fails, for
   example an inventory update. You can acknowledge a warning.
 
+**support bundle**
+: A zip archive with diagnostic data of a cluster, a project, an instance or a
+  server. The CLI command is `operations-center support-bundle`.
+
 ## Access and security
 
 **remote**
