@@ -19,6 +19,7 @@ import (
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
+	hostenv "github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/flasher"
@@ -32,13 +33,14 @@ func TestSeedImageGenerationTask_backgroundTasksDisabled(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc:     func() bool { return false },
-		GetUnixSocketFunc: func() string { return filepath.Join(tmpDir, "unix.socket") },
-		VarDirFunc:        func() string { return tmpDir },
-		CacheDirFunc:      func() string { return tmpDir },
-		UsrShareDirFunc:   func() string { return tmpDir },
-		GetTokenFunc:      func(ctx context.Context) (string, error) { return "", nil },
-		ClusteredFunc:     func() bool { return false },
+		OSFunc:                 func() hostenv.OS { return hostenv.OSOther },
+		HasIncusOSStateDirFunc: func() bool { return false },
+		GetUnixSocketFunc:      func() string { return filepath.Join(tmpDir, "unix.socket") },
+		VarDirFunc:             func() string { return tmpDir },
+		CacheDirFunc:           func() string { return tmpDir },
+		UsrShareDirFunc:        func() string { return tmpDir },
+		GetTokenFunc:           func(ctx context.Context) (string, error) { return "", nil },
+		ClusteredFunc:          func() bool { return false },
 	}
 
 	config.InitTest(t, env, nil, config.InternalConfig{

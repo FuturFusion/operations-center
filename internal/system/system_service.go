@@ -31,7 +31,7 @@ const acmeRenewalLifetimeRatio = 0.8
 
 type environment interface {
 	VarDir() string
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
 	Clustered() bool
 }
 
@@ -181,7 +181,7 @@ func (s *systemService) UpdateCertificate(ctx context.Context, certificatePEM st
 
 	// Restart openfga application, if it is present as secondary application
 	// on IncusOS.
-	if s.env.IsIncusOS() {
+	if s.env.HasIncusOSStateDir() {
 		servers, err := s.serverSvc.GetAllWithFilter(ctx, provisioning.ServerFilter{
 			Type: new(api.ServerTypeOperationsCenter),
 		})

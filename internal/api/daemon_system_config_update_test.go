@@ -18,6 +18,7 @@ import (
 
 	restapi "github.com/FuturFusion/operations-center/internal/api"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -56,7 +57,8 @@ func TestSystemConfigUpdate(t *testing.T) {
 	openFGAEndpoint, openFGAStoreID := setupOpenFGA(t)
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {

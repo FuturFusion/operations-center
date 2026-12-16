@@ -17,6 +17,7 @@ import (
 
 	restapi "github.com/FuturFusion/operations-center/internal/api"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/metrics"
 )
@@ -30,7 +31,8 @@ type env interface {
 	CacheDir() string
 	UsrShareDir() string
 	GetUnixSocket() string
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
+	OS() environment.OS
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)

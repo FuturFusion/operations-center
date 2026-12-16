@@ -163,7 +163,7 @@ func TestUpdateServer_GetLatest(t *testing.T) {
 				GetTokenFunc: func(ctx context.Context) (string, error) {
 					return "token", nil
 				},
-				IsIncusOSFunc: func() bool { return true },
+				HasIncusOSStateDirFunc: func() bool { return true },
 			}
 
 			caCert, cert, key := signaturetest.GenerateCertChain(t)

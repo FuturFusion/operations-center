@@ -71,11 +71,11 @@ func (c testConfig) split() (localConfig, SharedConfig) {
 
 func Test_validate(t *testing.T) {
 	tests := []struct {
-		name      string
-		oldCfg    *testConfig
-		cfg       testConfig
-		isIncusOS bool
-		clustered bool
+		name               string
+		oldCfg             *testConfig
+		cfg                testConfig
+		hasIncusOSStateDir bool
+		clustered          bool
 
 		assertErr require.ErrorAssertionFunc
 	}{
@@ -109,7 +109,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorContains(tt, err, `Invalid config, "network.rest_server_address" can not be empty when running on IncusOS`)
@@ -400,7 +400,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: false,
+			hasIncusOSStateDir: false,
 
 			assertErr: require.NoError,
 		},
@@ -422,7 +422,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.Error,
 		},
@@ -458,7 +458,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.NoError,
 		},
@@ -645,7 +645,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: errassert.ValidationErrorContains("can not both be empty when running on IncusOS"),
 		},
@@ -668,7 +668,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.NoError,
 		},
@@ -684,7 +684,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.Error,
 		},
@@ -701,7 +701,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.NoError,
 		},
@@ -717,7 +717,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.Error,
 		},
@@ -733,7 +733,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.Error,
 		},
@@ -749,7 +749,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.Error,
 		},
@@ -764,7 +764,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: require.NoError,
 		},
@@ -797,7 +797,7 @@ func Test_validate(t *testing.T) {
 				},
 				Updates: defaultUpdates,
 			},
-			isIncusOS: true,
+			hasIncusOSStateDir: true,
 
 			assertErr: errassert.ValidationErrorContains(`"settings.metrics_components" property is invalid`),
 		},
@@ -816,9 +816,9 @@ func Test_validate(t *testing.T) {
 			newLocal, newShared := tc.cfg.split()
 
 			// The validation of a configuration update, see system.UpdateNetworkConfig.
-			err := validate(oldLocal, newLocal, tc.isIncusOS, tc.clustered)
+			err := validate(oldLocal, newLocal, tc.hasIncusOSStateDir, tc.clustered)
 			if err == nil {
-				err = validateShared(oldShared, newShared, tc.isIncusOS)
+				err = validateShared(oldShared, newShared, tc.hasIncusOSStateDir)
 			}
 
 			if err == nil {
@@ -968,7 +968,7 @@ dzfuFuN/tMIqY355bBYk3m6/UAIK5Pum/Q==
 func Test_UpdateSecurity_trustedClientCertificates(t *testing.T) {
 	env := &mock.EnvironmentMock{
 		ClusteredFunc: func() bool { return false },
-		IsIncusOSFunc: func() bool {
+		HasIncusOSStateDirFunc: func() bool {
 			return true
 		},
 	}

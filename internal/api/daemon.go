@@ -43,6 +43,7 @@ import (
 	clusterEntities "github.com/FuturFusion/operations-center/internal/cluster/repo/sqlite/entities"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
+	hostenv "github.com/FuturFusion/operations-center/internal/environment"
 	internalenvironment "github.com/FuturFusion/operations-center/internal/environment/osenv"
 	"github.com/FuturFusion/operations-center/internal/image"
 	"github.com/FuturFusion/operations-center/internal/image/adapter/imagefiletarget"
@@ -140,7 +141,8 @@ type environment interface {
 	VarDir() string
 	CacheDir() string
 	UsrShareDir() string
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
+	OS() hostenv.OS
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)
@@ -149,6 +151,10 @@ type environment interface {
 
 type Daemon struct {
 	env environment
+
+	// deployableApplications are the primary applications, that Operations
+	// Center deploys. The first one is the default.
+	deployableApplications []string
 
 	varRoot   *os.Root
 	cacheRoot *os.Root
@@ -262,6 +268,13 @@ func NewDaemon(ctx context.Context, env environment) *Daemon {
 		requestTasks:          task.NewDetached(),
 		supportBundleTasks:    task.NewDetached(),
 	}
+
+	d.deployableApplications = domain.DeployablePrimaryApplications()
+	if env.OS() == hostenv.OSHypervisorOS {
+		d.deployableApplications = domain.DeployablePrimaryApplicationsHypervisorOS()
+	}
+
+	slog.InfoContext(ctx, "Deployable applications", slog.Any("applications", d.deployableApplications))
 
 	// Until the security configuration is loaded, only the unix socket and the cluster members are trusted.
 	startingAuthenticator := authn.New([]authn.Auther{
@@ -1312,6 +1325,7 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 			channelSvc,
 			imageFlasher,
 			client,
+			provisioningToken.WithDeployableApplications(d.deployableApplications),
 		),
 	)
 
@@ -1367,6 +1381,7 @@ func (d *Daemon) setupServerService(
 		provisioningServer.WithOperationsCenterMembersContact(d.contactOperationsCenterMembers),
 		provisioningServer.WithOperationsCenterMemberCertificates(d.isClusterMemberCertificate),
 		provisioningServer.WithClustered(d.env.Clustered),
+		provisioningServer.WithDeployableApplications(d.deployableApplications),
 		provisioningServer.WithBIOSProfilePort(biosProfile),
 		provisioningServer.WithSeedImageProgressPort(seedImageProgress),
 		provisioningServer.WithSecureBootMediaPort(secureBootMedia, d.env, secureBootCatalog),
@@ -1461,6 +1476,7 @@ func (d *Daemon) setupClusterService(
 			terraformProvisioner,
 			inventoryAggregateSvc,
 			provisioningCluster.WithWarningEmitter(warningSvc),
+			provisioningCluster.WithDeployableApplications(d.deployableApplications),
 		),
 	), nil
 }
@@ -2047,7 +2063,7 @@ func (d *Daemon) localMemberName(ctx context.Context) string {
 // A member without a known name reports its cluster address as name.
 func (d *Daemon) serverEnvironment() api.ServerEnvironment {
 	if !d.env.Clustered() {
-		return api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter}
+		return api.ServerEnvironment{ServerName: api.ServerNameOperationsCenter, DeployableApplications: d.deployableApplications}
 	}
 
 	address := config.GetLocalNetwork().ClusterAddress
@@ -2061,7 +2077,7 @@ func (d *Daemon) serverEnvironment() api.ServerEnvironment {
 		}
 	}
 
-	return api.ServerEnvironment{ServerClustered: true, ServerName: name, ServerAddress: address}
+	return api.ServerEnvironment{ServerClustered: true, ServerName: name, ServerAddress: address, DeployableApplications: d.deployableApplications}
 }
 
 // isClusterMemberRequest reports whether r is sent by another cluster member.
@@ -2269,7 +2285,7 @@ func (d *Daemon) backgroundTasks(
 	// Give IncusOS some time to apply seed data before actually starting to
 	// perform the refresh of the updates.
 	delayFirstUpdates := firstRunDelay(nil, 0)
-	if d.env.IsIncusOS() {
+	if d.env.HasIncusOSStateDir() {
 		delayFirstUpdates = firstRunDelay(func(ctx context.Context) {
 			slog.InfoContext(ctx, "Refresh updates delayed for 30s on IncusOS")
 		}, 30*time.Second)
@@ -2324,7 +2340,7 @@ func (d *Daemon) backgroundTasks(
 	// Give IncusOS some time to download update before starting to refresh
 	// image sources.
 	delayFirstImageSourcesRefresh := firstRunDelay(nil, 0)
-	if d.env.IsIncusOS() {
+	if d.env.HasIncusOSStateDir() {
 		delayFirstImageSourcesRefresh = firstRunDelay(func(ctx context.Context) {
 			slog.InfoContext(ctx, "Refresh image sources delayed for 10m on IncusOS")
 		}, 10*time.Minute)
@@ -3003,7 +3019,7 @@ func (d *Daemon) setupTCPListener(ctx context.Context, cfg apisystem.NetworkLoca
 // instance of Operations Center.
 // For this, the communication goes through the unix socket.
 func (d *Daemon) incusOSSelfRegister(ctx context.Context) error {
-	if !d.env.IsIncusOS() {
+	if !d.env.HasIncusOSStateDir() {
 		return nil
 	}
 
@@ -3079,7 +3095,7 @@ func incusOSClient() *http.Client {
 
 // incusOSDisableAutoReboot disables the auto-reboot after IncusOS updates, so cluster members reboot one at a time.
 func (d *Daemon) incusOSDisableAutoReboot(ctx context.Context) error {
-	if !d.env.IsIncusOS() || !d.env.Clustered() {
+	if !d.env.HasIncusOSStateDir() || !d.env.Clustered() {
 		return nil
 	}
 
@@ -3188,7 +3204,7 @@ func (d *Daemon) getLocalServer(ctx context.Context, serverSvc provisioning.Serv
 }
 
 func (d *Daemon) incusOSSelfPoll(ctx context.Context, serverSvc provisioning.ServerService) error {
-	if !d.env.IsIncusOS() {
+	if !d.env.HasIncusOSStateDir() {
 		return nil
 	}
 

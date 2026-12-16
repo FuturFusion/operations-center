@@ -16,9 +16,21 @@ type Environment interface {
 	UsrShareDir() string
 	GetUnixSocket() string
 	UserConfigDir() (string, error)
-	IsIncusOS() bool
+	HasIncusOSStateDir() bool
+	OS() OS
 	GetToken(ctx context.Context) (string, error)
 	GetSecureBootCertificates(ctx context.Context) (incusosapi.InternalSecureBootCertificates, error)
 	GetSecureBootPlatformKeyUpdate(ctx context.Context) ([]byte, error)
 	Clustered() bool
 }
+
+// OS is the operating system of the host.
+type OS string
+
+// The operating systems, that Operations Center detects. OSOther is the zero
+// value and covers every operating system, that is not detected.
+const (
+	OSOther        OS = ""
+	OSIncusOS      OS = "IncusOS"
+	OSHypervisorOS OS = "HypervisorOS"
+)

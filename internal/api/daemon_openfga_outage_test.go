@@ -14,6 +14,7 @@ import (
 
 	restapi "github.com/FuturFusion/operations-center/internal/api"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
 	testingopenfga "github.com/FuturFusion/operations-center/internal/util/testing/openfga"
@@ -49,7 +50,8 @@ func TestOpenFGAOutage(t *testing.T) {
 	tcpBaseURL := "https://localhost:" + port
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {

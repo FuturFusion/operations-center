@@ -95,7 +95,7 @@ func diskPersister(env enver) persistFunc[localConfig] {
 }
 
 func localConfigValidator(ctx context.Context, _ localConfig, oldCfg, newCfg localConfig, env enver) error {
-	err := validate(oldCfg, newCfg, env.IsIncusOS(), env.Clustered())
+	err := validate(oldCfg, newCfg, env.HasIncusOSStateDir(), env.Clustered())
 	if err != nil {
 		return err
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/api"
 	"github.com/FuturFusion/operations-center/internal/client"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
 	"github.com/FuturFusion/operations-center/shared/api/system"
@@ -74,7 +75,8 @@ func daemonSetup(t *testing.T) testDaemon {
 		UsrShareDirFunc: func() string {
 			return ""
 		},
-		IsIncusOSFunc: func() bool {
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetTokenFunc: func(ctx context.Context) (string, error) {

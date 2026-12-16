@@ -204,6 +204,8 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
               }}
               disabled={formik.isSubmitting}
             >
+              {/* Cluster create offers every server type, also incus on HypervisorOS. */}
+              {/* TODO: Revisit. Operations Center may only manage servers with the same OS as itself in the future. */}
               {Object.entries(IncusServerTypeString).map(([key, value]) => (
                 <option key={key} value={key}>
                   {value}

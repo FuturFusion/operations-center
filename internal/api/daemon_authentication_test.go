@@ -24,6 +24,7 @@ import (
 	restapi "github.com/FuturFusion/operations-center/internal/api"
 	"github.com/FuturFusion/operations-center/internal/client"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/util/metrics"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
@@ -1227,7 +1228,8 @@ func TestAuthentication(t *testing.T) {
 	tests = slices.Concat(tests, adminRouteTests, contentTypeTests)
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {

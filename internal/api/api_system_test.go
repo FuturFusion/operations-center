@@ -18,6 +18,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/api"
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/util/testing/certs"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
@@ -33,7 +34,8 @@ func TestSystemCertificate(t *testing.T) {
 	ctx := context.Background()
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {
@@ -199,7 +201,8 @@ func TestSystemCleanCachePost(t *testing.T) {
 	ctx := context.Background()
 
 	env := &mock.EnvironmentMock{
-		IsIncusOSFunc: func() bool {
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
 			return false
 		},
 		GetUnixSocketFunc: func() string {

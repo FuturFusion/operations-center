@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	hostenv "github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
@@ -97,7 +98,8 @@ func Test_debugHandler_pprof(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &mock.EnvironmentMock{
-				IsIncusOSFunc: func() bool {
+				OSFunc: func() hostenv.OS { return hostenv.OSOther },
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 				ClusteredFunc: func() bool { return false },

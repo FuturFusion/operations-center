@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	hostenv "github.com/FuturFusion/operations-center/internal/environment"
 	envMock "github.com/FuturFusion/operations-center/internal/environment/mock"
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
@@ -117,7 +118,8 @@ func Test_updateHandler_updatesRefreshPost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool {
+				OSFunc: func() hostenv.OS { return hostenv.OSOther },
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 			}, nil)

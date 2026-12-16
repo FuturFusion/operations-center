@@ -71,7 +71,7 @@ type terraform struct {
 }
 
 func init() {
-	if !osenv.IsIncusOS() {
+	if !osenv.HasIncusOSStateDir() {
 		return
 	}
 

@@ -630,7 +630,7 @@ def server_registration(candidate):
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
 			config.InitTest(t, &envMock.EnvironmentMock{
-				IsIncusOSFunc: func() bool {
+				HasIncusOSStateDirFunc: func() bool {
 					return false
 				},
 				ClusteredFunc: func() bool {
