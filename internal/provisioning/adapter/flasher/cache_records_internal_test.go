@@ -245,6 +245,123 @@ func TestImageCache_usedRecordConflict(t *testing.T) {
 	}
 }
 
+func TestImageCache_recordOfRemovedImage(t *testing.T) {
+	t.Parallel()
+
+	const (
+		fingerprintID = "0123456789ab"
+		otherCacheID  = "zzzzzz012345"
+	)
+
+	prefix := testCacheID[:provisioning.SeedImageCachePrefixLength]
+
+	tests := []struct {
+		name string
+
+		// remove removes the images or the records of cache after testCacheID has been stored.
+		remove func(t *testing.T, cache *imageCache) error
+
+		assertFile        func(t require.TestingT, path string, msgAndArgs ...any)
+		wantRecorded      bool
+		wantOtherRecorded bool
+	}{
+		{
+			name: "removing the images removes their records",
+			remove: func(t *testing.T, cache *imageCache) error {
+				t.Helper()
+
+				return (&Flasher{cache: cache}).RemoveSeededImages(t.Context(), prefix)
+			},
+
+			assertFile:        require.NoFileExists,
+			wantRecorded:      false,
+			wantOtherRecorded: true,
+		},
+		{
+			name: "the record of a stored image is kept",
+			remove: func(t *testing.T, cache *imageCache) error {
+				t.Helper()
+
+				return cache.removeLocalRecordsByPrefix(t.Context(), prefix)
+			},
+
+			assertFile:        require.FileExists,
+			wantRecorded:      true,
+			wantOtherRecorded: true,
+		},
+		{
+			name: "the record of an image, which is gone, is removed",
+			remove: func(t *testing.T, cache *imageCache) error {
+				t.Helper()
+
+				require.NoError(t, os.Remove(absImageFilename(cache, true, testCacheID, fingerprintID)))
+
+				return cache.removeLocalRecordsByPrefix(t.Context(), prefix)
+			},
+
+			assertFile:        require.NoFileExists,
+			wantRecorded:      false,
+			wantOtherRecorded: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := mediarecordtest.NewRepo()
+			cache := newClusterMemberCache(t, repo, onlineCluster{localID: 1})
+			require.NoError(t, cache.write(t.Context(), true, testCacheID, 0, fingerprintID, bytes.NewReader([]byte(testContent))))
+			require.NoError(t, cache.write(t.Context(), true, otherCacheID, 0, fingerprintID, bytes.NewReader([]byte(testContent))))
+
+			// Run test
+			err := tc.remove(t, cache)
+
+			// Assert
+			require.NoError(t, err)
+
+			tc.assertFile(t, absImageFilename(cache, true, testCacheID, fingerprintID), "The image")
+
+			observer := &Flasher{cache: newClusterMemberCache(t, repo, onlineCluster{localID: 2})}
+
+			_, available, err := observer.SeededImageHolder(t.Context(), testCacheID, fingerprintID)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantRecorded, available, "The image is recorded")
+
+			_, available, err = observer.SeededImageHolder(t.Context(), otherCacheID, fingerprintID)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantOtherRecorded, available, "The image of another token seed is recorded")
+		})
+	}
+}
+
+func TestImageCache_writeRemovedBeforeRecorded(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	const fingerprintID = "0123456789ab"
+
+	var cache *imageCache
+
+	repo := mediarecordtest.NewRepo()
+	racing := &createHookRepo{Repo: repo, beforeCreate: func() {
+		require.NoError(t, cache.removeByPrefix(testCacheID[:provisioning.SeedImageCachePrefixLength]))
+	}}
+	cache = newClusterMemberCache(t, racing, onlineCluster{localID: 1})
+
+	// Run test
+	err := cache.write(t.Context(), true, testCacheID, 0, fingerprintID, bytes.NewReader([]byte(testContent)))
+
+	// Assert
+	require.ErrorIs(t, err, domain.ErrOperationNotPermitted, "The image is reported as stale")
+	require.NoFileExists(t, absImageFilename(cache, true, testCacheID, fingerprintID), "The image is removed")
+
+	medias, err := repo.GetAllWithFilter(t.Context(), provisioning.MediaFilter{})
+	require.NoError(t, err)
+	require.Empty(t, medias, "The record of the removed image is removed")
+}
+
 // newClusterMemberCache returns the cache of a member of cluster. Its records are stored in repo.
 func newClusterMemberCache(t *testing.T, repo provisioning.MediaRepo, cluster memberfiles.Cluster) *imageCache {
 	t.Helper()

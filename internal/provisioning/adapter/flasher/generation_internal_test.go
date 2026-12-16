@@ -365,6 +365,33 @@ func TestFlasher_RegenerateSeededImage_detachedFromTransaction(t *testing.T) {
 	require.Equal(t, []bool{false}, repo.createdInTransaction, "expect the image to be recorded without the transaction")
 }
 
+func TestFlasher_GenerateSeededImage_recordRemovedDuringGeneration(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	repo := &removedAfterCreateRepo{Repo: mediarecordtest.NewRepo()}
+	targets := memberfiles.NewTargets(func() memberfiles.Cluster { return nil })
+	records := mediarecord.New(repo, targets, provisioning.MediaTypeSeedImage, time.Hour, mediarecord.WithCacheTTL(0))
+
+	flasher := testFlasher(t)
+	flasher.cache.records = &records
+
+	// Run test
+	image, _, err := flasher.GenerateSeededImage(t.Context(), testCacheID, 0, "fingerprint", uuid.Nil, provisioning.TokenImageSeedConfigs{}, true, func(ctx context.Context) (io.ReadCloser, error) {
+		return gzipSource(t, testContent), nil
+	})
+	body := readImage(t, image)
+
+	// Assert
+	require.NoError(t, err)
+	require.Equal(t, testContent, body)
+	require.Equal(t, int64(1), repo.created.Load(), "expect the image to be recorded once")
+
+	medias, err := repo.GetAllWithFilter(t.Context(), provisioning.MediaFilter{})
+	require.NoError(t, err)
+	require.Empty(t, medias, "expect a record removed during the generation to stay removed")
+}
+
 func TestFlasher_RegenerateSeededImage_lateFailure(t *testing.T) {
 	t.Parallel()
 
@@ -530,6 +557,25 @@ type failingRepo struct {
 
 func (*failingRepo) GetByTypeAndName(context.Context, provisioning.MediaType, string) (*provisioning.Media, error) {
 	return nil, boom.Error
+}
+
+// removedAfterCreateRepo removes every record right after its creation, like a
+// change of the token seed during the generation.
+type removedAfterCreateRepo struct {
+	*mediarecordtest.Repo
+
+	created atomic.Int64
+}
+
+func (r *removedAfterCreateRepo) Create(ctx context.Context, media provisioning.Media) (int64, error) {
+	id, err := r.Repo.Create(ctx, media)
+	if err != nil {
+		return 0, err
+	}
+
+	r.created.Add(1)
+
+	return id, r.DeleteByTypeAndName(ctx, media.Type, media.Name)
 }
 
 type slowReadCloser struct {
