@@ -18,16 +18,16 @@ func IsPrimaryApplication(name string) bool {
 	return slices.Contains(primaryApplications, name)
 }
 
-// DeployablePrimaryApplications returns the primary applications, that
-// Operations Center deploys if it does not run on HypervisorOS. The first one
+// DeployablePrimaryApplications returns the primary applications that
+// Operations Center deploys if it does not run on Hypervisor OS. The first one
 // is the default.
 func DeployablePrimaryApplications() []string {
 	return []string{"incus", "incus-lts-7.0", "migration-manager", "operations-center"}
 }
 
-// DeployablePrimaryApplicationsHypervisorOS returns the primary applications,
-// that Operations Center deploys if it runs on HypervisorOS. HypervisorOS does
-// not provide incus. The first one is the default.
+// DeployablePrimaryApplicationsHypervisorOS returns the primary applications
+// that Operations Center deploys if it runs on Hypervisor OS. Hypervisor OS does
+// not provide the `incus` application. The first one is the default.
 func DeployablePrimaryApplicationsHypervisorOS() []string {
 	return []string{"incus-lts-7.0", "migration-manager", "operations-center"}
 }

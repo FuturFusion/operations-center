@@ -174,7 +174,7 @@ func (e osEnvironment) pathWithEnvOverride(prefixDir, suffixDir string) string {
 const IncusOSSocket = "/run/incus-os/unix.socket"
 
 // HasIncusOSStateDir reports whether the IncusOS state directory exists.
-// This is true for IncusOS and for systems based on it, like HypervisorOS.
+// This is true for IncusOS and for systems based on it, like Hypervisor OS.
 func (e osEnvironment) HasIncusOSStateDir() bool {
 	if e.hasIncusOSStateDir != nil {
 		return e.hasIncusOSStateDir()
@@ -188,7 +188,7 @@ func HasIncusOSStateDir() bool {
 	return file.PathExists("/var/lib/incus-os/")
 }
 
-// OSReleasePath is the file, that identifies the OS of the host.
+// OSReleasePath is the file that identifies the OS of the host.
 const OSReleasePath = "/etc/os-release"
 
 // OS returns the operating system of the host, based on the ID in
@@ -217,7 +217,7 @@ func detectOS(osReleasePath string) environment.OS {
 }
 
 // osID returns the value of ID in the given os-release file. It returns an
-// empty string, if the file can not be read or has no ID.
+// empty string if the file cannot be read or has no ID.
 func osID(path string) string {
 	content, err := os.ReadFile(path)
 	if err != nil {
