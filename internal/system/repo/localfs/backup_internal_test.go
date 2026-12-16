@@ -126,6 +126,33 @@ func TestBackup_WriteOptionalEntries(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(extractDir, "updates"))
 }
 
+func TestBackup_SnapshotClusterCertificate(t *testing.T) {
+	t.Parallel()
+
+	varDir := t.TempDir()
+	certPEM, keyPEM := certs.GenerateForDomain(t, "localhost", time.Now(), time.Now().Add(time.Hour))
+	clusterCertPEM, clusterKeyPEM := certs.GenerateForDomain(t, "cluster", time.Now(), time.Now().Add(time.Hour))
+	for name, content := range map[string]string{"server.crt": certPEM, "server.key": keyPEM, "client.crt": certPEM, "client.key": keyPEM, "cluster.crt": clusterCertPEM} {
+		requireWriteFile(t, filepath.Join(varDir, name), content)
+	}
+
+	err := snapshotKeyPairs(fsroot.Open(t, varDir), fsroot.Open(t, t.TempDir()))
+	require.Error(t, err, "Expect an error for a cluster certificate without key")
+
+	requireWriteFile(t, filepath.Join(varDir, "cluster.key"), clusterKeyPEM)
+
+	snapshotDir := t.TempDir()
+	err = snapshotKeyPairs(fsroot.Open(t, varDir), fsroot.Open(t, snapshotDir))
+	require.NoError(t, err)
+
+	// The restored server presents the certificate, which the managed servers pinned.
+	for name, want := range map[string]string{"server.crt": clusterCertPEM, "server.key": clusterKeyPEM, "client.crt": certPEM, "client.key": keyPEM} {
+		requireFileContent(t, filepath.Join(snapshotDir, name), want)
+	}
+
+	require.NoFileExists(t, filepath.Join(snapshotDir, "cluster.crt"))
+}
+
 func TestBackup_WriteMemberFiles(t *testing.T) {
 	t.Parallel()
 

@@ -158,12 +158,26 @@ func (b backup) Create(ctx context.Context, options system.BackupOptions, snapsh
 }
 
 // snapshotKeyPairs copies the key pairs to snapshotRoot, so a renewal during the backup can not mix old and new.
+// A cluster member copies the cluster key pair as the server key pair.
 func snapshotKeyPairs(varRoot *os.Root, snapshotRoot *os.Root) error {
+	// Only a missing cluster certificate means not clustered, a missing key is an error.
+	_, err := varRoot.Stat(config.ClusterCertificateFilename)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("Failed to access %q for backup: %w", config.ClusterCertificateFilename, err)
+	}
+
+	clustered := err == nil
+
 	for _, pair := range keyPairs {
 		for _, name := range pair {
-			content, err := varRoot.ReadFile(name)
+			source := name
+			if clustered && clusterSources[name] != "" {
+				source = clusterSources[name]
+			}
+
+			content, err := varRoot.ReadFile(source)
 			if err != nil {
-				return fmt.Errorf("Failed to access %q for backup: %w", name, err)
+				return fmt.Errorf("Failed to access %q for backup: %w", source, err)
 			}
 
 			err = snapshotRoot.WriteFile(name, content, 0o600)
@@ -734,6 +748,12 @@ func extractBackup(ctx context.Context, r io.Reader, root *os.Root, usage usageF
 var keyPairs = [][2]string{
 	{config.ServerCertificateFilename, config.ServerKeyFilename},
 	{config.ClientCertificateFilename, config.ClientKeyFilename},
+}
+
+// clusterSources are archived in place of the server key pair by a cluster member, so the restored server presents the certificate pinned by the managed servers.
+var clusterSources = map[string]string{
+	config.ServerCertificateFilename: config.ClusterCertificateFilename,
+	config.ServerKeyFilename:         config.ClusterKeyFilename,
 }
 
 // validateKeyPairs verifies the certificates and keys of the backup in root, so Operations Center can start with them.
