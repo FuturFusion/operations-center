@@ -17,7 +17,7 @@ import (
 func (s *systemService) Backup(ctx context.Context, options BackupOptions) (io.ReadCloser, error) {
 	return s.backupRepo.Create(ctx, options, func(ctx context.Context, dir string) error {
 		return s.databaseRepo.Snapshot(ctx, dir, options)
-	})
+	}, s.memberFilesRepo)
 }
 
 func (s *systemService) Restore(ctx context.Context, archive io.Reader) error {

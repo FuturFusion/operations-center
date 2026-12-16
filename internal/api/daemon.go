@@ -1553,6 +1553,7 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, cluste
 					return d.membershipSvc.DumpGlobalDatabase(ctx)
 				})),
 				systemRepoMiddleware.NewBackupRepoWithSlog(systemLocalfs.NewBackup(d.varRoot)),
+				nil,
 				d.requestRestart,
 			),
 		),
