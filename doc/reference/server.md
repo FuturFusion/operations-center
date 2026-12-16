@@ -314,6 +314,12 @@ For `attach-media`, the token seed must be public, and the `address`
 [network setting](settings.md#network-settings) must be set. The BMC downloads
 the image from Operations Center.
 
+`bmc dump` reads the BMC with the stored BMC credentials. It can read any
+endpoint of the Redfish API. For this reason, it requires the `can_debug`
+entitlement on the OpenFGA object `server:operations-center`. The `admin`
+relation grants this entitlement. See
+[relations and entitlements](authentication.md#relations-and-entitlements).
+
 ## Manage servers
 
 | Command                       | Description                                                                         |

@@ -117,7 +117,7 @@ The entitlements protect these requests:
 | `can_create`       | Create objects, for example clusters, tokens and channels, and refresh the updates                                                                                        |
 | `can_delete`       | Remove objects                                                                                                                                                            |
 | `can_admin`        | The [settings](settings.md) below `/1.0/system`, the changes to the Operations Center cluster and its join tokens, the Hypervisor OS API below `/os` and the SQL endpoint |
-| `can_debug`        | The [pprof debug endpoints](settings.md#pprof-debug-endpoints) and the [support bundle](support-bundle.md)                                                                |
+| `can_debug`        | The [pprof debug endpoints](settings.md#pprof-debug-endpoints), the [support bundle](support-bundle.md) and the [BMC dump](server.md#bmc-commands)                        |
 
 Operations Center writes the model to the OpenFGA store when it first uses the
 store. It also adds the tuple `user:* authenticated server:operations-center`.
