@@ -11,6 +11,7 @@ import {
   Routes as FetchRoutes,
 } from "test/fetch";
 import { renderWithProviders } from "test/render";
+import { Settings as ServerSettings } from "types/server";
 import { SystemSecurity } from "types/settings";
 
 const getSecurity = "GET /1.0/system/security";
@@ -72,12 +73,16 @@ const sequence = (...handlers: Handler[]): Handler => {
   };
 };
 
-const renderSettings = (tab: string, queryData: [string[], unknown][] = []) => {
+const renderSettings = (
+  tab: string,
+  queryData: [string[], unknown][] = [],
+  settings: Partial<ServerSettings> = {},
+) => {
   return renderWithProviders(
     <Routes>
       <Route path="/ui/settings/:activeTab" element={<Settings />} />
     </Routes>,
-    { route: `/ui/settings/${tab}`, queryData },
+    { route: `/ui/settings/${tab}`, queryData, settings },
   );
 };
 
@@ -385,33 +390,38 @@ test.each(
   },
 );
 
+const environment = (clustered: boolean) => ({
+  server_clustered: clustered,
+  server_name: "operations-center",
+  server_address: "",
+  deployable_applications: [],
+});
+
+test("hides the backup tab without the environment", () => {
+  mockFetch({ [getNetwork]: ok({ address: "", rest_server_address: "" }) });
+  renderSettings("network", [], { environment: undefined });
+
+  expect(
+    screen.queryByRole("tab", { name: "Backup" }),
+    "Expect no backup tab for a client, which does not know the environment",
+  ).not.toBeInTheDocument();
+});
+
 test.each([
-  [false, true],
-  [true, false],
+  [false, /Restoring a backup replaces/],
+  [true, /A backup is restored on a standalone Operations Center/],
 ])(
-  "shows the backup tab only if not clustered (clustered: %s)",
-  (clustered, wantTab) => {
-    mockFetch({ [getNetwork]: ok({ address: "", rest_server_address: "" }) });
-    renderWithProviders(
-      <Routes>
-        <Route path="/ui/settings/:activeTab" element={<Settings />} />
-      </Routes>,
-      {
-        route: "/ui/settings/network",
-        settings: {
-          environment: {
-            server_clustered: clustered,
-            server_name: "operations-center",
-            server_address: "",
-            deployable_applications: [],
-          },
-        },
-      },
-    );
+  "shows the restore only if not clustered (clustered: %s)",
+  async (clustered, wantText) => {
+    renderSettings("backup", [], { environment: environment(clustered) });
 
     expect(
-      screen.queryByRole("tab", { name: "Backup" }) !== null,
-      "Expect the backup tab only for a standalone Operations Center",
-    ).toBe(wantTab);
+      await screen.findByRole("tab", { name: "Backup" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(wantText)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Restoring a backup replaces/) !== null,
+      "Expect the restore only for a standalone Operations Center",
+    ).toBe(!clustered);
   },
 );

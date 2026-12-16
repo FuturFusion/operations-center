@@ -17,8 +17,8 @@ const Settings = () => {
     queryFn: fetchSettings,
   });
 
-  // Backup and restore are refused while Operations Center is clustered.
-  const standalone = settings?.environment?.server_clustered === false;
+  // Only trusted clients know the environment.
+  const clustered = settings?.environment?.server_clustered;
 
   const tabs = [
     {
@@ -46,12 +46,12 @@ const Settings = () => {
       title: "Updates",
       content: <SystemUpdatesConfiguration />,
     },
-    ...(standalone
+    ...(clustered !== undefined
       ? [
           {
             key: "backup",
             title: "Backup",
-            content: <SystemBackupConfiguration />,
+            content: <SystemBackupConfiguration clustered={clustered} />,
           },
         ]
       : []),
