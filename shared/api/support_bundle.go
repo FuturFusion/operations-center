@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-// SupportBundleType is the kind of resource a support bundle is created for.
+// SupportBundleType is the type of the resource of a support bundle.
 type SupportBundleType string
 
 const (
@@ -42,27 +42,29 @@ func (t *SupportBundleType) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// SupportBundlePost selects the affected resource a support bundle is created for.
+// SupportBundlePost selects the resource of a support bundle.
 //
 // swagger:model
 type SupportBundlePost struct {
-	// Type of the affected resource, one of cluster, project, instance or server.
+	// Type of the resource.
+	// Enum: cluster,project,instance,server
 	// Example: instance
 	Type SupportBundleType `json:"type" yaml:"type"`
 
-	// Cluster holds the name of the cluster, required for the types cluster, project and instance.
+	// Name of the cluster. Required for the types `cluster`, `project` and
+	// `instance`.
 	// Example: cluster01
 	Cluster string `json:"cluster,omitempty" yaml:"cluster,omitempty"`
 
-	// Project holds the name of the project, required for the types project and instance.
+	// Name of the project. Required for the types `project` and `instance`.
 	// Example: default
 	Project string `json:"project,omitempty" yaml:"project,omitempty"`
 
-	// Name holds the name of the instance, required for the type instance.
+	// Name of the instance. Required for the type `instance`.
 	// Example: c1
 	Name string `json:"name,omitempty" yaml:"name,omitempty"`
 
-	// Server holds the name of the server, required for the type server.
+	// Name of the server. Required for the type `server`.
 	// Example: server01
 	Server string `json:"server,omitempty" yaml:"server,omitempty"`
 }
