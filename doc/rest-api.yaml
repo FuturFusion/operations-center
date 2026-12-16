@@ -2,7 +2,7 @@ basePath: /
 consumes:
     - application/json
 definitions:
-    APIACMEChallengeType:
+    ACMEChallengeType:
         title: ACMEChallengeType represents challenge types for ACME configuration.
         type: string
         x-go-package: github.com/FuturFusion/migration-manager/shared/api
@@ -10,7 +10,7 @@ definitions:
         description: Network represents a network
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Network configuration map (refer to doc/networks.md)
             description:
                 description: |-
@@ -1011,7 +1011,7 @@ definitions:
                 type: string
                 x-go-name: Name
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the cluster as key/value pairs.
                     Example (in YAML notation for readability):
@@ -1098,7 +1098,7 @@ definitions:
                 type: string
                 x-go-name: Name
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the artifact as key/value pairs.
                     Example (in YAML notation for readability):
@@ -1226,7 +1226,7 @@ definitions:
                 type: string
                 x-go-name: ClusterTemplate
             cluster_template_variable_values:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     ClusterTemplateVariableValues contains the variable values, which should
                     be applied to the respective placeholders in the cluster template.
@@ -1267,7 +1267,7 @@ definitions:
                 type: string
                 x-go-name: Name
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the cluster as key/value pairs.
                     Example (in YAML notation for readability):
@@ -1348,7 +1348,7 @@ definitions:
                 type: string
                 x-go-name: Description
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the cluster as key/value pairs.
                     Example (in YAML notation for readability):
@@ -1653,6 +1653,13 @@ definitions:
                 x-go-name: NeedsUpdate
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ConfigMap:
+        description: |-
+            ConfigMap type is used to hold incus config. In contrast to plain
+            map[string]string it provides unmarshal methods for JSON and YAML, which
+            gracefully handle numbers and bools.
+        type: object
+        x-go-package: github.com/lxc/incus/v7/shared/api
     DevicesMap:
         description: |-
             DevicesMap type is used to hold incus devices configurations. In contrast to
@@ -2277,7 +2284,7 @@ definitions:
                 type: array
                 x-go-name: Backups
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Instance configuration (see doc/instances.md)
             created_at:
                 description: Instance creation timestamp
@@ -2304,7 +2311,7 @@ definitions:
                 type: boolean
                 x-go-name: Ephemeral
             expanded_config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Expanded configuration (all profiles and local config merged)
             expanded_devices:
                 $ref: '#/definitions/DevicesMap'
@@ -2384,7 +2391,7 @@ definitions:
                 type: string
                 x-go-name: Architecture
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Instance configuration (see doc/instances.md)
             created_at:
                 description: Instance creation timestamp
@@ -2406,7 +2413,7 @@ definitions:
                 type: boolean
                 x-go-name: Ephemeral
             expanded_config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Expanded configuration (all profiles and local config merged)
             expanded_devices:
                 $ref: '#/definitions/DevicesMap'
@@ -3414,7 +3421,7 @@ definitions:
     NetworkACL:
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: ACL configuration map (refer to doc/network-acls.md)
             description:
                 description: Description of the ACL
@@ -3529,7 +3536,7 @@ definitions:
                 type: array
                 x-go-name: Addresses
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Address set configuration map (refer to doc/network-address-sets.md)
             description:
                 description: Description of the address set
@@ -3563,7 +3570,7 @@ definitions:
     NetworkForward:
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Forward configuration map (refer to doc/network-forwards.md)
             description:
                 description: Description of the forward listen IP
@@ -3650,7 +3657,7 @@ definitions:
     NetworkIntegration:
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Integration configuration map (refer to doc/network-integrations.md)
             description:
                 description: Description of the network integration
@@ -3690,7 +3697,7 @@ definitions:
                 type: array
                 x-go-name: Backends
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Load balancer configuration map (refer to doc/network-load-balancers.md)
             description:
                 description: Description of the load balancer listen IP
@@ -3800,7 +3807,7 @@ definitions:
     NetworkPeer:
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Peer configuration map (refer to doc/network-peers.md)
             description:
                 description: Description of the peer
@@ -3880,7 +3887,7 @@ definitions:
     NetworkZone:
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Zone configuration map (refer to doc/network-zones.md)
             description:
                 description: Description of the network zone
@@ -3991,6 +3998,17 @@ definitions:
         title: OperationsCenter represents an Operations Center seed file.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api/seed
+    OperationsCenterConfigMap:
+        description: |-
+            The model name is set explicitly, because the type name collides with
+            ConfigMap of github.com/lxc/incus/v7/shared/api.
+        title: |-
+            ConfigMap type is used to hold incus config. In contrast to plain
+            map[string]string it provides unmarshal methods for JSON and YAML, which
+            gracefully handle numbers and bools.
+        type: object
+        x-go-name: ConfigMap
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
     OperationsCenterPreseed:
         properties:
             system_certificate:
@@ -4006,18 +4024,11 @@ definitions:
         title: OperationsCenterPreseed holds seed configuration for Operations Center.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api/seed
-    OperationsCenterSharedAPIConfigMap:
-        description: |-
-            ConfigMap type is used to hold incus config. In contrast to plain
-            map[string]string it provides unmarshal methods for JSON and YAML, which
-            gracefully handle numbers and bools.
-        type: object
-        x-go-package: github.com/FuturFusion/operations-center/shared/api
     Profile:
         description: Profile represents a profile
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Instance configuration map (refer to doc/instances.md)
             description:
                 description: Description of the profile
@@ -4060,7 +4071,7 @@ definitions:
         description: Project represents a project
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Project configuration map (refer to doc/projects.md)
             description:
                 description: Description of the project
@@ -5468,60 +5479,6 @@ definitions:
                 x-go-name: SubClassID
         type: object
         x-go-package: github.com/lxc/incus/v7/shared/api
-    Security:
-        properties:
-            acme:
-                $ref: '#/definitions/SecurityACME'
-                description: ACME configuration.
-            oidc:
-                $ref: '#/definitions/SecurityOIDC'
-                description: OIDC configuration.
-            openfga:
-                $ref: '#/definitions/SecurityOpenFGA'
-                description: OpenFGA configuration.
-            trusted_https_proxies:
-                description: An array of trusted HTTPS proxy addresses.
-                items:
-                    type: string
-                type: array
-                x-go-name: TrustedHTTPSProxies
-            trusted_tls_client_cert_fingerprints:
-                description: An array of SHA256 certificate fingerprints that belong to trusted TLS clients.
-                items:
-                    type: string
-                type: array
-                x-go-name: TrustedTLSClientCertFingerprints
-            trusted_tls_client_certificates:
-                description: |-
-                    An array of X509 PEM encoded certificates that belong to trusted TLS clients.
-                    The SHA256 fingerprint of each certificate is derived when the configuration
-                    is loaded and trusted in addition to TrustedTLSClientCertFingerprints.
-                    In contrast to bare fingerprints, these certificates are
-                    also passed on to the servers and clusters deployed by Operations Center, if
-                    the user did not provide their own set.
-                items:
-                    type: string
-                type: array
-                x-go-name: TrustedTLSClientCertificates
-            trusted_tls_metrics_client_cert_fingerprints:
-                description: |-
-                    An array of SHA256 certificate fingerprints of metrics only certificates.
-                    A metrics only certificate can only read the metrics.
-                items:
-                    type: string
-                type: array
-                x-go-name: TrustedTLSMetricsClientCertFingerprints
-            trusted_tls_metrics_client_certificates:
-                description: |-
-                    An array of X509 PEM encoded metrics only certificates.
-                    A metrics only certificate can only read the metrics.
-                items:
-                    type: string
-                type: array
-                x-go-name: TrustedTLSMetricsClientCertificates
-        title: Security represents the system's security configuration.
-        type: object
-        x-go-package: github.com/FuturFusion/operations-center/shared/api/system
     SecurityACME:
         properties:
             agree_tos:
@@ -5810,7 +5767,7 @@ definitions:
                 $ref: '#/definitions/OSData'
                 description: OSData contains the configuration data of the operating system, e.g. incus-os.
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the server as key/value pairs.
                     Example (in YAML notation for readability):
@@ -6464,7 +6421,7 @@ definitions:
                 type: string
                 x-go-name: Name
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the server as key/value pairs.
                     Example (in YAML notation for readability):
@@ -6503,7 +6460,7 @@ definitions:
                 type: string
                 x-go-name: Description
             properties:
-                $ref: '#/definitions/OperationsCenterSharedAPIConfigMap'
+                $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
                     Properties contains properties of the server as key/value pairs.
                     Example (in YAML notation for readability):
@@ -7126,7 +7083,7 @@ definitions:
                 type: array
                 x-go-name: Backups
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: |-
                     Storage bucket configuration map
 
@@ -7228,7 +7185,7 @@ definitions:
     StoragePool:
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Storage pool configuration map (refer to doc/storage.md)
             description:
                 description: |-
@@ -7324,7 +7281,7 @@ definitions:
                 type: array
                 x-go-name: Backups
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Storage volume configuration map (refer to doc/storage.md)
             content_type:
                 description: |-
@@ -7408,7 +7365,7 @@ definitions:
         description: StorageVolumeSnapshot represents a storage volume snapshot
         properties:
             config:
-                $ref: '#/definitions/V7SharedAPIConfigMap'
+                $ref: '#/definitions/ConfigMap'
                 description: Storage volume configuration map (refer to doc/storage.md)
             content_type:
                 description: |-
@@ -7507,8 +7464,12 @@ definitions:
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     SystemACMEChallengeType:
+        description: |-
+            The model name is set explicitly, because the type name collides with a
+            type of an imported package.
         title: ACMEChallengeType represents challenge types for ACME configuration.
         type: string
+        x-go-name: ACMEChallengeType
         x-go-package: github.com/FuturFusion/operations-center/shared/api/system
     SystemCertificatePost:
         description: |-
@@ -7546,23 +7507,6 @@ definitions:
         title: ClusterPut represents user configurable cluster membership configuration.
         type: object
         x-go-name: ClusterPut
-        x-go-package: github.com/FuturFusion/operations-center/shared/api/system
-    SystemNetwork:
-        properties:
-            address:
-                description: Address of Operations Center which is used by managed servers to connect.
-                type: string
-                x-go-name: OperationsCenterAddress
-            cluster_address:
-                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
-                type: string
-                x-go-name: ClusterAddress
-            rest_server_address:
-                description: Address and port to bind the REST API to.
-                type: string
-                x-go-name: RestServerAddress
-        title: Network represents the network config, the part of this member and the part shared by all cluster members.
-        type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api/system
     SystemNetworkBond:
         properties:
@@ -8091,6 +8035,27 @@ definitions:
         title: SystemNetworkRoute defines a route.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api
+    SystemNetworkSettings:
+        description: |-
+            The model name is set explicitly, because the type name collides with a
+            type of an imported package.
+        properties:
+            address:
+                description: Address of Operations Center which is used by managed servers to connect.
+                type: string
+                x-go-name: OperationsCenterAddress
+            cluster_address:
+                description: Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+                type: string
+                x-go-name: ClusterAddress
+            rest_server_address:
+                description: Address and port to bind the REST API to.
+                type: string
+                x-go-name: RestServerAddress
+        title: Network represents the network config, the part of this member and the part shared by all cluster members.
+        type: object
+        x-go-name: Network
+        x-go-package: github.com/FuturFusion/operations-center/shared/api/system
     SystemNetworkState:
         properties:
             configuration_in_process:
@@ -8294,7 +8259,7 @@ definitions:
                 type: string
                 x-go-name: CAURL
             challenge:
-                $ref: '#/definitions/APIACMEChallengeType'
+                $ref: '#/definitions/ACMEChallengeType'
                 description: ACME challenge type to use.
             domain:
                 description: Domain for which the certificate is issued.
@@ -8428,6 +8393,64 @@ definitions:
         title: SystemSecuritySecureBootEnrollment defines a struct that holds a Secure Boot certificate which must be enrolled from the firmware setup.
         type: object
         x-go-package: github.com/lxc/incus-os/incus-osd/api
+    SystemSecuritySettings:
+        description: |-
+            The model name is set explicitly, because the type name collides with a
+            type of an imported package.
+        properties:
+            acme:
+                $ref: '#/definitions/SecurityACME'
+                description: ACME configuration.
+            oidc:
+                $ref: '#/definitions/SecurityOIDC'
+                description: OIDC configuration.
+            openfga:
+                $ref: '#/definitions/SecurityOpenFGA'
+                description: OpenFGA configuration.
+            trusted_https_proxies:
+                description: An array of trusted HTTPS proxy addresses.
+                items:
+                    type: string
+                type: array
+                x-go-name: TrustedHTTPSProxies
+            trusted_tls_client_cert_fingerprints:
+                description: An array of SHA256 certificate fingerprints that belong to trusted TLS clients.
+                items:
+                    type: string
+                type: array
+                x-go-name: TrustedTLSClientCertFingerprints
+            trusted_tls_client_certificates:
+                description: |-
+                    An array of X509 PEM encoded certificates that belong to trusted TLS clients.
+                    The SHA256 fingerprint of each certificate is derived when the configuration
+                    is loaded and trusted in addition to TrustedTLSClientCertFingerprints.
+                    In contrast to bare fingerprints, these certificates are
+                    also passed on to the servers and clusters deployed by Operations Center, if
+                    the user did not provide their own set.
+                items:
+                    type: string
+                type: array
+                x-go-name: TrustedTLSClientCertificates
+            trusted_tls_metrics_client_cert_fingerprints:
+                description: |-
+                    An array of SHA256 certificate fingerprints of metrics only certificates.
+                    A metrics only certificate can only read the metrics.
+                items:
+                    type: string
+                type: array
+                x-go-name: TrustedTLSMetricsClientCertFingerprints
+            trusted_tls_metrics_client_certificates:
+                description: |-
+                    An array of X509 PEM encoded metrics only certificates.
+                    A metrics only certificate can only read the metrics.
+                items:
+                    type: string
+                type: array
+                x-go-name: TrustedTLSMetricsClientCertificates
+        title: Security represents the system's security configuration.
+        type: object
+        x-go-name: Security
+        x-go-package: github.com/FuturFusion/operations-center/shared/api/system
     SystemSecurityState:
         properties:
             drive_recovery_keys:
@@ -9419,13 +9442,6 @@ definitions:
                 x-go-name: UpdatesDefaultChannel
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api/system
-    V7SharedAPIConfigMap:
-        description: |-
-            ConfigMap type is used to hold incus config. In contrast to plain
-            map[string]string it provides unmarshal methods for JSON and YAML, which
-            gracefully handle numbers and bools.
-        type: object
-        x-go-package: github.com/lxc/incus/v7/shared/api
     Warning:
         properties:
             count:
@@ -17051,7 +17067,7 @@ responses:
         schema:
             properties:
                 metadata:
-                    $ref: '#/definitions/SystemNetwork'
+                    $ref: '#/definitions/SystemNetworkSettings'
                 status:
                     example: Success
                     type: string
@@ -17071,7 +17087,7 @@ responses:
         schema:
             properties:
                 metadata:
-                    $ref: '#/definitions/Security'
+                    $ref: '#/definitions/SystemSecuritySettings'
                 status:
                     example: Success
                     type: string
