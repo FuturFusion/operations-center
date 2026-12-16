@@ -69,15 +69,15 @@ func notifyLocal(ctx context.Context, updated section, oldCfg, newCfg localConfi
 func notifyShared(ctx context.Context, updated section, oldCfg, newCfg SharedConfig) error {
 	var errs []error
 
-	if updated == sectionNetwork || isSharedNetworkChanged(oldCfg, newCfg) {
+	if updated == sectionNetwork || updated == sectionReapply || isSharedNetworkChanged(oldCfg, newCfg) {
 		errs = append(errs, applied("network", lifecycle.SharedNetworkUpdateSignal.TryEmit(ctx, newCfg.Network)))
 	}
 
-	if isSecurityAuthChanged(oldCfg, newCfg) {
+	if updated == sectionReapply || isSecurityAuthChanged(oldCfg, newCfg) {
 		errs = append(errs, applied("security", lifecycle.SecurityUpdateSignal.TryEmit(ctx, newCfg.Security)))
 	}
 
-	if isTrustedHTTPSProxiesChanged(oldCfg, newCfg) {
+	if updated == sectionReapply || isTrustedHTTPSProxiesChanged(oldCfg, newCfg) {
 		errs = append(errs, applied("trusted HTTPS proxies", lifecycle.SecurityTrustedHTTPSProxiesUpdateSignal.TryEmit(ctx, newCfg.Security.TrustedHTTPSProxies)))
 	}
 
@@ -86,15 +86,15 @@ func notifyShared(ctx context.Context, updated section, oldCfg, newCfg SharedCon
 		errs = append(errs, applied("ACME", lifecycle.SecurityACMEUpdateSignal.TryEmit(ctx, newCfg.Security.ACME)))
 	}
 
-	if updated == sectionSettings || isSharedSettingsChanged(oldCfg, newCfg) {
+	if updated == sectionSettings || updated == sectionReapply || isSharedSettingsChanged(oldCfg, newCfg) {
 		errs = append(errs, applied("settings", lifecycle.SharedSettingsUpdateSignal.TryEmit(ctx, newCfg.Settings)))
 	}
 
-	if updated == sectionUpdates || isUpdatesChanged(oldCfg, newCfg) {
+	if updated == sectionUpdates || updated == sectionReapply || isUpdatesChanged(oldCfg, newCfg) {
 		errs = append(errs, applied("updates", lifecycle.UpdatesUpdateSignal.TryEmit(ctx, newCfg.Updates)))
 	}
 
-	if updated == sectionCluster || isSharedClusterChanged(oldCfg, newCfg) {
+	if updated == sectionCluster || updated == sectionReapply || isSharedClusterChanged(oldCfg, newCfg) {
 		errs = append(errs, applied("cluster", lifecycle.SharedClusterUpdateSignal.TryEmit(ctx, newCfg.Cluster)))
 	}
 
