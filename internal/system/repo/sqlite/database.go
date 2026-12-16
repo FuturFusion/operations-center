@@ -42,6 +42,11 @@ var imageTables = []string{
 	"incus_images",
 }
 
+// cacheTables hold the records of files in the cache directory, which is not part of a backup.
+var cacheTables = []string{
+	"media",
+}
+
 // DumpFunc returns the files of a consistent copy of the global database by file name. The write-ahead log ends in "-wal".
 type DumpFunc func(ctx context.Context) (map[string][]byte, error)
 
@@ -92,9 +97,9 @@ func (d database) Snapshot(ctx context.Context, dir string, options system.Backu
 		return fmt.Errorf("Failed to disable foreign keys on database snapshot: %w", err)
 	}
 
-	tables := inventoryTables
+	tables := slices.Concat(inventoryTables, cacheTables)
 	if !options.Images {
-		tables = append(slices.Clone(tables), imageTables...)
+		tables = append(tables, imageTables...)
 	}
 
 	for _, table := range tables {
