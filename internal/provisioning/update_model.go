@@ -28,7 +28,7 @@ var ErrUpdateSourceNotConfigured = domain.NewErrorf(domain.ErrOperationNotPermit
 // ErrRefreshRunning reports that the files of an update are refreshed already, the running refresh reports its own result.
 var ErrRefreshRunning = errors.New("The files of the update are refreshed already")
 
-// UpdateOriginUploadedSuffix marks the origin of updates uploaded as archive.
+// UpdateOriginUploadedSuffix marks the origin of updates uploaded as an archive.
 const UpdateOriginUploadedSuffix = " (local)"
 
 //
@@ -67,7 +67,7 @@ func (u Update) Validate() error {
 	return nil
 }
 
-// IsUploaded reports whether the update was uploaded as archive. The update
+// IsUploaded reports whether the update was uploaded as an archive. The update
 // source does not provide such updates.
 func (u Update) IsUploaded() bool {
 	return strings.HasSuffix(u.Origin, UpdateOriginUploadedSuffix)
