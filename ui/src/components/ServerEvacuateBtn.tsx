@@ -70,7 +70,12 @@ const ServerEvacuateBtn: FC<Props> = ({ server, recommended }) => {
           </>
         }
       >
-        <p>Are you sure you want to evacuate the server "{server.name}"?</p>
+        <p>
+          Are you sure you want to evacuate the server "{server.name}"?
+          <br />
+          The server moves its instances to the other members of the cluster and
+          goes into maintenance.
+        </p>
       </ModalWindow>
     </>
   );
