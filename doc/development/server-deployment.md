@@ -2,7 +2,7 @@
 
 ## Overview
 
-Deploying Hypervisor OS onto a new machine is a sequence of BMC operations, which
+Deploying Hypervisor OS onto a new server is a sequence of BMC operations, which
 takes 30 to 60 minutes and has to survive a restart of Operations Center. It is
 driven by the automated deployment control loop, which is triggered with
 
@@ -16,10 +16,10 @@ and stopped with
 POST /1.0/provisioning/servers/{name}/:cancel-deploy
 ```
 
-Canceling interrupts the step in flight, so the clean up does not have to wait
-out a BMC, that is not answering anymore. With `skip_cleanup`, the deployment
-ends right away without the clean up, so the server is left untouched the way a
-deployment, that failed on its own, is.
+Canceling interrupts the step in flight, so the cleanup does not have to wait
+out a BMC that no longer answers. With `skip_cleanup`, the deployment ends
+right away without the cleanup. The server stays untouched, the same way as
+after a deployment that failed on its own.
 
 The deployment request carries the token and the token seed the installation
 media is generated from, and optionally the virtual media device, the image
@@ -61,24 +61,21 @@ requested, so an impossible deployment is rejected right away:
    reporting no virtual media device at all rejects the request.
 1. The architecture is settled, see below. Everything the deployment generates
    is built for it, so it is resolved before anything else is.
-1. A deployment, that asks for the secure boot enrollment media, is rejected
-   where the BMC reports no secure boot mode: Operations Center could then
-   neither put the server into the setup mode the media needs nor tell, whether
+1. A deployment that asks for the Secure Boot enrollment media is rejected
+   where the BMC reports no Secure Boot mode: Operations Center could then
+   neither put the server into the setup mode the media needs nor tell whether
    the enrollment worked.
-1. A deployment, that asks for the secure boot enrollment media, is rejected
+1. A deployment that asks for the Secure Boot enrollment media is rejected
    where the architecture of the server is not `x86_64`, which is the only
    architecture the media can be built for, see below.
 1. The BIOS profiles matching the server resolve to something. BIOS profiles
    provided with the request take the place of the catalog and have to match the
-   server as well. Where they are combined with the secure boot enrollment
+   server as well. Where they are combined with the Secure Boot enrollment
    media, every certificate they keep has to be provided with the request or be
    part of the certificate catalog. The resolved profile names, attributes,
-   deferred attributes and secure boot allow lists are snapshotted onto the
+   deferred attributes and Secure Boot allow lists are snapshotted onto the
    deployment, so a later change of the catalog does not alter what a running
    deployment applies.
-   part of the certificate catalog. The resolved profile names, attributes, deferred attributes and secure boot allow lists
-   are snapshotted onto the deployment, so a later change of the catalog does
-   not alter what a running deployment applies.
 1. The deployment settings of the BIOS profiles fit together: what a wait holds
    out for is shorter than its timeout and no timeout exceeds the deployment
    timeout.
@@ -98,10 +95,10 @@ The architecture of the request is therefore an **override**, not the source:
 
 * It is filled in from the BMC, when the request does not name one, and the
   resolved value is what the deployment is persisted with, so everything built
-  later — the installation media and the secure boot enrollment media — is built
+  later — the installation media and the Secure Boot enrollment media — is built
   for the same architecture.
-* A requested architecture, that contradicts the BMC, is rejected.
-* A request naming none for a server, whose BMC reports nothing to go by, is
+* A requested architecture that contradicts the BMC is rejected.
+* A request that names none for a server whose BMC reports nothing to go by is
   rejected. Naming one explicitly is the escape hatch for such a BMC, and is
   accepted with a warning, since it cannot be confirmed.
 
@@ -127,13 +124,13 @@ the trigger state, so the action is simply issued again.
 ```{include} server-deployment-states.md
 ```
 
-To keep the diagram readable, the edges into `failed` and `cancel`, that every
-state has, are left out. The only ones drawn are the timeouts of the waits,
-that have no trigger to fall back to, since those end the deployment where they
-are drawn. Beyond them, a trigger, that exhausts its retry budget, also ends in
-`failed`, and a cancellation preempts every state but the clean up it triggers
-itself. A cancellation, that skips the clean up, has nothing to trigger and goes
-straight to `canceled`.
+To keep the diagram readable, it leaves out the edges into `failed` and `cancel`
+that every state has. It only draws the timeouts of the waits that have no
+trigger to fall back to, because those end the deployment where they are drawn.
+Beyond them, a trigger that exhausts its retry budget also ends in `failed`. A
+cancellation preempts every state but the cleanup it triggers itself. A
+cancellation that skips the cleanup has nothing to trigger and goes straight to
+`canceled`.
 
 ### BIOS attributes are applied in two passes
 
@@ -153,25 +150,27 @@ only a first estimate, since a deferred attribute is only published once the
 attribute, it depends on, is in effect — the verification of the first pass
 overwrites it, whenever that pass runs.
 
-**An attribute, whose value depends on the secure boot state, is verified after
-the certificates are enrolled.** Both passes run before any secure boot work, and
-the enrollment takes the server through the secure boot setup mode. A mismatch on
-a server, that is not in setup mode, fails its pass right away, the way it always
-has.
+**An attribute whose value depends on the Secure Boot state is verified after
+the certificates are enrolled.** Both passes run before any Secure Boot work,
+and the enrollment takes the server through the Secure Boot setup mode. A
+mismatch on a server that is not in setup mode fails its pass right away, the
+way it always has.
 
-### Secure boot certificates
+### Secure Boot certificates
 
 The server is powered off before the certificates are enrolled and stays off
 until it is booted from the installation media: most firmware only accepts the
-modification of the UEFI key databases while the server is powered off, and the
+modification of the Unified Extensible Firmware Interface (UEFI) key databases
+while the server is powered off, and the
 enrolled certificates only take effect on the next power on.
 
-**A key database, that is enrolled correctly already, is left untouched.** Every
-database is read before it is written and passed by, when it holds the
-certificates of Hypervisor OS plus the allow listed entries and nothing else. Anything,
-that cannot be told apart, has it reinitialized. The databases are judged one by
-one, so a correct KEK is left alone even when the dbx has to be rewritten. What
-survives the wipe is named by the `secure_boot` section of the BIOS profiles.
+**The deployment leaves a key database untouched if it is enrolled correctly
+already.** It reads every database before it writes it. It passes a database by
+if the database holds the certificates of Hypervisor OS plus the allow listed
+entries and nothing else. It reinitializes a database with any entry that it
+cannot tell apart. It judges the databases one by one, so it leaves a correct
+Key Exchange Key (KEK) database alone even when it has to rewrite the dbx. The
+`secure_boot` section of the BIOS profiles names what survives the wipe.
 
 **The firmware is given a boot of its own to pick the certificates up.** It
 applies them during the POST that follows the enrollment and then reboots the
@@ -187,7 +186,7 @@ the enrollment wrote to no key database at all.
 accepting every request does not tell, that the certificates made it, so the
 settle wait compares the key databases with what was enrolled once more. A
 server, whose key databases do not hold exactly that, goes back to the
-**power off** of the enrollment and has the certificates enrolled again, within
+`power off` of the enrollment and has the certificates enrolled again, within
 the `FallbackAttempts` budget. Nothing is read back, where the BMC did not
 enroll the certificates: with `skip_secure_boot_certificates` and with
 `secure_boot_enrollment_media`.
@@ -200,13 +199,13 @@ state by and leaves the enrollment to an operator beforehand. The power off keep
 its place in every case, since the server has to be off for the media to be
 attached.
 
-### Enrolling from the secure boot enrollment media
+### Enrolling from the Secure Boot enrollment media
 
 A BMC, that refuses to write the individual key databases, usually does let them
 be **cleared**: `SecureBoot.ResetKeys` is far more widely implemented than the
-modification of the databases. Clearing them puts the server into the secure boot
-**setup mode**, where the firmware accepts a key database update without checking
-its signature, which is what the enrollment media relies on.
+modification of the databases. Clearing them puts the server into the Secure
+Boot **setup mode**, where the firmware accepts a key database update without
+checking its signature, which is what the enrollment media relies on.
 
 `secure_boot_enrollment_media` therefore replaces the single
 `secure boot certificates` state with two passes, entered from the same power
@@ -228,7 +227,7 @@ gets its settle boot: the firmware picks a cleared key database up during the
 POST that follows, so the reset has to be in effect before the enrollment media
 is booted.
 
-**Both waits around the boots are satisfied from the secure boot mode the BMC
+**Both waits around the boots are satisfied from the Secure Boot mode the BMC
 reports.** The `wait for setup mode` ends when the mode is `SetupMode`, and the
 `wait for certificates enrolled` when it is anything else again.
 
@@ -256,14 +255,14 @@ Since the enrollment media enrolls the certificates itself, the deployment never
 sets `SecureBootPending`, so the settle boot of the Redfish path is passed by and
 the deployment continues straight to `attach media`.
 
-### Building the secure boot enrollment media
+### Building the Secure Boot enrollment media
 
-Where the key databases cannot be written through the Redfish API, the
-certificates are enrolled by booting a generated image instead.
+Where the Redfish API cannot write the key databases, the deployment enrolls the
+certificates by booting a generated image instead.
 The image holds nothing but an **unsigned** copy of `systemd-boot` and the `PK`,
 `KEK`, `db` and `dbx` updates in `loader/keys/auto/`, with
 `secure-boot-enroll force` in its `loader.conf`. Being unsigned, it only ever
-boots on a server whose secure boot is in setup mode, where it enrolls the
+boots on a server whose Secure Boot is in setup mode, where it enrolls the
 certificates, or disabled, where it does nothing at all.
 
 **The media is only built for `x86_64` servers.** The image holds the boot loader
@@ -272,14 +271,15 @@ ships the boot loader of the architecture it is installed for, which is the
 `x86_64` Operations Center is deployed on. A deployment of a server of any other
 architecture is therefore rejected when it is requested.
 
-**The platform key is the one database, that is not built here.** It is taken from
-`/boot/loader/keys/auto/PK.auth` of the Operations Center host, where Hypervisor OS puts
-its own signed update, and copied onto the media as it is. Firmware, that requires
-the platform key to be self signed, verifies the update against the very
-certificate it carries, so only the update signed by the platform key of Hypervisor OS
-is accepted, and Operations Center does not hold that key. Rebuilding it here signs
-it with the throw away key below and has such a firmware refuse the enrollment with
-a security violation, while firmware, that does not require it, accepts either.
+**The platform key is the one database that is not built here.** It is taken
+from `/boot/loader/keys/auto/PK.auth` of the Operations Center host, where
+Hypervisor OS puts its own signed update, and copied onto the media as it is.
+Firmware that requires a self-signed platform key verifies the update against
+the very certificate it carries. So it only accepts the update signed by the
+platform key of Hypervisor OS, and Operations Center does not hold that key.
+Rebuilding it here signs it with the throw away key below. Such a firmware then
+refuses the enrollment with a security violation, while firmware that does not
+require it accepts either.
 
 **The generation shells out** to `cert-to-efi-sig-list` and `sign-efi-sig-list`
 (`efitools`), `mkfs.vfat` (`dosfstools`), `mcopy` (`mtools`) and
@@ -322,24 +322,24 @@ while a server, that is being deployed, sits in its POST or in the installer: th
 BMC accepts the request and the server quietly ignores it.
 
 **A power off is only done once it has settled.** A single power state of `Off`
-does not establish it: firmware, that resets the server on its own to pick up
+does not establish it: firmware that resets the server on its own to pick up
 what has been staged for it, has the BMC report the power state off in the trough
 of that reset, and the server is back in its POST moments later, where it accepts
 neither a boot source override nor a modification of its key databases. Every
 power off wait therefore only passes once the BMC has been reporting the server
-off for `ServerDeploymentPowerOffSettleDelay`. A server, that is found powered on
-again after it had been reported off, reverts the deployment to the power off
-rather than the wait being left to time out. A wait only ever observes the
-server, it never acts on it: every power operation is a state of its own, so
-the generated diagram shows every one of them. The clean up of a canceled deployment is the exception: nothing follows it,
-which the server would have to be down for.
+off for `ServerDeploymentPowerOffSettleDelay`. A server that is found powered on
+again after it was reported off reverts the deployment to the power off. The
+wait does not time out in this case. A wait only ever observes the server. It
+never acts on it: every power operation is a state of its own, so the generated
+diagram shows every one of them. The cleanup of a canceled deployment is the
+exception: no step that needs the server to be down follows it.
 
-**A BMC, that turns a request down because the server is not settled**, is
+**A BMC that turns a request down because the server is not settled** is
 answered by going back to that power off rather than by failing the deployment. A
 rejection like the `UnableToModifyDuringSystemPOST` of an iLO is not the BMC
 refusing the request, it is the request having been issued too early, so the
 deployment re-establishes what the request needs. It shares the `FallbackAttempts`
-budget with the BIOS verification, so a server, that never settles, still ends the
+budget with the BIOS verification, so a server that never settles still ends the
 deployment instead of looping.
 
 **A failed deployment is not cleaned up.** The installation media stays attached
@@ -367,13 +367,13 @@ the BMC reports nothing inserted in it any more.
 
 ## Detecting the end of install stage 1
 
-The first stage of the Hypervisor OS installation ends without any way for the machine
+The first stage of the Hypervisor OS installation ends without any way for the server
 to report it: the installer returns before networking is brought up, so no phone
 home is possible. The deployment therefore layers the signals and takes whichever
 fires first.
 
 1. **The server registered itself.** `POST /1.0/provisioning/servers?token=…`
-   already happened, so the machine rebooted and finished on its own. This is
+   already happened, so the server rebooted and finished on its own. This is
    the authoritative signal.
 1. **A reboot was detected**, by comparing `BMCData.ServerLastResetTime` and
    `BMCData.ServerBootProgress` against a snapshot. Not every BMC reports these
@@ -400,7 +400,7 @@ progress is kept in memory only.
 
 **Signal 2 is gated on the installer having been running**, so that the reboot,
 that ends the first stage, is not confused with the one the firmware performs to
-pick up staged BIOS attributes or enrolled secure boot certificates. The latter
+pick up staged BIOS attributes or enrolled Secure Boot certificates. The latter
 comes within the POST cycles of the very boot, that is supposed to start the
 installer, so what separates the two is `BootProgress`: only a boot, that got as
 far as `OSBootStarted`, ran the installer. Where the reboot does not end the
@@ -426,19 +426,19 @@ which is exactly what "read out and idle" is supposed to mean. A Dell PowerEdge
 does this, and ejecting the media on that signal breaks the installation with an
 I/O error on the virtual CD.
 
-**Signal 3 is therefore reserved for `force`** — a token seed without
-`force_reboot` — where the installer waits for the media to disappear instead of
+**Signal 3 is therefore reserved for `force`**, a token seed without
+`force_reboot`. There, the installer waits for the media to disappear instead of
 rebooting, so signal 2 does not fire on its own and ejecting the media is what
-makes Hypervisor OS reboot. A server, that reboots on its own, is told by signals 1
-and 2 alone.
+makes Hypervisor OS reboot. Signals 1 and 2 alone detect a server that reboots
+on its own.
 
 There, `ServerDeploymentMediaIdlePeriod` is the whole latency of the deployment:
 the server has installed and is idling in front of "Please remove the install
 media", and nothing happens until the ejection comes. The period therefore only
 covers a gap within the installation — a Lenovo ThinkSystem reads the media right
 up to the end of the first stage — and is not a place to buy safety margin.
-`ServerDeploymentMinInstallDuration` keeps the floor underneath it, so a BMC,
-that read the media out while the server was still booting, cannot end the wait
+`ServerDeploymentMinInstallDuration` keeps the floor underneath it, so a BMC
+that read the media out while the server was still booting cannot end the wait
 before the installation could have run at all.
 
 ### Read progress of the installation media
@@ -469,12 +469,12 @@ inherits what an earlier one left behind. A **failed** deployment keeps its
 record on purpose, for the same reason it keeps its media attached.
 
 **A BMC does not necessarily read the media from the address its Redfish API is
-reached at**, so the progress is dropped by image rather than by source address,
-and a deployment, that finds nothing recorded for the address of its BMC, falls
-back to the only source reading its image, if there is exactly one. Several
-sources are several servers, which cannot be told apart any more, and the
-deployment reports "cannot tell": `media_bytes_read` is `-1`, which
-`server deploy-status` shows by omitting the read progress.
+reached at**, so the progress is dropped by image rather than by source address.
+A deployment that finds nothing recorded for the address of its BMC falls back
+to the only source reading its image, if there is exactly one. Several sources
+are several servers, and the deployment cannot tell them apart anymore. It
+reports "cannot tell": `media_bytes_read` is `-1`, which `server deploy-status`
+shows by omitting the read progress.
 
 ## Waiting for the reboot
 
@@ -486,8 +486,8 @@ snapshot taken for the install wait, not against a fresh one: the reboot, that
 ended that wait through signal 2, has already happened by the time this state is
 entered.
 
-A server, that powered off instead of rebooting, reverts the deployment to
-**power on**, which leads back to the wait. Only BMC data collected after the
+A server that powered off instead of rebooting reverts the deployment to
+`power on`, which leads back to the wait. Only BMC data collected after the
 wait has been entered counts, and only once `ServerDeploymentSettleDelay` has
 passed since, so a power on, that the BMC accepted but does not report yet, is
 not mistaken for the server having stayed off. A BMC, that reports none of the
@@ -515,23 +515,14 @@ every state, its timeout, the trigger a wait falls back to and the successor.
   that budget, since the trigger succeeding resets it. `WaitRetries` is kept per
   wait and is only reset once that very wait is met, so it survives the round
   trip, even where the way back passes other waits, and a cancellation starts
-  its clean up with a budget of its own.
-* **Revert**: a wait, that observes something contradicting the step before it —
-  a server powered on again after a power off, or a server, that stayed off
-  after the installation — reverts the deployment to the action, that
-  re-establishes it. Reverts share the `WaitRetries` budget with the timeouts of
+  its cleanup with a budget of its own.
+* **Revert**: a wait that observes something contradicting the step before it
+  reverts the deployment to the action that re-establishes it, for example a
+  server powered on again after a power off, or a server that stayed off after
+  the installation. Reverts share the `WaitRetries` budget with the timeouts of
   the wait. The wait for the reboot only reverts once the server has been off
   for the settle delay since the state was entered, since a BMC, that accepted
   the power on, takes a while to report it.
-* **Call timeout**: independently of both, every attempt of a state runs with a
-  deadline of its own, so a BMC, that accepts the connection and then stops
-  answering, ends the attempt instead of parking the control loop. Running out
-  of it is retryable, so a trigger is issued again and a wait is simply
-* **Wait state**: the condition being met advances the deployment and resets the
-  counter. Within the timeout, the deployment simply stays, also when the
-  condition could not be observed. On a timeout the counter is incremented and
-  the deployment falls back to the trigger, reporting what kept the condition
-  from being observed, if anything.
 * **Request**: below the states and not driven by the state table, the Redfish
   client issues a request, that is safe to replay, again on its own: a read or a
   delete, that the BMC turned down with a transient status, did not answer in
@@ -542,21 +533,21 @@ every state, its timeout, the trigger a wait falls back to and the successor.
   of its trigger state. A delete of a key database entry, that is gone already,
   counts as done.
 * **Call timeout**: independently of the states, every attempt of a state runs
-  with a deadline of its own, so a BMC, that accepts the connection and then
-  stops answering, ends the attempt instead of parking the control loop. Running
+  with a deadline of its own, so a BMC that accepts the connection and then
+  stops answering ends the attempt instead of parking the control loop. Running
   out of it is retryable, so a trigger is issued again and a wait is simply
   evaluated again. Four actions get a budget of their own, since their legitimate
-  duration is minutes rather than seconds: **attach media** and
-  **attach enrollment media**, which a BMC, that uploads the media instead of
-  streaming it, only answers once it has read the whole image, and
-  **secure boot** and **reset secure boot keys**, which touch every entry of the
-  key databases with a request of its own.
-* **BIOS re-application**: a verification, that finds an attribute at the wrong
-  value, and a BIOS wait, that times out, both route the deployment back to the
-  **power off** of their pass rather than to the application itself, since the
+  duration is minutes rather than seconds: `attach media` and
+  `attach enrollment media`, which a BMC that uploads the media instead of
+  streaming it only answers once it has read the whole image, and
+  `secure boot certificates` and `reset secure boot keys`, which touch every
+  entry of the key databases with a request of its own.
+* **BIOS re-application**: a verification that finds an attribute at the wrong
+  value and a BIOS wait that times out both route the deployment back to the
+  `power off` of their pass rather than to the application itself, since the
   firmware only picks the staged attributes up on a reset. The verification
   carries its own budget, `FallbackAttempts`, shared by both passes and by the
-  read back of the secure boot certificates: the state it returns to succeeds
+  read back of the Secure Boot certificates: the state it returns to succeeds
   every time, which would reset the per state counter on every round and let the
   two states hand the deployment back and forth forever.
 * **Global**: the overall duration is checked at the top of every tick. Running
@@ -611,10 +602,10 @@ control loop and runs on `ServerDeploymentControlLoopInterval`.
   server, so a BMC, that is not answering, must not keep the other servers from
   moving on.
 * A per server mutex, taken with `TryLock`, keeps the timer driven and the event
-  driven entries from interleaving on a single server. An entry, that finds the
-  deployment being advanced already, hands its trigger over to the holder, which
-  picks it up before it returns, so an event, that satisfies the wait the
-  deployment is in, is not waited out by the next tick.
+  driven entries from interleaving on a single server. An entry that finds the
+  deployment being advanced already hands its trigger over to the holder, which
+  picks it up before it returns. So the next tick does not wait out an event
+  that satisfies the wait the deployment is in.
 * **Run until blocked**: after a trigger has succeeded, the wait state it enables
   is evaluated in the same tick, bounded by
   `ServerDeploymentMaxTransitionsPerTick`, so one wedged deployment cannot hog
@@ -624,4 +615,4 @@ control loop and runs on `ServerDeploymentControlLoopInterval`.
   and on `BMCVirtualMediaSignal`, so attaching and detaching the installation
   media resolves promptly.
 
-see also [Status values](/reference/server)
+See also the [server status](../reference/server.md#server-status) values.
