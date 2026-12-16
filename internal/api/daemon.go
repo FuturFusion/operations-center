@@ -2336,32 +2336,7 @@ func (d *Daemon) backgroundTasks(
 			return nil
 		}
 
-		slog.InfoContext(ctx, "Refresh image sources triggered")
-		err := imageSourceSvc.RefreshAll(ctx)
-		scope := api.WarningScope{
-			Scope:      "refresh",
-			EntityType: "image_sources",
-			Entity:     "-",
-		}
-		if err != nil {
-			warningSvc.Emit(
-				ctx,
-				warning.NewWarningFromError(
-					api.WarningTypeUpdateRefreshFailed,
-					scope,
-					err,
-					"Refresh image sources failed",
-				),
-			)
-
-			return err
-		}
-
-		warningSvc.RemoveStale(ctx, scope, nil)
-
-		slog.InfoContext(ctx, "Refresh image sources completed")
-
-		return nil
+		return refreshImageSources(ctx, imageSourceSvc, warningSvc)
 	}
 
 	// Background task for cluster update control loop.
@@ -3270,4 +3245,41 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	lifecycle.BMCVirtualMediaSignal.Reset()
 
 	return errors.Join(errs...)
+}
+
+// refreshImageSources refreshes all image sources and keeps the refresh warning up to date.
+func refreshImageSources(ctx context.Context, imageSourceSvc image.IncusImageSourceService, warningSvc warning.WarningEmitter) error {
+	slog.InfoContext(ctx, "Refresh image sources triggered")
+	skippedSources, err := imageSourceSvc.RefreshAll(ctx)
+	scope := api.WarningScope{
+		Scope:      "refresh",
+		EntityType: "image_sources",
+		Entity:     "-",
+	}
+	if err != nil {
+		warningSvc.Emit(
+			ctx,
+			warning.NewWarningFromError(
+				api.WarningTypeUpdateRefreshFailed,
+				scope,
+				err,
+				"Refresh image sources failed",
+			),
+		)
+
+		return err
+	}
+
+	// A skipped source was not refreshed. Keep its warning until a later refresh succeeds.
+	if len(skippedSources) > 0 {
+		slog.InfoContext(ctx, "Refresh image sources completed with skipped sources", slog.Any("skipped_sources", skippedSources))
+
+		return nil
+	}
+
+	warningSvc.RemoveStale(ctx, scope, nil)
+
+	slog.InfoContext(ctx, "Refresh image sources completed")
+
+	return nil
 }

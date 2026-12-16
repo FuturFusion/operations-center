@@ -2,7 +2,9 @@ package image
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
@@ -117,18 +119,25 @@ func (s *incusSourceService) RefreshByName(ctx context.Context, name string) err
 	return nil
 }
 
-func (s *incusSourceService) RefreshAll(ctx context.Context) error {
+func (s *incusSourceService) RefreshAll(ctx context.Context) ([]string, error) {
 	sources, err := s.repo.GetAll(ctx)
 	if err != nil {
-		return fmt.Errorf("Sync sources failed to sources: %w", err)
+		return nil, fmt.Errorf("Sync sources failed to sources: %w", err)
 	}
 
+	var skippedSources []string
 	for _, source := range sources {
 		err = s.incusImageSource.RefreshFromSource(ctx, source)
+		if errors.Is(err, ErrRefreshRunning) {
+			slog.InfoContext(ctx, "Skipping the image source with a running refresh", slog.String("source", source.Name))
+			skippedSources = append(skippedSources, source.Name)
+			continue
+		}
+
 		if err != nil {
-			return fmt.Errorf("Sync source %q failed: %w", source.Name, err)
+			return skippedSources, fmt.Errorf("Sync source %q failed: %w", source.Name, err)
 		}
 	}
 
-	return nil
+	return skippedSources, nil
 }

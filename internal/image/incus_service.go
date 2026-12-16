@@ -48,6 +48,10 @@ type imageIncusService struct {
 
 	// syncing holds the images whose files this member synchronizes.
 	syncing *sync.Map
+
+	// refreshing holds the names of the sources with a running refresh on this member.
+	// Parallel refreshes of a source write the same files.
+	refreshing *sync.Map
 }
 
 var _ ImageIncusService = &imageIncusService{}
@@ -69,6 +73,7 @@ func NewIncusImage(repo ImageIncusRepo, filesRepo ImageIncusFileRepo, simplestre
 		simplestreams: simplestreams,
 		xz:            xz,
 		syncing:       &sync.Map{},
+		refreshing:    &sync.Map{},
 	}
 
 	for _, opt := range opts {
@@ -783,6 +788,16 @@ func (s *imageIncusService) ValidateFilterExpression(ctx context.Context, filter
 //   - Download the images, version or files, that are part of the resulting state
 //     and not yet present on the system.
 func (s *imageIncusService) RefreshFromSource(ctx context.Context, source IncusImageSource) error {
+	_, running := s.refreshing.LoadOrStore(source.Name, true)
+	if running {
+		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "A refresh of image source %q is already running", source.Name).
+			WithHintf("Wait for the running refresh to finish.").
+			WithDetail("source", source.Name).
+			WithCause(ErrRefreshRunning)
+	}
+
+	defer s.refreshing.Delete(source.Name)
+
 	originImages, err := s.simplestreams.GetImageList(ctx, source)
 	if err != nil {
 		return fmt.Errorf("Failed to refresh images from source %q: %w", source.Name, err)

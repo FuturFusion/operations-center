@@ -11,7 +11,9 @@ type IncusImageSourceService interface {
 	GetByName(ctx context.Context, name string) (*IncusImageSource, error)
 	Update(ctx context.Context, source IncusImageSource) error
 	DeleteByName(ctx context.Context, name string) error
-	RefreshAll(ctx context.Context) error
+	// RefreshAll refreshes all sources. It skips a source with a running refresh
+	// and returns the names of the skipped sources.
+	RefreshAll(ctx context.Context) (skippedSources []string, err error)
 	RefreshByName(ctx context.Context, name string) error
 }
 
@@ -26,6 +28,8 @@ type IncusImageSourceRepo interface {
 
 type IncusImageSourcePort interface {
 	ValidateFilterExpression(ctx context.Context, filterExpression string) error
+	// RefreshFromSource refreshes the images of source.
+	// It returns ErrRefreshRunning if a refresh of source is already running.
 	RefreshFromSource(ctx context.Context, source IncusImageSource) error
 	DeleteBySource(ctx context.Context, sourceName string) error
 }
