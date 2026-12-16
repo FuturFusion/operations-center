@@ -1,8 +1,12 @@
 package cluster
 
 import (
+	"context"
 	"log/slog"
 	"sync"
+
+	cowsqlcluster "github.com/cowsql/go-cowsql/cluster"
+	cowsqltls "github.com/cowsql/go-cowsql/cluster/tls"
 
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
@@ -105,4 +109,32 @@ func (m *membership) resyncReturnedMembers(members []string, unavailable []strin
 			slog.DebugContext(ctx, "Cluster member available again reloaded the shared config", slog.String("address", address))
 		})
 	}
+}
+
+// resyncSharedConfig reloads the shared config of a new leader and asks all other members to reload theirs.
+// The former leader might not have asked the members, which were unavailable, so they hold an older config.
+// It is best effort: a failure is only logged, the periodic reload of each member catches up later.
+func (m *membership) resyncSharedConfig(term context.Context) {
+	// The reloads run beside the handover of the leader tasks, so a change in progress or an unavailable member does not delay it.
+	m.configResync.running.Go(func() {
+		err := m.ReloadSharedConfig(term)
+		if err != nil {
+			slog.WarnContext(term, "New cluster leader failed to reload the shared config", logger.Err(err))
+		}
+
+		notifier, err := m.gateway.NewNotifier(term, m.gateway.NetworkCert(), m.gateway.ServerCert(), cowsqlcluster.NotifyTryAll)
+		if err != nil {
+			slog.WarnContext(term, "New cluster leader failed to ask the members to reload the shared config", logger.Err(err))
+			return
+		}
+
+		_ = notifier(func(ctx context.Context, address string, _ cowsqltls.CertInfo, _ cowsqltls.CertInfo) error {
+			err := m.reloadSharedConfigOnMember(ctx, address)
+			if err != nil {
+				slog.WarnContext(ctx, "Cluster member did not reload the shared config for the new leader", slog.String("address", address), logger.Err(err))
+			}
+
+			return nil
+		})
+	})
 }

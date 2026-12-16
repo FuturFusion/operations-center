@@ -244,3 +244,68 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 		})
 	}
 }
+
+func TestMembership_resyncSharedConfig(t *testing.T) {
+	tests := []struct {
+		name        string
+		failing     map[string]error
+		notifierErr error
+
+		wantAsked []string
+		wantMsg   string
+	}{
+		{
+			name:        "all members reachable",
+			failing:     map[string]error{},
+			notifierErr: nil,
+
+			wantAsked: []string{"192.0.2.2:8443", "192.0.2.3:8443"},
+			wantMsg:   "a new leader asks every member to reload",
+		},
+		{
+			name:        "member failing to reload",
+			failing:     map[string]error{"192.0.2.2:8443": errors.New("connection refused")},
+			notifierErr: nil,
+
+			wantAsked: []string{"192.0.2.2:8443", "192.0.2.3:8443"},
+			wantMsg:   "a member failing to reload does not stop the others",
+		},
+		{
+			name:        "notifier failing",
+			failing:     map[string]error{},
+			notifierErr: errors.New("no cluster certificate"),
+
+			wantAsked: []string{},
+			wantMsg:   "a new leader asks no member without a notifier",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var mu sync.Mutex
+			var asked []string
+
+			m := &membership{
+				gateway: &memberGateway{addresses: []string{"192.0.2.2:8443", "192.0.2.3:8443"}, notifierErr: tc.notifierErr},
+				reloadConfigOnMember: func(_ context.Context, address string) error {
+					mu.Lock()
+					defer mu.Unlock()
+
+					asked = append(asked, address)
+
+					return tc.failing[address]
+				},
+			}
+
+			// Run test
+			m.resyncSharedConfig(t.Context())
+			m.configResync.running.Wait()
+
+			// Assert
+			require.ElementsMatch(t, tc.wantAsked, asked, tc.wantMsg)
+		})
+	}
+}
