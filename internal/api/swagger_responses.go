@@ -550,6 +550,42 @@ type swaggerWarningsResponse struct {
 	}
 }
 
+// The members of the Operations Center cluster
+//
+// swagger:response ClusterMembersResponse
+type swaggerClusterMembersResponse struct {
+	// in: body
+	Body struct {
+		swaggerSyncResponseBody
+		Metadata []api.ClusterMember `json:"metadata"`
+	}
+}
+
+// The join tokens of the Operations Center cluster
+//
+// swagger:response ClusterJoinTokensResponse
+type swaggerClusterJoinTokensResponse struct {
+	// in: body
+	Body struct {
+		swaggerSyncResponseBody
+		Metadata []api.ClusterJoinToken `json:"metadata"`
+	}
+}
+
+// The encoded join token
+//
+// swagger:response ClusterJoinTokenResponse
+type swaggerClusterJoinTokenResponse struct {
+	// in: body
+	Body struct {
+		swaggerSyncResponseBody
+
+		// Join token, encoded as base64 URL without padding.
+		// Example: eyJzZXJ2ZXJfbmFtZSI6Im0yIn0
+		Metadata string `json:"metadata"`
+	}
+}
+
 // Empty sync response
 //
 // swagger:response EmptySyncResponse

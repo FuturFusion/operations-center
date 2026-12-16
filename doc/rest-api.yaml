@@ -1138,6 +1138,24 @@ definitions:
         title: ClusterArtifactFile defines a single file of a cluster artifact.
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ClusterBootstrapPost:
+        properties:
+            cluster_address:
+                description: |-
+                    Address for the communication between the members, in the form `<ip>:<port>`.
+                    If empty, the `cluster_address` of the network settings is used.
+                    It cannot be changed later.
+                example: 192.0.2.11:8443
+                type: string
+                x-go-name: ClusterAddress
+            server_name:
+                description: Name of this member.
+                example: m1
+                type: string
+                x-go-name: ServerName
+        title: ClusterBootstrapPost enables clustering with this Operations Center as the first member.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
     ClusterBulkUpdateAction:
         description: |-
             The cluster reference in the documentation describes the arguments of each
@@ -1215,6 +1233,118 @@ definitions:
                 example: skip
                 type: string
                 x-go-name: RestoreMode
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ClusterJoinPost:
+        properties:
+            cluster_address:
+                description: |-
+                    Address for the communication between the members, in the form `<ip>:<port>`.
+                    If empty, the `cluster_address` of the network settings is used.
+                example: 192.0.2.12:8443
+                type: string
+                x-go-name: ClusterAddress
+            force:
+                description: |-
+                    Join even if this Operations Center manages servers or clusters. The join
+                    discards them.
+                type: boolean
+                x-go-name: Force
+            server_name:
+                description: Name of this member. It must match the name of the join token.
+                example: m2
+                type: string
+                x-go-name: ServerName
+            token:
+                description: Encoded join token.
+                type: string
+                x-go-name: Token
+        title: ClusterJoinPost joins this Operations Center to an existing Operations Center cluster.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ClusterJoinToken:
+        properties:
+            cluster_addresses:
+                description: Addresses of the members.
+                example:
+                    - 192.0.2.11:8443
+                items:
+                    type: string
+                type: array
+                x-go-name: ClusterAddresses
+            cluster_fingerprint:
+                description: Fingerprint of the certificate of the Operations Center cluster.
+                type: string
+                x-go-name: ClusterFingerprint
+            expiration_date:
+                description: Time when the token expires.
+                format: date-time
+                type: string
+                x-go-name: ExpirationDate
+            secret:
+                description: Secret of the token.
+                type: string
+                x-go-name: Secret
+            server_name:
+                description: Name of the new member.
+                example: m2
+                type: string
+                x-go-name: ServerName
+        title: ClusterJoinToken is a join token for a new member.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ClusterMember:
+        properties:
+            address:
+                description: Address for the communication between the members.
+                example: 192.0.2.11:8443
+                type: string
+                x-go-name: Address
+            file_sets:
+                description: |-
+                    Number of file sets that only this member stores. A file set is the files of
+                    an update, an image version or a cluster artifact.
+                format: int64
+                type: integer
+                x-go-name: FileSets
+            last_heartbeat:
+                description: Time of the last heartbeat of the member.
+                format: date-time
+                type: string
+                x-go-name: LastHeartbeat
+            leader:
+                description: True if the member is the leader.
+                type: boolean
+                x-go-name: Leader
+            name:
+                description: Name of the member.
+                example: m1
+                type: string
+                x-go-name: Name
+            offline:
+                description: |-
+                    True if the member missed its heartbeats for longer than the offline
+                    threshold.
+                type: boolean
+                x-go-name: Offline
+            roles:
+                description: Roles of the member in the database cluster.
+                example:
+                    - voter
+                items:
+                    type: string
+                type: array
+                x-go-name: Roles
+        title: ClusterMember is a member of the Operations Center cluster.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ClusterMemberMoveFilesPost:
+        properties:
+            target:
+                description: Name of the member that takes over the files.
+                type: string
+                x-go-name: Target
+        title: ClusterMemberMoveFilesPost moves the files of a cluster member to another one.
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     ClusterPost:
@@ -1544,6 +1674,21 @@ definitions:
         description: |-
             ClusterTemplateVariables defines the variables, that can be used in a
             cluster template.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ClusterTokenPost:
+        properties:
+            expiry:
+                description: Time until the token expires, as a Go duration. Defaults to 3h.
+                example: 24h
+                type: string
+                x-go-name: Expiry
+            server_name:
+                description: Name of the new member.
+                example: m2
+                type: string
+                x-go-name: ServerName
+        title: ClusterTokenPost issues a join token for a new member.
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     ClusterUpdateInProgress:
@@ -12165,6 +12310,248 @@ paths:
             summary: Get the storage volumes
             tags:
                 - storage_volumes
+    /1.0/membership/:enable:
+        post:
+            consumes:
+                - application/json
+            description: |-
+                Makes this Operations Center the first member of a new Operations Center
+                cluster. Operations Center restarts as a cluster member. The cluster address
+                cannot be changed later.
+            operationId: membership_enable_post
+            parameters:
+                - description: Name of this member and the address for the communication between the members.
+                  in: body
+                  name: cluster_bootstrap_post
+                  required: true
+                  schema:
+                    $ref: '#/definitions/ClusterBootstrapPost'
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/EmptySyncResponse'
+                "400":
+                    $ref: '#/responses/BadRequest'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Enable clustering
+            tags:
+                - membership
+    /1.0/membership/:join:
+        post:
+            consumes:
+                - application/json
+            description: |-
+                Makes this Operations Center a member of an existing Operations Center
+                cluster and restarts it. The data of the cluster replaces the data of this
+                Operations Center. If this Operations Center manages servers or clusters, the
+                request fails unless `force` is true.
+            operationId: membership_join_post
+            parameters:
+                - description: Join token, name of this member and the address for the communication between the members.
+                  in: body
+                  name: cluster_join_post
+                  required: true
+                  schema:
+                    $ref: '#/definitions/ClusterJoinPost'
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/EmptySyncResponse'
+                "400":
+                    $ref: '#/responses/BadRequest'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Join an existing cluster
+            tags:
+                - membership
+    /1.0/membership/members:
+        get:
+            description: Returns the members of the Operations Center cluster.
+            operationId: membership_members_get
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/ClusterMembersResponse'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Get the members
+            tags:
+                - membership
+    /1.0/membership/members/{name}:
+        delete:
+            description: |-
+                Removes a member from the Operations Center cluster and resets it to an
+                empty standalone Operations Center. A member that stores the files of
+                updates, images or cluster artifacts is not removed. Move its files first.
+            operationId: membership_member_delete
+            parameters:
+                - description: Name of the member
+                  in: path
+                  name: name
+                  required: true
+                  type: string
+                - description: |-
+                    If true, skip the checks for stored files and do not reset the member.
+                    Use it to remove a member that is offline. Its files are lost.
+                    Defaults to false.
+                  in: query
+                  name: force
+                  type: boolean
+                  x-example: true
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/EmptySyncResponse'
+                "400":
+                    $ref: '#/responses/BadRequest'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "404":
+                    $ref: '#/responses/NotFound'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Remove a member
+            tags:
+                - membership
+    /1.0/membership/members/{name}/:move-files:
+        post:
+            consumes:
+                - application/json
+            description: |-
+                One member stores the files of each update, image and cluster artifact.
+                Move the files of a member before you remove it from the cluster. Both
+                members must be online.
+            operationId: membership_member_move_files_post
+            parameters:
+                - description: Name of the member
+                  in: path
+                  name: name
+                  required: true
+                  type: string
+                - description: Member that takes over the files.
+                  in: body
+                  name: cluster_member_move_files_post
+                  required: true
+                  schema:
+                    $ref: '#/definitions/ClusterMemberMoveFilesPost'
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/EmptySyncResponse'
+                "400":
+                    $ref: '#/responses/BadRequest'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "404":
+                    $ref: '#/responses/NotFound'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Move the files of a member to another member
+            tags:
+                - membership
+    /1.0/membership/tokens:
+        get:
+            description: Returns the join tokens of the Operations Center cluster.
+            operationId: membership_tokens_get
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/ClusterJoinTokensResponse'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Get the join tokens
+            tags:
+                - membership
+        post:
+            consumes:
+                - application/json
+            description: |-
+                Issues a join token for a new member. Get the token with
+                `GET /1.0/membership/tokens/{name}`. The token can be used once.
+            operationId: membership_tokens_post
+            parameters:
+                - description: Name of the new member and the time until the token expires.
+                  in: body
+                  name: cluster_token_post
+                  required: true
+                  schema:
+                    $ref: '#/definitions/ClusterTokenPost'
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/EmptySyncResponse'
+                "400":
+                    $ref: '#/responses/BadRequest'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Issue a join token
+            tags:
+                - membership
+    /1.0/membership/tokens/{name}:
+        delete:
+            description: Deletes the join token of a new member.
+            operationId: membership_token_delete
+            parameters:
+                - description: Name of the new member
+                  in: path
+                  name: name
+                  required: true
+                  type: string
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/EmptySyncResponse'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "404":
+                    $ref: '#/responses/NotFound'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Delete a join token
+            tags:
+                - membership
+        get:
+            description: Returns the join token of a new member, encoded for the `join` request.
+            operationId: membership_token_get
+            parameters:
+                - description: Name of the new member
+                  in: path
+                  name: name
+                  required: true
+                  type: string
+            produces:
+                - application/json
+            responses:
+                "200":
+                    $ref: '#/responses/ClusterJoinTokenResponse'
+                "403":
+                    $ref: '#/responses/Forbidden'
+                "404":
+                    $ref: '#/responses/NotFound'
+                "500":
+                    $ref: '#/responses/InternalServerError'
+            summary: Get a join token
+            tags:
+                - membership
     /1.0/metrics:
         get:
             description: |-
@@ -16260,6 +16647,75 @@ responses:
                 metadata:
                     items:
                         $ref: '#/definitions/ClusterArtifact'
+                    type: array
+                    x-go-name: Metadata
+                status:
+                    example: Success
+                    type: string
+                    x-go-name: Status
+                status_code:
+                    example: 200
+                    format: int64
+                    type: integer
+                    x-go-name: StatusCode
+                type:
+                    example: sync
+                    type: string
+                    x-go-name: Type
+            type: object
+    ClusterJoinTokenResponse:
+        description: The encoded join token
+        schema:
+            properties:
+                metadata:
+                    description: Join token, encoded as base64 URL without padding.
+                    example: eyJzZXJ2ZXJfbmFtZSI6Im0yIn0
+                    type: string
+                    x-go-name: Metadata
+                status:
+                    example: Success
+                    type: string
+                    x-go-name: Status
+                status_code:
+                    example: 200
+                    format: int64
+                    type: integer
+                    x-go-name: StatusCode
+                type:
+                    example: sync
+                    type: string
+                    x-go-name: Type
+            type: object
+    ClusterJoinTokensResponse:
+        description: The join tokens of the Operations Center cluster
+        schema:
+            properties:
+                metadata:
+                    items:
+                        $ref: '#/definitions/ClusterJoinToken'
+                    type: array
+                    x-go-name: Metadata
+                status:
+                    example: Success
+                    type: string
+                    x-go-name: Status
+                status_code:
+                    example: 200
+                    format: int64
+                    type: integer
+                    x-go-name: StatusCode
+                type:
+                    example: sync
+                    type: string
+                    x-go-name: Type
+            type: object
+    ClusterMembersResponse:
+        description: The members of the Operations Center cluster
+        schema:
+            properties:
+                metadata:
+                    items:
+                        $ref: '#/definitions/ClusterMember'
                     type: array
                     x-go-name: Metadata
                 status:
