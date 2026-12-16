@@ -5,11 +5,11 @@ development of Operations Center.
 
 ```{toctree}
 :maxdepth: 1
-Architecture Rules </development/architecture-rules>
-Cluster Rolling Update </development/cluster-rolling-update>
-Error Handling </development/error-handling>
-Operations Center Clustering </development/operations-center-clustering>
-Server Deployment </development/server-deployment>
-Server Status </development/server-status>
-Writing Style </development/writing-style>
+Architecture rules </development/architecture-rules>
+Cluster rolling update </development/cluster-rolling-update>
+Error handling </development/error-handling>
+Operations Center clustering </development/operations-center-clustering>
+Server deployment </development/server-deployment>
+Server status </development/server-status>
+Writing style </development/writing-style>
 ```

@@ -1,6 +1,6 @@
-# Server
+# Server status
 
-## Server Status Transitions and Update State
+## Status transitions and update state
 
 The overall state of a server is tracked by a combination of different elements:
 

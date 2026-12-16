@@ -1,4 +1,4 @@
-# Cluster
+# Cluster rolling update
 
 ## Cluster wide operations
 
@@ -18,7 +18,7 @@ Whichever operation is currently ongoing is canceled with
 Both operations share the same state machine, which is described in the following
 sections.
 
-## Rolling Update
+## Rolling update
 
 The rolling update process is tracked by a combination of the server state and
 the cluster update in progress state and follows the following flow diagram:
@@ -177,7 +177,7 @@ evacuation of the next.
 The two tables name the defaults, which live in
 `internal/config/daemon/consts.go`.
 
-## On-demand Rolling Reboot
+## On-demand rolling reboot
 
 A rolling reboot reboots every server of a cluster, one at a time, independently
 of whether an update is pending. It is meant for reboots, which Operations Center
