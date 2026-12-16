@@ -617,7 +617,9 @@ func (f *Flasher) generateAcquired(ctx context.Context, image seedImage, source 
 		return nil, provisioning.SeedImageInfo{}, err
 	}
 
-	content, info, err = f.cache.open(ctx, image.public, image.cacheID, image.fingerprintID)
+	// write recorded the image already. Recording it again would bring back a
+	// record removed in the meantime.
+	content, info, err = f.cache.openFile(image.public, image.cacheID, image.fingerprintID)
 	if err != nil {
 		return nil, provisioning.SeedImageInfo{}, fmt.Errorf("Failed to open the just generated cached seed image: %w", err)
 	}
@@ -692,10 +694,11 @@ func (f *Flasher) SeededImageHolder(ctx context.Context, cacheID string, fingerp
 }
 
 // RemoveSeededImages removes all cached images with a cache ID starting with
-// cachePrefix.
+// cachePrefix together with the records of this member a generation created
+// since RemoveSeededImageRecords.
 //
 // An image being generated right now is not stored.
-func (f *Flasher) RemoveSeededImages(_ context.Context, cachePrefix string) error {
+func (f *Flasher) RemoveSeededImages(ctx context.Context, cachePrefix string) error {
 	if f.cache == nil {
 		return nil
 	}
@@ -704,7 +707,18 @@ func (f *Flasher) RemoveSeededImages(_ context.Context, cachePrefix string) erro
 		return fmt.Errorf("Invalid seed image cache prefix %q", cachePrefix)
 	}
 
-	return f.cache.removeByPrefix(cachePrefix)
+	err := f.cache.removeByPrefix(cachePrefix)
+	if err != nil {
+		return err
+	}
+
+	if f.cache.records == nil {
+		return nil
+	}
+
+	// A generation might have recorded its image after the records had been
+	// removed. A later one sees the new cache generation in write.
+	return f.cache.removeLocalRecordsByPrefix(ctx, cachePrefix)
 }
 
 // RemoveSeededImageRecords removes the records of the images of public token
@@ -953,8 +967,25 @@ func (c *imageCache) generating(cacheID string, fingerprintID string) *imageGene
 	return entry.generating
 }
 
-// open returns the cached image, or reports errCacheMiss, if it is not stored.
+// open returns the cached image and records its use, or reports errCacheMiss,
+// if it is not stored.
 func (c *imageCache) open(ctx context.Context, public bool, cacheID string, fingerprintID string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
+	imageFile, info, err := c.openFile(public, cacheID, fingerprintID)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, err
+	}
+
+	err = c.used(ctx, public, cacheID, fingerprintID)
+	if err != nil {
+		return nil, provisioning.SeedImageInfo{}, errors.Join(err, imageFile.Close())
+	}
+
+	return imageFile, info, nil
+}
+
+// openFile returns the cached image without recording its use, or reports
+// errCacheMiss, if it is not stored.
+func (c *imageCache) openFile(public bool, cacheID string, fingerprintID string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
 	imageFile, err := c.root.Open(c.imageFilename(public, cacheID, fingerprintID))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -967,11 +998,6 @@ func (c *imageCache) open(ctx context.Context, public bool, cacheID string, fing
 	fileInfo, err := imageFile.Stat()
 	if err != nil {
 		return nil, provisioning.SeedImageInfo{}, errors.Join(fmt.Errorf("Failed to stat cached seed image %q: %w", fingerprintID, err), imageFile.Close())
-	}
-
-	err = c.used(ctx, public, cacheID, fingerprintID)
-	if err != nil {
-		return nil, provisioning.SeedImageInfo{}, errors.Join(err, imageFile.Close())
 	}
 
 	return imageFile, provisioning.SeedImageInfo{
@@ -1025,7 +1051,18 @@ func (c *imageCache) write(ctx context.Context, public bool, cacheID string, gen
 
 	partialName = ""
 
-	return c.used(ctx, public, cacheID, fingerprintID)
+	err = c.used(ctx, public, cacheID, fingerprintID)
+	if err != nil {
+		return err
+	}
+
+	// RemoveSeededImages might have removed the image after it was moved into
+	// place, but before it was recorded.
+	if c.generation(cacheID) != generation {
+		return errors.Join(errSeedImageStale(fingerprintID), c.removeLocalRecord(ctx, public, cacheID, fingerprintID))
+	}
+
+	return nil
 }
 
 // used records, that a cached image has been handed out or stored. An image of a
@@ -1195,6 +1232,60 @@ func (c *imageCache) removeRecordsByPrefix(ctx context.Context, prefix string) e
 		return err
 	}
 
+	return c.deleteRecordsByPrefix(ctx, records, prefix, func(seedImageConfig) (bool, error) { return true, nil })
+}
+
+// removeLocalRecordsByPrefix removes the records of this member of the images
+// with a cache ID starting with prefix, which it does not store.
+func (c *imageCache) removeLocalRecordsByPrefix(ctx context.Context, prefix string) error {
+	records, err := c.records.Local(ctx)
+	if err != nil {
+		return err
+	}
+
+	// The image of a stored record has been generated after the removal.
+	return c.deleteRecordsByPrefix(ctx, records, prefix, func(config seedImageConfig) (bool, error) {
+		_, err := c.root.Stat(c.imageFilename(true, config.CacheID, config.FingerprintID))
+		if errors.Is(err, fs.ErrNotExist) {
+			return true, nil
+		}
+
+		if err != nil {
+			return false, fmt.Errorf("Failed to stat cached seed image %q: %w", config.FingerprintID, err)
+		}
+
+		return false, nil
+	})
+}
+
+// removeLocalRecord removes the record of a public image, if this member holds
+// it.
+func (c *imageCache) removeLocalRecord(ctx context.Context, public bool, cacheID string, fingerprintID string) error {
+	if !public || c.records == nil {
+		return nil
+	}
+
+	name := imageBasename(cacheID, fingerprintID)
+
+	_, holder, err := c.records.Holder(ctx, name)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if !holder.Local {
+		return nil
+	}
+
+	return c.records.Delete(ctx, name)
+}
+
+// deleteRecordsByPrefix deletes the records with a cache ID starting with
+// prefix, for which removable reports true.
+func (c *imageCache) deleteRecordsByPrefix(ctx context.Context, records provisioning.Medias, prefix string, removable func(config seedImageConfig) (bool, error)) error {
 	var errs []error
 	for _, record := range records {
 		var config seedImageConfig
@@ -1206,6 +1297,16 @@ func (c *imageCache) removeRecordsByPrefix(ctx context.Context, prefix string) e
 		}
 
 		if !strings.HasPrefix(config.CacheID, prefix) {
+			continue
+		}
+
+		remove, err := removable(config)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		if !remove {
 			continue
 		}
 
