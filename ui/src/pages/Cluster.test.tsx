@@ -68,7 +68,7 @@ test("filters the clusters", async () => {
 
   await screen.findByText("alpha");
 
-  const search = screen.getByPlaceholderText("Search");
+  const search = screen.getByPlaceholderText(/^Filter expression/);
   expect(search).toHaveValue("name=='alpha'");
 
   await user.clear(search);
