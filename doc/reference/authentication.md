@@ -109,15 +109,15 @@ the relations below it:
 
 The entitlements protect these requests:
 
-| Entitlement        | Requests                                                                                                                               |
-| :---               | :---                                                                                                                                   |
-| `can_view`         | Read servers, clusters, cluster templates, tokens, updates, channels, images, warnings and the inventory                               |
-| `can_view_metrics` | Read the [metrics](metrics.md)                                                                                                         |
-| `can_edit`         | Change objects and run actions, for example update a cluster, deploy a server or acknowledge a warning                                 |
-| `can_create`       | Create objects, for example clusters, tokens and channels, and refresh the updates                                                     |
-| `can_delete`       | Remove objects                                                                                                                         |
-| `can_admin`        | The [settings](settings.md) below `/1.0/system`, the Operations Center cluster, the Hypervisor OS API below `/os` and the SQL endpoint |
-| `can_debug`        | The [pprof debug endpoints](settings.md#pprof-debug-endpoints)                                                                         |
+| Entitlement        | Requests                                                                                                                                                                  |
+| :---               | :---                                                                                                                                                                      |
+| `can_view`         | Read servers, clusters, cluster templates, tokens, updates, channels, images, warnings and the inventory                                                                  |
+| `can_view_metrics` | Read the [metrics](metrics.md)                                                                                                                                            |
+| `can_edit`         | Change objects and run actions, for example update a cluster, deploy a server or acknowledge a warning                                                                    |
+| `can_create`       | Create objects, for example clusters, tokens and channels, and refresh the updates                                                                                        |
+| `can_delete`       | Remove objects                                                                                                                                                            |
+| `can_admin`        | The [settings](settings.md) below `/1.0/system`, the changes to the Operations Center cluster and its join tokens, the Hypervisor OS API below `/os` and the SQL endpoint |
+| `can_debug`        | The [pprof debug endpoints](settings.md#pprof-debug-endpoints) and the [support bundle](support-bundle.md)                                                                |
 
 Operations Center writes the model to the OpenFGA store when it first uses the
 store. It also adds the tuple `user:* authenticated server:operations-center`.

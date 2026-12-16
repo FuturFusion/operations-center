@@ -10,17 +10,18 @@ an example.
 
 ## Commands
 
-| Command                          | Purpose                                                                                                                                                                                |
-| :---                             | :---                                                                                                                                                                                   |
-| `operations-center remote`       | Manage the remotes of the CLI, see [remotes](#remotes)                                                                                                                                 |
-| `operations-center provisioning` | Manage [servers](server.md), [provisioning tokens](token.md), [clusters](cluster.md), [cluster templates](cluster-template.md), [updates](update.md) and [update channels](channel.md) |
-| `operations-center inventory`    | Read the [inventory](inventory.md) of the Incus clusters                                                                                                                               |
-| `operations-center image`        | Manage the Incus images of the [Incus image server](image-server.md)                                                                                                                   |
-| `operations-center warning`      | Show and acknowledge [warnings](warning.md)                                                                                                                                            |
-| `operations-center system`       | Show and change the [settings](settings.md) and the server certificate                                                                                                                 |
-| `operations-center cluster`      | Manage the [Operations Center cluster](high-availability.md)                                                                                                                           |
-| `operations-center admin`        | Manage the [Operations Center host](operations-center-host.md) and debug Operations Center                                                                                             |
-| `operations-center query`        | Send a request to any endpoint of the REST API                                                                                                                                         |
+| Command                            | Purpose                                                                                                                                                                                |
+| :---                               | :---                                                                                                                                                                                   |
+| `operations-center remote`         | Manage the remotes of the CLI, see [remotes](#remotes)                                                                                                                                 |
+| `operations-center provisioning`   | Manage [servers](server.md), [provisioning tokens](token.md), [clusters](cluster.md), [cluster templates](cluster-template.md), [updates](update.md) and [update channels](channel.md) |
+| `operations-center inventory`      | Read the [inventory](inventory.md) of the Incus clusters                                                                                                                               |
+| `operations-center image`          | Manage the Incus images of the [Incus image server](image-server.md)                                                                                                                   |
+| `operations-center warning`        | Show and acknowledge [warnings](warning.md)                                                                                                                                            |
+| `operations-center support-bundle` | Create a [support bundle](support-bundle.md) for a cluster, a project, an instance or a server                                                                                         |
+| `operations-center system`         | Show and change the [settings](settings.md) and the server certificate                                                                                                                 |
+| `operations-center cluster`        | Manage the [Operations Center cluster](high-availability.md)                                                                                                                           |
+| `operations-center admin`          | Manage the [Operations Center host](operations-center-host.md) and debug Operations Center                                                                                             |
+| `operations-center query`          | Send a request to any endpoint of the REST API                                                                                                                                         |
 
 The second level names the object, for example
 `operations-center provisioning server`. The third level names the action:
