@@ -270,7 +270,7 @@ update-gomod:
 
 .PHONY: update-api
 update-api:
-	$(GO) tool swagger generate spec -o doc/rest-api.yaml -w ./internal/api -m -c github.com/FuturFusion/operations-center
+	$(GO) tool swagger generate spec -o doc/rest-api.yaml -w ./internal/api -m -c github.com/FuturFusion/operations-center --allow-desc-with-ref
 
 .PHONY: doc-setup
 doc-setup:
