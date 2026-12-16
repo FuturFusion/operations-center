@@ -90,3 +90,9 @@ On IncusOS, the hosts of the members are managed through these records:
   the same version.
 * The network of a member can not be changed, since its address is part of the
   cluster.
+
+## Backup and restore
+
+A backup is created on any member and restored on a standalone Operations
+Center, which becomes the first member of the restored cluster. See
+[Back up and restore a cluster](backup.md#back-up-and-restore-a-cluster).
