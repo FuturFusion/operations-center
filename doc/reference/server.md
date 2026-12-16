@@ -91,6 +91,14 @@ BMC console. A deployment canceled with `--skip-cleanup` is left the same way.
 More detailed information about the deployment can be found in
 [/development/server-deployment].
 
+## BMC Dump
+
+`operations-center provisioning server bmc dump <name>` returns the raw
+responses of the BMC API of a server. The dump uses the stored BMC credentials
+and can include any endpoint of the BMC API. Running it therefore requires the
+`can_debug` entitlement on the server. The `admin` relation grants this
+entitlement.
+
 ## Network Configuration
 
 Operations Center allows to update the network configuration of registered
