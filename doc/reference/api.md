@@ -32,8 +32,16 @@ A client authenticates with one of these methods:
 * The local Unix socket. Only local users with access to the socket can use
   it.
 
-A few endpoints need no authentication. Examples are `GET /1.0`, the download
-of updates and the self registration of a server with a provisioning token.
+These endpoints need no authentication:
+
+* `GET /1.0`
+* the registration of a server with a provisioning token
+  (`POST /1.0/provisioning/servers`)
+* the self update of a server (`PUT /1.0/provisioning/servers/:self`)
+* all `GET` requests below `/1.0/provisioning/updates`
+* the installation images of public [token seeds](token.md#public-token-seed)
+* the Secure Boot media of the server deployment
+* the image server below `/incus-images/`
 
 ## Requests
 
