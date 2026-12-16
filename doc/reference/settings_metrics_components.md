@@ -151,6 +151,7 @@ system:
 - `system.cache_repo`
 - `system.certificate_repo`
 - `system.database_repo`
+- `system.member_files_repo`
 - `system.system_service`
 
 warning:

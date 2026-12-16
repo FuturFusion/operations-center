@@ -44,9 +44,9 @@ func (_d BackupRepoWithMetrics) CompleteRestore(ctx context.Context) (err error)
 }
 
 // Create implements system.BackupRepo.
-func (_d BackupRepoWithMetrics) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (readCloser io.ReadCloser, err error) {
+func (_d BackupRepoWithMetrics) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (readCloser io.ReadCloser, err error) {
 	if !metricsComponentBackupRepo.Enabled() {
-		return _d.base.Create(ctx, options, snapshotDatabase)
+		return _d.base.Create(ctx, options, snapshotDatabase, memberFiles)
 	}
 
 	_since := time.Now()
@@ -54,7 +54,7 @@ func (_d BackupRepoWithMetrics) Create(ctx context.Context, options system.Backu
 		metrics.ObserveCall(metricsComponentBackupRepo, "Create", _since, err)
 	}()
 
-	return _d.base.Create(ctx, options, snapshotDatabase)
+	return _d.base.Create(ctx, options, snapshotDatabase, memberFiles)
 }
 
 // Discard implements system.BackupRepo.

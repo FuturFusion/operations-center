@@ -64,7 +64,8 @@ type CacheRepo interface {
 
 type BackupRepo interface {
 	// Create returns the state as gzip compressed tar archive, snapshotDatabase writes the database to include to dir.
-	Create(ctx context.Context, options BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (io.ReadCloser, error)
+	// The files stored on the other cluster members are read through memberFiles.
+	Create(ctx context.Context, options BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles MemberFilesRepo) (io.ReadCloser, error)
 
 	// Extract extracts archive and returns the directory holding the extracted state, which replaces a previous one.
 	Extract(ctx context.Context, archive io.Reader) (dir string, _ error)
@@ -80,6 +81,15 @@ type BackupRepo interface {
 
 	// CompleteRestore removes the state replaced by a restore, which has been applied successfully.
 	CompleteRestore(ctx context.Context) error
+}
+
+// MemberFilesRepo reads the files stored on the other cluster members.
+type MemberFilesRepo interface {
+	// GetRemote returns the file sets of stores, which the other cluster members store. It fails if such a member is offline.
+	GetRemote(ctx context.Context, stores []string) ([]MemberFiles, error)
+
+	// Open returns the files of the set as a tar archive.
+	Open(ctx context.Context, files MemberFiles) (io.ReadCloser, error)
 }
 
 type DatabaseRepo interface {
