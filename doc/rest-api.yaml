@@ -15630,21 +15630,22 @@ paths:
     /1.0/provisioning/updates:
         delete:
             description: |-
-                Remove updates and free up the disk space occupied by them.
+                Remove updates and their files to free up disk space.
 
-                By default, protected updates are kept. An update is protected, if a
-                server uses its version or if it was uploaded. A server uses the versions
-                of its OS and its applications, and the OS version staged for the next
-                reboot.
+                By default, the cleanup keeps protected updates. An update is protected if
+                a server uses its version or if it was uploaded. A server uses the versions
+                of its operating system and its applications. It also uses the operating
+                system version that is staged for the next reboot.
 
-                Updates that are pending for at most 24 hours are kept as well, since
-                their download might still be in progress.
+                The cleanup also keeps updates that are pending for at most 24 hours,
+                because their download might still be in progress.
 
-                With `force=true`, all updates are removed, including the protected and
-                pending ones. Use this only if the disk is full and the default cleanup fails.
+                With `force=true`, the cleanup removes all updates, including the protected
+                and pending ones. Use it only if the disk is full and the default cleanup
+                fails.
             operationId: updates_delete
             parameters:
-                - description: If set, all updates are removed, including the protected and pending ones.
+                - description: If `true`, remove all updates, including the protected and pending ones. The default `false` keeps them.
                   in: query
                   name: force
                   type: boolean
