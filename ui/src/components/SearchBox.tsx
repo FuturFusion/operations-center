@@ -23,7 +23,7 @@ const SearchBox: FC<Props> = ({ value, onSearch }) => {
         <Form.Control
           type="text"
           name="search"
-          placeholder="Search"
+          placeholder='Filter expression, for example name == "web01"'
           value={input}
           onChange={(e: ChangeEvent<HTMLInputElement>) =>
             setInput(e.target.value)

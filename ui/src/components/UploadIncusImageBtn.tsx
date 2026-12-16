@@ -192,6 +192,9 @@ const UploadIncusImageBtn: FC<Props> = ({ image }) => {
           {mode == "metadata" && (
             <Form.Group className="mb-3" controlId="version">
               <Form.Label>Version</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Version of the image, starting with a date in the form yyyymmdd.
+              </Form.Text>
               <Form.Control
                 type="text"
                 value={version}
@@ -204,9 +207,10 @@ const UploadIncusImageBtn: FC<Props> = ({ image }) => {
               <Form.Label>Metadata tarball</Form.Label>
               <Form.Control type="file" onChange={handleMetadataFileChange} />
               <Form.Text muted>
-                The metadata tarball of the image, e.g. incus.tar.xz or the file
-                written by &quot;incus image export&quot;. The name does not
-                matter, the file is recognized by its content.
+                The metadata tarball of the image, for example incus.tar.xz or
+                the file that &quot;incus image export&quot; writes. The name
+                does not matter. Operations Center recognizes the file by its
+                content.
               </Form.Text>
             </Form.Group>
           )}
@@ -215,8 +219,8 @@ const UploadIncusImageBtn: FC<Props> = ({ image }) => {
             <Form.Control type="file" multiple onChange={handleFilesChange} />
             <Form.Text muted>
               {mode == "full"
-                ? "The image files, e.g. root.tar.xz, root.squashfs, disk.qcow2. Their type is detected from their content, the names do not matter."
-                : "The image files, e.g. root.tar.xz, root.squashfs, disk.qcow2. The metadata tarball is generated from the metadata above."}
+                ? "The image files, for example root.tar.xz, root.squashfs or disk.qcow2. The names do not matter. Operations Center recognizes the type of each file by its content."
+                : "The image files, for example root.tar.xz, root.squashfs or disk.qcow2. Operations Center generates the metadata tarball from the metadata above."}
             </Form.Text>
           </Form.Group>
         </Form>
