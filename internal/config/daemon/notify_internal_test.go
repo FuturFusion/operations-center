@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/maniartech/signals"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
@@ -373,4 +374,87 @@ func (changePersister) PersistSharedConfig(_ context.Context, change SharedChang
 
 func (changePersister) PublishSharedConfig(context.Context, SharedChange, SharedConfig) error {
 	return nil
+}
+
+func Test_notifyShared_reapply(t *testing.T) {
+	tests := []struct {
+		name      string
+		updated   section
+		oldDomain string
+
+		wantEmits map[string]int
+		wantMsg   string
+	}{
+		{
+			name:      "changed without differences",
+			updated:   sectionChanged,
+			oldDomain: "example.com",
+
+			wantEmits: map[string]int{"network": 0, "security": 0, "proxies": 0, "acme": 0, "settings": 0, "updates": 0, "cluster": 0},
+			wantMsg:   "a change without differences notifies no section",
+		},
+		{
+			name:      "reapply without differences",
+			updated:   sectionReapply,
+			oldDomain: "example.com",
+
+			wantEmits: map[string]int{"network": 1, "security": 1, "proxies": 1, "acme": 0, "settings": 1, "updates": 1, "cluster": 1},
+			wantMsg:   "reapply notifies every section except an unchanged ACME config",
+		},
+		{
+			name:      "reapply of a changed ACME config",
+			updated:   sectionReapply,
+			oldDomain: "old.example.com",
+
+			wantEmits: map[string]int{"network": 1, "security": 1, "proxies": 1, "acme": 1, "settings": 1, "updates": 1, "cluster": 1},
+			wantMsg:   "reapply notifies a changed ACME config, so the leader renews the certificate",
+		},
+		{
+			name:      "changed ACME config",
+			updated:   sectionChanged,
+			oldDomain: "old.example.com",
+
+			wantEmits: map[string]int{"network": 0, "security": 0, "proxies": 0, "acme": 1, "settings": 0, "updates": 0, "cluster": 0},
+			wantMsg:   "a change notifies only the changed ACME config",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			emits := map[string]int{"network": 0, "security": 0, "proxies": 0, "acme": 0, "settings": 0, "updates": 0, "cluster": 0}
+			count := func(name string) func() {
+				return func() { emits[name]++ }
+			}
+
+			addListener(t, lifecycle.SharedNetworkUpdateSignal, count("network"))
+			addListener(t, lifecycle.SecurityUpdateSignal, count("security"))
+			addListener(t, lifecycle.SecurityTrustedHTTPSProxiesUpdateSignal, count("proxies"))
+			addListener(t, lifecycle.SecurityACMEUpdateSignal, count("acme"))
+			addListener(t, lifecycle.SharedSettingsUpdateSignal, count("settings"))
+			addListener(t, lifecycle.UpdatesUpdateSignal, count("updates"))
+			addListener(t, lifecycle.SharedClusterUpdateSignal, count("cluster"))
+
+			oldCfg := ProvisionalShared()
+			oldCfg.Security.ACME.Domain = tc.oldDomain
+
+			newCfg := ProvisionalShared()
+			newCfg.Security.ACME.Domain = "example.com"
+
+			// Run test
+			err := notifyShared(t.Context(), tc.updated, oldCfg, newCfg)
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, tc.wantEmits, emits, tc.wantMsg)
+		})
+	}
+}
+
+// addListener counts the emits of signal for the duration of the test.
+func addListener[T any](t *testing.T, signal *signals.SyncSignal[T], count func()) {
+	t.Helper()
+
+	signal.AddListener(func(context.Context, T) { count() }, t.Name())
+	t.Cleanup(func() { signal.RemoveListener(t.Name()) })
 }
