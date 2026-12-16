@@ -16,7 +16,7 @@ const Cluster = () => {
     },
     {
       key: "templates",
-      title: "Templates",
+      title: "Cluster templates",
       content: <ClusterTemplate />,
     },
   ];

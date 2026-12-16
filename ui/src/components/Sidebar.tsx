@@ -293,7 +293,7 @@ const Sidebar = () => {
                                   "network_load_balancers",
                                 )}
                               >
-                                Load Balancers
+                                Load balancers
                               </NavItemLink>
                               <NavItemLink
                                 item={menuItems["network_peers"]}
@@ -372,7 +372,7 @@ const Sidebar = () => {
                   item={menuItems["image_server"]}
                   isActive={isItemActive("image_server")}
                 >
-                  <MdOutlineImage /> Images
+                  <MdOutlineImage /> Image server
                 </NavItemLink>
               </Nav.Item>
               <Nav.Item>
@@ -404,7 +404,7 @@ const Sidebar = () => {
           {!isAuthenticated && (
             <>
               <NavItemLink href="/oidc/login">
-                <MdLogin /> Login
+                <MdLogin /> Log in
               </NavItemLink>
             </>
           )}
@@ -430,7 +430,7 @@ const Sidebar = () => {
                   item={menuItems["os"]}
                   isActive={isItemActive("os")}
                 >
-                  <MdOutlineDesktopWindows /> OS
+                  <MdOutlineDesktopWindows /> Operations Center host
                 </NavItemLink>
               )}
               <NotificationHistory />
@@ -439,7 +439,7 @@ const Sidebar = () => {
                   item={menuItems["oc_cluster"]}
                   isActive={isItemActive("oc_cluster")}
                 >
-                  <MdOutlineHub /> OC cluster
+                  <MdOutlineHub /> Operations Center cluster
                 </NavItemLink>
               )}
               <NavItemLink
@@ -457,7 +457,7 @@ const Sidebar = () => {
                   });
                 }}
               >
-                <MdLogout /> Logout
+                <MdLogout /> Log out
               </NavItemLink>
             </>
           )}

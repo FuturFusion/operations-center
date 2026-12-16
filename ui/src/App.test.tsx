@@ -47,7 +47,9 @@ test("asks an untrusted user to log in", async () => {
   mockFetch({ "GET /1.0": ok(settings("untrusted")) });
   renderApp();
 
-  expect(await screen.findByText(/Please log in/)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/Log in with the link on the left/),
+  ).toBeInTheDocument();
   expect(screen.queryByText("Servers")).not.toBeInTheDocument();
 });
 
@@ -60,8 +62,10 @@ test("asks a user with rejected credentials to log in", async () => {
   });
   renderApp();
 
-  expect(await screen.findByText(/Please log in/)).toBeInTheDocument();
-  expect(screen.getByText("Login")).toBeInTheDocument();
+  expect(
+    await screen.findByText(/Log in with the link on the left/),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Log in")).toBeInTheDocument();
   expect(
     screen.queryByText(/Error while connecting to Operations Center/),
   ).not.toBeInTheDocument();
@@ -84,7 +88,9 @@ test.each([
       `Error while connecting to Operations Center: ${message}`,
     ),
   ).toBeInTheDocument();
-  expect(screen.queryByText(/Please log in/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/Log in with the link on the left/),
+  ).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Log out" }),
     "a broken OIDC session can cause the error, offer to end it",
@@ -150,6 +156,8 @@ test("shows the navigation to an authenticated user", async () => {
   expect(
     await screen.findByText("Welcome to Operations Center"),
   ).toBeInTheDocument();
-  expect(screen.queryByText(/Please log in/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/Log in with the link on the left/),
+  ).not.toBeInTheDocument();
   expect(screen.getByText("Servers")).toBeInTheDocument();
 });

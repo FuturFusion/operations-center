@@ -44,7 +44,7 @@ const OCCluster = () => {
   if (!environment.server_clustered) {
     return (
       <div className="p-3">
-        This Operations Center is not clustered. Clustering is enabled in{" "}
+        This Operations Center is not clustered. To enable clustering, go to{" "}
         <Link to="/ui/settings/network">Settings, Network</Link>.
       </div>
     );
