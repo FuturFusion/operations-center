@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/image"
@@ -188,4 +189,29 @@ func (l localfs) removeAll(img *image.IncusImage, elements ...string) error {
 	}
 
 	return l.root.RemoveAll(name)
+}
+
+// RemovePartialFiles removes the temporary files of downloads that a crash
+// interrupted. Call it only while no download runs.
+func (l localfs) RemovePartialFiles() error {
+	var errs []error
+	err := fs.WalkDir(l.root.FS(), ".", func(name string, dirEntry fs.DirEntry, err error) error {
+		if err != nil {
+			errs = append(errs, err)
+			return nil
+		}
+
+		if dirEntry.IsDir() || !strings.HasSuffix(dirEntry.Name(), ".partial") {
+			return nil
+		}
+
+		err = l.root.Remove(name)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+
+		return nil
+	})
+
+	return errors.Join(append(errs, err)...)
 }

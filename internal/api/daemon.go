@@ -398,7 +398,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 	dbWithTransaction := &dbtxWrapper{}
 
 	// Setup Services
-	incusImageSvc, err := d.setupIncusImageService(dbWithTransaction)
+	incusImageSvc, err := d.setupIncusImageService(ctx, dbWithTransaction)
 	if err != nil {
 		return err
 	}
@@ -1093,13 +1093,19 @@ func (d *Daemon) securityConfigReload(ctx context.Context, cfg apisystem.Securit
 	return errors.Join(errs...)
 }
 
-func (d *Daemon) setupIncusImageService(db dbdriver.DBTX) (image.ImageIncusService, error) {
+func (d *Daemon) setupIncusImageService(ctx context.Context, db dbdriver.DBTX) (image.ImageIncusService, error) {
 	imagesRoot, err := d.openSubRoot(d.varRoot, "images")
 	if err != nil {
 		return nil, err
 	}
 
 	imageFilesRepo := imageLocalfs.New(imagesRoot)
+
+	// No download runs yet. A leftover temporary file comes from a crash.
+	err = imageFilesRepo.RemovePartialFiles()
+	if err != nil {
+		slog.WarnContext(ctx, "Failed to remove the temporary files of interrupted image downloads", logger.Err(err))
+	}
 
 	imageIncusSvc := imageServiceMiddleware.NewImageIncusServiceWithSlog(
 		image.NewIncusImage(
