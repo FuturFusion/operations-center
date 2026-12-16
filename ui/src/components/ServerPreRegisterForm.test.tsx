@@ -63,7 +63,7 @@ test("submits the entered values", async () => {
 test("disables recording the certificate, if one is given", async () => {
   const { user } = renderForm();
   const autoPin = screen.getByLabelText(
-    "Automatically record current certificate",
+    "Trust the certificate of the first connection",
   );
 
   expect(autoPin).toBeEnabled();

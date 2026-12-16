@@ -474,8 +474,9 @@ The web UI supports the same steps:
 
 * To pre-register a server, go to *Servers* and click *Pre register*.
 * To start a deployment, click the deploy action of the server in the server
-  list. The dialog asks for the token, the token seed and the virtual media,
-  and has options for the Secure Boot certificates and `--force`.
+  list. The dialog asks for the token, the token seed and the virtual media.
+  It has options for the Secure Boot certificates and for a token seed without
+  automatic reboot (`--force`).
 * The server list shows the deployment status. It also has an action to cancel
   the deployment.
 * The *BMC* tab of a server shows the data of the BMC.
