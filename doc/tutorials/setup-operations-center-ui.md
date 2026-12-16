@@ -134,7 +134,7 @@ certificate from `~/.config/incus/`.
 1. Open the web UI again. When the browser asks for a certificate, select the
    imported client certificate.
 
-   Do not click *Login*. The *Login* link starts the OIDC login and is not
+   Do not click *Log in*. The *Log in* link starts the OIDC login and is not
    needed for certificate based authentication.
 
 You are now logged in to the web UI:

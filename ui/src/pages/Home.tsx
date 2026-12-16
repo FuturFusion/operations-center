@@ -5,11 +5,7 @@ const Home = () => {
   return (
     <>
       <h1>Welcome to Operations Center</h1>
-      {!isAuthenticated && (
-        <div>
-          Please log in using the navigation links on the left to continue.
-        </div>
-      )}
+      {!isAuthenticated && <div>Log in with the link on the left.</div>}
     </>
   );
 };

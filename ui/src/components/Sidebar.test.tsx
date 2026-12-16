@@ -24,7 +24,7 @@ test.each([
   [true, "oc01", "Member: oc01", "oc01 · Operations Center"],
   [false, "operations-center", null, "Operations Center"],
 ])(
-  "shows the member serving the page and the OC cluster menu only if clustered (%s)",
+  "shows the member serving the page and the Operations Center cluster menu only if clustered (%s)",
   (clustered, name, wantText, wantTitle) => {
     renderWithProviders(<Sidebar />, {
       settings: {
@@ -40,10 +40,12 @@ test.each([
 
     if (wantText) {
       expect(screen.getByText(wantText)).toBeInTheDocument();
-      expect(screen.getByText("OC cluster")).toBeInTheDocument();
+      expect(screen.getByText("Operations Center cluster")).toBeInTheDocument();
     } else {
       expect(screen.queryByText(/^Member:/)).not.toBeInTheDocument();
-      expect(screen.queryByText("OC cluster")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Operations Center cluster"),
+      ).not.toBeInTheDocument();
     }
 
     expect(document.title).toBe(wantTitle);
@@ -54,7 +56,7 @@ test("reports a failed logout", async () => {
   mockFetch({ "GET /oidc/logout": raw(502, "Bad Gateway") });
   renderWithProviders(<Sidebar />, { queryData: [[["os-check"], false]] });
 
-  fireEvent.click(screen.getByText("Logout"));
+  fireEvent.click(screen.getByText("Log out"));
 
   expect(
     await screen.findByText(
