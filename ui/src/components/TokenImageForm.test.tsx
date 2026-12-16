@@ -66,7 +66,7 @@ test("offers only deployable applications and keeps the selection", async () => 
     within(select)
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["", "Incus (7.0 LTS)", "Migration Manager"]);
+  ).toEqual(["Select an application", "Incus (7.0 LTS)", "Migration Manager"]);
 
   fireEvent.change(select, { target: { value: "incus-lts-7.0" } });
   fireEvent.click(screen.getByRole("button", { name: "Submit" }));

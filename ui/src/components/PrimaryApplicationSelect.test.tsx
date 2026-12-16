@@ -17,13 +17,13 @@ test.each([
   {
     name: "offers only deployable applications",
     value: "",
-    want: ["", "Incus (7.0 LTS)", "Migration Manager"],
+    want: ["Select an application", "Incus (7.0 LTS)", "Migration Manager"],
   },
   {
     name: "keeps a current value, that is not deployable",
     value: "incus",
     want: [
-      "",
+      "Select an application",
       "Incus (7.0 LTS)",
       "Migration Manager",
       "Incus (not deployable)",
