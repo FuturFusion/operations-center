@@ -17,13 +17,13 @@ const (
 //
 // swagger:model
 type BIOSSecureBootDatabase struct {
-	// Certificates is keyed by the SHA256 fingerprint of the certificate in
-	// lower case hex notation. A value of true keeps the certificate, a value of
-	// false removes it.
+	// Certificates, keyed by the SHA256 fingerprint of the certificate in
+	// lowercase hex notation. A value of `true` keeps the certificate, a value of
+	// `false` removes it.
 	Certificates map[string]bool `json:"certificates,omitempty" yaml:"certificates,omitempty"`
 
-	// Signatures is keyed by the signature value. A value of true keeps
-	// the signature, a value of false removes it.
+	// Signatures, keyed by the signature value. A value of `true` keeps the
+	// signature, a value of `false` removes it.
 	Signatures map[string]bool `json:"signatures,omitempty" yaml:"signatures,omitempty"`
 }
 
@@ -38,13 +38,13 @@ func (d BIOSSecureBootDatabase) Clone() BIOSSecureBootDatabase {
 //
 // swagger:model
 type BIOSSecureBoot struct {
-	// DB holds the signature database.
+	// Signature database (`db`).
 	DB BIOSSecureBootDatabase `json:"db" yaml:"db"`
 
-	// DBX holds the forbidden signature database.
+	// Forbidden signature database (`dbx`).
 	DBX BIOSSecureBootDatabase `json:"dbx" yaml:"dbx"`
 
-	// KEK holds the key exchange key database.
+	// Key exchange key database (`KEK`).
 	KEK BIOSSecureBootDatabase `json:"kek" yaml:"kek"`
 }
 
@@ -59,30 +59,29 @@ func (s BIOSSecureBoot) Clone() BIOSSecureBoot {
 // BIOSProfileResolution is the outcome of the resolution of the BIOS profiles
 // for a server. It holds the BIOS attributes and the secure boot configuration
 // accumulated from all the BIOS profiles matching the server, which are applied
-// to the server before IncusOS is installed on it.
+// to the server before Hypervisor OS is installed on it.
 //
 // swagger:model
 type BIOSProfileResolution struct {
-	// Profiles holds the names of the BIOS profiles, that contributed to the
-	// resolution, in the order they have been applied.
+	// Names of the BIOS profiles that contributed to the resolution, in the order
+	// that Operations Center applied them.
 	// Example: ["dell-poweredge", "dell-poweredge-r7x0"]
 	Profiles []string `json:"profiles" yaml:"profiles"`
 
-	// Attributes holds the BIOS attribute names and values to apply to the
-	// server via BMC, e.g. {"SecureBoot": "Enabled", "TpmSecurity": "On"}.
+	// BIOS attribute names and values to apply to the server through the BMC, for
+	// example `{"SecureBoot": "Enabled", "TpmSecurity": "On"}`.
 	Attributes map[string]any `json:"attributes" yaml:"attributes"`
 
-	// DeferredAttributes holds the BIOS attribute names and values, that are
-	// applied to the server in a second pass, once the attributes above are in
-	// effect, e.g. {"Tpm2Algorithm": "SHA256"}.
+	// BIOS attribute names and values that Operations Center applies to the server
+	// in a second pass, after the attributes in `attributes` are in effect, for
+	// example `{"Tpm2Algorithm": "SHA256"}`.
 	DeferredAttributes map[string]any `json:"deferred_attributes" yaml:"deferred_attributes"`
 
-	// SecureBoot holds the secure boot certificates and signatures, that are
-	// allowed to stay during the initialization of the server.
+	// Secure Boot certificates and signatures that are allowed to stay during the
+	// initialization of the server.
 	SecureBoot BIOSSecureBoot `json:"secure_boot" yaml:"secure_boot"`
 
-	// Deployment holds the timings of the automated deployment, that deviate
-	// from the defaults.
+	// Timings of the automated deployment that deviate from the defaults.
 	Deployment ServerDeploymentSettings `json:"deployment,omitzero" yaml:"deployment,omitempty"`
 }
 
@@ -94,35 +93,36 @@ type BIOSProfileResolution struct {
 //
 // swagger:model
 type BIOSProfileMatch struct {
-	// Manufacturer is matched against the manufacturer of the server.
+	// Regular expression for the manufacturer of the server.
 	// Example: Lenovo
 	Manufacturer string `json:"manufacturer,omitempty" yaml:"manufacturer,omitempty"`
 
-	// Model is matched against the model of the server.
+	// Regular expression for the model of the server.
 	// Example: ThinkSystem SR6.*
 	Model string `json:"model,omitempty" yaml:"model,omitempty"`
 
-	// ProcessorManufacturer is matched against the manufacturer of the processor.
+	// Regular expression for the manufacturer of the processor.
 	// Example: AMD
 	ProcessorManufacturer string `json:"processor_manufacturer,omitempty" yaml:"processor_manufacturer,omitempty"`
 
-	// ProcessorArchitecture is matched against the architecture of the processor.
+	// Regular expression for the architecture of the processor.
 	// Example: x86
 	ProcessorArchitecture string `json:"processor_architecture,omitempty" yaml:"processor_architecture,omitempty"`
 
-	// ProcessorInstructionSet is matched against the instruction set of the processor.
+	// Regular expression for the instruction set of the processor.
 	// Example: x86-64
 	ProcessorInstructionSet string `json:"processor_instruction_set,omitempty" yaml:"processor_instruction_set,omitempty"`
 
-	// CPUSockets is compared to the number of CPU sockets of the server.
+	// Number of CPU sockets that the server must have.
 	// Example: 2
 	CPUSockets *int `json:"cpu_sockets,omitempty" yaml:"cpu_sockets,omitempty"`
 
-	// HasTPM is compared to the presence of a trusted platform module.
+	// `true` to match a server with a trusted platform module (TPM), `false` to
+	// match a server without one.
 	// Example: true
 	HasTPM *bool `json:"has_tpm,omitempty" yaml:"has_tpm,omitempty"`
 
-	// BIOSVersion is a semver constraint for the BIOS version of the server.
+	// Semantic version constraint for the BIOS version of the server.
 	// Example: >= 2.1.0
 	BIOSVersion string `json:"bios_version,omitempty" yaml:"bios_version,omitempty"`
 }
@@ -134,11 +134,11 @@ type BIOSProfileMatch struct {
 //
 // swagger:model
 type BIOSProfileSecureBootDatabase struct {
-	// Certificates is keyed by the SHA256 fingerprint of the certificate in hex
+	// Certificates, keyed by the SHA256 fingerprint of the certificate in hex
 	// notation.
 	Certificates map[string]*bool `json:"certificates,omitempty" yaml:"certificates,omitempty"`
 
-	// Signatures is keyed by the signature value.
+	// Signatures, keyed by the signature value.
 	Signatures map[string]*bool `json:"signatures,omitempty" yaml:"signatures,omitempty"`
 }
 
@@ -147,13 +147,13 @@ type BIOSProfileSecureBootDatabase struct {
 //
 // swagger:model
 type BIOSProfileSecureBoot struct {
-	// DB holds the signature database.
+	// Signature database (`db`).
 	DB BIOSProfileSecureBootDatabase `json:"db" yaml:"db"`
 
-	// DBX holds the forbidden signature database.
+	// Forbidden signature database (`dbx`).
 	DBX BIOSProfileSecureBootDatabase `json:"dbx" yaml:"dbx"`
 
-	// KEK holds the key exchange key database.
+	// Key exchange key database (`KEK`).
 	KEK BIOSProfileSecureBootDatabase `json:"kek" yaml:"kek"`
 }
 
@@ -170,28 +170,29 @@ type BIOSProfile struct {
 	// Example: Lenovo ThinkSystem
 	Description string `json:"description" yaml:"description"`
 
-	// Match selects the servers the BIOS profile applies to.
+	// Conditions that select the servers that the BIOS profile applies to.
 	Match []BIOSProfileMatch `json:"match" yaml:"match"`
 
-	// Priority orders the BIOS profiles matching a server, a higher priority
-	// overwrites what a lower priority has contributed.
+	// Priority of the BIOS profile among the BIOS profiles that match a server. A
+	// BIOS profile with a higher priority overwrites what a BIOS profile with a
+	// lower priority has set.
 	// Example: 2000
 	Priority int `json:"priority" yaml:"priority"`
 
-	// Attributes holds the BIOS attribute names and values to apply to the
-	// server via BMC, e.g. {"SecureBoot": "Enabled", "TpmSecurity": "On"}.
+	// BIOS attribute names and values to apply to the server through the BMC, for
+	// example `{"SecureBoot": "Enabled", "TpmSecurity": "On"}`.
 	Attributes map[string]any `json:"attributes,omitempty" yaml:"attributes,omitempty"`
 
-	// DeferredAttributes holds the BIOS attribute names and values, that are
-	// applied to the server in a second pass, once the attributes above are in
-	// effect, e.g. {"Tpm2Algorithm": "SHA256"}.
+	// BIOS attribute names and values that Operations Center applies to the server
+	// in a second pass, after the attributes in `attributes` are in effect, for
+	// example `{"Tpm2Algorithm": "SHA256"}`.
 	DeferredAttributes map[string]any `json:"deferred_attributes,omitempty" yaml:"deferred_attributes,omitempty"`
 
-	// SecureBoot holds the secure boot certificates and signatures, that are
-	// allowed to stay during the initialization of the server.
+	// Secure Boot certificates and signatures that are allowed to stay during the
+	// initialization of the server.
 	SecureBoot BIOSProfileSecureBoot `json:"secure_boot" yaml:"secure_boot"`
 
-	// Deployment holds the timings of the automated deployment, that deviate
-	// from the defaults for the servers the BIOS profile applies to.
+	// Timings of the automated deployment that deviate from the defaults for the
+	// servers that the BIOS profile applies to.
 	Deployment ServerDeploymentSettings `json:"deployment,omitzero" yaml:"deployment,omitempty"`
 }

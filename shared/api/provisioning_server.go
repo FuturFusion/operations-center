@@ -18,6 +18,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 )
 
+// ServerType is the primary application that runs on a server.
 type ServerType string
 
 const ServerNameOperationsCenter = "operations-center"
@@ -92,6 +93,7 @@ func (s *ServerType) Scan(value any) error {
 	}
 }
 
+// ServerStatus is the status of a server from the point of view of Operations Center.
 type ServerStatus string
 
 const (
@@ -161,6 +163,7 @@ func (s *ServerStatus) Scan(value any) error {
 	}
 }
 
+// ServerStatusDetail gives additional information about the status of a server.
 type ServerStatusDetail string
 
 const (
@@ -310,13 +313,16 @@ func (h *HardwareData) Scan(value any) error {
 }
 
 type OSData struct {
-	// Network contains the network data of the server OS, in the same form as presented by IncusOS in the network API.
+	// Network data of the operating system of the server, in the same form as the
+	// IncusOS network API returns it.
 	Network incusosapi.SystemNetwork `json:"network" yaml:"network"`
 
-	// Security contains the security data of the server OS, in the same form as presented by IncusOS in the security API.
+	// Security data of the operating system of the server, in the same form as the
+	// IncusOS security API returns it.
 	Security incusosapi.SystemSecurity `json:"security" yaml:"security"`
 
-	// Storage contains the storage data of the server OS, in the same form as presented by IncusOS in the storage API.
+	// Storage data of the operating system of the server, in the same form as the
+	// IncusOS storage API returns it.
 	Storage incusosapi.SystemStorage `json:"storage" yaml:"storage"`
 }
 
@@ -358,28 +364,34 @@ func (h *OSData) Scan(value any) error {
 //
 // swagger:model
 type ServerVersionData struct {
-	// OS holds the version information for the operating system.
+	// Version information for the operating system.
 	OS OSVersionData `json:"os" yaml:"os"`
 
-	// Applications holds the version information for the installed applications.
+	// Version information for the installed applications.
 	Applications []ApplicationVersionData `json:"applications" yaml:"applications"`
 
-	// The channel the system is following for updates.
+	// The channel the server follows for updates.
 	UpdateChannel string `json:"update_channel" yaml:"update_channel"`
 
-	// NeedsUpdate is the aggregated state over OS and all applications indicating
-	// if there is any component, where an update is available.
+	// True if an update is available for the operating system or for any of the
+	// applications. Operations Center calculates this value.
 	NeedsUpdate *bool `json:"needs_update,omitempty" yaml:"needs_update"`
 
-	// NeedsReboot is the aggregated state over OS and all applications indicating
-	// if there is any component, where a reboot is required.
+	// True if the server needs a reboot. Operations Center takes this value from
+	// `os.needs_reboot`.
 	NeedsReboot *bool `json:"needs_reboot,omitempty" yaml:"needs_reboot"`
 
-	// InMaintenance is the aggreaged state over OS and all applications indicating
-	// if there is any component currently in maintenance state.
+	// Maintenance state of the server. Operations Center takes this value from
+	// the Incus application. The values are: 0 not in maintenance, 1 evacuating,
+	// 2 evacuated, 3 restoring.
 	InMaintenance *InMaintenanceState `json:"in_maintenance,omitempty" yaml:"in_maintenance"`
 }
 
+// InMaintenanceState is the maintenance state of a server or an application.
+//
+// Enum: 0,1,2,3
+//
+// The values are: 0 not in maintenance, 1 evacuating, 2 evacuated, 3 restoring.
 type InMaintenanceState int
 
 const (
@@ -424,24 +436,22 @@ type OSVersionData struct {
 	// Example: 202512250102
 	Version string `json:"version" yaml:"version"`
 
-	// Next Version string. If this version is different from "version",
-	// an update is available and applied on the system, but the system has
-	// not yet been rebooted, so the new update is not yet active.
+	// Version that becomes active with the next reboot. If it differs from
+	// `version`, the server has applied an update, but it has not rebooted yet.
 	// Example: 202512250102
 	VersionNext string `json:"version_next" yaml:"version_next"`
 
-	// AvailableVersion is the most recent version available for the OS in the
-	// update channel assigned to the respective system.
+	// Most recent version of the operating system in the update channel of the
+	// server.
 	AvailableVersion *string `json:"available_version,omitempty" yaml:"available_version,omitempty"`
 
-	// NeedsReboot is the "needs_reboot" state reported by the server. Currently
-	// this is only expected to be "true", if "version_next" is different than
-	// "version", but in the future, there might be other reasons for a server
-	// to report, that a reboot is required.
+	// True if the server reports that it needs a reboot. Currently, a server
+	// reports this only if `version_next` differs from `version`. Later
+	// versions might report other reasons.
 	NeedsReboot bool `json:"needs_reboot" yaml:"needs_reboot"`
 
-	// NeedsUpdate is true, if the OS needs to be updated
-	// (available_version > version_next).
+	// True if `available_version` is newer than `version_next`. If
+	// `version_next` is empty, Operations Center compares with `version`.
 	NeedsUpdate *bool `json:"needs_update,omitempty" yaml:"needs_update,omitempty"`
 }
 
@@ -457,20 +467,20 @@ type ApplicationVersionData struct {
 	// Example: 202512250102
 	Version string `json:"version" yaml:"version"`
 
-	// FriendlyVersion holds the friendly version of the application.
+	// Version of the application in a form for humans.
 	// Example: 7.0.0 [202511041800]
 	FriendlyVersion string `json:"friendly_version,omitzero" yaml:"friendly_version"`
 
-	// AvailableVersion is the most recent version available for this application
-	// in the update channel assigned to the respective system.
+	// Most recent version of the application in the update channel of the
+	// server.
 	AvailableVersion *string `json:"available_version,omitempty" yaml:"available_version,omitempty"`
 
-	// NeedsUpdate is true, if this application needs to be updated
-	// (available_version > version).
+	// True if `available_version` is newer than `version`.
 	NeedsUpdate *bool `json:"needs_update,omitempty" yaml:"needs_update,omitempty"`
 
-	// InMaintenance is the application state indicating if the application
-	// is in maintenance mode (e.g. for Incus, if it has been evacuated).
+	// Maintenance state of the application, for example for Incus after an
+	// evacuation. The values are: 0 not in maintenance, 1 evacuating,
+	// 2 evacuated, 3 restoring.
 	InMaintenance InMaintenanceState `json:"in_maintenance" yaml:"in_maintenance"`
 }
 
@@ -595,31 +605,30 @@ func availableVersionGreaterThan(currentVersion string, availableVersion string)
 	return available > current
 }
 
+// BMCConfig defines how Operations Center connects to the BMC of a server.
 type BMCConfig struct {
-	// APIType specifies the BMC API type of the server, which is used to
-	// determine the correct BMC adapter to talk to the server.
+	// API type of the BMC. Operations Center uses it to select the adapter
+	// that talks to the BMC. Empty means that the server has no BMC.
 	APIType BMCAPIType `json:"api_type" yaml:"api_type"`
 
-	// Endpoint holds the base URL of the bmc of the server.
+	// Base URL of the BMC.
 	Endpoint string `json:"endpoint" yaml:"endpoint"`
 
-	// Certificate holds the PEM encoded certificate of the BMC used to establish
-	// trust for the TLS connection.
+	// PEM encoded certificate of the BMC. Operations Center trusts this
+	// certificate for the TLS connection to the BMC.
 	Certificate string `json:"certificate" yaml:"certificate"`
 
-	// AutoPinCertificate defines, if the certificate presented by the BMC should be
-	// accepted on the first connection test. If set to true and Certificate is
-	// empty, the certificate presented by the BMC during the connection test is
-	// persisted in the Certificate property. If a certificate is provided in the
-	// Certificate property or if AutoPinCertificate is set to false, any not trusted
-	// Certificate presented by the BMC will cause an error during the connection
-	// test.
+	// If true and `certificate` is empty, Operations Center accepts the
+	// certificate that the BMC presents during the connection test and stores
+	// it in `certificate`. Operations Center then sets `auto_pin_certificate`
+	// to false. Otherwise, a certificate that is not trusted causes an error in
+	// the connection test.
 	AutoPinCertificate bool `json:"auto_pin_certificate" yaml:"auto_pin_certificate"`
 
-	// Username holds the username used to authenticate with the bmc of the server.
+	// Username to authenticate with the BMC.
 	Username string `json:"username" yaml:"username"`
 
-	// Password holds the password used to authenticate with the bmc of the server.
+	// Password to authenticate with the BMC.
 	Password string `json:"password" yaml:"password"`
 }
 
@@ -627,6 +636,11 @@ func (c BMCConfig) HasBMC() bool {
 	return c.APIType != BMCAPITypeNone
 }
 
+// BMCAPIType is the type of the API of a BMC.
+//
+// Enum: ["","redfish-v1-generic"]
+//
+// Empty means that the server has no BMC.
 type BMCAPIType string
 
 const (
@@ -647,125 +661,127 @@ func (s BMCAPIType) String() string {
 //
 // swagger:model
 type BMCData struct {
-	// BMCProtocol holds the protocol name, that is used to interact with the BMC.
+	// Name of the protocol that Operations Center uses to talk to the BMC.
 	// Example: Redfish
 	BMCProtocol string `json:"bmc_protocol" yaml:"bmc_protocol"`
 
-	// BMCProtocolVersion holds the protocol version reported by the BMC.
+	// Protocol version that the BMC reports.
 	// Example: 1.16.0
 	BMCProtocolVersion string `json:"bmc_protocol_version" yaml:"bmc_protocol_version"`
 
-	// BMCVendor holds the vendor name reported by the BMC.
+	// Vendor name that the BMC reports.
 	// Example: Dell
 	BMCVendor string `json:"bmc_vendor" yaml:"bmc_vendor"`
 
-	// BMCModel holds the model name reported by the BMC manager.
+	// Model name that the BMC manager reports.
 	// Example: 17G Monolithic
 	BMCModel string `json:"bmc_model" yaml:"bmc_model"`
 
-	// BMCFirmwareVersion holds the firmware version of the BMC manager.
+	// Firmware version of the BMC manager.
 	// Example: 1.30.20.10
 	BMCFirmwareVersion string `json:"bmc_firmware_version" yaml:"bmc_firmware_version"`
 
-	// BMCServiceIdentification holds the service identification of the BMC manager.
+	// Service identification of the BMC manager.
 	// Example: XXXXXXX
 	BMCServiceIdentification string `json:"bmc_service_identification" yaml:"bmc_service_identification"`
 
-	// ServerManufacturer holds the manufacturer reported for the system.
+	// Manufacturer that the BMC reports for the server.
 	// Example: Dell Inc.
 	ServerManufacturer string `json:"server_manufacturer" yaml:"server_manufacturer"`
 
-	// ServerModel holds the model of the system.
+	// Model of the server.
 	// Example: PowerEdge R770
 	ServerModel string `json:"server_model" yaml:"server_model"`
 
-	// ServerSubModel holds information about the sub-model or configuration of the system.
+	// Sub-model or configuration of the server.
 	ServerSubModel string `json:"server_sub_model" yaml:"server_sub_model"`
 
-	// ServerUUID is the unique system UUID typically derived from hardware, e.g. mainboard.
+	// Unique system UUID of the server. It is usually derived from the hardware,
+	// for example from the mainboard.
 	// Example: e9de436e-b94e-4aef-8563-883aec84096e
 	ServerUUID string `json:"system_uuid" yaml:"system_uuid"`
 
-	// ServerAssetTag holds the asset tag of the system.
+	// Asset tag of the server.
 	// Example: XXXXXXX
 	ServerAssetTag string `json:"server_asset_tag" yaml:"server_asset_tag"`
 
-	// ServerHostName hold the host name as reported by the BMC for the server.
+	// Host name that the BMC reports for the server.
 	ServerHostName string `json:"server_host_name" yaml:"server_host_name"`
 
-	// ServerSKU holds the Stock Keeping Unit (SKU) for the server.
+	// Stock keeping unit (SKU) of the server.
 	ServerSKU string `json:"server_sku" yaml:"server_sku"`
 
-	// ServerSerialNumber holds the serial number of the server.
+	// Serial number of the server.
 	ServerSerialNumber string `json:"server_serial_number" yaml:"server_serial_number"`
 
-	// ServerBIOSVersion holds the version of the BIOS.
+	// Version of the BIOS.
 	// Example: 1.7.5
 	ServerBIOSVersion string `json:"server_bios_version" yaml:"server_bios_version"`
 
-	// ServerBIOSAttributes holds the BIOS settings/attributes as reported by the BMC.
+	// BIOS settings that the BMC reports.
 	ServerBIOSAttributes map[string]any `json:"server_bios_attributes" yaml:"server_bios_attributes"`
 
-	// ServerProcessorManufacturer holds the manufacturer reported for the first CPU.
+	// Manufacturer that the BMC reports for the first CPU.
 	// Example: Intel
 	ServerProcessorManufacturer string `json:"server_processor_manufacturer" yaml:"server_processor_manufacturer"`
 
-	// ServerProcessorArchitecture holds the architecture reported for the first CPU.
+	// Architecture that the BMC reports for the first CPU.
 	// Example: x86
 	ServerProcessorArchitecture string `json:"server_processor_architecture" yaml:"server_processor_architecture"`
 
-	// ServerProcessorInstructionSet holds the instruction set reported for the first CPU.
+	// Instruction set that the BMC reports for the first CPU.
 	// Example: x86-64
 	ServerProcessorInstructionSet string `json:"server_processor_instruction_set" yaml:"server_processor_instruction_set"`
 
-	// ServerCPUSockets holds the number of physical CPUs reported for the server.
-	// It is 0, if the BMC does not report the number of CPUs.
+	// Number of physical CPUs that the BMC reports for the server. It is 0 if
+	// the BMC does not report the number of CPUs.
 	// Example: 2
 	ServerCPUSockets int `json:"server_cpu_sockets" yaml:"server_cpu_sockets"`
 
-	// ServerHasTPM reports, if a trusted platform module is present in the server.
+	// True if the server has a trusted platform module (TPM).
 	// Example: true
 	ServerHasTPM bool `json:"server_has_tpm" yaml:"server_has_tpm"`
 
-	// ServerPowerState holds the power state reported for the server.
+	// Power state that the BMC reports for the server.
 	// Example: On
 	ServerPowerState string `json:"server_power_state" yaml:"server_power_state"`
 
-	// ServerLocationIndicatorActive reports, if the location indicator LED is active.
+	// True if the location indicator LED is on.
 	// Example: false
 	ServerLocationIndicatorActive bool `json:"server_location_indicator_active" yaml:"server_location_indicator_active"`
 
-	// ServerHealthStatus holds the reported overall health status for the server.
+	// Overall health status that the BMC reports for the server.
 	// Example: Warning
 	ServerHealthStatus string `json:"server_health_status" yaml:"server_health_status"`
 
-	// ServerLastResetTime holds the time the system last came out of reset, as
-	// reported by the BMC. Zero if the BMC does not report it.
+	// Time when the server last came out of reset, as the BMC reports it. It is
+	// the zero time if the BMC does not report it.
 	// Example: 2024-11-12T16:15:00Z
 	ServerLastResetTime time.Time `json:"server_last_reset_time" yaml:"server_last_reset_time"`
 
-	// ServerBootProgress holds the last boot progress state reported by the BMC.
+	// Last boot progress state that the BMC reports.
 	ServerBootProgress BMCBootProgress `json:"server_boot_progress" yaml:"server_boot_progress"`
 
-	// ServerSecureBootMode holds the UEFI secure boot mode reported by the BMC.
-	// It is empty, if the BMC does not report it. Possible values: SetupMode,
-	// UserMode, AuditMode, DeployedMode.
+	// UEFI Secure Boot mode that the BMC reports. It is empty if the BMC does
+	// not report it. Possible values: SetupMode, UserMode, AuditMode,
+	// DeployedMode.
 	// Example: UserMode
 	ServerSecureBootMode string `json:"server_secure_boot_mode" yaml:"server_secure_boot_mode"`
 
-	// VirtualMedia holds all virtual media slots (e.g. CD, DVD, floppy, USB)
-	// reported by the BMC system or manager, keyed by "<service>:<id>" (e.g. "system:1").
+	// All virtual media slots, for example CD, DVD, floppy or USB, that the BMC
+	// system or manager reports. The key is `<service>:<id>`, for example
+	// `system:1`.
 	VirtualMedia map[string]BMCVirtualMedia `json:"virtual_media" yaml:"virtual_media"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 
-	// Unavailable names the parts, that could not be collected in the round, that
-	// produced this data, mapped to why. Every field belonging to a part listed
-	// here holds what was last observed of it rather than what is the case now,
-	// so it must not be read as a current observation: a BMC, that could not be
-	// asked, is not a BMC, that answered "nothing".
+	// Parts of the BMC data that Operations Center could not collect in the
+	// last round. The key is the part, the value is the reason. The fields of a
+	// listed part hold the last known values, not the current state. The parts
+	// are: system, manager, processor, trusted_modules, server_bios_attributes
+	// and virtual_media.
 	Unavailable map[BMCDataPart]string `json:"unavailable,omitempty" yaml:"unavailable,omitempty"`
 }
 
@@ -837,28 +853,29 @@ type ServerPost struct {
 	// Example: https://incus.local:6443
 	ConnectionURL string `json:"connection_url" yaml:"connection_url"`
 
-	// SystemUUID is the unique system UUID typically derived from hardware, e.g. mainboard.
+	// Unique system UUID of the server. It is usually derived from the
+	// hardware, for example from the mainboard.
 	// Example: e9de436e-b94e-4aef-8563-883aec84096e
 	SystemUUID string `json:"system_uuid" yaml:"system_uuid"`
 
-	// MachineID is the unique machine ID of the server, this might be the same as
-	// the SystemUUID, but it can also be a distinct value. It is defined as
-	// a 128-bit value encoded as hex characters without any delimiters.
+	// Unique machine ID of the server. It can be the same as `system_uuid`,
+	// but it can also be a different value. It is a 128-bit value, encoded as
+	// hex characters without delimiters.
 	// Example: e9de436eb94e4aef8563883aec84096e
 	MachineID string `json:"machine_id" yaml:"machine_id"`
 }
 
-// ServerPut defines the updateable part of a server running Hypervisor OS.
+// ServerPut defines the updatable part of a server running Hypervisor OS.
 //
 // swagger:model
 type ServerPut struct {
-	// Public URL, hostname or IP address of the server endpoint for user facing
-	// communication with the server. Only required, if it differs from
-	// connection_url, e.g. because the server is behind a reverse proxy.
+	// Public URL, hostname or IP address of the server endpoint for the
+	// communication of users with the server. Only required if it differs from
+	// `connection_url`, for example because the server is behind a reverse proxy.
 	// Example: https://incus.local:6443
 	PublicConnectionURL string `json:"public_connection_url" yaml:"public_connection_url"`
 
-	// Channel the server is following for updates.
+	// Update channel that the server follows.
 	// Example: stable
 	Channel string `json:"channel" yaml:"channel"`
 
@@ -866,14 +883,14 @@ type ServerPut struct {
 	// Example: Lab server with limited resources.
 	Description string `json:"description" yaml:"description"`
 
-	// Properties contains properties of the server as key/value pairs.
+	// Properties of the server as key/value pairs.
 	// Example (in YAML notation for readability):
 	//   properties:
 	//     arch: x86_64
 	//     os: linux
 	Properties ConfigMap `json:"properties" yaml:"properties"`
 
-	// BMCConfig holds the BMC related configuration.
+	// Configuration of the connection to the BMC of the server.
 	BMCConfig BMCConfig `json:"bmc_config" yaml:"bmc_config"`
 }
 
@@ -894,54 +911,57 @@ type Server struct {
 	// Example: fd200419b271f1dc2a5591b693cc5774b7f234e1ff8c6b78ad703b6888fe2b69
 	Fingerprint string `json:"fingerprint" yaml:"fingerprint"`
 
-	// The cluster the server is part of.
+	// Name of the cluster that the server belongs to. Empty if the server does not
+	// belong to a cluster.
 	// Example: one
 	Cluster string `json:"cluster" yaml:"cluster"`
 
-	// Type defines the type of the server, which is normally one of "incus", "migration-manager", "operations-center".
+	// Type of the server. This is the primary application that runs on the
+	// server. Operations Center reports `unknown` if it does not know the type.
+	// Enum: unknown,incus,incus-lts-7.0,migration-manager,operations-center
 	// Example: incus
 	Type ServerType `json:"server_type" yaml:"server_type"`
 
-	// HardwareData contains the hardware data of the server, in the same form as presented by Incus in the resource API.
+	// Hardware data of the server, in the same form as the resources API of
+	// Incus returns it.
 	HardwareData HardwareData `json:"hardware_data" yaml:"hardware_data"`
 
-	// OSData contains the configuration data of the operating system, e.g. incus-os.
+	// Configuration data of the operating system of the server.
 	OSData OSData `json:"os_data" yaml:"os_data"`
 
-	// VersionData contains information about the servers version.
+	// Version information of the operating system and the applications of the
+	// server.
 	VersionData ServerVersionData `json:"version_data" yaml:"version_data"`
 
-	// BMCData contains the data, that is collected from the BMC.
+	// Data that Operations Center collects from the BMC.
 	BMCData BMCData `json:"bmc_data" yaml:"bmc_data"`
 
-	// Status contains the status the server is currently in from the point of view of Operations Center.
-	// Possible values for status are: pending, ready
+	// Status of the server from the point of view of Operations Center.
+	// Enum: unknown,unregistered,deploying,pending,ready,offline
 	// Example: pending
 	Status ServerStatus `json:"server_status" yaml:"server_status"`
 
-	// StatusDetail contains the secondary status, which gives additional details
-	// on the server status.
+	// Additional information about the server status. Empty means that there is
+	// no additional information.
+	// Enum: ["","deployment failed","deployment canceled","preparing","configuring BIOS","attaching installation media","installing","finalizing","canceling","registering","re-configuring","updating","updating application","evacuating","restoring","rebooting","shut down","unresponsive"]
 	// Example: rebooting
 	StatusDetail ServerStatusDetail `json:"server_status_detail" yaml:"server_status_detail"`
 
-	// Deployment reports the progress of the automated deployment of the server.
-	// It is only set, if a deployment has been requested for the server, and is
-	// read only.
+	// Progress of the automated deployment of the server. Set only if a deployment
+	// was requested for the server. Read only.
 	Deployment *ServerDeploymentStatus `json:"deployment,omitempty" yaml:"deployment,omitempty"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 
-	// LastSeen is the time, when this server has been seen for the last time
-	// by any sort of connection between the server and operations center
-	// in RFC3339 format.
+	// Time of the last connection between the server and Operations Center in
+	// RFC3339 format. Any kind of connection counts.
 	// Example: 2024-11-12T16:15:00Z
 	LastSeen time.Time `json:"last_seen" yaml:"last_seen"`
 
-	// SystemStateIsTrusted is extracted from the OSData. The system state is
-	// trusted, if this value is set to true. Otherwise the system state is not
-	// trusted.
+	// True if the system state of the server is trusted. Operations Center
+	// takes this value from the security data of the server in `os_data`.
 	SystemStateIsTrusted bool `json:"system_state_is_trusted" yaml:"system_state_is_trusted"`
 }
 
@@ -993,7 +1013,7 @@ func (s Server) UpdateState() ServerUpdateState {
 	}
 
 	// Handle ServerStatusReady states.
-	// Offline states, that are not tackled above are threated the same as their
+	// Offline states, that are not tackled above are treated the same as their
 	// respective ready counter-parts.
 	switch s.StatusDetail {
 	case ServerStatusDetailReadyUpdatingOS:
@@ -1129,10 +1149,15 @@ func (s Server) RecommendedAction() ServerAction {
 	return ServerActionNone
 }
 
+// ServerSelfUpdateCause is the event on a server that triggers a self update.
+//
+// Enum: ["","network-config-changed","system-is-ready","os-update-applied","application-update-applied","network-interface-state-changed","storage-config-changed","system-reboot-triggered","system-shutdown-triggered","secure-boot-update-applied","suspend-triggered"]
+//
+// Empty means network-config-changed.
 type ServerSelfUpdateCause string
 
 const (
-	ServerSelfUpdateCauseDefault                      ServerSelfUpdateCause = "" // Empty string is threated as network config changed for backwards compatibility reasons.
+	ServerSelfUpdateCauseDefault                      ServerSelfUpdateCause = "" // Empty string is treated as network config changed for backwards compatibility reasons.
 	ServerSelfUpdateCauseNetworkConfigChanged         ServerSelfUpdateCause = "network-config-changed"
 	ServerSelfUpdateCauseSystemIsReady                ServerSelfUpdateCause = "system-is-ready"
 	ServerSelfUpdateCauseOSUpdateApplied              ServerSelfUpdateCause = "os-update-applied"
@@ -1153,7 +1178,9 @@ type ServerSelfUpdate struct {
 	// Example: https://incus.local:6443
 	ConnectionURL string `json:"connection_url" yaml:"connection_url"`
 
-	// Cause holds the identifier of the source event, which triggered the self update.
+	// Event on the server that triggered the self update. Empty means
+	// `network-config-changed`, for backward compatibility. Operations Center
+	// ignores unknown values.
 	// Example: network-config-changed
 	Cause ServerSelfUpdateCause `json:"cause" yaml:"cause"`
 }
@@ -1162,8 +1189,8 @@ type ServerSelfUpdate struct {
 //
 // swagger:model
 type ServerRegistrationResponse struct {
-	// ClientCertificate is the certificate in PEM format used by Operations Center
-	// when connecting to servers or clusters.
+	// Certificate in PEM format that Operations Center uses to connect to
+	// servers and clusters.
 	ClientCertificate string `json:"certificate" yaml:"certificate"`
 }
 
@@ -1197,21 +1224,20 @@ type ServerSystemSecurity = incusosapi.SystemSecurity
 //
 // swagger:model
 type ServerUpdatePost struct {
-	// Applications holds the update trigger information for the installed
-	// applications.
+	// Update trigger information for the installed applications.
 	Applications []ServerUpdateApplication `json:"applications" yaml:"applications"`
 
-	// OS holds the update trigger information for the operating system.
+	// Update trigger information for the operating system.
 	OS ServerUpdateApplication `json:"os" yaml:"os"`
 
-	// OSOnly restricts the update to the operating system and leaves the
-	// installed applications on the version they are on.
+	// If true, the update is restricted to the operating system. The installed
+	// applications stay on their version.
 	OSOnly bool `json:"os_only" yaml:"os_only"`
 }
 
 // ServerUpdateApplication defines the update trigger information for a single
-// application in an update request. This is used for both, applications as well
-// as the operations system.
+// application in an update request. It is used for the applications and for
+// the operating system.
 //
 // swagger:model
 type ServerUpdateApplication struct {
@@ -1219,8 +1245,7 @@ type ServerUpdateApplication struct {
 	// Example: IncusOS
 	Name string `json:"name" yaml:"name"`
 
-	// TriggerUpdate triggers an update for the given application, if the provided
-	// value is set to true.
+	// If true, Operations Center triggers an update for this application.
 	TriggerUpdate bool `json:"trigger_update" yaml:"trigger_update"`
 }
 
