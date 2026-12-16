@@ -72,7 +72,7 @@ const ClusterActions: FC<Props> = ({ cluster }) => {
     <div>
       <MdChecklist
         size={25}
-        title="Run a bulk action"
+        title="Run a bulk update"
         style={actionStyle}
         onClick={() => {
           onBulkAction();
@@ -102,7 +102,7 @@ const ClusterActions: FC<Props> = ({ cluster }) => {
       />
       <MdOutlineFileDownload
         size={25}
-        title="Download terraform data"
+        title="Download Terraform data"
         style={actionStyle}
         onClick={() => {
           onDownloadTerraformData();

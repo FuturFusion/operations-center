@@ -472,7 +472,7 @@ operations-center provisioning server deploy-cancel <server-name> --skip-cleanup
 
 The web UI supports the same steps:
 
-* To pre-register a server, go to *Servers* and click *Pre register*.
+* To pre-register a server, go to *Servers* and click *Pre-register*.
 * To start a deployment, click the deploy action of the server in the server
   list. The dialog asks for the token, the token seed and the virtual media.
   It has options for the Secure Boot certificates and for a token seed without

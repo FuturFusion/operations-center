@@ -36,8 +36,8 @@ const Image = () => {
 
   const headers = [
     "Fingerprint",
-    "Image description",
-    "Image type",
+    "Description",
+    "Type",
     "Project",
     "Cluster",
     "Last updated",

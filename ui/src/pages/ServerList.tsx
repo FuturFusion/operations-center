@@ -145,7 +145,7 @@ const Server = () => {
                   navigate("/ui/provisioning/servers/pre-register")
                 }
               >
-                Pre register
+                Pre-register
               </Button>
             </div>
           </div>

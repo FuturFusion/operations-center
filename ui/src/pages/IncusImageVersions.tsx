@@ -53,7 +53,7 @@ const IncusImageVersions = () => {
       });
   };
 
-  const headers = ["Filename", "Size", "Type", ""];
+  const headers = ["Filename", "Size", "Type", "Actions"];
   const versions = Object.keys(image.versions ?? {})
     .sort()
     .reverse();

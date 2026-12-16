@@ -108,7 +108,7 @@ const ClusterDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Cluster?"
+        title="Delete cluster?"
         footer={
           <>
             <LoadingButton

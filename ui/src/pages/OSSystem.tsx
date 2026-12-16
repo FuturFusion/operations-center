@@ -85,7 +85,7 @@ const SecurityActions: FC = () => (
   <OSAction
     label="Rebind TPM"
     mode="confirm"
-    confirmMessage="Rebind the TPM and reboot the system?"
+    confirmMessage="Rebind the TPM and reboot the Operations Center host?"
     run={() => runOSAction("system/security", "tpm-rebind")}
     successMessage="TPM rebind triggered"
   />

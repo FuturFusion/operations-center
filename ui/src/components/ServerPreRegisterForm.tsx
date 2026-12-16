@@ -197,7 +197,7 @@ const ServerPreRegisterForm: FC<Props> = ({ onSubmit }) => {
           variant="success"
           onClick={() => formik.handleSubmit()}
         >
-          Pre register
+          Pre-register
         </LoadingButton>
       </div>
     </div>

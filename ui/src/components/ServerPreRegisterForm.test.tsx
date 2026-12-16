@@ -22,7 +22,7 @@ const renderForm = () => {
 test("requires a name", async () => {
   const { user, handleSubmit } = renderForm();
 
-  await user.click(screen.getByRole("button", { name: "Pre register" }));
+  await user.click(screen.getByRole("button", { name: "Pre-register" }));
 
   expect(await screen.findByText("Name is required")).toBeInTheDocument();
   expect(handleSubmit).not.toHaveBeenCalled();
@@ -41,7 +41,7 @@ test("submits the entered values", async () => {
     await screen.findByRole("option", { name: "testing" }),
   );
   await user.type(screen.getByLabelText("Username"), "admin");
-  await user.click(screen.getByRole("button", { name: "Pre register" }));
+  await user.click(screen.getByRole("button", { name: "Pre-register" }));
 
   await waitFor(() => {
     expect(handleSubmit).toHaveBeenCalledOnce();

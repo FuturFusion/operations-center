@@ -15,7 +15,7 @@ const cancelWith = async (handler: Handler, skipCleanup: boolean) => {
 
   await user.click(screen.getByTitle("Cancel deployment"));
   if (skipCleanup) {
-    await user.click(screen.getByLabelText("Skip the clean up"));
+    await user.click(screen.getByLabelText("Skip the cleanup"));
   }
 
   await user.click(screen.getByRole("button", { name: "Cancel deployment" }));
@@ -24,7 +24,7 @@ const cancelWith = async (handler: Handler, skipCleanup: boolean) => {
 };
 
 test.each([false, true])(
-  "cancels the deployment, skipping the clean up: %s",
+  "cancels the deployment, skipping the cleanup: %s",
   async (skipCleanup) => {
     const api = await cancelWith(ok(), skipCleanup);
 
