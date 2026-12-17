@@ -527,7 +527,7 @@ func (s *serverService) GetAllWithFilter(ctx context.Context, filter provisionin
 	if filter.Expression != nil {
 		n := 0
 		for i := range servers {
-			result, err := expr.Run(filterExpression, provisioning.ToExprServer(servers[i]))
+			result, err := expr.Run(filterExpression, provisioning.ToExprServer(servers[i].WithoutSecrets()))
 			if err != nil {
 				return nil, domain.NewValidationErrf("Failed to execute filter expression: %v", err)
 			}
