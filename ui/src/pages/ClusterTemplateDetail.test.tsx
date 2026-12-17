@@ -69,6 +69,31 @@ test("shows the overview of the template", async () => {
   ).toEqual(["ENABLED", "Enable LVM", "true"]);
 });
 
+test("shows hidden templates as stars", async () => {
+  renderPage("/ui/provisioning/cluster-templates/web", {
+    "GET /1.0/provisioning/cluster-templates/web": ok({
+      ...template("web"),
+      service_config_template: "[REDACTED]",
+      application_config_template: "[REDACTED]",
+      variables: {
+        ENABLED: { description: "Enable LVM", default: "[REDACTED]" },
+      },
+    }),
+  });
+
+  await screen.findByText("Variables");
+
+  expect(overviewValue("Service configuration template")).toBe("***");
+  expect(overviewValue("Application configuration template")).toBe("***");
+
+  const variable = screen.getByText("ENABLED").closest("tr")!;
+  expect(
+    within(variable)
+      .getAllByRole("cell")
+      .map((c) => c.textContent),
+  ).toEqual(["ENABLED", "Enable LVM", "***"]);
+});
+
 test("reports failing to load the template", async () => {
   renderPage("/ui/provisioning/cluster-templates/web", {
     "GET /1.0/provisioning/cluster-templates/web": apiError(404, "Not found"),

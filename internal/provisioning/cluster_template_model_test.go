@@ -102,6 +102,48 @@ func TestClusterTemplate_Validate(t *testing.T) {
 			},
 		},
 		{
+			name: "error - service config template is the placeholder of a hidden template",
+			clusterTemplate: provisioning.ClusterTemplate{
+				Name:                      "one",
+				ServiceConfigTemplate:     api.Redacted, // placeholder
+				ApplicationConfigTemplate: `{}`,
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
+			name: "error - application config template is the placeholder of a hidden template",
+			clusterTemplate: provisioning.ClusterTemplate{
+				Name:                      "one",
+				ServiceConfigTemplate:     `{}`,
+				ApplicationConfigTemplate: api.Redacted, // placeholder
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
+			name: "error - variable default value is the placeholder of a hidden value",
+			clusterTemplate: provisioning.ClusterTemplate{
+				Name:                      "one",
+				ServiceConfigTemplate:     `{"key": "@KEY@"}`,
+				ApplicationConfigTemplate: `{}`,
+				Variables: api.ClusterTemplateVariables{
+					"KEY": api.ClusterTemplateVariable{DefaultValue: api.Redacted}, // placeholder
+				},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
 			name: "error - variable not used",
 			clusterTemplate: provisioning.ClusterTemplate{
 				Name:                      "one",
