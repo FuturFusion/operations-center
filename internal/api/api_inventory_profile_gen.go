@@ -52,7 +52,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression in the expr language. See the filters reference in the documentation.
+//	    description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -85,7 +85,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression in the expr language. See the filters reference in the documentation.
+//	    description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:

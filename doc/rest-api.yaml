@@ -10698,7 +10698,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression in the expr language. See the filters reference in the documentation.
+                - description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -10787,7 +10787,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression in the expr language. See the filters reference in the documentation.
+                - description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11737,7 +11737,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression in the expr language. See the filters reference in the documentation.
+                - description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -11821,7 +11821,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression in the expr language. See the filters reference in the documentation.
+                - description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string
@@ -12023,7 +12023,7 @@ paths:
                   name: kind
                   type: array
                   x-example: project
-                - description: Filter expression in the expr language. See the filters reference in the documentation.
+                - description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
                   in: query
                   name: filter
                   type: string

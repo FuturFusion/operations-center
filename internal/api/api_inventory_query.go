@@ -94,7 +94,7 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	    x-example: project
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression in the expr language. See the filters reference in the documentation.
+//	    description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:

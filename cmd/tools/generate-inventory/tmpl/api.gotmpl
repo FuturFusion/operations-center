@@ -66,7 +66,11 @@ func registerInventory{{ .Name | pascalcase }}Handler(router Router, authorizer 
 {{- end }}
 //	  - in: query
 //	    name: filter
+{{- if .HidesSecrets }}
+//	    description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
+{{- else }}
 //	    description: Filter expression in the expr language. See the filters reference in the documentation.
+{{- end }}
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -108,7 +112,11 @@ func registerInventory{{ .Name | pascalcase }}Handler(router Router, authorizer 
 {{- end }}
 //	  - in: query
 //	    name: filter
+{{- if .HidesSecrets }}
+//	    description: Filter expression in the expr language. Operations Center evaluates it without the secret values. See the filters reference in the documentation.
+{{- else }}
 //	    description: Filter expression in the expr language. See the filters reference in the documentation.
+{{- end }}
 //	    type: string
 //	    x-example: name == "value"
 //	responses:

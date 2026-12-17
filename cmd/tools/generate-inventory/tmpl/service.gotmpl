@@ -109,7 +109,12 @@ func (s {{ .Name | camelcase }}Service) GetAllWithFilter(ctx context.Context, fi
 	var filtered{{ .PluralName | pascalcase }} {{ .PluralName | pascalcase }}
 	if filter.Expression != nil {
 		for _, {{ .Name | camelcase }} := range {{ .PluralName | camelcase }} {
+{{- if .HidesSecrets }}
+			// The result of a filter on a secret would reveal the secret.
+			result, err := expr.Run(filterExpression, ToExpr{{.Name | pascalcase}}({{ .Name | camelcase }}.WithoutSecrets()))
+{{- else }}
 			result, err := expr.Run(filterExpression, ToExpr{{.Name | pascalcase}}({{ .Name | camelcase }}))
+{{- end }}
 			if err != nil {
 				return nil, err
 			}

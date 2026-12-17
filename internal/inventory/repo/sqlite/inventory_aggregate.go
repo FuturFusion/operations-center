@@ -18,6 +18,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/expropts"
 	"github.com/FuturFusion/operations-center/internal/util/maps"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
+	"github.com/FuturFusion/operations-center/internal/util/redact"
 )
 
 type inventoryAggregate struct {
@@ -169,6 +170,9 @@ ORDER BY cluster_name, project_name, parent_name, name, server_name
 				if err != nil {
 					return nil, err
 				}
+
+				// The result of a filter on a secret would reveal the secret.
+				redact.Value(object)
 
 				result, err := expr.Run(
 					filterExpression,

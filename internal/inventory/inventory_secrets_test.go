@@ -422,3 +422,126 @@ func TestServices_storeNoSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestInstanceService_GetAllWithFilter_secrets(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		expression string
+
+		wantCount int
+	}{
+		{
+			name:       "public value",
+			expression: `object.config["limits.cpu"] == "2"`,
+
+			wantCount: 1,
+		},
+		{
+			name:       "secret value",
+			expression: `object.config["user.password"] == "secret"`,
+
+			wantCount: 0,
+		},
+		{
+			name:       "secret value in expanded config",
+			expression: `object.expanded_config["user.password"] == "secret"`,
+
+			wantCount: 0,
+		},
+		{
+			name:       "secret value in JSON",
+			expression: `toJSON(object.config) contains "secret"`,
+
+			wantCount: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			config := incusapi.ConfigMap{"user.password": "secret", "limits.cpu": "2"}
+			instance := inventory.Instance{
+				Cluster: "one",
+				Name:    "c1",
+				Object: inventory.IncusInstanceFullWrapper{InstanceFull: incusapi.InstanceFull{Instance: incusapi.Instance{
+					InstancePut:    incusapi.InstancePut{Config: config},
+					ExpandedConfig: config,
+				}}},
+			}
+
+			repo := &repoMock.InstanceRepoMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter inventory.InstanceFilter) (inventory.Instances, error) {
+					return inventory.Instances{instance}, nil
+				},
+			}
+
+			service := inventory.NewInstanceService(repo, nil, nil)
+
+			// Run test
+			got, err := service.GetAllWithFilter(t.Context(), inventory.InstanceFilter{Expression: &tc.expression})
+
+			// Assert
+			require.NoError(t, err)
+			require.Len(t, got, tc.wantCount, "The filter does not see the secret")
+		})
+	}
+}
+
+func TestInstanceService_GetAllWithFilter_keepsSecrets(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	instance := inventory.Instance{
+		Name: "c1",
+		Object: inventory.IncusInstanceFullWrapper{InstanceFull: incusapi.InstanceFull{Instance: incusapi.Instance{
+			InstancePut: incusapi.InstancePut{Config: incusapi.ConfigMap{"user.password": "secret"}},
+		}}},
+	}
+
+	repo := &repoMock.InstanceRepoMock{
+		GetAllWithFilterFunc: func(ctx context.Context, filter inventory.InstanceFilter) (inventory.Instances, error) {
+			return inventory.Instances{instance}, nil
+		},
+	}
+
+	service := inventory.NewInstanceService(repo, nil, nil)
+
+	// Run test
+	got, err := service.GetAllWithFilter(t.Context(), inventory.InstanceFilter{Expression: new("true")})
+
+	// Assert
+	require.NoError(t, err)
+	require.Len(t, got, 1, "The filter matches the instance")
+	require.Equal(t, "secret", got[0].Object.Config["user.password"], "The result keeps the secret, the handler hides it")
+}
+
+func TestProfileService_GetAllWithFilter_secrets(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	profile := inventory.Profile{
+		Name: "default",
+		Object: inventory.IncusProfileWrapper{Profile: incusapi.Profile{
+			ProfilePut: incusapi.ProfilePut{Config: incusapi.ConfigMap{"environment.TOKEN": "secret"}},
+		}},
+	}
+
+	repo := &repoMock.ProfileRepoMock{
+		GetAllWithFilterFunc: func(ctx context.Context, filter inventory.ProfileFilter) (inventory.Profiles, error) {
+			return inventory.Profiles{profile}, nil
+		},
+	}
+
+	service := inventory.NewProfileService(repo, nil, nil)
+
+	// Run test
+	got, err := service.GetAllWithFilter(t.Context(), inventory.ProfileFilter{Expression: new(`toJSON(object.config) contains "secret"`)})
+
+	// Assert
+	require.NoError(t, err)
+	require.Empty(t, got, "The filter does not see the secret")
+}
