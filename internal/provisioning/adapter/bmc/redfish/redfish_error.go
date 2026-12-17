@@ -195,7 +195,62 @@ func redfishRequestError(err error, registry *messageRegistry, method string, ur
 		request += " " + string(body)
 	}
 
-	return fmt.Errorf("%s: %w", request, wrapRedfishErrorWithRegistry(err, registry))
+	wrapped := fmt.Errorf("%s: %w", request, wrapRedfishErrorWithRegistry(err, registry))
+
+	image := imageOf(body)
+	if image == "" {
+		return wrapped
+	}
+
+	return withoutImageError{
+		err:      wrapped,
+		replacer: imageReplacer(image),
+	}
+}
+
+// withoutImageError leaves the image out of the error text. The image URL of
+// the installation media contains the token, the BMC can repeat it in its
+// answer, and the error ends up in warnings and in the deployment status.
+type withoutImageError struct {
+	err      error
+	replacer *strings.Replacer
+}
+
+func (e withoutImageError) Error() string {
+	return e.replacer.Replace(e.err.Error())
+}
+
+func (e withoutImageError) Unwrap() error {
+	return e.err
+}
+
+func imageOf(body []byte) string {
+	var fields struct {
+		Image string
+	}
+
+	err := json.Unmarshal(body, &fields)
+	if err != nil {
+		return ""
+	}
+
+	return fields.Image
+}
+
+// imageReplacer also covers the image as JSON encodes it, since json.Marshal
+// escapes characters like "&".
+func imageReplacer(image string) *strings.Replacer {
+	oldnew := []string{image, api.Redacted}
+
+	encoded, err := json.Marshal(image)
+	if err == nil {
+		escaped := strings.Trim(string(encoded), `"`)
+		if escaped != image {
+			oldnew = append(oldnew, escaped, api.Redacted)
+		}
+	}
+
+	return strings.NewReplacer(oldnew...)
 }
 
 // formatRedfishError renders a Redfish error response, preferring the extended
