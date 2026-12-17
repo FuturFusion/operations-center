@@ -9892,7 +9892,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression, evaluated without the secret values
                   in: query
                   name: filter
                   type: string
@@ -9979,7 +9979,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression, evaluated without the secret values
                   in: query
                   name: filter
                   type: string
@@ -10913,7 +10913,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression, evaluated without the secret values
                   in: query
                   name: filter
                   type: string
@@ -10995,7 +10995,7 @@ paths:
                   name: project
                   type: string
                   x-example: default
-                - description: Filter expression
+                - description: Filter expression, evaluated without the secret values
                   in: query
                   name: filter
                   type: string
@@ -11149,7 +11149,7 @@ paths:
                   name: kind
                   type: array
                   x-example: project
-                - description: Filter expression
+                - description: Filter expression, evaluated without the secret values
                   in: query
                   name: filter
                   type: string

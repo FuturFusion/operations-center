@@ -83,7 +83,8 @@ func (s profileService) GetAllWithFilter(ctx context.Context, filter ProfileFilt
 	var filteredProfiles Profiles
 	if filter.Expression != nil {
 		for _, profile := range profiles {
-			result, err := expr.Run(filterExpression, ToExprProfile(profile))
+			// The result of a filter on a secret would reveal the secret.
+			result, err := expr.Run(filterExpression, ToExprProfile(profile.WithoutSecrets()))
 			if err != nil {
 				return nil, err
 			}

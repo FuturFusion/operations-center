@@ -62,7 +62,7 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	    x-example: project
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression, evaluated without the secret values
 //	    type: string
 //	    x-example: name == "value"
 //	responses:

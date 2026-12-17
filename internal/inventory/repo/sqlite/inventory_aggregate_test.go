@@ -185,3 +185,87 @@ func TestInventoryAggregate_GetAllWithFilter_invalidExpression(t *testing.T) {
 		})
 	}
 }
+
+func TestInventoryAggregate_GetAllWithFilter_secrets(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	ctx := context.Background()
+
+	db, err := cowsqltest.Open(t)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		err = db.Close()
+		require.NoError(t, err)
+	})
+
+	tx := transaction.Enable(db)
+	stmts, err := entities.PrepareStmts(tx.(transaction.Preparer), false)
+	require.NoError(t, err)
+
+	ctx = entities.WithPreparedStmts(ctx, stmts)
+
+	err = seed.DB(ctx, db.DB, seed.Config{})
+	require.NoError(t, err)
+
+	instanceRepo := inventorySqlite.NewInstance(db)
+	instances, err := instanceRepo.GetAllWithFilter(ctx, inventory.InstanceFilter{Cluster: new("cluster-00000001")})
+	require.NoError(t, err)
+	require.NotEmpty(t, instances)
+
+	instance := instances[0]
+	instance.Object.Config = map[string]string{"user.password": "s3cr3t", "limits.cpu": "2"}
+	_, err = instanceRepo.UpdateByUUID(ctx, instance)
+	require.NoError(t, err)
+
+	aggregateRepo := inventorySqlite.NewInventoryAggregate(db)
+
+	tests := []struct {
+		name       string
+		expression string
+
+		wantInstances int
+	}{
+		{
+			name:       "public value",
+			expression: `kind == "instance" && name == "` + instance.Name + `" && object.config["limits.cpu"] == "2"`,
+
+			wantInstances: 1,
+		},
+		{
+			name:       "secret value",
+			expression: `kind == "instance" && object.config["user.password"] == "s3cr3t"`,
+
+			wantInstances: 0,
+		},
+		{
+			name:       "secret value in JSON",
+			expression: `kind == "instance" && toJSON(object) contains "s3cr3t"`,
+
+			wantInstances: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			aggregates, err := aggregateRepo.GetAllWithFilter(ctx, inventory.InventoryAggregateFilter{
+				Clusters:   []string{"cluster-00000001"},
+				Expression: &tc.expression,
+			})
+
+			// Assert
+			require.NoError(t, err)
+
+			count := 0
+			for _, aggregate := range aggregates {
+				count += len(aggregate.Instances)
+			}
+
+			require.Equal(t, tc.wantInstances, count, "The filter does not see the secret")
+		})
+	}
+}

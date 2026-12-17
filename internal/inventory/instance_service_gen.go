@@ -83,7 +83,8 @@ func (s instanceService) GetAllWithFilter(ctx context.Context, filter InstanceFi
 	var filteredInstances Instances
 	if filter.Expression != nil {
 		for _, instance := range instances {
-			result, err := expr.Run(filterExpression, ToExprInstance(instance))
+			// The result of a filter on a secret would reveal the secret.
+			result, err := expr.Run(filterExpression, ToExprInstance(instance.WithoutSecrets()))
 			if err != nil {
 				return nil, err
 			}

@@ -66,7 +66,11 @@ func registerInventory{{ .Name | pascalcase }}Handler(router Router, authorizer 
 {{- end }}
 //	  - in: query
 //	    name: filter
+{{- if .HidesSecrets }}
+//	    description: Filter expression, evaluated without the secret values
+{{- else }}
 //	    description: Filter expression
+{{- end }}
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -108,7 +112,11 @@ func registerInventory{{ .Name | pascalcase }}Handler(router Router, authorizer 
 {{- end }}
 //	  - in: query
 //	    name: filter
+{{- if .HidesSecrets }}
+//	    description: Filter expression, evaluated without the secret values
+{{- else }}
 //	    description: Filter expression
+{{- end }}
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
