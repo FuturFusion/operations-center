@@ -2194,6 +2194,10 @@ func (s *serverHandler) serverSystemUpdatePost(r *http.Request) response.Respons
 //
 //	Gets the network configuration of a specific server.
 //
+//	For a caller that can not change servers, the response contains
+//	`[REDACTED]` instead of the WireGuard keys, the proxy passwords and the
+//	Wake-on-LAN passwords.
+//
 //	---
 //	produces:
 //	  - application/json
@@ -2220,11 +2224,15 @@ func (s *serverHandler) serverSystemNetworkGet(r *http.Request) response.Respons
 		return response.SmartError(err)
 	}
 
-	return response.SyncResponseETag(
-		true,
-		server.OSData.Network,
-		server.OSData.Network,
-	)
+	// The ETag of the full network would allow to test a guess of a secret.
+	network := server.OSData.Network
+	etag := server.OSData.Network
+	if !canViewSecrets(s.authorizer, r) {
+		network = api.RedactedSystemNetwork(network)
+		etag = network
+	}
+
+	return response.SyncResponseETag(true, network, etag)
 }
 
 // swagger:operation PUT /1.0/provisioning/servers/{name}/system/network servers_system server_system_network_put
@@ -2232,6 +2240,9 @@ func (s *serverHandler) serverSystemNetworkGet(r *http.Request) response.Respons
 //	Update server network configuration
 //
 //	Updates the network configuration of a specific server.
+//
+//	A request that contains `[REDACTED]` as a WireGuard key, a proxy password
+//	or a Wake-on-LAN password is rejected.
 //
 //	---
 //	consumes:
@@ -2269,6 +2280,11 @@ func (s *serverHandler) serverSystemNetworkPut(r *http.Request) response.Respons
 	var systemNetwork api.ServerSystemNetwork
 
 	err := json.NewDecoder(r.Body).Decode(&systemNetwork)
+	if err != nil {
+		return response.BadRequest(err)
+	}
+
+	err = api.ValidateSystemNetworkNotRedacted(systemNetwork)
 	if err != nil {
 		return response.BadRequest(err)
 	}
