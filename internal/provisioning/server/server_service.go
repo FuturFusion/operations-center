@@ -3963,7 +3963,7 @@ func (s *serverService) bmcAttachMediaByName(ctx context.Context, name string, m
 	imageURL := baseURL.JoinPath(segments...)
 
 	for _, reason := range mediaURLWarnings(imageURL) {
-		slog.WarnContext(ctx, "Installation media URL might not be accepted by the BMC", slog.String("reason", reason), slog.String("url", imageURL.String()), slog.String("name", name))
+		slog.WarnContext(ctx, "Installation media URL might not be accepted by the BMC", slog.String("reason", reason), slog.String("url", strings.ReplaceAll(imageURL.String(), tokenUUID.String(), api.Redacted)), slog.String("name", name))
 	}
 
 	taskMonitor, err := client.AttachMedia(ctx, *server, media.VirtualMediaID, imageURL.String(), media.SetBootDevice)
