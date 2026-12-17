@@ -73,7 +73,9 @@ const ChannelDetail = () => {
           activeTab={activeTab}
           tabs={tabs}
           onSelect={(key) =>
-            navigate(`/ui/provisioning/channels/${name}/${key}`)
+            navigate(
+              `/ui/provisioning/channels/${encodeURIComponent(name || "")}/${key}`,
+            )
           }
         />
       </div>

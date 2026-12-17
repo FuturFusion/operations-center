@@ -16,7 +16,9 @@ const ChannelConfiguration = () => {
       .then((response) => {
         if (response.error_code == 0) {
           notify.success(`Channel ${name} updated`);
-          navigate(`/ui/provisioning/channels/${name}/configuration`);
+          navigate(
+            `/ui/provisioning/channels/${encodeURIComponent(name)}/configuration`,
+          );
           return;
         }
         notify.error(errorMessage(response));

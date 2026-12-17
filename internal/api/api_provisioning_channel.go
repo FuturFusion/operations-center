@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/lxc/incus-os/incus-osd/api/images"
 
@@ -95,7 +96,7 @@ func (u *channelsHandler) channelsGet(r *http.Request) response.Response {
 
 	result := make([]string, 0, len(channelNames))
 	for _, name := range channelNames {
-		result = append(result, fmt.Sprintf("/%s/provisioning/channels/%s", api.APIVersion, name))
+		result = append(result, fmt.Sprintf("/%s/provisioning/channels/%s", api.APIVersion, url.PathEscape(name)))
 	}
 
 	return response.SyncResponse(true, result)
@@ -145,7 +146,7 @@ func (u *channelsHandler) channelsPost(r *http.Request) response.Response {
 		return response.SmartError(fmt.Errorf("Failed creating channel: %w", err))
 	}
 
-	return response.SyncResponseLocation(true, nil, "/"+api.APIVersion+"/provisioning/channels/"+channel.Name)
+	return response.SyncResponseLocation(true, nil, "/"+api.APIVersion+"/provisioning/channels/"+url.PathEscape(channel.Name))
 }
 
 // swagger:operation GET /1.0/provisioning/channels/{name} channels channel_get

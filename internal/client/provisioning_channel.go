@@ -29,7 +29,7 @@ func (c OperationsCenterClient) GetChannels(ctx context.Context) ([]api.Channel,
 }
 
 func (c OperationsCenterClient) GetChannel(ctx context.Context, name string) (api.Channel, error) {
-	response, err := c.DoRequest(ctx, http.MethodGet, path.Join("/provisioning/channels", name), nil, nil)
+	response, err := c.DoRequest(ctx, http.MethodGet, path.Join("/provisioning/channels", url.PathEscape(name)), nil, nil)
 	if err != nil {
 		return api.Channel{}, err
 	}
@@ -53,7 +53,7 @@ func (c OperationsCenterClient) CreateChannel(ctx context.Context, channel api.C
 }
 
 func (c OperationsCenterClient) UpdateChannel(ctx context.Context, name string, channel api.ChannelPut) error {
-	_, err := c.DoRequest(ctx, http.MethodPut, path.Join("/provisioning/channels", name), nil, channel)
+	_, err := c.DoRequest(ctx, http.MethodPut, path.Join("/provisioning/channels", url.PathEscape(name)), nil, channel)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (c OperationsCenterClient) UpdateChannel(ctx context.Context, name string, 
 }
 
 func (c OperationsCenterClient) DeleteChannel(ctx context.Context, name string) error {
-	_, err := c.DoRequest(ctx, http.MethodDelete, path.Join("/provisioning/channels", name), nil, nil)
+	_, err := c.DoRequest(ctx, http.MethodDelete, path.Join("/provisioning/channels", url.PathEscape(name)), nil, nil)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func (c OperationsCenterClient) GetChannelChangelog(ctx context.Context, name st
 	query := url.Values{}
 	query.Add("architecture", architecture)
 
-	response, err := c.DoRequest(ctx, http.MethodGet, path.Join("/provisioning/channels", name, "changelog"), query, nil)
+	response, err := c.DoRequest(ctx, http.MethodGet, path.Join("/provisioning/channels", url.PathEscape(name), "changelog"), query, nil)
 	if err != nil {
 		return api.UpdateChangelogs{}, err
 	}
