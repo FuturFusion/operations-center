@@ -262,11 +262,11 @@ func TestSystemCleanCachePost(t *testing.T) {
 	err = os.WriteFile(filepath.Join(cacheDir, "seed-images", "leftover.img"), []byte(`leftover`), 0o600)
 	require.NoError(t, err)
 
-	// The ACME account below the cache dir can not be regenerated.
-	err = os.MkdirAll(filepath.Join(cacheDir, "acme", "accounts"), 0o700)
+	// Content outside of the cache namespaces is kept.
+	err = os.MkdirAll(filepath.Join(cacheDir, "other"), 0o700)
 	require.NoError(t, err)
 
-	err = os.WriteFile(filepath.Join(cacheDir, "acme", "accounts", "key.pem"), []byte(`account key`), 0o600)
+	err = os.WriteFile(filepath.Join(cacheDir, "other", "keep.txt"), []byte(`keep`), 0o600)
 	require.NoError(t, err)
 
 	// Execute test
@@ -286,5 +286,5 @@ func TestSystemCleanCachePost(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, entries)
 
-	require.FileExists(t, filepath.Join(cacheDir, "acme", "accounts", "key.pem"))
+	require.FileExists(t, filepath.Join(cacheDir, "other", "keep.txt"))
 }

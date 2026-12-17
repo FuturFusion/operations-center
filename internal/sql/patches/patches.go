@@ -43,20 +43,25 @@ Only append to the patches list, never remove entries and never re-order them.
 var patches = []patch{
 	{name: "rename_channels_to_upstream_channels", stage: PreSecurityInfrastructure, scope: scopeCluster, run: patchRenameChannelsToUpstreamChannels},
 	{name: "remove_var_lib_operations_center_terraform_dirs", stage: PreSecurityInfrastructure, scope: scopeMember, run: patchRemoveVarLibOperationCenterTerraformDirs},
+	{name: "remove_var_cache_operations_center_acme_dir", stage: PreSecurityInfrastructure, scope: scopeMember, run: patchRemoveVarCacheOperationsCenterACMEDir},
 }
 
-func patchRenameChannelsToUpstreamChannels(ctx context.Context, name string, _ *os.Root) error {
+func patchRenameChannelsToUpstreamChannels(ctx context.Context, name string, _ *os.Root, _ *os.Root) error {
 	updatesCfg := config.GetUpdates()
 
 	updatesCfg.FilterExpression = strings.ReplaceAll(updatesCfg.FilterExpression, "channels", "upstream_channels")
 	return config.UpdateUpdates(ctx, updatesCfg.UpdatesPut)
 }
 
-func patchRemoveVarLibOperationCenterTerraformDirs(ctx context.Context, name string, varRoot *os.Root) error {
+func patchRemoveVarLibOperationCenterTerraformDirs(ctx context.Context, name string, varRoot *os.Root, _ *os.Root) error {
 	err := varRoot.RemoveAll("servercerts")
 	if err != nil {
 		return err
 	}
 
 	return varRoot.RemoveAll("terraform")
+}
+
+func patchRemoveVarCacheOperationsCenterACMEDir(ctx context.Context, name string, _ *os.Root, cacheRoot *os.Root) error {
+	return cacheRoot.RemoveAll("acme")
 }
