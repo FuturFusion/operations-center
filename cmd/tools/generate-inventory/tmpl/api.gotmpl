@@ -16,11 +16,17 @@ import (
 )
 
 type {{ .Name | camelcase }}Handler struct {
+{{- if .HidesSecrets }}
+	authorizer *authz.Authorizer
+{{- end }}
 	service inventory.{{ .Name | pascalcase }}Service
 }
 
 func registerInventory{{ .Name | pascalcase }}Handler(router Router, authorizer *authz.Authorizer, service inventory.{{ .Name | pascalcase }}Service) {
 	handler := &{{ .Name | camelcase }}Handler{
+{{- if .HidesSecrets }}
+		authorizer: authorizer,
+{{- end }}
 		service: service,
 	}
 
@@ -133,8 +139,19 @@ func (i *{{ .Name | camelcase }}Handler) {{ .PluralName | camelcase }}Get(r *htt
 			return response.SmartError(err)
 		}
 
+{{- if .HidesSecrets }}
+
+		viewSecrets := canViewSecrets(i.authorizer, r)
+{{- end }}
+
 		result := make([]api.{{ .Name | pascalcase }}, 0, len({{ .PluralName | camelcase }}))
 		for _, {{ .Name | camelcase }} := range {{ .PluralName | camelcase }} {
+{{- if .HidesSecrets }}
+			if !viewSecrets {
+				{{ .Name | camelcase }} = {{ .Name | camelcase }}.WithoutSecrets()
+			}
+
+{{ end }}
 			result = append(result, api.{{ .Name | pascalcase }}{
 					UUID:        {{ .Name | camelcase }}.UUID,
 					Cluster:     {{ .Name | camelcase }}.Cluster,
@@ -211,6 +228,12 @@ func (i *{{ .Name | camelcase }}Handler) {{ .Name | camelcase }}Get(r *http.Requ
 	if err != nil {
 		return response.SmartError(err)
 	}
+{{- if .HidesSecrets }}
+
+	if !canViewSecrets(i.authorizer, r) {
+		{{ .Name | camelcase }} = {{ .Name | camelcase }}.WithoutSecrets()
+	}
+{{- end }}
 
 	return response.SyncResponse(
 		true,

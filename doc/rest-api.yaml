@@ -2809,6 +2809,10 @@ definitions:
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     InventoryInstance:
         description: |-
+            For a caller that can not change servers, the response contains
+            `[REDACTED]` instead of the secret values in the configuration and the
+            devices of the object.
+
             The model name is set explicitly, because the type name collides with
             InstanceFull from github.com/lxc/incus/v7/shared/api, which is embedded as
             Object below. Without it, go-swagger derives both names from the package
@@ -3088,6 +3092,10 @@ definitions:
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     InventoryProfile:
         description: |-
+            For a caller that can not change servers, the response contains
+            `[REDACTED]` instead of the secret values in the configuration and the
+            devices of the object.
+
             The model name is set explicitly, because the type name collides with
             Profile from github.com/lxc/incus/v7/shared/api, which is embedded as
             Object below. Without it, go-swagger derives both names from the package
@@ -11110,7 +11118,12 @@ paths:
                 - projects
     /1.0/inventory/query:
         get:
-            description: Returns structured resources from the inventory.
+            description: |-
+                Returns structured resources from the inventory.
+
+                For a caller that can not change servers, the response contains
+                `[REDACTED]` instead of the secret values in the configuration and the
+                devices of instances and profiles.
             operationId: query_get
             parameters:
                 - description: Cluster name

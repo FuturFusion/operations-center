@@ -6,11 +6,16 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
+	incusapi "github.com/lxc/incus/v7/shared/api"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/image"
 	imageMock "github.com/FuturFusion/operations-center/internal/image/mock"
+	"github.com/FuturFusion/operations-center/internal/inventory"
+	inventoryMock "github.com/FuturFusion/operations-center/internal/inventory/mock"
+	inventoryRepoMock "github.com/FuturFusion/operations-center/internal/inventory/repo/mock"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
@@ -86,6 +91,52 @@ func Test_secretsInResponses(t *testing.T) {
 			},
 		})
 	}
+
+	instance := inventory.Instance{
+		Name: "c1",
+		Object: inventory.IncusInstanceFullWrapper{InstanceFull: incusapi.InstanceFull{Instance: incusapi.Instance{InstancePut: incusapi.InstancePut{
+			Config: incusapi.ConfigMap{"cloud-init.user-data": secret},
+		}}}},
+	}
+
+	registerInstance := func(router Router, authorizer *authz.Authorizer) {
+		registerInventoryInstanceHandler(router, authorizer, inventory.NewInstanceService(&inventoryRepoMock.InstanceRepoMock{
+			GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (inventory.Instance, error) {
+				return instance, nil
+			},
+			GetAllWithFilterFunc: func(ctx context.Context, filter inventory.InstanceFilter) (inventory.Instances, error) {
+				return inventory.Instances{instance}, nil
+			},
+		}, nil, nil))
+	}
+
+	profile := inventory.Profile{
+		Name: "default",
+		Object: inventory.IncusProfileWrapper{Profile: incusapi.Profile{ProfilePut: incusapi.ProfilePut{
+			Config: incusapi.ConfigMap{"environment.TOKEN": secret},
+		}}},
+	}
+
+	registerProfile := func(router Router, authorizer *authz.Authorizer) {
+		registerInventoryProfileHandler(router, authorizer, inventory.NewProfileService(&inventoryRepoMock.ProfileRepoMock{
+			GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (inventory.Profile, error) {
+				return profile, nil
+			},
+			GetAllWithFilterFunc: func(ctx context.Context, filter inventory.ProfileFilter) (inventory.Profiles, error) {
+				return inventory.Profiles{profile}, nil
+			},
+		}, nil, nil))
+	}
+
+	registerQuery := func(router Router, authorizer *authz.Authorizer) {
+		registerInventoryQueryHandler(router, authorizer, &inventoryMock.InventoryAggregateServiceMock{
+			GetAllWithFilterFunc: func(ctx context.Context, filter inventory.InventoryAggregateFilter) (inventory.InventoryAggregates, error) {
+				return inventory.InventoryAggregates{{Cluster: "one", Instances: inventory.Instances{instance}, Profiles: inventory.Profiles{profile}}}, nil
+			},
+		})
+	}
+
+	uuidTarget := "/" + uuid.NewString()
 
 	tests := []struct {
 		name       string
@@ -203,6 +254,86 @@ func Test_secretsInResponses(t *testing.T) {
 			name:       "image source list as editor",
 			register:   registerImageSource,
 			target:     "/?recursion=1",
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "inventory instance get as viewer",
+			register:   registerInstance,
+			target:     uuidTarget,
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "inventory instance get as editor",
+			register:   registerInstance,
+			target:     uuidTarget,
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "inventory instance list as viewer",
+			register:   registerInstance,
+			target:     "/?recursion=1",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "inventory instance list as editor",
+			register:   registerInstance,
+			target:     "/?recursion=1",
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "inventory profile get as viewer",
+			register:   registerProfile,
+			target:     uuidTarget,
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "inventory profile get as editor",
+			register:   registerProfile,
+			target:     uuidTarget,
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "inventory profile list as viewer",
+			register:   registerProfile,
+			target:     "/?recursion=1",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "inventory profile list as editor",
+			register:   registerProfile,
+			target:     "/?recursion=1",
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "inventory query as viewer",
+			register:   registerQuery,
+			target:     "/",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "inventory query as editor",
+			register:   registerQuery,
+			target:     "/",
 			authorizer: editor,
 
 			assertBody: showsSecret,

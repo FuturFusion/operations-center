@@ -31,6 +31,7 @@ type Entity struct {
 	HasSyncFilter          bool               `yaml:"has-sync-filter"`           // if a resource has a sync filter, it is passed to the service. The implementation needs to be provided separately.
 	HasParentFilter        bool               `yaml:"has-parent-filter"`         // if a resource has a parent filter, it is passed to the service. The implementation needs to be provided separately.
 	DropsSecrets           bool               `yaml:"drops-secrets"`             // if a resource contains secrets, these are replaced before the resource is stored. The implementation <name>WithoutSecrets needs to be provided separately.
+	HidesSecrets           bool               `yaml:"hides-secrets"`             // if a resource contains secrets, these are stored, but hidden from callers, which may not see secrets. The method <Name>.WithoutSecrets needs to be provided separately.
 }
 
 type ProjectSource string

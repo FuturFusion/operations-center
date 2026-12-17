@@ -49,6 +49,13 @@ inventory. It stores `[REDACTED]` in place of a secret value:
 * Storage Pool: configuration values with a secret, for example the API key of
   a TrueNAS storage pool.
 
+Operations Center stores the configuration of instances and profiles
+unchanged. It hides the configuration values with a secret in the
+configuration and the devices of instances, their snapshots and profiles from a
+caller, who may not see [secret values](settings.md#secret-values). These
+values include `cloud-init.user-data`, `cloud-init.vendor-data`, the
+`environment.*` variables and the `systemd.credential.*` credentials.
+
 A configuration value contains a secret, if its key names a password, a token
 or a key, for example `bgp.peers.a.password`, or if the value contains a private
 key.

@@ -133,6 +133,9 @@ The following secret values are hidden:
   and the default values of the variables of a cluster template.
 - The user name, the password, the query values and the fragment in the URL
   of an image source.
+- The configuration values with a secret in the configuration and the devices
+  of instances, their snapshots and profiles in the inventory. See
+  [secrets in the inventory](inventory.md#secrets).
 
 ### ACME
 

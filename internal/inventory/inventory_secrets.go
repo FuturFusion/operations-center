@@ -45,3 +45,79 @@ func storageBucketWithoutSecrets(storageBucket incusapi.StorageBucketFull) incus
 
 	return storageBucket
 }
+
+// WithoutSecrets returns a copy of m with the secret values in the config and
+// the devices of the instance and its snapshots replaced.
+func (m Instance) WithoutSecrets() Instance {
+	instance := m.Object.InstanceFull
+
+	instance.Config = redact.Config(instance.Config)
+	instance.ExpandedConfig = redact.Config(instance.ExpandedConfig)
+	instance.Devices = devicesWithoutSecrets(instance.Devices)
+	instance.ExpandedDevices = devicesWithoutSecrets(instance.ExpandedDevices)
+
+	instance.Snapshots = slices.Clone(instance.Snapshots)
+	for i, snapshot := range instance.Snapshots {
+		snapshot.Config = redact.Config(snapshot.Config)
+		snapshot.ExpandedConfig = redact.Config(snapshot.ExpandedConfig)
+		snapshot.Devices = devicesWithoutSecrets(snapshot.Devices)
+		snapshot.ExpandedDevices = devicesWithoutSecrets(snapshot.ExpandedDevices)
+		instance.Snapshots[i] = snapshot
+	}
+
+	m.Object = IncusInstanceFullWrapper{instance}
+
+	return m
+}
+
+// WithoutSecrets returns a copy of m with the secret values in the config and
+// the devices of the profile replaced.
+func (m Profile) WithoutSecrets() Profile {
+	profile := m.Object.Profile
+
+	profile.Config = redact.Config(profile.Config)
+	profile.Devices = devicesWithoutSecrets(profile.Devices)
+
+	m.Object = IncusProfileWrapper{profile}
+
+	return m
+}
+
+// WithoutSecrets returns a copy of a with the secret values of the instances
+// and the profiles replaced.
+func (a InventoryAggregates) WithoutSecrets() InventoryAggregates {
+	result := make(InventoryAggregates, 0, len(a))
+	for _, aggregate := range a {
+		aggregate.Instances = withoutSecrets(aggregate.Instances, Instance.WithoutSecrets)
+		aggregate.Profiles = withoutSecrets(aggregate.Profiles, Profile.WithoutSecrets)
+		result = append(result, aggregate)
+	}
+
+	return result
+}
+
+func withoutSecrets[S ~[]E, E any](items S, withoutSecrets func(E) E) S {
+	if items == nil {
+		return nil
+	}
+
+	result := make(S, 0, len(items))
+	for _, item := range items {
+		result = append(result, withoutSecrets(item))
+	}
+
+	return result
+}
+
+func devicesWithoutSecrets(devices incusapi.DevicesMap) incusapi.DevicesMap {
+	if devices == nil {
+		return nil
+	}
+
+	result := make(incusapi.DevicesMap, len(devices))
+	for name, device := range devices {
+		result[name] = redact.Config(device)
+	}
+
+	return result
+}
