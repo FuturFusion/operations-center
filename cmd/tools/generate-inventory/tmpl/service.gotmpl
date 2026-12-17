@@ -226,7 +226,7 @@ func (s {{ .Name | camelcase }}Service) ResyncByUUID(ctx context.Context, id uui
 {{- range .ExtraAttributes }}
 		{{ $.Name | camelcase }}. {{ .Name | pascalcase }} = retrieved{{ $.Name | pascalcase }}.{{ .Name | pascalcase }}
 {{- end }}
-		{{ .Name | camelcase }}.Object = Incus{{ .ObjectType | pascalcase }}Wrapper{retrieved{{ .Name | pascalcase }}}
+		{{ .Name | camelcase }}.Object = Incus{{ .ObjectType | pascalcase }}Wrapper{ {{- template "retrievedObject" . -}} }
 		{{ .Name | camelcase }}.LastUpdated = s.now()
 		{{ .Name | camelcase }}.DeriveUUID()
 
@@ -324,7 +324,7 @@ func (s {{ .Name | camelcase }}Service) handleCreateEvent(ctx context.Context, c
 {{- range .ExtraAttributes }}
 		{{ .Name | pascalcase }}: retrieved{{ $.Name | pascalcase }}.{{ .Name | pascalcase }},
 {{- end}}
-		Object:      Incus{{ .ObjectType | pascalcase }}Wrapper{retrieved{{ .Name | pascalcase }}},
+		Object:      Incus{{ .ObjectType | pascalcase }}Wrapper{ {{- template "retrievedObject" . -}} },
 		LastUpdated: s.now(),
 	}
 
@@ -532,7 +532,7 @@ func (s {{ .Name | camelcase }}Service) SyncCluster(ctx context.Context, name st
 {{- range .ExtraAttributes }}
 				{{ .Name | pascalcase }}: retrieved{{ $.Name | pascalcase }}.{{ .Name | pascalcase }},
 {{- end}}
-				Object:      Incus{{ .ObjectType | pascalcase }}Wrapper{retrieved{{ .Name | pascalcase }}},
+				Object:      Incus{{ .ObjectType | pascalcase }}Wrapper{ {{- template "retrievedObject" . -}} },
 				LastUpdated: s.now(),
 			}
 
@@ -574,3 +574,11 @@ func (s {{ .Name | camelcase }}Service) SyncCluster(ctx context.Context, name st
 
 	return nil
 }
+
+{{- define "retrievedObject" -}}
+{{- if .DropsSecrets -}}
+{{ .Name | camelcase }}WithoutSecrets(retrieved{{ .Name | pascalcase }})
+{{- else -}}
+retrieved{{ .Name | pascalcase }}
+{{- end -}}
+{{- end }}

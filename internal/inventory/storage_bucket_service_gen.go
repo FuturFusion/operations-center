@@ -201,7 +201,7 @@ func (s storageBucketService) ResyncByUUID(ctx context.Context, id uuid.UUID) er
 
 		storageBucket.Server = new(retrievedStorageBucket.Location)
 		storageBucket.ProjectName = firstNonEmpty(retrievedStorageBucket.Project, storageBucket.ProjectName, "default")
-		storageBucket.Object = IncusStorageBucketFullWrapper{retrievedStorageBucket}
+		storageBucket.Object = IncusStorageBucketFullWrapper{storageBucketWithoutSecrets(retrievedStorageBucket)}
 		storageBucket.LastUpdated = s.now()
 		storageBucket.DeriveUUID()
 
@@ -284,7 +284,7 @@ func (s storageBucketService) handleCreateEvent(ctx context.Context, clusterName
 		ProjectName:     firstNonEmpty(retrievedStorageBucket.Project, event.Source.ProjectName, "default"),
 		StoragePoolName: event.Source.ParentName,
 		Name:            retrievedStorageBucket.Name,
-		Object:          IncusStorageBucketFullWrapper{retrievedStorageBucket},
+		Object:          IncusStorageBucketFullWrapper{storageBucketWithoutSecrets(retrievedStorageBucket)},
 		LastUpdated:     s.now(),
 	}
 
@@ -445,7 +445,7 @@ func (s storageBucketService) SyncCluster(ctx context.Context, name string) erro
 					ProjectName:     retrievedStorageBucket.Project,
 					StoragePoolName: storagePool.Name,
 					Name:            retrievedStorageBucket.Name,
-					Object:          IncusStorageBucketFullWrapper{retrievedStorageBucket},
+					Object:          IncusStorageBucketFullWrapper{storageBucketWithoutSecrets(retrievedStorageBucket)},
 					LastUpdated:     s.now(),
 				}
 
