@@ -9,6 +9,8 @@ import (
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/image"
+	imageMock "github.com/FuturFusion/operations-center/internal/image/mock"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
@@ -64,6 +66,23 @@ func Test_secretsInResponses(t *testing.T) {
 			},
 			GetAllFunc: func(ctx context.Context) (provisioning.ClusterTemplates, error) {
 				return provisioning.ClusterTemplates{clusterTemplate}, nil
+			},
+		})
+	}
+
+	imageSource := image.IncusImageSource{
+		Name:             "one",
+		URL:              "https://user:" + secret + "@images.example.com",
+		FilterExpression: "true",
+	}
+
+	registerImageSource := func(router Router, authorizer *authz.Authorizer) {
+		registerImageSourceHandler(router, authorizer, &imageMock.IncusImageSourceServiceMock{
+			GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
+				return &imageSource, nil
+			},
+			GetAllFunc: func(ctx context.Context) (image.IncusImageSources, error) {
+				return image.IncusImageSources{imageSource}, nil
 			},
 		})
 	}
@@ -156,6 +175,38 @@ func Test_secretsInResponses(t *testing.T) {
 
 			assertBody: showsSecret,
 		},
+		{
+			name:       "image source get as viewer",
+			register:   registerImageSource,
+			target:     "/one",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "image source get as editor",
+			register:   registerImageSource,
+			target:     "/one",
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "image source list as viewer",
+			register:   registerImageSource,
+			target:     "/?recursion=1",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "image source list as editor",
+			register:   registerImageSource,
+			target:     "/?recursion=1",
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
 	}
 
 	for _, tc := range tests {
@@ -233,6 +284,14 @@ func Test_secretsInETag(t *testing.T) {
 		})
 	}
 
+	registerImageSource := func(router Router, authorizer *authz.Authorizer, secret string) {
+		registerImageSourceHandler(router, authorizer, &imageMock.IncusImageSourceServiceMock{
+			GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
+				return &image.IncusImageSource{Name: "one", URL: "https://images.example.com?token=" + secret}, nil
+			},
+		})
+	}
+
 	tests := []struct {
 		name       string
 		register   func(router Router, authorizer *authz.Authorizer, secret string)
@@ -284,6 +343,22 @@ func Test_secretsInETag(t *testing.T) {
 		{
 			name:       "cluster template get as editor",
 			register:   registerClusterTemplate,
+			target:     "/one",
+			authorizer: editor,
+
+			assertETags: differentETags,
+		},
+		{
+			name:       "image source get as viewer",
+			register:   registerImageSource,
+			target:     "/one",
+			authorizer: viewer,
+
+			assertETags: sameETags,
+		},
+		{
+			name:       "image source get as editor",
+			register:   registerImageSource,
 			target:     "/one",
 			authorizer: editor,
 

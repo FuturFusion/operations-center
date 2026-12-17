@@ -1824,7 +1824,11 @@ definitions:
                 type: string
                 x-go-name: Name
             url:
-                description: URL of the image source.
+                description: |-
+                    URL of the image source.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the user name, the password, the query values and
+                    the fragment of the URL.
                 example: https://images.linuxcontainers.org
                 type: string
                 x-go-name: URL
@@ -1840,7 +1844,11 @@ definitions:
                 type: string
                 x-go-name: FilterExpression
             url:
-                description: URL of the image source.
+                description: |-
+                    URL of the image source.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the user name, the password, the query values and
+                    the fragment of the URL.
                 example: https://images.linuxcontainers.org
                 type: string
                 x-go-name: URL
@@ -1971,7 +1979,11 @@ definitions:
                 type: string
                 x-go-name: Name
             url:
-                description: URL of the image source.
+                description: |-
+                    URL of the image source.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the user name, the password, the query values and
+                    the fragment of the URL.
                 example: https://images.linuxcontainers.org
                 type: string
                 x-go-name: URL

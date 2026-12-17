@@ -95,3 +95,9 @@ export const redactedPlaceholder = "[REDACTED]";
 export function displaySecret(value: string): string {
   return value === redactedPlaceholder ? "***" : value;
 }
+
+// displaySecrets replaces every placeholder of a hidden secret in value, for
+// example in a URL.
+export function displaySecrets(value: string): string {
+  return value.split(redactedPlaceholder).join("***");
+}

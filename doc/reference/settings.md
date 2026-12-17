@@ -111,9 +111,9 @@ Some values in the responses of the REST API are secrets, for example the
 password of a BMC. Only a caller with the `can_edit` entitlement gets these
 values. With OpenFGA, the `operator` and the `admin` relations grant it. For
 every other caller, the response contains `[REDACTED]` instead of a secret
-value. Where the command line client and the web UI show a single value, they
-show `***` instead of the placeholder. A configuration in JSON or YAML format
-contains the placeholder unchanged.
+value. In tables and detail views, the command line client and the web UI show
+`***` instead of the placeholder, also inside a URL. A configuration in JSON or
+YAML format contains the placeholder unchanged.
 
 Operations Center rejects a request that contains `[REDACTED]` in a secret value.
 This prevents Operations Center from storing the placeholder in place of the
@@ -129,10 +129,10 @@ The following secret values are hidden:
 - The token UUID and the URL of the installation media in the deployment status
   of a server, and the image URL of a virtual media of its BMC. Operations
   Center also replaces them in the error messages of the deployment status.
-- The user name, the password, the query values and the fragment in the URL
-  of an image source.
 - The service configuration template, the application configuration template
   and the default values of the variables of a cluster template.
+- The user name, the password, the query values and the fragment in the URL
+  of an image source.
 
 ### ACME
 

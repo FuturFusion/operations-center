@@ -112,3 +112,99 @@ func TestValidateIncusImageVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestImageSourcePut_Redacted(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		url  string
+
+		want string
+	}{
+		{
+			name: "no credentials",
+			url:  "https://images.linuxcontainers.org/path%2Fescaped",
+
+			want: "https://images.linuxcontainers.org/path%2Fescaped",
+		},
+		{
+			name: "user name only",
+			url:  "https://user@images.example.com/path",
+
+			want: "https://[REDACTED]@images.example.com/path",
+		},
+		{
+			name: "user and password",
+			url:  "https://user:secret@images.example.com/path",
+
+			want: "https://[REDACTED]@images.example.com/path",
+		},
+		{
+			name: "password without user",
+			url:  "https://:secret@images.example.com",
+
+			want: "https://[REDACTED]@images.example.com",
+		},
+		{
+			name: "query values",
+			url:  "https://images.example.com/path?token=secret&a=b",
+
+			want: "https://images.example.com/path?token=[REDACTED]&a=[REDACTED]",
+		},
+		{
+			name: "query key without value",
+			url:  "https://images.example.com/path?secret&a=b",
+
+			want: "https://images.example.com/path?[REDACTED]&a=[REDACTED]",
+		},
+		{
+			name: "password, query and fragment",
+			url:  "https://user:secret@images.example.com:8443/a%2Fb?token=secret#secret",
+
+			want: "https://[REDACTED]@images.example.com:8443/a%2Fb?token=[REDACTED]#[REDACTED]",
+		},
+		{
+			name: "opaque URL",
+			url:  "https:user:secret@images.example.com",
+
+			want: api.Redacted,
+		},
+		{
+			name: "no host",
+			url:  "user:secret@images.example.com",
+
+			want: api.Redacted,
+		},
+		{
+			name: "invalid URL",
+			url:  ":|\\secret",
+
+			want: api.Redacted,
+		},
+		{
+			name: "empty",
+			url:  "",
+
+			want: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			source := api.ImageSourcePut{
+				URL:              tc.url,
+				FilterExpression: "true",
+			}
+
+			// Run test
+			got := source.Redacted()
+
+			// Assert
+			require.Equal(t, api.ImageSourcePut{URL: tc.want, FilterExpression: "true"}, got, "Only the user info, the query values and the fragment of the URL are replaced")
+		})
+	}
+}
