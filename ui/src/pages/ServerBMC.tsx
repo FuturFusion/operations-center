@@ -21,6 +21,7 @@ import type { OSActionField, OSActionValues } from "components/OSAction";
 import { useNotification } from "context/notificationContext";
 import { BMCBootProgress } from "types/server";
 import { formatDate } from "util/date";
+import { displaySecret } from "util/util";
 
 const powerStateBadge = (state: string | undefined) => {
   if (!state) {
@@ -209,7 +210,7 @@ const ServerBMC = () => {
         cols: [
           { content: vm.id, sortKey: vm.id },
           { content: insertedBadge(vm.inserted) },
-          { content: vm.image_name || vm.image },
+          { content: vm.image_name || displaySecret(vm.image) },
           { content: vm.connected_via, sortKey: vm.connected_via },
           { content: healthStatusBadge(vm.status), sortKey: vm.status },
           { content: vm.media_types?.join(", ") },

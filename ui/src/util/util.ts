@@ -96,3 +96,11 @@ const urlPasswordPattern = /^([a-z][a-z0-9+.-]*:\/\/[^:/?#@]*:)[^/?#]*@/i;
 export function redactURLPassword(url: string): string {
   return url.replace(urlPasswordPattern, "$1****@");
 }
+
+// The API replaces a secret with this placeholder for a caller that must not see it.
+export const redactedPlaceholder = "[REDACTED]";
+
+// displaySecret returns the value to show for a secret that the API might have hidden.
+export function displaySecret(value: string): string {
+  return value === redactedPlaceholder ? "***" : value;
+}

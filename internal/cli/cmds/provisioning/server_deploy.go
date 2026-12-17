@@ -500,7 +500,7 @@ func (c *cmdServerDeployStatus) run(cmd *cobra.Command, args []string) error {
 		fmt.Printf("Finished at: %s\n", deployment.FinishedAt.Format(time.RFC3339))
 	}
 
-	fmt.Printf("Token: %s\n", deployment.Request.TokenUUID)
+	fmt.Printf("Token: %s\n", displaySecret(deployment.Request.TokenUUID))
 	fmt.Printf("Seed: %s\n", deployment.Request.Seed)
 	fmt.Printf("Virtual media: %s\n", deployment.Request.VirtualMediaID)
 	fmt.Printf("Force reboot: %t\n", deployment.ForceReboot)
@@ -508,7 +508,7 @@ func (c *cmdServerDeployStatus) run(cmd *cobra.Command, args []string) error {
 	fmt.Printf("Secure boot enrollment media: %t\n", deployment.Request.SecureBootEnrollmentMedia)
 
 	if deployment.MediaURL != "" {
-		fmt.Printf("Media URL: %s\n", deployment.MediaURL)
+		fmt.Printf("Media URL: %s\n", displaySecret(deployment.MediaURL))
 	}
 
 	if deployment.SecureBootMediaURL != "" {

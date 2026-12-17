@@ -789,7 +789,10 @@ definitions:
                 type: string
                 x-go-name: ID
             image:
-                description: URI of the media attached to the virtual media device.
+                description: |-
+                    URI of the media attached to the virtual media device.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the URI.
                 type: string
                 x-go-name: Image
             image_name:
@@ -6275,7 +6278,10 @@ definitions:
                 type: boolean
                 x-go-name: SkipSecureBootCertificates
             token_uuid:
-                description: UUID of the provisioning token that owns the token seed in `seed`.
+                description: |-
+                    UUID of the provisioning token that owns the token seed in `seed`.
+                    In the deployment status, a caller that cannot change servers gets
+                    `[REDACTED]` instead of the token UUID.
                 example: 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f
                 type: string
                 x-go-name: TokenUUID
@@ -6567,7 +6573,11 @@ definitions:
                 type: array
                 x-go-name: History
             last_error:
-                description: Error of the last failed attempt.
+                description: |-
+                    Error of the last failed attempt.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the token UUID and the URL of the installation
+                    media.
                 type: string
                 x-go-name: LastError
             media_bytes_read:
@@ -6580,7 +6590,10 @@ definitions:
                 type: integer
                 x-go-name: MediaBytesRead
             media_url:
-                description: URL of the installation media attached to the server.
+                description: |-
+                    URL of the installation media attached to the server.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the URL.
                 type: string
                 x-go-name: MediaURL
             request:

@@ -93,6 +93,8 @@ type BMCVirtualMedia struct {
 	Inserted bool `json:"inserted" yaml:"inserted"`
 
 	// URI of the media attached to the virtual media device.
+	// For a caller that cannot change servers, the response contains
+	// `[REDACTED]` instead of the URI.
 	Image string `json:"image" yaml:"image"`
 
 	// Name of the inserted media image.
