@@ -10,12 +10,14 @@ import (
 )
 
 type queryHandler struct {
-	service inventory.InventoryAggregateService
+	authorizer *authz.Authorizer
+	service    inventory.InventoryAggregateService
 }
 
 func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, service inventory.InventoryAggregateService) {
 	handler := &queryHandler{
-		service: service,
+		authorizer: authorizer,
+		service:    service,
 	}
 
 	router.HandleFunc("GET /{$}", response.With(handler.querysGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
@@ -26,6 +28,10 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	Query resources from inventory
 //
 //	Returns structured resources from the inventory.
+//
+//	For a caller that can not change servers, the response contains
+//	`[REDACTED]` instead of the secret values in the configuration and the
+//	devices of instances and profiles.
 //
 //	---
 //	produces:
@@ -56,7 +62,7 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	    x-example: project
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression, evaluated without the secret values
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -78,6 +84,10 @@ func (i *queryHandler) querysGet(r *http.Request) response.Response {
 	inventoryAggregates, err := i.service.GetAllWithFilter(r.Context(), filter)
 	if err != nil {
 		return response.SmartError(err)
+	}
+
+	if !canViewSecrets(i.authorizer, r) {
+		inventoryAggregates = inventoryAggregates.WithoutSecrets()
 	}
 
 	result := mapInventoryAggregateToAPITypes(inventoryAggregates)

@@ -30,6 +30,16 @@ func (c ClusterTemplate) Validate() error {
 		return domain.NewValidationErrf("Invalid cluster template, name can not contain any of %q", nameProhibitedCharacters)
 	}
 
+	if c.ServiceConfigTemplate == api.Redacted || c.ApplicationConfigTemplate == api.Redacted {
+		return domain.NewValidationErrf("Invalid cluster template, a template can not be %q, which replaces a hidden template", api.Redacted)
+	}
+
+	for variable, definition := range c.Variables {
+		if definition.DefaultValue == api.Redacted {
+			return domain.NewValidationErrf("Invalid cluster template, the default value of variable %q can not be %q, which replaces a hidden value", variable, api.Redacted)
+		}
+	}
+
 	for variable := range c.Variables {
 		variableName := "@" + variable + "@"
 		if !variablePattern.MatchString(variableName) {

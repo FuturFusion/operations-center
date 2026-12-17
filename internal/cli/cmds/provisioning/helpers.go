@@ -25,6 +25,16 @@ func validateImageTypeAndArchitecture(imageType string, architecture string) err
 	return nil
 }
 
+// displaySecret returns the value to show for a secret, which the API might
+// have replaced by [api.Redacted].
+func displaySecret(value string) string {
+	if value == api.Redacted {
+		return "***"
+	}
+
+	return value
+}
+
 func indent(indent string, s string) string {
 	lines := strings.Split(s, "\n")
 

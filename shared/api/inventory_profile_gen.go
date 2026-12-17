@@ -13,6 +13,10 @@ import (
 
 // Profile defines a profile in the inventory.
 //
+// For a caller that can not change servers, the response contains
+// `[REDACTED]` instead of the secret values in the configuration and the
+// devices of the object.
+//
 // The model name is set explicitly, because the type name collides with
 // Profile from github.com/lxc/incus/v7/shared/api, which is embedded as
 // Object below. Without it, go-swagger derives both names from the package

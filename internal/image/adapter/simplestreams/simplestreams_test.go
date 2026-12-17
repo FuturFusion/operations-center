@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	incusSimplestreams "github.com/lxc/incus/v7/shared/simplestreams"
@@ -333,4 +334,54 @@ func readAll(t *testing.T, r io.ReadCloser) []byte {
 	require.NoError(t, err)
 
 	return body
+}
+
+func TestSimplestreams_secretsInErrors(t *testing.T) {
+	t.Parallel()
+
+	svr := httptest.NewServer(http.NotFoundHandler())
+	svr.Close()
+
+	sourceURL := strings.Replace(svr.URL, "://", "://user:password@", 1) + "/streams?token=secret"
+
+	tests := []struct {
+		name string
+		call func(source image.IncusImageSource) error
+
+		wantErrContains string
+	}{
+		{
+			name: "image list",
+			call: func(source image.IncusImageSource) error {
+				_, err := simplestreams.New().GetImageList(t.Context(), source)
+				return err
+			},
+
+			wantErrContains: "[REDACTED]@",
+		},
+		{
+			name: "file",
+			call: func(source image.IncusImageSource) error {
+				_, err := simplestreams.New().GetFile(t.Context(), source, "images/file.tar.xz")
+				return err
+			},
+
+			wantErrContains: "[REDACTED]@",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			err := tc.call(image.IncusImageSource{Name: "one", URL: sourceURL})
+
+			// Assert
+			require.ErrorContains(t, err, tc.wantErrContains, "The error names the URL with the credentials hidden")
+			require.NotContains(t, err.Error(), "password", "The error hides the password")
+			require.NotContains(t, err.Error(), "user", "The error hides the user name")
+			require.NotContains(t, err.Error(), "secret", "The error hides the query values")
+		})
+	}
 }

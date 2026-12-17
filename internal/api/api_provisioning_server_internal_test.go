@@ -13,6 +13,7 @@ import (
 	provisioningMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 func Test_serverHandler_serverPut(t *testing.T) {
@@ -91,6 +92,63 @@ func Test_serverHandler_serverPut(t *testing.T) {
 			require.NoError(t, err, "rendering the response must not fail")
 			require.Len(t, service.UpdateCalls(), tc.wantUpdateCalls)
 			require.Equal(t, tc.wantStatusCode, rec.Code)
+		})
+	}
+}
+
+func Test_serverHandler_serverSystemNetworkPut(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		body string
+
+		wantUpdateCalls int
+		wantStatusCode  int
+	}{
+		{
+			name: "success",
+			body: `{"config": {"wireguard": [{"name": "wg0", "private_key": "secret"}]}}`,
+
+			wantUpdateCalls: 1,
+			wantStatusCode:  http.StatusOK,
+		},
+		{
+			name: "error - secret is the placeholder of a hidden secret",
+			body: `{"config": {"wireguard": [{"name": "wg0", "private_key": "[REDACTED]"}]}}`,
+
+			wantUpdateCalls: 0,
+			wantStatusCode:  http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			service := &provisioningMock.ServerServiceMock{
+				UpdateSystemNetworkFunc: func(ctx context.Context, name string, systemNetwork api.ServerSystemNetwork) error {
+					return nil
+				},
+			}
+
+			handler := &serverHandler{
+				service: service,
+			}
+
+			req := httptest.NewRequest(http.MethodPut, "/one/system/network", strings.NewReader(tc.body))
+			req.SetPathValue("name", "one")
+
+			rec := httptest.NewRecorder()
+
+			// Run test
+			err := handler.serverSystemNetworkPut(req).Render(rec)
+
+			// Assert
+			require.NoError(t, err, "rendering the response must not fail")
+			require.Len(t, service.UpdateSystemNetworkCalls(), tc.wantUpdateCalls, "Only a configuration without the placeholder is applied")
+			require.Equal(t, tc.wantStatusCode, rec.Code, "A configuration with the placeholder as a secret is rejected")
 		})
 	}
 }

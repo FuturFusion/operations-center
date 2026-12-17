@@ -5,6 +5,7 @@ import { fetchImageSources } from "api/image_incus_source";
 import DataTable from "components/DataTable";
 import ImageSourceActions from "components/ImageSourceActions";
 import { formatDate } from "util/date";
+import { displaySecrets } from "util/util";
 
 const ImageSourceList = () => {
   const navigate = useNavigate();
@@ -48,7 +49,7 @@ const ImageSourceList = () => {
           sortKey: item.name,
         },
         {
-          content: item.url,
+          content: displaySecrets(item.url),
           sortKey: item.url,
         },
         {

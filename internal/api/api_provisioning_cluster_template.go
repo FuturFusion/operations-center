@@ -14,12 +14,14 @@ import (
 )
 
 type clusterConfigTemplateHandler struct {
-	service provisioning.ClusterTemplateService
+	authorizer *authz.Authorizer
+	service    provisioning.ClusterTemplateService
 }
 
 func registerProvisioningClusterTemplateHandler(router Router, authorizer *authz.Authorizer, service provisioning.ClusterTemplateService) {
 	handler := &clusterConfigTemplateHandler{
-		service: service,
+		authorizer: authorizer,
+		service:    service,
 	}
 
 	// ClusterConfigTemplate config templates
@@ -71,17 +73,25 @@ func (c *clusterConfigTemplateHandler) clusterTemplatesGet(r *http.Request) resp
 			return response.SmartError(err)
 		}
 
+		viewSecrets := canViewSecrets(c.authorizer, r)
+
 		result := make([]api.ClusterTemplate, 0, len(clusterConfigTemplates))
 		for _, clusterConfigTemplate := range clusterConfigTemplates {
+			put := api.ClusterTemplatePut{
+				Description:               clusterConfigTemplate.Description,
+				ServiceConfigTemplate:     clusterConfigTemplate.ServiceConfigTemplate,
+				ApplicationConfigTemplate: clusterConfigTemplate.ApplicationConfigTemplate,
+				Variables:                 clusterConfigTemplate.Variables,
+			}
+
+			if !viewSecrets {
+				put = put.Redacted()
+			}
+
 			result = append(result, api.ClusterTemplate{
 				ClusterTemplatePost: api.ClusterTemplatePost{
-					Name: clusterConfigTemplate.Name,
-					ClusterTemplatePut: api.ClusterTemplatePut{
-						Description:               clusterConfigTemplate.Description,
-						ServiceConfigTemplate:     clusterConfigTemplate.ServiceConfigTemplate,
-						ApplicationConfigTemplate: clusterConfigTemplate.ApplicationConfigTemplate,
-						Variables:                 clusterConfigTemplate.Variables,
-					},
+					Name:               clusterConfigTemplate.Name,
+					ClusterTemplatePut: put,
 				},
 				LastUpdated: clusterConfigTemplate.LastUpdated,
 			})
@@ -185,22 +195,27 @@ func (c *clusterConfigTemplateHandler) clusterTemplateGet(r *http.Request) respo
 		return response.SmartError(err)
 	}
 
-	return response.SyncResponseETag(
-		true,
-		api.ClusterTemplate{
-			ClusterTemplatePost: api.ClusterTemplatePost{
-				Name: clusterConfigTemplate.Name,
-				ClusterTemplatePut: api.ClusterTemplatePut{
-					Description:               clusterConfigTemplate.Description,
-					ServiceConfigTemplate:     clusterConfigTemplate.ServiceConfigTemplate,
-					ApplicationConfigTemplate: clusterConfigTemplate.ApplicationConfigTemplate,
-					Variables:                 clusterConfigTemplate.Variables,
-				},
+	result := api.ClusterTemplate{
+		ClusterTemplatePost: api.ClusterTemplatePost{
+			Name: clusterConfigTemplate.Name,
+			ClusterTemplatePut: api.ClusterTemplatePut{
+				Description:               clusterConfigTemplate.Description,
+				ServiceConfigTemplate:     clusterConfigTemplate.ServiceConfigTemplate,
+				ApplicationConfigTemplate: clusterConfigTemplate.ApplicationConfigTemplate,
+				Variables:                 clusterConfigTemplate.Variables,
 			},
-			LastUpdated: clusterConfigTemplate.LastUpdated,
 		},
-		clusterConfigTemplate,
-	)
+		LastUpdated: clusterConfigTemplate.LastUpdated,
+	}
+
+	// The ETag of the full template would allow to test a guess of a secret.
+	var etag any = clusterConfigTemplate
+	if !canViewSecrets(c.authorizer, r) {
+		result.ClusterTemplatePut = result.Redacted()
+		etag = result
+	}
+
+	return response.SyncResponseETag(true, result, etag)
 }
 
 // swagger:operation PUT /1.0/provisioning/cluster-templates/{name} cluster_templates cluster_config_template_put

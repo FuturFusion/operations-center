@@ -21,6 +21,11 @@ A filter expression can be at most 4096 bytes long. Brackets can be nested at
 most 32 levels deep. Operations Center rejects longer or deeper expressions.
 ```
 
+A filter expression for servers, instances, profiles or the inventory query
+can not test a secret value. For every caller, Operations Center evaluates the
+expression on a copy of the data without the secret values. See
+[secret values](settings.md#secret-values) for the list of secret values.
+
 ## Common Examples
 
 ### Filtering Results from Inventory

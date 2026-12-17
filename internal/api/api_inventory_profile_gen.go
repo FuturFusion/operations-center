@@ -15,12 +15,14 @@ import (
 )
 
 type profileHandler struct {
-	service inventory.ProfileService
+	authorizer *authz.Authorizer
+	service    inventory.ProfileService
 }
 
 func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer, service inventory.ProfileService) {
 	handler := &profileHandler{
-		service: service,
+		authorizer: authorizer,
+		service:    service,
 	}
 
 	router.HandleFunc("GET /{$}", response.With(handler.profilesGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
@@ -50,7 +52,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression, evaluated without the secret values
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -83,7 +85,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression, evaluated without the secret values
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -109,8 +111,14 @@ func (i *profileHandler) profilesGet(r *http.Request) response.Response {
 			return response.SmartError(err)
 		}
 
+		viewSecrets := canViewSecrets(i.authorizer, r)
+
 		result := make([]api.Profile, 0, len(profiles))
 		for _, profile := range profiles {
+			if !viewSecrets {
+				profile = profile.WithoutSecrets()
+			}
+
 			result = append(result, api.Profile{
 				UUID:        profile.UUID,
 				Cluster:     profile.Cluster,
@@ -171,6 +179,10 @@ func (i *profileHandler) profileGet(r *http.Request) response.Response {
 	profile, err := i.service.GetByUUID(r.Context(), id)
 	if err != nil {
 		return response.SmartError(err)
+	}
+
+	if !canViewSecrets(i.authorizer, r) {
+		profile = profile.WithoutSecrets()
 	}
 
 	return response.SyncResponse(

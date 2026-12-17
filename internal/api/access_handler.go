@@ -21,6 +21,14 @@ func assertPermission(authorizer *authz.Authorizer, objectType authz.ObjectType,
 	}
 }
 
+// canViewSecrets reports whether the caller of r may see secret values. The
+// response for any other caller contains [api.Redacted] instead of a secret.
+func canViewSecrets(authorizer *authz.Authorizer, r *http.Request) bool {
+	probe := r.WithContext(authz.WithProbe(r.Context()))
+
+	return checkPermission(authorizer, probe, authz.ObjectTypeServer, authz.EntitlementCanEdit) == nil
+}
+
 func checkPermission(authorizer *authz.Authorizer, r *http.Request, objectType authz.ObjectType, entitlement authz.Entitlement) response.Response {
 	obj, err := authz.ObjectFromRequest(r, objectType)
 	if err != nil {
