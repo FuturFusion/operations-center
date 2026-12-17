@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/system"
 	"github.com/FuturFusion/operations-center/internal/util/response"
@@ -13,12 +16,14 @@ import (
 )
 
 type systemHandler struct {
-	service system.SystemService
+	service       system.SystemService
+	leaderContext func(ctx context.Context) (context.Context, context.CancelFunc, bool)
 }
 
-func registerSystemHandler(router Router, authorizer *authz.Authorizer, service system.SystemService) {
+func registerSystemHandler(router Router, authorizer *authz.Authorizer, service system.SystemService, leaderContext func(ctx context.Context) (context.Context, context.CancelFunc, bool)) {
 	handler := &systemHandler{
-		service: service,
+		service:       service,
+		leaderContext: leaderContext,
 	}
 
 	router.HandleFunc("GET /certificate", response.With(handler.certificateGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanAdmin)))
@@ -126,7 +131,24 @@ func (s *systemHandler) certificatePost(r *http.Request) response.Response {
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
 func (s *systemHandler) certificateRenewPost(r *http.Request) response.Response {
-	_, err := s.service.TriggerCertificateRenew(r.Context(), true)
+	// The renewal ends with the leadership term of this member, a new leader waits for it.
+	ctx, done, ok := s.leaderContext(r.Context())
+	if !ok {
+		return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "The certificate renewal is not available on this member right now").
+			WithHintf("Retry the request."))
+	}
+
+	defer done()
+
+	_, err := s.service.TriggerCertificateRenew(ctx, true)
+
+	// The push to the servers only logs failures. So the renewal can return without error after the term ended.
+	if ctx.Err() != nil && r.Context().Err() == nil && (err == nil || errors.Is(err, context.Canceled)) {
+		return response.SmartError(domain.NewErrorf(domain.ErrUnavailable, "", "The certificate renewal was interrupted by a leadership change").
+			WithHintf("Retry the request.").
+			WithCause(err))
+	}
+
 	if err != nil {
 		return response.SmartError(fmt.Errorf("Failed to renew system certificate: %w", err))
 	}

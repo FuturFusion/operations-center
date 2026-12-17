@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,7 +66,7 @@ func Test_systemHandler_certificateGet(t *testing.T) {
 			}
 
 			var authorizer authz.Authorizer = noopAuthorizer{}
-			registerSystemHandler(router, &authorizer, systemService)
+			registerSystemHandler(router, &authorizer, systemService, nil)
 
 			server := httptest.NewServer(serveMux)
 			t.Cleanup(func() {
@@ -158,7 +159,7 @@ func Test_systemHandler_certificatePut(t *testing.T) {
 			}
 
 			var authorizer authz.Authorizer = noopAuthorizer{}
-			registerSystemHandler(router, &authorizer, systemService)
+			registerSystemHandler(router, &authorizer, systemService, nil)
 
 			server := httptest.NewServer(serveMux)
 			t.Cleanup(func() {
@@ -182,6 +183,172 @@ func Test_systemHandler_certificatePut(t *testing.T) {
 			// Assert results
 			require.Equal(t, tc.wantStatus, resp.StatusCode)
 			require.Contains(t, string(body), tc.wantResponseBodyContain)
+		})
+	}
+}
+
+func Test_systemHandler_certificateRenewPost(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name                                 string
+		isLeader                             bool
+		systemServiceTriggerCertificateRenew func(endTerm func()) error
+
+		wantStatus                 int
+		wantResponseBodyContain    string
+		wantRenewCalls             int
+		wantRenewContextFromLeader bool
+		wantLeaderWorkDone         bool
+	}{
+		{
+			name:     "success",
+			isLeader: true,
+			systemServiceTriggerCertificateRenew: func(func()) error {
+				return nil
+			},
+
+			wantStatus:                 http.StatusOK,
+			wantResponseBodyContain:    "Success",
+			wantRenewCalls:             1,
+			wantRenewContextFromLeader: true,
+			wantLeaderWorkDone:         true,
+		},
+		{
+			name:     "error - renewal not available",
+			isLeader: false,
+			systemServiceTriggerCertificateRenew: func(func()) error {
+				return nil
+			},
+
+			wantStatus:                 http.StatusServiceUnavailable,
+			wantResponseBodyContain:    "The certificate renewal is not available on this member right now",
+			wantRenewCalls:             0,
+			wantRenewContextFromLeader: false,
+			wantLeaderWorkDone:         false,
+		},
+		{
+			name:     "error - systemService.TriggerCertificateRenew",
+			isLeader: true,
+			systemServiceTriggerCertificateRenew: func(func()) error {
+				return boom.Error
+			},
+
+			wantStatus:                 http.StatusInternalServerError,
+			wantResponseBodyContain:    response.InternalErrorMessage,
+			wantRenewCalls:             1,
+			wantRenewContextFromLeader: true,
+			wantLeaderWorkDone:         true,
+		},
+		{
+			name:     "error - term ended during the renewal",
+			isLeader: true,
+			systemServiceTriggerCertificateRenew: func(endTerm func()) error {
+				endTerm()
+				return fmt.Errorf("Failed to get ACME certificate: %w", context.Canceled)
+			},
+
+			wantStatus:                 http.StatusServiceUnavailable,
+			wantResponseBodyContain:    "The certificate renewal was interrupted by a leadership change",
+			wantRenewCalls:             1,
+			wantRenewContextFromLeader: true,
+			wantLeaderWorkDone:         true,
+		},
+		{
+			name:     "error - term ended during the renewal without error",
+			isLeader: true,
+			systemServiceTriggerCertificateRenew: func(endTerm func()) error {
+				endTerm()
+				return nil
+			},
+
+			wantStatus:                 http.StatusServiceUnavailable,
+			wantResponseBodyContain:    "The certificate renewal was interrupted by a leadership change",
+			wantRenewCalls:             1,
+			wantRenewContextFromLeader: true,
+			wantLeaderWorkDone:         true,
+		},
+		{
+			name:     "error - term ended during the renewal with other error",
+			isLeader: true,
+			systemServiceTriggerCertificateRenew: func(endTerm func()) error {
+				endTerm()
+				return boom.Error
+			},
+
+			wantStatus:                 http.StatusInternalServerError,
+			wantResponseBodyContain:    response.InternalErrorMessage,
+			wantRenewCalls:             1,
+			wantRenewContextFromLeader: true,
+			wantLeaderWorkDone:         true,
+		},
+	}
+
+	type leaderKey struct{}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			authenticator := authn.New([]authn.Auther{dummyAuthenticator{}})
+
+			serveMux := http.NewServeMux()
+			router := newRouter(serveMux).AddMiddlewares(
+				authenticator.Middleware(),
+			)
+
+			var endTerm context.CancelFunc
+			renewContextFromLeader := false
+			systemService := &systemMock.SystemServiceMock{
+				TriggerCertificateRenewFunc: func(ctx context.Context, force bool) (bool, error) {
+					renewContextFromLeader = ctx.Value(leaderKey{}) != nil
+					return true, tc.systemServiceTriggerCertificateRenew(endTerm)
+				},
+			}
+
+			leaderWorkDone := false
+			leaderContext := func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+				if !tc.isLeader {
+					return nil, nil, false
+				}
+
+				ctx, endTerm = context.WithCancel(context.WithValue(context.WithoutCancel(ctx), leaderKey{}, true))
+
+				return ctx, func() {
+					leaderWorkDone = true
+					endTerm()
+				}, true
+			}
+
+			var authorizer authz.Authorizer = noopAuthorizer{}
+			registerSystemHandler(router, &authorizer, systemService, leaderContext)
+
+			server := httptest.NewServer(serveMux)
+			t.Cleanup(func() {
+				server.Close()
+			})
+
+			// Execute http request
+			req, err := http.NewRequest(http.MethodPost, server.URL+"/certificate/:renew", nil)
+			require.NoError(t, err)
+
+			req.Header.Set("Content-Type", "application/json")
+
+			client := &http.Client{}
+			resp, err := client.Do(req)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+
+			// Assert results
+			require.Equal(t, tc.wantStatus, resp.StatusCode)
+			require.Contains(t, string(body), tc.wantResponseBodyContain)
+			require.Len(t, systemService.TriggerCertificateRenewCalls(), tc.wantRenewCalls)
+			require.Equal(t, tc.wantRenewContextFromLeader, renewContextFromLeader, "renewal must run in the leader context")
+			require.Equal(t, tc.wantLeaderWorkDone, leaderWorkDone, "leader work must be marked done after the renewal")
 		})
 	}
 }

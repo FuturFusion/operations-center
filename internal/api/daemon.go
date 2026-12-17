@@ -363,22 +363,22 @@ func (d *Daemon) Start(ctx context.Context) error {
 
 	// On update of ACME configuration, perform renewal of the server certificate.
 	lifecycle.SecurityACMEUpdateSignal.AddListener(func(ctx context.Context, ssa apisystem.SecurityACME) {
-		// Only the leader renews and distributes the shared certificate.
-		isLeader, err := d.membershipSvc.Gateway().IsLeader(ctx)
-		if err != nil {
-			slog.ErrorContext(ctx, "Failed to check for cluster leadership before ACME renewal", logger.Err(err))
-			return
-		}
+		// Only the leader renews and distributes the shared certificate. The renewal ends with its term, a new leader waits for it.
+		leaderCtx, done, ok := d.leaderContext(logger.DetachedContext(ctx), taskName(componentTaskRenewACMECertificate), slog.Default())
+		if !ok {
+			if d.isClusterLeader(ctx, slog.Default()) {
+				slog.WarnContext(ctx, "Skipped ACME renewal after config change, the renewal task is not running")
+			}
 
-		if !isLeader {
 			return
 		}
 
 		slog.InfoContext(ctx, "Trigger async ACME renewal after config change")
 
 		go func() {
-			// Use detached context to decouple async call from original request.
-			ctx := logger.DetachedContext(ctx)
+			defer done()
+
+			ctx := leaderCtx
 			_, err := d.systemSvc.TriggerCertificateRenew(ctx, true)
 			if err != nil {
 				slog.ErrorContext(ctx, "Failed to renew ACME server certificate", logger.Err(err))
@@ -1781,7 +1781,9 @@ func (d *Daemon) setupAPIRoutes(
 	registerChannelsHandler(provisioningChannelRouter, d.authorizer, channelSvc)
 
 	systemRouter := api10router.SubGroup("/system")
-	registerSystemHandler(systemRouter, d.authorizer, d.systemSvc)
+	registerSystemHandler(systemRouter, d.authorizer, d.systemSvc, func(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+		return d.leaderContext(ctx, taskName(componentTaskRenewACMECertificate), slog.Default())
+	})
 
 	supportBundleRouter := api10router.SubGroup("/support-bundle")
 	registerSupportBundleHandler(supportBundleRouter, d.authorizer, supportBundleSvc)
@@ -2094,6 +2096,12 @@ func seedImageGenerationTask() clusteringSvc.LeaderTask {
 	}}
 }
 
+func idleLeaderTask(component taskComponent) clusteringSvc.LeaderTask {
+	return clusteringSvc.LeaderTask{Name: taskName(component), Start: func(context.Context) func(context.Context) error {
+		return func(context.Context) error { return nil }
+	}}
+}
+
 // lifecycleEventsMonitorTask monitors the lifecycle events of the clusters until it is stopped.
 func lifecycleEventsMonitorTask(clusterSvc provisioning.ClusterService) clusteringSvc.LeaderTask {
 	return clusteringSvc.LeaderTask{Name: "lifecycle_events_monitor", Start: func(ctx context.Context) func(context.Context) error {
@@ -2263,7 +2271,8 @@ func (d *Daemon) backgroundTasks(
 	warningSvc warning.WarningEmitter,
 ) []clusteringSvc.LeaderTask {
 	if config.IsBackgroundTasksDisabled() {
-		return []clusteringSvc.LeaderTask{}
+		// The renewal requested by a user or a configuration change is work of the task, so the task runs without its periodic work.
+		return []clusteringSvc.LeaderTask{idleLeaderTask(componentTaskRenewACMECertificate)}
 	}
 
 	// A new leader removes the downloads of a former leader, which are left pending, before it refreshes the updates.
