@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
@@ -46,7 +47,20 @@ func (c Chain) CheckPermission(ctx context.Context, details *authz.RequestDetail
 		}
 	}
 
-	slog.WarnContext(ctx, "chain authorizer failed", logger.Err(errors.Join(errs...)), slog.String("user", details.Username), slog.String("entitlement", entitlement.String()), slog.String("object", object.String()))
+	// A failing authorizer stays a warning for a probe as well, since the
+	// caller then misses values it is allowed to see.
+	level := slog.LevelWarn
+	if authz.IsProbe(ctx) && allForbidden(errs) {
+		level = slog.LevelDebug
+	}
+
+	slog.Log(ctx, level, "chain authorizer failed", logger.Err(errors.Join(errs...)), slog.String("user", details.Username), slog.String("entitlement", entitlement.String()), slog.String("object", object.String()))
 
 	return api.StatusErrorf(http.StatusForbidden, "User does not have entitlement %q on object %q", entitlement, object)
+}
+
+func allForbidden(errs []error) bool {
+	return !slices.ContainsFunc(errs, func(err error) bool {
+		return !api.StatusErrorCheck(err, http.StatusForbidden)
+	})
 }
