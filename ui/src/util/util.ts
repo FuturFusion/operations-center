@@ -87,3 +87,11 @@ export const handleCtrlA = (
     }
   };
 };
+
+// The API replaces a secret with this placeholder for a caller, who must not see it.
+export const redactedPlaceholder = "[REDACTED]";
+
+// displaySecret returns the value to show for a secret, which the API might have hidden.
+export function displaySecret(value: string): string {
+  return value === redactedPlaceholder ? "***" : value;
+}

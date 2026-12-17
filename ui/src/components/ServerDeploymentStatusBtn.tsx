@@ -4,7 +4,7 @@ import { MdInfoOutline } from "react-icons/md";
 import ModalWindow from "components/ModalWindow";
 import { Server } from "types/server";
 import { formatDateTime } from "util/date";
-import { bytesToHumanReadable } from "util/util";
+import { bytesToHumanReadable, displaySecret } from "util/util";
 
 interface Props {
   server: Server;
@@ -95,7 +95,7 @@ const ServerDeploymentStatusBtn: FC<Props> = ({ server }) => {
           )}
           {formatDateTime(deployment.finished_at) != "" &&
             detailRow("Finished at", formatDateTime(deployment.finished_at))}
-          {detailRow("Token", deployment.request.token_uuid)}
+          {detailRow("Token", displaySecret(deployment.request.token_uuid))}
           {detailRow("Seed", deployment.request.seed)}
           {detailRow("Virtual media", deployment.request.virtual_media_id)}
           {detailRow("Force reboot", String(deployment.force_reboot))}
@@ -108,7 +108,7 @@ const ServerDeploymentStatusBtn: FC<Props> = ({ server }) => {
             String(deployment.request.secure_boot_enrollment_media),
           )}
           {deployment.media_url != "" &&
-            detailRow("Media URL", deployment.media_url)}
+            detailRow("Media URL", displaySecret(deployment.media_url))}
           {deployment.secure_boot_media_url != "" &&
             detailRow(
               "Secure boot media URL",

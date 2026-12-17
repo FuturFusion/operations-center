@@ -765,6 +765,25 @@ type BMCData struct {
 	Unavailable map[BMCDataPart]string `json:"unavailable,omitempty" yaml:"unavailable,omitempty"`
 }
 
+// Redacted returns a copy of d with the secrets replaced by [Redacted]. The
+// image of a virtual media can be the installation media URL, which contains
+// the token.
+func (d BMCData) Redacted() BMCData {
+	if d.VirtualMedia == nil {
+		return d
+	}
+
+	virtualMedia := make(map[string]BMCVirtualMedia, len(d.VirtualMedia))
+	for id, media := range d.VirtualMedia {
+		media.Image = redactString(media.Image)
+		virtualMedia[id] = media
+	}
+
+	d.VirtualMedia = virtualMedia
+
+	return d
+}
+
 // serverInstructionSetArchitectures maps the instruction set, that a BMC reports
 // for a processor, to the architecture of the images IncusOS provides for it.
 var serverInstructionSetArchitectures = map[string]images.UpdateFileArchitecture{
@@ -945,6 +964,12 @@ type Server struct {
 func (s Server) Redacted() Server {
 	s.BMCConfig = s.BMCConfig.Redacted()
 	s.OSData = s.OSData.Redacted()
+	s.BMCData = s.BMCData.Redacted()
+
+	if s.Deployment != nil {
+		deployment := s.Deployment.Redacted()
+		s.Deployment = &deployment
+	}
 
 	return s
 }
