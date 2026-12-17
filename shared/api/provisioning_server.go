@@ -976,6 +976,7 @@ type Server struct {
 // Redacted returns a copy of s with the secrets replaced by [Redacted].
 func (s Server) Redacted() Server {
 	s.BMCConfig = s.BMCConfig.Redacted()
+	s.OSData = s.OSData.Redacted()
 
 	return s
 }

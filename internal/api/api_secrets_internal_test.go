@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/provisioning"
@@ -27,6 +28,18 @@ func Test_secretsInResponses(t *testing.T) {
 			Endpoint: "https://bmc",
 			Username: "admin",
 			Password: secret,
+		},
+		OSData: api.OSData{
+			Network: incusosapi.SystemNetwork{
+				Config: &incusosapi.SystemNetworkConfig{
+					Wireguard: []incusosapi.SystemNetworkWireguard{{Name: "wg0", PrivateKey: secret}},
+				},
+			},
+			Security: incusosapi.SystemSecurity{
+				State: incusosapi.SystemSecurityState{
+					PoolRecoveryKeys: map[string]string{"local": secret},
+				},
+			},
 		},
 	}
 
@@ -77,6 +90,22 @@ func Test_secretsInResponses(t *testing.T) {
 			name:       "server list as editor",
 			register:   registerServer,
 			target:     "/?recursion=1",
+			authorizer: editor,
+
+			assertBody: showsSecret(secret),
+		},
+		{
+			name:       "server system network get as viewer",
+			register:   registerServer,
+			target:     "/one/system/network",
+			authorizer: viewer,
+
+			assertBody: hidesSecret(secret),
+		},
+		{
+			name:       "server system network get as editor",
+			register:   registerServer,
+			target:     "/one/system/network",
 			authorizer: editor,
 
 			assertBody: showsSecret(secret),
@@ -135,6 +164,13 @@ func Test_secretsInETag(t *testing.T) {
 				Endpoint: "https://bmc",
 				Password: secret,
 			},
+			OSData: api.OSData{
+				Network: incusosapi.SystemNetwork{
+					Config: &incusosapi.SystemNetworkConfig{
+						Wireguard: []incusosapi.SystemNetworkWireguard{{Name: "wg0", PrivateKey: secret}},
+					},
+				},
+			},
 		}
 	}
 
@@ -155,6 +191,20 @@ func Test_secretsInETag(t *testing.T) {
 		{
 			name:       "server get as editor",
 			target:     "/one",
+			authorizer: editor,
+
+			assertETags: differentETags,
+		},
+		{
+			name:       "server system network get as viewer",
+			target:     "/one/system/network",
+			authorizer: viewer,
+
+			assertETags: sameETags,
+		},
+		{
+			name:       "server system network get as editor",
+			target:     "/one/system/network",
 			authorizer: editor,
 
 			assertETags: differentETags,

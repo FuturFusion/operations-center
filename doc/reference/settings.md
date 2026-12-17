@@ -180,7 +180,9 @@ Some values in the responses of the REST API are secrets, for example the
 password of a BMC. Only a caller with the `can_edit` entitlement gets these
 values. With OpenFGA, the `operator` and the `admin` relations grant it. For
 every other caller, the response contains `[REDACTED]` instead of a secret
-value. The command line client and the web UI show `***` for such a value.
+value. Where the command line client and the web UI show a single value, they
+show `***` instead of the placeholder. A configuration in JSON or YAML format
+contains the placeholder unchanged.
 
 Operations Center rejects a request that contains `[REDACTED]` in a secret value.
 This prevents Operations Center from storing the placeholder in place of the
@@ -189,6 +191,10 @@ secret.
 The following secret values are hidden:
 
 * The BMC password of a server.
+* The encryption recovery keys of a server and the recovery keys of its drives
+  and storage pools.
+* The WireGuard private keys, the WireGuard pre-shared keys, the proxy passwords
+  and the Wake-on-LAN passwords in the network configuration of a server.
 
 ### ACME
 
