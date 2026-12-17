@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { fetchClusterTemplate } from "api/cluster_template";
 import { formatDate } from "util/date";
+import { displaySecret } from "util/util";
 
 const ClusterTemplateOverview = () => {
   const { name } = useParams();
@@ -45,7 +46,9 @@ const ClusterTemplateOverview = () => {
           Service configuration template
         </div>
         <div className="col-10 detail-table-cell">
-          <pre className="yaml-code">{template?.service_config_template}</pre>
+          <pre className="yaml-code">
+            {displaySecret(template?.service_config_template ?? "")}
+          </pre>
         </div>
       </div>
       <div className="row">
@@ -54,7 +57,7 @@ const ClusterTemplateOverview = () => {
         </div>
         <div className="col-10 detail-table-cell">
           <pre className="yaml-code">
-            {template?.application_config_template}
+            {displaySecret(template?.application_config_template ?? "")}
           </pre>
         </div>
       </div>
@@ -76,7 +79,7 @@ const ClusterTemplateOverview = () => {
                     <tr key={index}>
                       <td>{key}</td>
                       <td>{value.description}</td>
-                      <td>{value.default}</td>
+                      <td>{displaySecret(value.default)}</td>
                     </tr>
                   ),
                 )}

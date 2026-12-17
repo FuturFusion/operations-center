@@ -129,10 +129,10 @@ The following secret values are hidden:
 - The token UUID and the URL of the installation media in the deployment status
   of a server, and the image URL of a virtual media of its BMC. Operations
   Center also replaces them in the error messages of the deployment status.
-- The service configuration template, the application configuration template
-  and the default values of the variables of a cluster template.
 - The user name, the password, the query values and the fragment in the URL
   of an image source.
+- The service configuration template, the application configuration template
+  and the default values of the variables of a cluster template.
 
 ### ACME
 

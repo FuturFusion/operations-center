@@ -19,8 +19,6 @@ import (
 func Test_secretsInResponses(t *testing.T) {
 	t.Parallel()
 
-	const secret = "s3cr3t-value"
-
 	server := provisioning.Server{
 		Name: "one",
 		BMCConfig: api.BMCConfig{
@@ -54,6 +52,22 @@ func Test_secretsInResponses(t *testing.T) {
 		}, nil)
 	}
 
+	clusterTemplate := provisioning.ClusterTemplate{
+		Name:                  "one",
+		ServiceConfigTemplate: "tailscale:\n  auth_key: " + secret,
+	}
+
+	registerClusterTemplate := func(router Router, authorizer *authz.Authorizer) {
+		registerProvisioningClusterTemplateHandler(router, authorizer, &provisioningMock.ClusterTemplateServiceMock{
+			GetByNameFunc: func(ctx context.Context, name string) (*provisioning.ClusterTemplate, error) {
+				return &clusterTemplate, nil
+			},
+			GetAllFunc: func(ctx context.Context) (provisioning.ClusterTemplates, error) {
+				return provisioning.ClusterTemplates{clusterTemplate}, nil
+			},
+		})
+	}
+
 	tests := []struct {
 		name       string
 		register   func(router Router, authorizer *authz.Authorizer)
@@ -68,7 +82,7 @@ func Test_secretsInResponses(t *testing.T) {
 			target:     "/one",
 			authorizer: viewer,
 
-			assertBody: hidesSecret(secret),
+			assertBody: hidesSecret,
 		},
 		{
 			name:       "server get as editor",
@@ -76,7 +90,7 @@ func Test_secretsInResponses(t *testing.T) {
 			target:     "/one",
 			authorizer: editor,
 
-			assertBody: showsSecret(secret),
+			assertBody: showsSecret,
 		},
 		{
 			name:       "server list as viewer",
@@ -84,7 +98,7 @@ func Test_secretsInResponses(t *testing.T) {
 			target:     "/?recursion=1",
 			authorizer: viewer,
 
-			assertBody: hidesSecret(secret),
+			assertBody: hidesSecret,
 		},
 		{
 			name:       "server list as editor",
@@ -92,7 +106,7 @@ func Test_secretsInResponses(t *testing.T) {
 			target:     "/?recursion=1",
 			authorizer: editor,
 
-			assertBody: showsSecret(secret),
+			assertBody: showsSecret,
 		},
 		{
 			name:       "server system network get as viewer",
@@ -100,7 +114,7 @@ func Test_secretsInResponses(t *testing.T) {
 			target:     "/one/system/network",
 			authorizer: viewer,
 
-			assertBody: hidesSecret(secret),
+			assertBody: hidesSecret,
 		},
 		{
 			name:       "server system network get as editor",
@@ -108,7 +122,39 @@ func Test_secretsInResponses(t *testing.T) {
 			target:     "/one/system/network",
 			authorizer: editor,
 
-			assertBody: showsSecret(secret),
+			assertBody: showsSecret,
+		},
+		{
+			name:       "cluster template get as viewer",
+			register:   registerClusterTemplate,
+			target:     "/one",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "cluster template get as editor",
+			register:   registerClusterTemplate,
+			target:     "/one",
+			authorizer: editor,
+
+			assertBody: showsSecret,
+		},
+		{
+			name:       "cluster template list as viewer",
+			register:   registerClusterTemplate,
+			target:     "/?recursion=1",
+			authorizer: viewer,
+
+			assertBody: hidesSecret,
+		},
+		{
+			name:       "cluster template list as editor",
+			register:   registerClusterTemplate,
+			target:     "/?recursion=1",
+			authorizer: editor,
+
+			assertBody: showsSecret,
 		},
 	}
 
@@ -135,29 +181,28 @@ func Test_secretsInResponses(t *testing.T) {
 	}
 }
 
-func hidesSecret(secret string) func(t *testing.T, body string) {
-	return func(t *testing.T, body string) {
-		t.Helper()
+// secret is the value of every secret in the responses of Test_secretsInResponses.
+const secret = "s3cr3t-value"
 
-		require.NotContains(t, body, secret, "The response does not contain the secret")
-		require.Contains(t, body, api.Redacted, "The response contains the placeholder instead of the secret")
-	}
+func hidesSecret(t *testing.T, body string) {
+	t.Helper()
+
+	require.NotContains(t, body, secret, "The response does not contain the secret")
+	require.Contains(t, body, api.Redacted, "The response contains the placeholder instead of the secret")
 }
 
-func showsSecret(secret string) func(t *testing.T, body string) {
-	return func(t *testing.T, body string) {
-		t.Helper()
+func showsSecret(t *testing.T, body string) {
+	t.Helper()
 
-		require.Contains(t, body, secret, "The response contains the secret")
-		require.NotContains(t, body, api.Redacted, "The response does not contain the placeholder")
-	}
+	require.Contains(t, body, secret, "The response contains the secret")
+	require.NotContains(t, body, api.Redacted, "The response does not contain the placeholder")
 }
 
 func Test_secretsInETag(t *testing.T) {
 	t.Parallel()
 
-	serverWithSecret := func(secret string) provisioning.Server {
-		return provisioning.Server{
+	registerServer := func(router Router, authorizer *authz.Authorizer, secret string) {
+		server := provisioning.Server{
 			Name: "one",
 			BMCConfig: api.BMCConfig{
 				APIType:  api.BMCAPITypeRedfishV1Generic,
@@ -172,10 +217,25 @@ func Test_secretsInETag(t *testing.T) {
 				},
 			},
 		}
+
+		registerProvisioningServerHandler(router, "", authorizer, &provisioningMock.ServerServiceMock{
+			GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+				return &server, nil
+			},
+		}, nil)
+	}
+
+	registerClusterTemplate := func(router Router, authorizer *authz.Authorizer, secret string) {
+		registerProvisioningClusterTemplateHandler(router, authorizer, &provisioningMock.ClusterTemplateServiceMock{
+			GetByNameFunc: func(ctx context.Context, name string) (*provisioning.ClusterTemplate, error) {
+				return &provisioning.ClusterTemplate{Name: "one", ServiceConfigTemplate: secret}, nil
+			},
+		})
 	}
 
 	tests := []struct {
 		name       string
+		register   func(router Router, authorizer *authz.Authorizer, secret string)
 		target     string
 		authorizer authz.Authorizer
 
@@ -183,6 +243,7 @@ func Test_secretsInETag(t *testing.T) {
 	}{
 		{
 			name:       "server get as viewer",
+			register:   registerServer,
 			target:     "/one",
 			authorizer: viewer,
 
@@ -190,6 +251,7 @@ func Test_secretsInETag(t *testing.T) {
 		},
 		{
 			name:       "server get as editor",
+			register:   registerServer,
 			target:     "/one",
 			authorizer: editor,
 
@@ -197,6 +259,7 @@ func Test_secretsInETag(t *testing.T) {
 		},
 		{
 			name:       "server system network get as viewer",
+			register:   registerServer,
 			target:     "/one/system/network",
 			authorizer: viewer,
 
@@ -204,7 +267,24 @@ func Test_secretsInETag(t *testing.T) {
 		},
 		{
 			name:       "server system network get as editor",
+			register:   registerServer,
 			target:     "/one/system/network",
+			authorizer: editor,
+
+			assertETags: differentETags,
+		},
+		{
+			name:       "cluster template get as viewer",
+			register:   registerClusterTemplate,
+			target:     "/one",
+			authorizer: viewer,
+
+			assertETags: sameETags,
+		},
+		{
+			name:       "cluster template get as editor",
+			register:   registerClusterTemplate,
+			target:     "/one",
 			authorizer: editor,
 
 			assertETags: differentETags,
@@ -216,15 +296,11 @@ func Test_secretsInETag(t *testing.T) {
 			t.Parallel()
 
 			// Setup
-			getETag := func(server provisioning.Server) string {
+			getETag := func(secret string) string {
 				authenticator := authn.New([]authn.Auther{dummyAuthenticator{}})
 				serveMux := http.NewServeMux()
 				router := newRouter(serveMux).AddMiddlewares(authenticator.Middleware())
-				registerProvisioningServerHandler(router, "", &tc.authorizer, &provisioningMock.ServerServiceMock{
-					GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
-						return &server, nil
-					},
-				}, nil)
+				tc.register(router, &tc.authorizer, secret)
 
 				rec := httptest.NewRecorder()
 				serveMux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.target, nil))
@@ -234,8 +310,8 @@ func Test_secretsInETag(t *testing.T) {
 			}
 
 			// Run test
-			etag := getETag(serverWithSecret("secret"))
-			otherETag := getETag(serverWithSecret("other-secret"))
+			etag := getETag("secret")
+			otherETag := getETag("other-secret")
 
 			// Assert
 			tc.assertETags(t, etag, otherETag)

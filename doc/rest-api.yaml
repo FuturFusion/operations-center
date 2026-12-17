@@ -1301,6 +1301,8 @@ definitions:
                     for cluster creation.
                     It contains the seed configuration for the application, which is
                     applied during post clustering. This configuration is application specific.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ApplicationConfigTemplate
             description:
@@ -1328,6 +1330,8 @@ definitions:
                     Operations Center is simply passing forward the settings to Hypervisor OS.
                     For details about the configuration settings available refer to the service
                     API definitions in https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ServiceConfigTemplate
             variables:
@@ -1345,6 +1349,8 @@ definitions:
                     for cluster creation.
                     It contains the seed configuration for the application, which is
                     applied during post clustering. This configuration is application specific.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ApplicationConfigTemplate
             description:
@@ -1366,6 +1372,8 @@ definitions:
                     Operations Center is simply passing forward the settings to Hypervisor OS.
                     For details about the configuration settings available refer to the service
                     API definitions in https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ServiceConfigTemplate
             variables:
@@ -1380,6 +1388,8 @@ definitions:
                     for cluster creation.
                     It contains the seed configuration for the application, which is
                     applied during post clustering. This configuration is application specific.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ApplicationConfigTemplate
             description:
@@ -1396,6 +1406,8 @@ definitions:
                     Operations Center is simply passing forward the settings to Hypervisor OS.
                     For details about the configuration settings available refer to the service
                     API definitions in https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ServiceConfigTemplate
             variables:
@@ -1412,6 +1424,8 @@ definitions:
                 description: |-
                     DefaultValue is the default value applied for a cluster config variable
                     if no value is provided for the variable.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the default value.
                 example: Incus cluster
                 type: string
                 x-go-name: DefaultValue

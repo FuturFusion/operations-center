@@ -462,8 +462,8 @@ func (c *cmdClusterTemplateShow) run(cmd *cobra.Command, args []string) error {
 
 		fmt.Printf("Name: %s\n", clusterTemplate.Name)
 		fmt.Printf("Description: %s\n", clusterTemplate.Description)
-		fmt.Printf("Service config template:\n%s\n", render.Indent(4, clusterTemplate.ServiceConfigTemplate))
-		fmt.Printf("Application config template:\n%s\n", render.Indent(4, clusterTemplate.ApplicationConfigTemplate))
+		fmt.Printf("Service config template:\n%s\n", render.Indent(4, displaySecret(clusterTemplate.ServiceConfigTemplate)))
+		fmt.Printf("Application config template:\n%s\n", render.Indent(4, displaySecret(clusterTemplate.ApplicationConfigTemplate)))
 		fmt.Printf("Variables:\n%s\n", render.Indent(4, string(variables)))
 		fmt.Printf("Last Updated: %s\n", clusterTemplate.LastUpdated.Truncate(time.Second).String())
 	}
