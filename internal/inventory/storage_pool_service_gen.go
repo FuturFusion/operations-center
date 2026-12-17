@@ -178,7 +178,7 @@ func (s storagePoolService) ResyncByUUID(ctx context.Context, id uuid.UUID) erro
 			return err
 		}
 
-		storagePool.Object = IncusStoragePoolWrapper{retrievedStoragePool}
+		storagePool.Object = IncusStoragePoolWrapper{storagePoolWithoutSecrets(retrievedStoragePool)}
 		storagePool.LastUpdated = s.now()
 		storagePool.DeriveUUID()
 
@@ -251,7 +251,7 @@ func (s storagePoolService) handleCreateEvent(ctx context.Context, clusterName s
 	storagePool := StoragePool{
 		Cluster:     clusterName,
 		Name:        retrievedStoragePool.Name,
-		Object:      IncusStoragePoolWrapper{retrievedStoragePool},
+		Object:      IncusStoragePoolWrapper{storagePoolWithoutSecrets(retrievedStoragePool)},
 		LastUpdated: s.now(),
 	}
 
@@ -393,7 +393,7 @@ func (s storagePoolService) SyncCluster(ctx context.Context, name string) error 
 			storagePool := StoragePool{
 				Cluster:     name,
 				Name:        retrievedStoragePool.Name,
-				Object:      IncusStoragePoolWrapper{retrievedStoragePool},
+				Object:      IncusStoragePoolWrapper{storagePoolWithoutSecrets(retrievedStoragePool)},
 				LastUpdated: s.now(),
 			}
 

@@ -168,3 +168,62 @@ func TestValue_keys(t *testing.T) {
 		})
 	}
 }
+
+func TestConfig(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		config map[string]string
+
+		want map[string]string
+	}{
+		{
+			name: "secrets",
+			config: map[string]string{
+				"bgp.peers.a.password": "secret",
+				"user.cert":            "-----BEGIN PRIVATE KEY-----",
+				"user.token":           "",
+				"limits.cpu":           "2",
+			},
+
+			want: map[string]string{
+				"bgp.peers.a.password": redact.Placeholder,
+				"user.cert":            redact.Placeholder,
+				"user.token":           "",
+				"limits.cpu":           "2",
+			},
+		},
+		{
+			name:   "nil",
+			config: nil,
+
+			want: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := redact.Config(tc.config)
+
+			// Assert
+			require.Equal(t, tc.want, got, "Only the non empty secret values are replaced")
+		})
+	}
+}
+
+func TestConfig_keepsOriginal(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	config := map[string]string{"user.password": "secret"}
+
+	// Run test
+	_ = redact.Config(config)
+
+	// Assert
+	require.Equal(t, "secret", config["user.password"], "The original keeps its secrets")
+}

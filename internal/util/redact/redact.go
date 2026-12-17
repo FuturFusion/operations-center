@@ -67,6 +67,34 @@ func Value(v any) any {
 	return v
 }
 
+// Config returns a copy of config with the secret values replaced.
+func Config[M ~map[string]string](config M) M {
+	if config == nil {
+		return nil
+	}
+
+	result := make(M, len(config))
+	for key, value := range config {
+		result[key] = ConfigValue(key, value)
+	}
+
+	return result
+}
+
+// ConfigValue returns [Placeholder] if value of the config key is a secret.
+// Otherwise it returns value.
+func ConfigValue(key string, value string) string {
+	if value == "" {
+		return value
+	}
+
+	if IsSecretKey(key) || strings.Contains(value, "PRIVATE KEY-----") {
+		return Placeholder
+	}
+
+	return value
+}
+
 // IsSecretKey reports whether the value of key is a secret.
 func IsSecretKey(key string) bool {
 	return secretKeyPattern.MatchString(key) && !publicKeyPattern.MatchString(key)

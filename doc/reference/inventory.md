@@ -54,6 +54,30 @@ operations-center provisioning cluster resync <name>
 To scan a single object, use the `resync` command of its kind, for example
 `operations-center inventory network resync <uuid>`.
 
+## Secrets
+
+Operations Center does not store the secrets of these inventory objects. It
+stores `[REDACTED]` instead of a secret value:
+
+* Network: configuration values with a secret, for example the passwords of
+  the Border Gateway Protocol (BGP) peers.
+* Network integration: configuration values with a secret, for example the
+  client key of Open Virtual Network (OVN).
+* Network zone: configuration values with a secret, for example the
+  Transaction Signature (TSIG) keys of the peers.
+* Storage bucket: configuration values with a secret and the secret keys of
+  the bucket keys.
+* Storage pool: configuration values with a secret, for example the API key of
+  a TrueNAS storage pool.
+
+A configuration value contains a secret if its key names a password, a token
+or a key, for example `bgp.peers.a.password`. A configuration value also
+contains a secret if it contains a private key.
+
+Earlier versions of Operations Center stored these secrets in the inventory.
+The inventory keeps them until the next scan of the cluster. A backup of the
+database from such a version also contains them.
+
 ## List inventory objects
 
 Each kind has the commands `list`, `show` and `resync`. For example:

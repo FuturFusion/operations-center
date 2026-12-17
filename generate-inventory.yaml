@@ -37,6 +37,7 @@ instance:
       enabled-in-show: true
 
 network:
+  drops-secrets: true
   project-source: direct
   incus-get-all-method: GetNetworksAllProjects
   incus-get-method: GetNetwork
@@ -89,6 +90,7 @@ network_forward:
       enabled-in-show: true
 
 network_integration:
+  drops-secrets: true
   project-source: none
   incus-get-all-method: GetNetworkIntegrations
   incus-get-method: GetNetworkIntegration
@@ -133,6 +135,7 @@ network_peer:
       enabled-in-show: true
 
 network_zone:
+  drops-secrets: true
   project-source: direct
   incus-get-all-method: GetNetworkZonesAllProjects
   incus-get-method: GetNetworkZone
@@ -163,6 +166,7 @@ project:
       enabled-in-show: true
 
 storage_bucket:
+  drops-secrets: true
   project-source: direct
   object-type: StorageBucketFull
   server-id-by-location: true
@@ -178,6 +182,7 @@ storage_bucket:
       enabled-in-show: true
 
 storage_pool:
+  drops-secrets: true
   project-source: none
   incus-get-all-method: GetStoragePools
   incus-get-method: GetStoragePool
