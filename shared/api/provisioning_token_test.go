@@ -49,6 +49,15 @@ func TestTokenSeedImagePathSegments(t *testing.T) {
 
 			wantPath: "architecture/x86_64/channel/team%2Fbeta%202/type/iso/file.iso",
 		},
+		{
+			name: "dot dot channel is escaped",
+
+			imageType:    api.ImageTypeISO,
+			architecture: images.UpdateFileArchitecture64BitX86,
+			channel:      "..",
+
+			wantPath: "architecture/x86_64/channel/%2E%2E/type/iso/file.iso",
+		},
 	}
 
 	for _, tc := range tests {

@@ -148,7 +148,7 @@ func tokenSeedImagePathSegments(imageType ImageType, architecture images.UpdateF
 	}
 
 	if channel != "" {
-		segments = append(segments, "channel", url.PathEscape(channel))
+		segments = append(segments, "channel", PathSegmentEscape(channel))
 	}
 
 	if deploymentID != "" {
