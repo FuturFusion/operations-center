@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 // Placeholder replaces a secret value.
-const Placeholder = "[REDACTED]"
+const Placeholder = api.Redacted
 
 // secretKeyPattern matches the keys of values, which are replaced in the bundle.
 var secretKeyPattern = regexp.MustCompile(`(?i)(password|secret|token|hmac|private_key|client_key|server_key|platform_key|api_key|access_key|tls_.*_key|recovery_keys|encryption_key|auth_key|setup_key|preshared_key|keyring|(^|\.)key$|^cloud-init\.(user|vendor)-data$|^user\.(user|vendor)-data$|^environment\.|^acme\.provider\.environment$|^systemd\.credential(-binary)?\.)`)

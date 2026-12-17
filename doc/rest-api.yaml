@@ -495,7 +495,9 @@ definitions:
                 type: string
                 x-go-name: Endpoint
             password:
-                description: Password to authenticate with the BMC.
+                description: |-
+                    Password to authenticate with the BMC. For a caller that cannot change
+                    servers, the response contains `[REDACTED]` instead of the password.
                 type: string
                 x-go-name: Password
             username:

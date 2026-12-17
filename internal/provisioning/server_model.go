@@ -148,6 +148,10 @@ func (s Server) Validate() error {
 		return domain.NewValidationErrf("Invalid server, BMC type is invalid")
 	}
 
+	if s.BMCConfig.Password == api.Redacted {
+		return domain.NewValidationErrf("Invalid server, BMC password can not be %q, which replaces a hidden password", api.Redacted)
+	}
+
 	if s.BMCConfig.HasBMC() {
 		if s.BMCConfig.Endpoint == "" {
 			return domain.NewValidationErrf(`Invalid server, BMC endpoint can not be empty if BMC type is not "none"`)

@@ -29,6 +29,7 @@ import (
 )
 
 type serverHandler struct {
+	authorizer    *authz.Authorizer
 	service       provisioning.ServerService
 	preNamePrefix string
 	clientKeypair *securitytls.ClientKeypairHolder
@@ -43,6 +44,7 @@ func registerProvisioningServerHandler(
 	clientKeypair *securitytls.ClientKeypairHolder,
 ) {
 	handler := &serverHandler{
+		authorizer:    authorizer,
 		preNamePrefix: preNamePrefix,
 		service:       service,
 		clientKeypair: clientKeypair,
@@ -201,9 +203,11 @@ func (s *serverHandler) serversGet(r *http.Request) response.Response {
 			return response.SmartError(err)
 		}
 
+		viewSecrets := canViewSecrets(s.authorizer, r)
+
 		result := make([]api.Server, 0, len(servers))
 		for _, server := range servers {
-			result = append(result, api.Server{
+			apiServer := api.Server{
 				ServerPost: api.ServerPost{
 					Name:          server.Name,
 					ConnectionURL: server.ConnectionURL,
@@ -231,7 +235,13 @@ func (s *serverHandler) serversGet(r *http.Request) response.Response {
 				LastUpdated:          server.LastUpdated,
 				LastSeen:             server.LastSeen,
 				SystemStateIsTrusted: server.OSData.Security.State.SystemStateIsTrusted,
-			})
+			}
+
+			if !viewSecrets {
+				apiServer = apiServer.Redacted()
+			}
+
+			result = append(result, apiServer)
 		}
 
 		return response.SyncResponse(true, result)
@@ -426,39 +436,44 @@ func (s *serverHandler) serverGet(r *http.Request) response.Response {
 		return response.SmartError(err)
 	}
 
-	return response.SyncResponseETag(
-		true,
-		api.Server{
-			ServerPost: api.ServerPost{
-				Name:          server.Name,
-				ConnectionURL: server.ConnectionURL,
-				SystemUUID:    ptr.From(server.SystemUUID),
-				MachineID:     ptr.From(server.MachineID),
-				ServerPut: api.ServerPut{
-					PublicConnectionURL: server.PublicConnectionURL,
-					Channel:             server.Channel,
-					Description:         server.Description,
-					Properties:          server.Properties,
-					BMCConfig:           server.BMCConfig,
-				},
+	apiServer := api.Server{
+		ServerPost: api.ServerPost{
+			Name:          server.Name,
+			ConnectionURL: server.ConnectionURL,
+			SystemUUID:    ptr.From(server.SystemUUID),
+			MachineID:     ptr.From(server.MachineID),
+			ServerPut: api.ServerPut{
+				PublicConnectionURL: server.PublicConnectionURL,
+				Channel:             server.Channel,
+				Description:         server.Description,
+				Properties:          server.Properties,
+				BMCConfig:           server.BMCConfig,
 			},
-			Certificate:          ptr.From(server.Certificate),
-			Fingerprint:          server.Fingerprint,
-			Cluster:              ptr.From(server.Cluster),
-			Type:                 server.Type,
-			HardwareData:         server.HardwareData,
-			OSData:               server.OSData,
-			VersionData:          server.VersionData,
-			Status:               server.Status,
-			StatusDetail:         server.StatusDetail,
-			Deployment:           serverDeploymentStatus(*server),
-			BMCData:              server.BMCData,
-			LastUpdated:          server.LastUpdated,
-			LastSeen:             server.LastSeen,
-			SystemStateIsTrusted: server.OSData.Security.State.SystemStateIsTrusted,
 		},
-		server,
-	)
+		Certificate:          ptr.From(server.Certificate),
+		Fingerprint:          server.Fingerprint,
+		Cluster:              ptr.From(server.Cluster),
+		Type:                 server.Type,
+		HardwareData:         server.HardwareData,
+		OSData:               server.OSData,
+		VersionData:          server.VersionData,
+		Status:               server.Status,
+		StatusDetail:         server.StatusDetail,
+		Deployment:           serverDeploymentStatus(*server),
+		BMCData:              server.BMCData,
+		LastUpdated:          server.LastUpdated,
+		LastSeen:             server.LastSeen,
+		SystemStateIsTrusted: server.OSData.Security.State.SystemStateIsTrusted,
+	}
+
+	// The ETag of the full server would let a caller test a guess of a secret.
+	var etag any = server
+	if !canViewSecrets(s.authorizer, r) {
+		apiServer = apiServer.Redacted()
+		etag = apiServer
+	}
+
+	return response.SyncResponseETag(true, apiServer, etag)
 }
 
 // swagger:operation PUT /1.0/provisioning/servers/{name} servers server_put
