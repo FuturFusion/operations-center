@@ -3,6 +3,7 @@ package simplestreams
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,6 +29,12 @@ func New() image.SimplestreamsPort {
 }
 
 func (s *simplestreams) GetImageList(ctx context.Context, source image.IncusImageSource) (image.IncusImages, error) {
+	images, err := s.getImageList(source)
+
+	return images, withoutURLSecrets(err)
+}
+
+func (s *simplestreams) getImageList(source image.IncusImageSource) (image.IncusImages, error) {
 	indexURL, err := url.JoinPath(source.URL, "streams/v1/index.json")
 	if err != nil {
 		return nil, err
@@ -110,6 +117,12 @@ func (s *simplestreams) GetImageList(ctx context.Context, source image.IncusImag
 }
 
 func (s *simplestreams) GetFile(ctx context.Context, source image.IncusImageSource, filePath string) (io.ReadCloser, error) {
+	file, err := s.getFile(source, filePath)
+
+	return file, withoutURLSecrets(err)
+}
+
+func (s *simplestreams) getFile(source image.IncusImageSource, filePath string) (io.ReadCloser, error) {
 	fileURL, err := urlJoinPathAbsolute(source.URL, filePath)
 	if err != nil {
 		return nil, err
@@ -142,4 +155,18 @@ func urlJoinPathAbsolute(baseHost string, filePath string) (result string, err e
 	baseHostURL.Path = filePath
 
 	return baseHostURL.String(), nil
+}
+
+// withoutURLSecrets hides the credentials in the URL of err. The error reaches
+// the warnings, and every caller can read them.
+func withoutURLSecrets(err error) error {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return err
+	}
+
+	redacted := *urlErr
+	redacted.URL = api.ImageSourcePut{URL: urlErr.URL}.Redacted().URL
+
+	return &redacted
 }
