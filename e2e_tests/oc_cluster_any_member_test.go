@@ -199,12 +199,13 @@ func mustSameSettingsETag(t *testing.T, members []operationsCenterMember) string
 func systemConfigRestoreCleanup(t *testing.T, tmpDir string, member operationsCenterMember, section string, config map[string]any) func() {
 	t.Helper()
 
-	filename := mustWriteSystemConfig(t, tmpDir, member, section, config)
-
 	return func() {
 		if noCleanup || (noCleanupOnError && t.Failed()) {
 			return
 		}
+
+		// The test writes its changes to the same file, so write the original only now.
+		filename := mustWriteSystemConfig(t, tmpDir, member, section, config)
 
 		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(time.Minute))

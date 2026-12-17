@@ -816,8 +816,10 @@ func waitExpectedLogWithContext(ctx context.Context, t *testing.T, vm string, un
 	for {
 		attemptCtx, cancel := context.WithTimeout(ctx, strechedTimeout(logReadAttemptTimeout))
 		resp := runQuietWithContext(attemptCtx, t, `incus exec %s -- bash -c "journalctl -b -u %s"`, vm, unit)
+		// Go reports the bare context error if the command exits just as the attempt times out. Retry it.
+		attemptTimedOut := errors.Is(resp.err, context.DeadlineExceeded) && ctx.Err() == nil
 		cancel()
-		if resp.err != nil {
+		if resp.err != nil && !attemptTimedOut {
 			return resp.err
 		}
 
