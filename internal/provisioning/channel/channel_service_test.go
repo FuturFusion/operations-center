@@ -52,6 +52,17 @@ func TestChannelService_Create(t *testing.T) {
 			},
 		},
 		{
+			name: "error - validation - invalid characters in name",
+			channel: provisioning.Channel{
+				Name: "a/b",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
 			name: "error - repo.Create",
 			channel: provisioning.Channel{
 				Name: "A",
@@ -270,6 +281,14 @@ func TestChannelService_Update(t *testing.T) {
 			name: "success",
 			channel: provisioning.Channel{
 				Name: "A",
+			},
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "success - existing name with characters not allowed on create",
+			channel: provisioning.Channel{
+				Name: "a/b",
 			},
 
 			assertErr: require.NoError,

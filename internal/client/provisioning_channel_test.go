@@ -250,6 +250,34 @@ func Test_CreateChannel(t *testing.T) {
 			assertFunc: noop,
 		},
 		{
+			name:       "error - validation - invalid characters in name",
+			client:     d.socketClient,
+			dbSeedFunc: noop,
+
+			channel: api.ChannelPost{
+				Name: "a/b",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, "name must start with a letter or a digit", a...)
+			},
+			assertFunc: noop,
+		},
+		{
+			name:       "error - validation - reserved name",
+			client:     d.socketClient,
+			dbSeedFunc: noop,
+
+			channel: api.ChannelPost{
+				Name: "create",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, `name "create" is reserved`, a...)
+			},
+			assertFunc: noop,
+		},
+		{
 			name:       "error - conflict",
 			client:     d.socketClient,
 			dbSeedFunc: noop,

@@ -61,7 +61,7 @@ func (s *channelService) SetTokenService(tokenSvc provisioning.TokenService) {
 }
 
 func (s *channelService) Create(ctx context.Context, newChannel provisioning.Channel) (provisioning.Channel, error) {
-	err := newChannel.Validate()
+	err := newChannel.ValidateCreate()
 	if err != nil {
 		return provisioning.Channel{}, err
 	}
