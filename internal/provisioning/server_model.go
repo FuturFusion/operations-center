@@ -55,6 +55,27 @@ type Server struct {
 	LastStatusUpdated    time.Time              `json:"last_status_updated"`
 }
 
+// WithoutSecrets returns a copy of s with the secrets replaced. A filter
+// expression runs on this copy, so it cannot test a secret.
+func (s Server) WithoutSecrets() Server {
+	s.BMCConfig = s.BMCConfig.Redacted()
+	s.OSData = s.OSData.Redacted()
+	s.BMCData = s.BMCData.Redacted()
+	s.RegistrationToken = nil
+
+	if s.StatusInternal.Deployment != nil {
+		deployment := *s.StatusInternal.Deployment
+		redacted := deployment.ToAPI().Redacted()
+		deployment.Request.TokenUUID = uuid.Nil
+		deployment.MediaURL = redacted.MediaURL
+		deployment.LastError = redacted.LastError
+		deployment.History = redacted.History
+		s.StatusInternal.Deployment = &deployment
+	}
+
+	return s
+}
+
 func (s Server) GetConnectionURL() string {
 	return s.ConnectionURL
 }

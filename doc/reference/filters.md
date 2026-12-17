@@ -25,6 +25,11 @@ A filter expression can be at most 4096 bytes long. Brackets can be nested at
 most 32 levels deep. Operations Center rejects longer or deeper expressions.
 ```
 
+A filter expression for servers cannot test a secret value. For every caller,
+Operations Center evaluates the expression on a copy of the server data without
+the secret values. See [secret values](settings.md#secret-values) for the list
+of secret values.
+
 ## Functions
 
 Operations Center adds these functions to the expr-lang functions:
