@@ -10,6 +10,8 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/security/authz/chain"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -112,6 +114,73 @@ func TestChain_CheckPermission(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			require.Equal(t, tc.wantCalls, calls, "expect the authorizers to be asked in order until one grants or denies finally")
+		})
+	}
+}
+
+func TestChain_CheckPermission_logLevel(t *testing.T) {
+	t.Parallel()
+
+	forbiddenErr := api.StatusErrorf(http.StatusForbidden, "rejected")
+
+	tests := []struct {
+		name          string
+		withCtx       func(ctx context.Context) context.Context
+		authorizerErr error
+
+		assertLog func(t *testing.T, logOutput string)
+	}{
+		{
+			name:          "regular check",
+			withCtx:       func(ctx context.Context) context.Context { return ctx },
+			authorizerErr: forbiddenErr,
+
+			assertLog: func(t *testing.T, logOutput string) {
+				t.Helper()
+
+				require.Contains(t, logOutput, "chain authorizer failed", "The denial is logged as a warning")
+			},
+		},
+		{
+			name:          "probe",
+			withCtx:       authz.WithProbe,
+			authorizerErr: forbiddenErr,
+
+			assertLog: func(t *testing.T, logOutput string) {
+				t.Helper()
+
+				require.Empty(t, logOutput, "The denial of a probe is not logged at the default level")
+			},
+		},
+		{
+			name:          "probe with failing authorizer",
+			withCtx:       authz.WithProbe,
+			authorizerErr: errors.New("OpenFGA unavailable"),
+
+			assertLog: func(t *testing.T, logOutput string) {
+				t.Helper()
+
+				require.Contains(t, logOutput, "OpenFGA unavailable", "A failing authorizer is logged as a warning for a probe as well")
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := tc.withCtx(logger.ContextWithTestLogger(t, logBuf, false, false))
+
+			c := chain.New(authorizerFunc(func() error { return tc.authorizerErr }))
+
+			// Run test
+			err := c.CheckPermission(ctx, &authz.RequestDetails{}, authz.ObjectServer(), authz.EntitlementCanEdit)
+
+			// Assert
+			forbidden(t, err)
+			tc.assertLog(t, logBuf.String())
 		})
 	}
 }
