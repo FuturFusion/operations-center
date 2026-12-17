@@ -1,7 +1,9 @@
 package cluster_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,4 +122,17 @@ func TestOpenGlobalDB(t *testing.T) {
 	require.Equal(t, merged, *stored)
 
 	require.NoError(t, svc.Stop(context.Background()))
+}
+
+func TestDatabaseDump_LogValue(t *testing.T) {
+	t.Parallel()
+
+	buf := &bytes.Buffer{}
+	logger := slog.New(slog.NewTextHandler(buf, nil))
+
+	logger.Info("dump", slog.Any("dump", cluster.DatabaseDump{"db.bin": []byte("secret token")}))
+
+	// The content of the database is never logged.
+	require.Contains(t, buf.String(), "dump.db.bin=12")
+	require.NotContains(t, buf.String(), "secret")
 }

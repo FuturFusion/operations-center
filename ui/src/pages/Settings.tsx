@@ -1,5 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
+import { fetchSettings } from "api/server";
 import TabView from "components/TabView";
+import SystemBackupConfiguration from "components/SystemBackupConfiguration";
 import SystemCertConfiguration from "components/SystemCertConfiguration";
 import SystemNetworkConfiguration from "components/SystemNetworkConfiguration";
 import SystemSecurityConfiguration from "components/SystemSecurityConfiguration";
@@ -9,6 +12,13 @@ import SystemUpdatesConfiguration from "components/SystemUpdatesConfiguration";
 const Settings = () => {
   const { activeTab } = useParams<{ activeTab: string }>();
   const navigate = useNavigate();
+  const { data: settings } = useQuery({
+    queryKey: ["settings"],
+    queryFn: fetchSettings,
+  });
+
+  // Backup and restore are refused while Operations Center is clustered.
+  const standalone = settings?.environment?.server_clustered === false;
 
   const tabs = [
     {
@@ -36,6 +46,15 @@ const Settings = () => {
       title: "Updates",
       content: <SystemUpdatesConfiguration />,
     },
+    ...(standalone
+      ? [
+          {
+            key: "backup",
+            title: "Backup",
+            content: <SystemBackupConfiguration />,
+          },
+        ]
+      : []),
   ];
 
   return (

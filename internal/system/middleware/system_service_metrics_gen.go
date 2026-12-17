@@ -5,31 +5,60 @@ package middleware
 
 import (
 	"context"
+	"io"
 	"time"
 
-	system0 "github.com/FuturFusion/operations-center/internal/system"
+	"github.com/FuturFusion/operations-center/internal/system"
 	"github.com/FuturFusion/operations-center/internal/util/metrics"
-	"github.com/FuturFusion/operations-center/shared/api/system"
+	system0 "github.com/FuturFusion/operations-center/shared/api/system"
 )
 
 // metricsComponentSystemService gates the metrics of this decorator. It has the same name
 // as the log component of the slog decorator, if one exists.
 var metricsComponentSystemService = metrics.RegisterComponent("system.system_service")
 
-// SystemServiceWithMetrics implements system0.SystemService interface with all methods wrapped
+// SystemServiceWithMetrics implements system.SystemService interface with all methods wrapped
 // with metrics.
 type SystemServiceWithMetrics struct {
-	base system0.SystemService
+	base system.SystemService
 }
 
-// NewSystemServiceWithMetrics returns an instance of the system0.SystemService decorated with metrics.
-func NewSystemServiceWithMetrics(base system0.SystemService) SystemServiceWithMetrics {
+// NewSystemServiceWithMetrics returns an instance of the system.SystemService decorated with metrics.
+func NewSystemServiceWithMetrics(base system.SystemService) SystemServiceWithMetrics {
 	return SystemServiceWithMetrics{
 		base: base,
 	}
 }
 
-// CleanCache implements system0.SystemService.
+// AbortRestoredOperations implements system.SystemService.
+func (_d SystemServiceWithMetrics) AbortRestoredOperations(ctx context.Context) (err error) {
+	if !metricsComponentSystemService.Enabled() {
+		return _d.base.AbortRestoredOperations(ctx)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentSystemService, "AbortRestoredOperations", _since, err)
+	}()
+
+	return _d.base.AbortRestoredOperations(ctx)
+}
+
+// Backup implements system.SystemService.
+func (_d SystemServiceWithMetrics) Backup(ctx context.Context, options system.BackupOptions) (readCloser io.ReadCloser, err error) {
+	if !metricsComponentSystemService.Enabled() {
+		return _d.base.Backup(ctx, options)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentSystemService, "Backup", _since, err)
+	}()
+
+	return _d.base.Backup(ctx, options)
+}
+
+// CleanCache implements system.SystemService.
 func (_d SystemServiceWithMetrics) CleanCache(ctx context.Context) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.CleanCache(ctx)
@@ -43,8 +72,22 @@ func (_d SystemServiceWithMetrics) CleanCache(ctx context.Context) (err error) {
 	return _d.base.CleanCache(ctx)
 }
 
-// GetCertificate implements system0.SystemService.
-func (_d SystemServiceWithMetrics) GetCertificate(ctx context.Context) (certificate system.Certificate, err error) {
+// CompleteRestore implements system.SystemService.
+func (_d SystemServiceWithMetrics) CompleteRestore(ctx context.Context) (err error) {
+	if !metricsComponentSystemService.Enabled() {
+		return _d.base.CompleteRestore(ctx)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentSystemService, "CompleteRestore", _since, err)
+	}()
+
+	return _d.base.CompleteRestore(ctx)
+}
+
+// GetCertificate implements system.SystemService.
+func (_d SystemServiceWithMetrics) GetCertificate(ctx context.Context) (certificate system0.Certificate, err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.GetCertificate(ctx)
 	}
@@ -57,8 +100,8 @@ func (_d SystemServiceWithMetrics) GetCertificate(ctx context.Context) (certific
 	return _d.base.GetCertificate(ctx)
 }
 
-// GetClusterConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) GetClusterConfig(ctx context.Context) (cluster system.Cluster) {
+// GetClusterConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) GetClusterConfig(ctx context.Context) (cluster system0.Cluster) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.GetClusterConfig(ctx)
 	}
@@ -71,8 +114,8 @@ func (_d SystemServiceWithMetrics) GetClusterConfig(ctx context.Context) (cluste
 	return _d.base.GetClusterConfig(ctx)
 }
 
-// GetNetworkConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) GetNetworkConfig(ctx context.Context) (network system.Network) {
+// GetNetworkConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) GetNetworkConfig(ctx context.Context) (network system0.Network) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.GetNetworkConfig(ctx)
 	}
@@ -85,8 +128,8 @@ func (_d SystemServiceWithMetrics) GetNetworkConfig(ctx context.Context) (networ
 	return _d.base.GetNetworkConfig(ctx)
 }
 
-// GetSecurityConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) GetSecurityConfig(ctx context.Context) (security system.Security) {
+// GetSecurityConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) GetSecurityConfig(ctx context.Context) (security system0.Security) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.GetSecurityConfig(ctx)
 	}
@@ -99,8 +142,8 @@ func (_d SystemServiceWithMetrics) GetSecurityConfig(ctx context.Context) (secur
 	return _d.base.GetSecurityConfig(ctx)
 }
 
-// GetSettingsConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) GetSettingsConfig(ctx context.Context) (settings system.Settings) {
+// GetSettingsConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) GetSettingsConfig(ctx context.Context) (settings system0.Settings) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.GetSettingsConfig(ctx)
 	}
@@ -113,8 +156,8 @@ func (_d SystemServiceWithMetrics) GetSettingsConfig(ctx context.Context) (setti
 	return _d.base.GetSettingsConfig(ctx)
 }
 
-// GetUpdatesConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) GetUpdatesConfig(ctx context.Context) (updates system.Updates) {
+// GetUpdatesConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) GetUpdatesConfig(ctx context.Context) (updates system0.Updates) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.GetUpdatesConfig(ctx)
 	}
@@ -127,7 +170,21 @@ func (_d SystemServiceWithMetrics) GetUpdatesConfig(ctx context.Context) (update
 	return _d.base.GetUpdatesConfig(ctx)
 }
 
-// PropagateCertificate implements system0.SystemService.
+// IsRestoreApplied implements system.SystemService.
+func (_d SystemServiceWithMetrics) IsRestoreApplied(ctx context.Context) (b bool) {
+	if !metricsComponentSystemService.Enabled() {
+		return _d.base.IsRestoreApplied(ctx)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentSystemService, "IsRestoreApplied", _since, nil)
+	}()
+
+	return _d.base.IsRestoreApplied(ctx)
+}
+
+// PropagateCertificate implements system.SystemService.
 func (_d SystemServiceWithMetrics) PropagateCertificate(ctx context.Context) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.PropagateCertificate(ctx)
@@ -141,7 +198,21 @@ func (_d SystemServiceWithMetrics) PropagateCertificate(ctx context.Context) (er
 	return _d.base.PropagateCertificate(ctx)
 }
 
-// TriggerCertificateRenew implements system0.SystemService.
+// Restore implements system.SystemService.
+func (_d SystemServiceWithMetrics) Restore(ctx context.Context, archive io.Reader) (err error) {
+	if !metricsComponentSystemService.Enabled() {
+		return _d.base.Restore(ctx, archive)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentSystemService, "Restore", _since, err)
+	}()
+
+	return _d.base.Restore(ctx, archive)
+}
+
+// TriggerCertificateRenew implements system.SystemService.
 func (_d SystemServiceWithMetrics) TriggerCertificateRenew(ctx context.Context, force bool) (changed bool, err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.TriggerCertificateRenew(ctx, force)
@@ -155,7 +226,7 @@ func (_d SystemServiceWithMetrics) TriggerCertificateRenew(ctx context.Context, 
 	return _d.base.TriggerCertificateRenew(ctx, force)
 }
 
-// UpdateCertificate implements system0.SystemService.
+// UpdateCertificate implements system.SystemService.
 func (_d SystemServiceWithMetrics) UpdateCertificate(ctx context.Context, certificatePEM string, keyPEM string) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.UpdateCertificate(ctx, certificatePEM, keyPEM)
@@ -169,8 +240,8 @@ func (_d SystemServiceWithMetrics) UpdateCertificate(ctx context.Context, certif
 	return _d.base.UpdateCertificate(ctx, certificatePEM, keyPEM)
 }
 
-// UpdateClusterConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) UpdateClusterConfig(ctx context.Context, cfg system.ClusterPut) (err error) {
+// UpdateClusterConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) UpdateClusterConfig(ctx context.Context, cfg system0.ClusterPut) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.UpdateClusterConfig(ctx, cfg)
 	}
@@ -183,8 +254,8 @@ func (_d SystemServiceWithMetrics) UpdateClusterConfig(ctx context.Context, cfg 
 	return _d.base.UpdateClusterConfig(ctx, cfg)
 }
 
-// UpdateNetworkConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) UpdateNetworkConfig(ctx context.Context, cfg system.NetworkPut) (err error) {
+// UpdateNetworkConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) UpdateNetworkConfig(ctx context.Context, cfg system0.NetworkPut) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.UpdateNetworkConfig(ctx, cfg)
 	}
@@ -197,8 +268,8 @@ func (_d SystemServiceWithMetrics) UpdateNetworkConfig(ctx context.Context, cfg 
 	return _d.base.UpdateNetworkConfig(ctx, cfg)
 }
 
-// UpdateSecurityConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) UpdateSecurityConfig(ctx context.Context, cfg system.SecurityPut) (err error) {
+// UpdateSecurityConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) UpdateSecurityConfig(ctx context.Context, cfg system0.SecurityPut) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.UpdateSecurityConfig(ctx, cfg)
 	}
@@ -211,8 +282,8 @@ func (_d SystemServiceWithMetrics) UpdateSecurityConfig(ctx context.Context, cfg
 	return _d.base.UpdateSecurityConfig(ctx, cfg)
 }
 
-// UpdateSettingsConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) UpdateSettingsConfig(ctx context.Context, cfg system.SettingsPut) (err error) {
+// UpdateSettingsConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) UpdateSettingsConfig(ctx context.Context, cfg system0.SettingsPut) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.UpdateSettingsConfig(ctx, cfg)
 	}
@@ -225,8 +296,8 @@ func (_d SystemServiceWithMetrics) UpdateSettingsConfig(ctx context.Context, cfg
 	return _d.base.UpdateSettingsConfig(ctx, cfg)
 }
 
-// UpdateUpdatesConfig implements system0.SystemService.
-func (_d SystemServiceWithMetrics) UpdateUpdatesConfig(ctx context.Context, cfg system.UpdatesPut) (err error) {
+// UpdateUpdatesConfig implements system.SystemService.
+func (_d SystemServiceWithMetrics) UpdateUpdatesConfig(ctx context.Context, cfg system0.UpdatesPut) (err error) {
 	if !metricsComponentSystemService.Enabled() {
 		return _d.base.UpdateUpdatesConfig(ctx, cfg)
 	}

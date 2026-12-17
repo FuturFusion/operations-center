@@ -15,6 +15,8 @@ func basicOperationsCenterInteractions(ctx context.Context, t *testing.T, tmpDir
 	assertOperationsCenterCliSystem(t)
 	assertOperationsCenterCliAdminDebugPprof(t, tmpDir)
 	assertOperationsCenterMetrics(t)
+	assertOperationsCenterCliSystemBackupRestore(ctx, t, tmpDir)
+	assertOperationsCenterCliSystemBackupImages(ctx, t, tmpDir)
 	assertOperationsCenterCliProvisioningTokenSeed(t, tmpDir)
 	assertOperationsCenterCliProvisioningClusterTemplate(t, tmpDir)
 }
@@ -22,7 +24,7 @@ func basicOperationsCenterInteractions(ctx context.Context, t *testing.T, tmpDir
 func basicOperationsCenterInteractionsUpdatesCleanupAndRefresh(ctx context.Context, t *testing.T, tmpDir string) {
 	t.Helper()
 
-	assertOperationsCenterCliUpdateCleanupAndRefresh(ctx, t)
+	assertOperationsCenterCliUpdateCleanupAndRefresh(ctx, t, tmpDir)
 }
 
 func registerServer(ctx context.Context, t *testing.T, tmpDir string) {

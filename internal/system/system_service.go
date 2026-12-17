@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/lxc/incus/v7/shared/revert"
@@ -38,7 +39,10 @@ type environment interface {
 type systemService struct {
 	env             environment
 	serverSvc       ProvisioningServerService
+	clusterSvc      ProvisioningClusterService
 	cacheRepo       CacheRepo
+	databaseRepo    DatabaseRepo
+	backupRepo      BackupRepo
 	certificateRepo CertificateRepo
 
 	// updateClusterCertificate persists the cluster certificate on all members.
@@ -47,6 +51,12 @@ type systemService struct {
 	isMemberCertificate func(certificatePEM string) bool
 	// checkMembersOnline fails unless all cluster members are online.
 	checkMembersOnline func(ctx context.Context) error
+
+	// requestRestart asks the daemon to restart.
+	requestRestart func()
+
+	// restoreMu is held by a restore and never released after a successful one.
+	restoreMu sync.Mutex
 
 	acme ACMEPort
 }
@@ -73,6 +83,16 @@ func WithClusterMembersOnlineCheck(checkMembersOnline func(ctx context.Context) 
 func WithClusterMemberCertificates(isMemberCertificate func(certificatePEM string) bool) SystemServiceOption {
 	return func(s *systemService) {
 		s.isMemberCertificate = isMemberCertificate
+	}
+}
+
+// WithBackup sets the dependencies of backup and restore. requestRestart asks the daemon to restart, which applies a staged restore.
+func WithBackup(clusterSvc ProvisioningClusterService, databaseRepo DatabaseRepo, backupRepo BackupRepo, requestRestart func()) SystemServiceOption {
+	return func(s *systemService) {
+		s.clusterSvc = clusterSvc
+		s.databaseRepo = databaseRepo
+		s.backupRepo = backupRepo
+		s.requestRestart = requestRestart
 	}
 }
 

@@ -22,6 +22,9 @@ var _ system.ProvisioningServerService = &ProvisioningServerServiceMock{}
 //
 //		// make and configure a mocked system.ProvisioningServerService
 //		mockedProvisioningServerService := &ProvisioningServerServiceMock{
+//			CancelDeploymentByNameFunc: func(ctx context.Context, name string, skipCleanup bool) error {
+//				panic("mock out the CancelDeploymentByName method")
+//			},
 //			GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
 //				panic("mock out the GetAll method")
 //			},
@@ -44,6 +47,9 @@ var _ system.ProvisioningServerService = &ProvisioningServerServiceMock{}
 //
 //	}
 type ProvisioningServerServiceMock struct {
+	// CancelDeploymentByNameFunc mocks the CancelDeploymentByName method.
+	CancelDeploymentByNameFunc func(ctx context.Context, name string, skipCleanup bool) error
+
 	// GetAllFunc mocks the GetAll method.
 	GetAllFunc func(ctx context.Context) (provisioning.Servers, error)
 
@@ -61,6 +67,15 @@ type ProvisioningServerServiceMock struct {
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// CancelDeploymentByName holds details about calls to the CancelDeploymentByName method.
+		CancelDeploymentByName []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Name is the name argument value.
+			Name string
+			// SkipCleanup is the skipCleanup argument value.
+			SkipCleanup bool
+		}
 		// GetAll holds details about calls to the GetAll method.
 		GetAll []struct {
 			// Ctx is the ctx argument value.
@@ -99,11 +114,52 @@ type ProvisioningServerServiceMock struct {
 			ProviderConfig provisioning.ServerSystemProvider
 		}
 	}
-	lockGetAll               sync.RWMutex
-	lockGetAllWithFilter     sync.RWMutex
-	lockGetSystemProvider    sync.RWMutex
-	lockRestartApplication   sync.RWMutex
-	lockUpdateSystemProvider sync.RWMutex
+	lockCancelDeploymentByName sync.RWMutex
+	lockGetAll                 sync.RWMutex
+	lockGetAllWithFilter       sync.RWMutex
+	lockGetSystemProvider      sync.RWMutex
+	lockRestartApplication     sync.RWMutex
+	lockUpdateSystemProvider   sync.RWMutex
+}
+
+// CancelDeploymentByName calls CancelDeploymentByNameFunc.
+func (mock *ProvisioningServerServiceMock) CancelDeploymentByName(ctx context.Context, name string, skipCleanup bool) error {
+	if mock.CancelDeploymentByNameFunc == nil {
+		panic("ProvisioningServerServiceMock.CancelDeploymentByNameFunc: method is nil but ProvisioningServerService.CancelDeploymentByName was just called")
+	}
+	callInfo := struct {
+		Ctx         context.Context
+		Name        string
+		SkipCleanup bool
+	}{
+		Ctx:         ctx,
+		Name:        name,
+		SkipCleanup: skipCleanup,
+	}
+	mock.lockCancelDeploymentByName.Lock()
+	mock.calls.CancelDeploymentByName = append(mock.calls.CancelDeploymentByName, callInfo)
+	mock.lockCancelDeploymentByName.Unlock()
+	return mock.CancelDeploymentByNameFunc(ctx, name, skipCleanup)
+}
+
+// CancelDeploymentByNameCalls gets all the calls that were made to CancelDeploymentByName.
+// Check the length with:
+//
+//	len(mockedProvisioningServerService.CancelDeploymentByNameCalls())
+func (mock *ProvisioningServerServiceMock) CancelDeploymentByNameCalls() []struct {
+	Ctx         context.Context
+	Name        string
+	SkipCleanup bool
+} {
+	var calls []struct {
+		Ctx         context.Context
+		Name        string
+		SkipCleanup bool
+	}
+	mock.lockCancelDeploymentByName.RLock()
+	calls = mock.calls.CancelDeploymentByName
+	mock.lockCancelDeploymentByName.RUnlock()
+	return calls
 }
 
 // GetAll calls GetAllFunc.

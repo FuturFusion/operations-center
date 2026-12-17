@@ -2522,6 +2522,33 @@ func (m *membership) Handover(ctx context.Context, address string) error {
 	return RoleChangeError(m.changeMemberRole(ctx, address, nodes))
 }
 
+// DumpGlobalDatabase returns the files of a consistent copy of the global database, taken by the leader, by file name.
+func (m *membership) DumpGlobalDatabase(ctx context.Context) (DatabaseDump, error) {
+	// The dial function of the global database, which is also in memory on a standalone server.
+	findCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	leader, err := cowsqlclient.FindLeader(findCtx, m.Gateway().NodeStore(), cowsqlclient.WithDialFunc(m.Gateway().DialFunc()))
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("Failed to connect to the leader: %w", err)
+	}
+
+	defer func() {
+		_ = leader.Close()
+	}()
+
+	files, err := leader.Dump(ctx, GlobalDatabaseName)
+	if err != nil {
+		return nil, fmt.Errorf("Failed to dump the global database: %w", err)
+	}
+
+	dump := make(DatabaseDump, len(files))
+	for _, f := range files {
+		dump[f.Name] = f.Data
+	}
+
+	return dump, nil
+}
+
 // leaderCluster returns the raft configuration of the leader.
 // The local view of a spare can be outdated, since the leader does not send log entries to spares.
 func leaderCluster(ctx context.Context, gateway cowsqlcluster.Gateway) ([]cowsqlclient.NodeInfo, error) {

@@ -113,6 +113,7 @@ import (
 	systemServiceMiddleware "github.com/FuturFusion/operations-center/internal/system/middleware"
 	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
 	systemRepoMiddleware "github.com/FuturFusion/operations-center/internal/system/repo/middleware"
+	systemSqlite "github.com/FuturFusion/operations-center/internal/system/repo/sqlite"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
 	"github.com/FuturFusion/operations-center/internal/util/cors"
 	"github.com/FuturFusion/operations-center/internal/util/file"
@@ -498,8 +499,10 @@ func (d *Daemon) Start(ctx context.Context) error {
 	serverSvc.SetClusterService(clusterSvc)
 	clusterTemplateSvc := d.setupClusterTemplateService(dbWithTransaction)
 
-	d.systemSvc = d.setupSystemService(serverSvc)
+	d.systemSvc = d.setupSystemService(serverSvc, clusterSvc)
 	supportBundleSvc := setupSupportBundleService(serverSvc, clusterSvc, client, d.supportBundleTasks)
+
+	restored := d.systemSvc.IsRestoreApplied(ctx)
 
 	// Background tasks
 	// Monitor lifecycle events before the other tasks, e.g. the initial inventory refresh.
@@ -624,12 +627,26 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	// File records deleted on other members while this one was offline should be removed.
-	err = d.pruneLocalFiles(ctx, updateSvc, incusImageSvc, clusterArtifactRepo.Prune)
-	if err != nil {
-		slog.WarnContext(ctx, "Failed to prune stale local files", logger.Err(err))
+	// After a restore, only once it is complete, since a roll back needs the files known to the previous database.
+	pruneLocalFiles := func() {
+		err := d.pruneLocalFiles(ctx, updateSvc, incusImageSvc, clusterArtifactRepo.Prune)
+		if err != nil {
+			slog.WarnContext(ctx, "Failed to prune stale local files", logger.Err(err))
+		}
 	}
 
-	membershipSvc.StartLeaderTasks()
+	if !restored {
+		pruneLocalFiles()
+	}
+
+	if restored {
+		err = d.systemSvc.AbortRestoredOperations(ctx)
+		if err != nil {
+			return err
+		}
+	} else {
+		membershipSvc.StartLeaderTasks()
+	}
 
 	lifecycle.UpdatesUpdateSignal.AddListener(func(ctx context.Context, _ apisystem.Updates) {
 		d.selfRegisterClusterMember(ctx, serverSvc)
@@ -690,6 +707,20 @@ func (d *Daemon) Start(ctx context.Context) error {
 
 	case <-time.After(50 * time.Millisecond):
 		// Grace period we wait for potential immediate errors from serving the http server.
+	}
+
+	if restored {
+		err = d.systemSvc.CompleteRestore(ctx)
+		if err != nil {
+			return fmt.Errorf("Failed to complete restore: %w", err)
+		}
+
+		slog.InfoContext(ctx, "Restore from backup completed")
+
+		pruneLocalFiles()
+
+		// Started last to not act on a restore, which might be rolled back.
+		membershipSvc.StartLeaderTasks()
 	}
 
 	return nil
@@ -1494,7 +1525,7 @@ func (d *Daemon) setupChannelService(db dbdriver.DBTX, updateSvc provisioning.Up
 	)
 }
 
-func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system.SystemService {
+func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, clusterSvc provisioning.ClusterService) system.SystemService {
 	return systemServiceMiddleware.NewSystemServiceWithSlog(
 		system.NewSystemService(
 			d.env, serverSvc,
@@ -1516,6 +1547,14 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService) system
 
 				return d.membershipSvc.CheckMembersOnline(ctx)
 			}),
+			system.WithBackup(
+				clusterSvc,
+				systemRepoMiddleware.NewDatabaseRepoWithSlog(systemSqlite.NewDatabase(func(ctx context.Context) (map[string][]byte, error) {
+					return d.membershipSvc.DumpGlobalDatabase(ctx)
+				})),
+				systemRepoMiddleware.NewBackupRepoWithSlog(systemLocalfs.NewBackup(d.varRoot)),
+				d.requestRestart,
+			),
 		),
 	)
 }
@@ -1939,6 +1978,9 @@ var memberLocalPaths = []string{
 	"/1.0/system/network",
 	"/1.0/system/settings",
 	"/1.0/system/:clean-cache",
+	// Backup and restore act on the state of this member.
+	"/1.0/system/:backup",
+	"/1.0/system/:restore",
 	// Cluster bootstrap APIs are local only.
 	"/1.0/membership/:enable",
 	"/1.0/membership/:join",

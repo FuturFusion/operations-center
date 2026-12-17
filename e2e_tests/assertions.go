@@ -356,7 +356,7 @@ func assertOperationsCenterCliSystem(t *testing.T) {
 	require.True(t, success, "operations-center cli system assertions failed")
 }
 
-func assertOperationsCenterCliUpdateCleanupAndRefresh(ctx context.Context, t *testing.T) {
+func assertOperationsCenterCliUpdateCleanupAndRefresh(ctx context.Context, t *testing.T, tmpDir string) {
 	t.Helper()
 
 	// Updates in use by a server or uploaded are protected. Pending updates are
@@ -374,6 +374,9 @@ func assertOperationsCenterCliUpdateCleanupAndRefresh(ctx context.Context, t *te
 	// assert no updates
 	mustRun(t, `../bin/operations-center.linux.%s provisioning update list -f json | jq -e -r '. | length == 0'`, cpuArch)
 
+	// Without cached updates, a backup with the update files stays small.
+	assertOperationsCenterCliSystemBackupWithUpdates(ctx, t, tmpDir)
+
 	// Give Operations Center a little bit of time to update disk usage metadata
 	time.Sleep(strechedTimeout(10 * time.Second))
 
@@ -381,6 +384,203 @@ func assertOperationsCenterCliUpdateCleanupAndRefresh(ctx context.Context, t *te
 
 	// wait for updates to become ready
 	mustWaitUpdatesReady(ctx, t)
+}
+
+func assertOperationsCenterCliSystemBackupRestore(ctx context.Context, t *testing.T, tmpDir string) {
+	t.Helper()
+
+	t.Log("Assert operations-center cli system backup and restore")
+
+	backupFile := filepath.Join(tmpDir, "operations-center-backup.tar.gz")
+	t.Cleanup(func() {
+		_ = os.Remove(backupFile)
+	})
+
+	if ocCluster {
+		resp := run(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, backupFile)
+		require.False(t, resp.Success(), "expect backup to be rejected while clustered")
+		require.Contains(t, resp.Output(), "Backup can not be created while Operations Center is clustered")
+		require.NoFileExists(t, backupFile)
+
+		return
+	}
+
+	readyUpdatesCmd := `../bin/operations-center.linux.%s provisioning update list -f json | jq -r '.[] | select(.update_status == "ready") | .uuid'`
+	readyUpdates := strings.Fields(mustRun(t, readyUpdatesCmd, cpuArch).Output())
+
+	tokenCmd := `../bin/operations-center.linux.%s provisioning token list -f json | jq -r '.[] | select(.description == "%s") | .uuid'`
+
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token add --description "backup-kept" --uses 1 --lifetime 1h`, cpuArch)
+	keptToken := mustRun(t, tokenCmd, cpuArch, "backup-kept").OutputTrimmed()
+	require.NotEmpty(t, keptToken)
+
+	mustRun(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, backupFile)
+
+	// Change the state after the backup.
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token remove %s`, cpuArch, keptToken)
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token add --description "backup-dropped" --uses 1 --lifetime 1h`, cpuArch)
+
+	mustRun(t, `EDITOR='sed -i "s|^log_level: .*|log_level: ERROR|"' script -q -c '../bin/operations-center.linux.%s system settings edit' /dev/null`, cpuArch)
+
+	resp := mustRun(t, `../bin/operations-center.linux.%s system settings show`, cpuArch)
+	require.Contains(t, resp.Output(), "log_level: ERROR")
+
+	// Operations Center restarts with the database of the backup.
+	mustRestoreBackup(ctx, t, backupFile)
+
+	require.Equal(t, keptToken, mustRun(t, tokenCmd, cpuArch, "backup-kept").OutputTrimmed(), "expect token removed after the backup to be restored")
+	require.Empty(t, mustRun(t, tokenCmd, cpuArch, "backup-dropped").OutputTrimmed(), "expect token added after the backup to be gone")
+
+	// The local configuration is not part of the restore.
+	resp = mustRun(t, `../bin/operations-center.linux.%s system settings show`, cpuArch)
+	require.Contains(t, resp.Output(), "log_level: ERROR")
+
+	mustRun(t, `EDITOR='sed -i "s|^log_level: .*|log_level: INFO|"' script -q -c '../bin/operations-center.linux.%s system settings edit' /dev/null`, cpuArch)
+
+	mustRun(t, `../bin/operations-center.linux.%s provisioning token remove %s`, cpuArch, keptToken)
+
+	// The updates are not part of the backup, the restore keeps them.
+	restoredUpdates := strings.Fields(mustRun(t, readyUpdatesCmd, cpuArch).Output())
+	require.Subset(t, restoredUpdates, readyUpdates, "expect ready updates to be kept by the restore")
+}
+
+// assertOperationsCenterCliSystemBackupImages asserts, that the images are only
+// part of a backup on request and that a restore without them removes them.
+func assertOperationsCenterCliSystemBackupImages(ctx context.Context, t *testing.T, tmpDir string) {
+	t.Helper()
+
+	// Backups are refused while clustered, see assertOperationsCenterCliSystemBackupRestore.
+	if ocCluster {
+		return
+	}
+
+	t.Log("Assert operations-center cli system backup with images")
+
+	const (
+		imageOS      = "e2ebackup"
+		imageVersion = "20260303"
+		imageSize    = 64 * 1024
+	)
+
+	imageName := fmt.Sprintf("%s:1:%s:default", imageOS, cpuArch)
+
+	workDir := filepath.Join(tmpDir, "backup-images")
+	err := os.RemoveAll(workDir)
+	require.NoError(t, err)
+
+	err = os.MkdirAll(workDir, 0o700)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_ = os.RemoveAll(workDir)
+	})
+
+	payloadSHA := mustWriteFileWithContent(t, filepath.Join(workDir, "rootfs.squashfs"), squashfsMagic, imageSize)
+	mustRunWithTimeout(t, `../bin/operations-center.linux.%[1]s image incus add %[2]s/rootfs.squashfs --os %[3]s --release 1 --arch %[1]s --variant default --image-version %[4]s`, time.Minute, cpuArch, workDir, imageOS, imageVersion)
+
+	withoutImages := filepath.Join(workDir, "backup-without-images.tar.gz")
+	mustRun(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, withoutImages)
+
+	entries := backupArchiveEntries(t, withoutImages)
+	require.Equal(t, "backup.yaml", entries[0], "expect the manifest to be the first entry")
+	require.NotContains(t, entries, "images/")
+	require.NotContains(t, entries, "updates/")
+	requireBackupManifest(t, withoutImages, false, false)
+
+	withImages := filepath.Join(workDir, "backup-with-images.tar.gz")
+	mustRun(t, `../bin/operations-center.linux.%s system backup --with-images %s`, cpuArch, withImages)
+
+	entries = backupArchiveEntries(t, withImages)
+	require.Contains(t, entries, "images/")
+	require.NotContains(t, entries, "updates/")
+	require.True(t, slices.ContainsFunc(entries, func(entry string) bool {
+		return strings.HasPrefix(entry, "images/") && !strings.HasSuffix(entry, "/")
+	}), "expect the image files in the backup")
+	requireBackupManifest(t, withImages, true, false)
+
+	imageCmd := `../bin/operations-center.linux.%s image incus list -f json | jq -r '.[] | select(.name == "%s") | .name'`
+
+	// A restore without images removes the images present on the system.
+	mustRestoreBackup(ctx, t, withoutImages)
+	require.Empty(t, mustRun(t, imageCmd, cpuArch, imageName).OutputTrimmed(), "expect the image to be removed by a restore without images")
+
+	// A restore with images brings back the image and its files.
+	mustRestoreBackup(ctx, t, withImages)
+	require.Equal(t, imageName, mustRun(t, imageCmd, cpuArch, imageName).OutputTrimmed(), "expect the image to be restored")
+
+	downloaded := filepath.Join(workDir, "root.squashfs")
+	mustRunWithTimeout(t, `../bin/operations-center.linux.%s image incus file %s %s root.squashfs %s`, time.Minute, cpuArch, imageName, imageVersion, downloaded)
+	require.Equal(t, payloadSHA, mustSHA256(t, downloaded), "expect the restored image file to match the uploaded file")
+
+	mustRun(t, `../bin/operations-center.linux.%s image incus remove %s`, cpuArch, imageName)
+}
+
+// assertOperationsCenterCliSystemBackupWithUpdates asserts the backup options
+// for the cached update files. It runs while no update is cached, a backup of
+// the cached update files is too large otherwise.
+func assertOperationsCenterCliSystemBackupWithUpdates(ctx context.Context, t *testing.T, tmpDir string) {
+	t.Helper()
+
+	// Backups are refused while clustered, see assertOperationsCenterCliSystemBackupRestore.
+	if ocCluster {
+		return
+	}
+
+	t.Log("Assert operations-center cli system backup with updates")
+
+	withUpdates := filepath.Join(tmpDir, "operations-center-backup-with-updates.tar.gz")
+	complete := filepath.Join(tmpDir, "operations-center-backup-complete.tar.gz")
+	t.Cleanup(func() {
+		_ = os.Remove(withUpdates)
+		_ = os.Remove(complete)
+	})
+
+	mustRun(t, `../bin/operations-center.linux.%s system backup --with-updates %s`, cpuArch, withUpdates)
+
+	entries := backupArchiveEntries(t, withUpdates)
+	require.Contains(t, entries, "updates/")
+	require.NotContains(t, entries, "images/")
+	requireBackupManifest(t, withUpdates, false, true)
+
+	mustRun(t, `../bin/operations-center.linux.%s system backup --complete %s`, cpuArch, complete)
+
+	entries = backupArchiveEntries(t, complete)
+	require.Contains(t, entries, "updates/")
+	require.Contains(t, entries, "images/")
+	requireBackupManifest(t, complete, true, true)
+
+	mustRestoreBackup(ctx, t, complete)
+}
+
+// backupArchiveEntries returns the names of the entries of the backup in archive order.
+func backupArchiveEntries(t *testing.T, backupFile string) []string {
+	t.Helper()
+
+	entries := strings.Fields(mustRun(t, `tar -tzf %s`, backupFile).Output())
+	require.NotEmpty(t, entries, "expect the backup to have entries")
+
+	return entries
+}
+
+// requireBackupManifest asserts the optional content recorded in the manifest of the backup.
+func requireBackupManifest(t *testing.T, backupFile string, withImages bool, withUpdates bool) {
+	t.Helper()
+
+	manifest := mustRun(t, `tar -xzOf %s backup.yaml`, backupFile).Output()
+	require.Contains(t, manifest, fmt.Sprintf("with_images: %t", withImages))
+	require.Contains(t, manifest, fmt.Sprintf("with_updates: %t", withUpdates))
+}
+
+// mustRestoreBackup restores the backup and waits until the restarted Operations Center has completed the restore.
+func mustRestoreBackup(ctx context.Context, t *testing.T, backupFile string) {
+	t.Helper()
+
+	mustRun(t, `../bin/operations-center.linux.%s system restore %s`, cpuArch, backupFile)
+
+	// The restore is staged in .restore, which is removed once the restore is completed. The log level might hide the log of the completion.
+	ok, err := waitForSuccessWithTimeout(ctx, t, "restore completed", `incus exec %s -- test ! -e /var/lib/operations-center/.restore`, 2*time.Minute, operationsCenterVMNames()[0])
+	require.NoError(t, err)
+	require.True(t, ok, "expect Operations Center to complete the restore")
 }
 
 func assertOperationsCenterCliProvisioningTokenSeed(t *testing.T, tmpDir string) {

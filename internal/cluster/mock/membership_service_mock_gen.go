@@ -59,6 +59,9 @@ var _ cluster.MembershipService = &MembershipServiceMock{}
 //			DetermineNodeIDFunc: func(ctx context.Context, address string) error {
 //				panic("mock out the DetermineNodeID method")
 //			},
+//			DumpGlobalDatabaseFunc: func(ctx context.Context) (cluster.DatabaseDump, error) {
+//				panic("mock out the DumpGlobalDatabase method")
+//			},
 //			EnableFunc: func(ctx context.Context, clusterAddress string, tokenRepo cluster.JoinTokenRepo, configRepo cluster.ConfigRepo, globalRepo cluster.GlobalRaftRepo) error {
 //				panic("mock out the Enable method")
 //			},
@@ -182,6 +185,9 @@ type MembershipServiceMock struct {
 
 	// DetermineNodeIDFunc mocks the DetermineNodeID method.
 	DetermineNodeIDFunc func(ctx context.Context, address string) error
+
+	// DumpGlobalDatabaseFunc mocks the DumpGlobalDatabase method.
+	DumpGlobalDatabaseFunc func(ctx context.Context) (cluster.DatabaseDump, error)
 
 	// EnableFunc mocks the Enable method.
 	EnableFunc func(ctx context.Context, clusterAddress string, tokenRepo cluster.JoinTokenRepo, configRepo cluster.ConfigRepo, globalRepo cluster.GlobalRaftRepo) error
@@ -337,6 +343,11 @@ type MembershipServiceMock struct {
 			Ctx context.Context
 			// Address is the address argument value.
 			Address string
+		}
+		// DumpGlobalDatabase holds details about calls to the DumpGlobalDatabase method.
+		DumpGlobalDatabase []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
 		}
 		// Enable holds details about calls to the Enable method.
 		Enable []struct {
@@ -516,6 +527,7 @@ type MembershipServiceMock struct {
 	lockCreateToken               sync.RWMutex
 	lockDeleteTokenByName         sync.RWMutex
 	lockDetermineNodeID           sync.RWMutex
+	lockDumpGlobalDatabase        sync.RWMutex
 	lockEnable                    sync.RWMutex
 	lockGateway                   sync.RWMutex
 	lockGetMembers                sync.RWMutex
@@ -869,6 +881,38 @@ func (mock *MembershipServiceMock) DetermineNodeIDCalls() []struct {
 	mock.lockDetermineNodeID.RLock()
 	calls = mock.calls.DetermineNodeID
 	mock.lockDetermineNodeID.RUnlock()
+	return calls
+}
+
+// DumpGlobalDatabase calls DumpGlobalDatabaseFunc.
+func (mock *MembershipServiceMock) DumpGlobalDatabase(ctx context.Context) (cluster.DatabaseDump, error) {
+	if mock.DumpGlobalDatabaseFunc == nil {
+		panic("MembershipServiceMock.DumpGlobalDatabaseFunc: method is nil but MembershipService.DumpGlobalDatabase was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockDumpGlobalDatabase.Lock()
+	mock.calls.DumpGlobalDatabase = append(mock.calls.DumpGlobalDatabase, callInfo)
+	mock.lockDumpGlobalDatabase.Unlock()
+	return mock.DumpGlobalDatabaseFunc(ctx)
+}
+
+// DumpGlobalDatabaseCalls gets all the calls that were made to DumpGlobalDatabase.
+// Check the length with:
+//
+//	len(mockedMembershipService.DumpGlobalDatabaseCalls())
+func (mock *MembershipServiceMock) DumpGlobalDatabaseCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockDumpGlobalDatabase.RLock()
+	calls = mock.calls.DumpGlobalDatabase
+	mock.lockDumpGlobalDatabase.RUnlock()
 	return calls
 }
 

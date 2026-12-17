@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +21,9 @@ import (
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/environment"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
+	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
 	"github.com/FuturFusion/operations-center/internal/util/testing/certs"
+	"github.com/FuturFusion/operations-center/internal/util/testing/fsroot"
 	testingnet "github.com/FuturFusion/operations-center/internal/util/testing/net"
 	"github.com/FuturFusion/operations-center/shared/api/system"
 )
@@ -287,4 +290,191 @@ func TestSystemCleanCachePost(t *testing.T) {
 	require.Empty(t, entries)
 
 	require.FileExists(t, filepath.Join(cacheDir, "other", "keep.txt"))
+}
+
+// Test POST /1.0/system/:backup and POST /1.0/system/:restore.
+func TestSystemBackupRestore(t *testing.T) {
+	// Setup daemon
+	varDir := t.TempDir()
+	cacheDir := t.TempDir()
+	port := testingnet.FreePort(t, "")
+
+	ctx := context.Background()
+
+	env := &mock.EnvironmentMock{
+		OSFunc: func() environment.OS { return environment.OSOther },
+		HasIncusOSStateDirFunc: func() bool {
+			return false
+		},
+		GetUnixSocketFunc: func() string {
+			return filepath.Join(varDir, "unix.socket")
+		},
+		VarDirFunc: func() string {
+			return varDir
+		},
+		CacheDirFunc: func() string {
+			return cacheDir
+		},
+		UsrShareDirFunc: func() string {
+			return varDir
+		},
+		GetTokenFunc: func(ctx context.Context) (string, error) {
+			return "", nil
+		},
+		ClusteredFunc: func() bool { return false },
+	}
+
+	config.InitTest(t, env, nil, config.InternalConfig{
+		IsBackgroundTasksDisabled: true,
+		SourcePollSkipFirst:       true,
+	})
+	err := config.UpdateLocalNetwork(ctx, system.NetworkLocalPut{
+		RestServerAddress: testingnet.LocalhostIP(t) + ":" + port,
+	})
+	require.NoError(t, err)
+
+	err = config.UpdateNetwork(ctx, system.NetworkGlobalPut{
+		OperationsCenterAddress: "https://127.0.0.1:" + port,
+	})
+	require.NoError(t, err)
+
+	err = os.WriteFile(filepath.Join(varDir, config.ConfigFilename), []byte("settings:\n  log_level: WARN\n"), 0o600)
+	require.NoError(t, err)
+
+	err = incustls.FindOrGenCert(filepath.Join(varDir, config.ClientCertificateFilename), filepath.Join(varDir, config.ClientKeyFilename), true, false)
+	require.NoError(t, err)
+
+	d := api.NewDaemon(ctx, env)
+
+	err = d.Start(ctx)
+	// The test stops this daemon before the restart. Stop it here as well, in case the test fails earlier.
+	firstDaemon := d
+	t.Cleanup(func() {
+		_ = firstDaemon.Stop(context.Background())
+	})
+
+	require.NoError(t, err)
+
+	socketClient := &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
+				return net.Dial("unix", filepath.Join(varDir, "unix.socket"))
+			},
+		},
+	}
+
+	createChannel := func(name string) {
+		t.Helper()
+
+		resp, err := socketClient.Post("http://unix/1.0/provisioning/channels", "application/json", strings.NewReader(`{"name": "`+name+`"}`))
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Equal(t, http.StatusCreated, resp.StatusCode)
+	}
+
+	channelStatus := func(name string) int {
+		t.Helper()
+
+		resp, err := socketClient.Get("http://unix/1.0/provisioning/channels/" + name)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+
+		return resp.StatusCode
+	}
+
+	createChannel("before-backup")
+
+	// Create backup.
+	req, err := http.NewRequest(http.MethodPost, "http://unix/1.0/system/:backup", nil)
+	require.NoError(t, err)
+
+	resp, err := socketClient.Do(req)
+	require.NoError(t, err)
+
+	backup, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, "application/gzip", resp.Header.Get("Content-Type"))
+
+	// Change the state after the backup.
+	createChannel("after-backup")
+
+	err = os.WriteFile(filepath.Join(varDir, config.ConfigFilename), []byte("settings:\n  log_level: DEBUG\n"), 0o600)
+	require.NoError(t, err)
+
+	// A cross-origin browser request is rejected, although it uses the correct
+	// Content-Type.
+	req, err = http.NewRequest(http.MethodPost, "http://unix/1.0/system/:restore", bytes.NewReader(backup))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/gzip")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	req.Header.Set("Origin", "https://attacker.example")
+
+	resp, err = socketClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusForbidden, resp.StatusCode, "cross-origin requests are rejected by the CSRF protection")
+
+	select {
+	case <-d.RestartRequested():
+		t.Fatal("Rejected cross-origin restore requested a restart")
+
+	default:
+	}
+
+	// A broken backup is rejected without restart.
+	req, err = http.NewRequest(http.MethodPost, "http://unix/1.0/system/:restore", bytes.NewBufferString("not a backup"))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/gzip")
+
+	resp, err = socketClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
+	// Restore the backup.
+	req, err = http.NewRequest(http.MethodPost, "http://unix/1.0/system/:restore", bytes.NewReader(backup))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/gzip")
+
+	resp, err = socketClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	select {
+	case <-d.RestartRequested():
+	case <-time.After(time.Second):
+		t.Fatal("Restart has not been requested")
+	}
+
+	err = d.Stop(ctx)
+	require.NoError(t, err)
+
+	// Restart with the restored state.
+	err = systemLocalfs.NewBackup(fsroot.Open(t, varDir)).ApplyRestore()
+	require.NoError(t, err)
+
+	// The local configuration is not restored.
+	content, err := os.ReadFile(filepath.Join(varDir, config.ConfigFilename))
+	require.NoError(t, err)
+	require.Contains(t, string(content), "DEBUG")
+
+	d = api.NewDaemon(ctx, env)
+
+	err = d.Start(ctx)
+	t.Cleanup(func() {
+		err = d.Stop(context.Background())
+		require.NoError(t, err)
+	})
+
+	require.NoError(t, err)
+
+	require.False(t, systemLocalfs.NewBackup(fsroot.Open(t, varDir)).IsRestoreApplied(t.Context()))
+
+	// The global database has been rebuilt from the backup.
+	require.Equal(t, http.StatusOK, channelStatus("before-backup"))
+	require.Equal(t, http.StatusNotFound, channelStatus("after-backup"))
+	require.NoFileExists(t, filepath.Join(varDir, "local.db.migrated"))
 }

@@ -291,6 +291,11 @@ func (c Cluster) IsUpdateInProgress() bool {
 	return c.UpdateStatus.InProgressStatus.InProgress != api.ClusterUpdateInProgressInactive
 }
 
+// IsUpdateRunning reports, if an operation is being carried out, unlike IsUpdateInProgress a failed one is not.
+func (c Cluster) IsUpdateRunning() bool {
+	return c.IsUpdateInProgress() && c.UpdateStatus.InProgressStatus.InProgress != api.ClusterUpdateInProgressError
+}
+
 type Clusters []Cluster
 
 type ClusterFilter struct {

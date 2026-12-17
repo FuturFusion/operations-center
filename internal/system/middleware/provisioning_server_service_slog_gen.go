@@ -47,6 +47,38 @@ func NewProvisioningServerServiceWithSlog(base system.ProvisioningServerService,
 	return this
 }
 
+// CancelDeploymentByName implements system.ProvisioningServerService.
+func (_d ProvisioningServerServiceWithSlog) CancelDeploymentByName(ctx context.Context, name string, skipCleanup bool) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("name", name),
+			slog.Bool("skipCleanup", skipCleanup),
+		)
+	}
+	log.DebugContext(ctx, "=> calling CancelDeploymentByName")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method CancelDeploymentByName returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method CancelDeploymentByName finished")
+		}
+	}()
+	return _d._base.CancelDeploymentByName(ctx, name, skipCleanup)
+}
+
 // GetAll implements system.ProvisioningServerService.
 func (_d ProvisioningServerServiceWithSlog) GetAll(ctx context.Context) (servers provisioning.Servers, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
