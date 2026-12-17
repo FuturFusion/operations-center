@@ -105,6 +105,22 @@ client certificate does not depend on OpenFGA. It is the "break glass" access:
 an emergency access for when the normal access fails. Use it to fix the
 OpenFGA configuration in the security settings.
 
+#### Secret values
+
+Some values in the responses of the REST API are secrets, for example the
+password of a BMC. Only a caller with the `can_edit` entitlement gets these
+values. With OpenFGA, the `operator` and the `admin` relations grant it. For
+every other caller, the response contains `[REDACTED]` instead of a secret
+value. The command line client and the web UI show `***` for such a value.
+
+Operations Center rejects a request that contains `[REDACTED]` in a secret value.
+This prevents Operations Center from storing the placeholder in place of the
+secret.
+
+The following secret values are hidden:
+
+- The BMC password of a server.
+
 ### ACME
 
 Certificate renewal will be re-attempted every 24 hours, The certificate will be replaced after 80% of its validity period has passed.

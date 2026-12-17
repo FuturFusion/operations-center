@@ -473,7 +473,10 @@ definitions:
                 type: string
                 x-go-name: Endpoint
             password:
-                description: Password holds the password used to authenticate with the bmc of the server.
+                description: |-
+                    Password holds the password used to authenticate with the bmc of the server.
+                    For a caller that can not change servers, the response contains
+                    `[REDACTED]` instead of the password.
                 type: string
                 x-go-name: Password
             username:

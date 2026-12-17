@@ -896,3 +896,69 @@ func TestServerFilterFromURLValues(t *testing.T) {
 		})
 	}
 }
+
+func TestServer_Redacted(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		server api.Server
+
+		want api.Server
+	}{
+		{
+			name: "BMC password set",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+					ServerPut: api.ServerPut{
+						BMCConfig: api.BMCConfig{
+							Endpoint: "https://bmc",
+							Username: "admin",
+							Password: "secret",
+						},
+					},
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+					ServerPut: api.ServerPut{
+						BMCConfig: api.BMCConfig{
+							Endpoint: "https://bmc",
+							Username: "admin",
+							Password: api.Redacted,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "BMC password empty",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := tc.server.Redacted()
+
+			// Assert
+			require.Equal(t, tc.want, got, "Only the secrets are replaced")
+		})
+	}
+}

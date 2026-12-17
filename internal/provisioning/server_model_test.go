@@ -433,6 +433,31 @@ one
 			},
 		},
 		{
+			name: "error - BMC password is the placeholder of a hidden password",
+			server: provisioning.Server{
+				Name:          "one",
+				Type:          api.ServerTypeIncus,
+				Cluster:       new("one"),
+				ConnectionURL: "https://one/",
+				Certificate: new(`-----BEGIN CERTIFICATE-----
+one
+-----END CERTIFICATE-----
+`),
+				Status:  api.ServerStatusPending,
+				Channel: "stable",
+				BMCConfig: api.BMCConfig{
+					APIType:  api.BMCAPITypeRedfishV1Generic,
+					Endpoint: "https://1.2.3.4",
+					Password: api.Redacted, // placeholder
+				},
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
 			name: "error - BMC endpoint empty with BMC type not none",
 			server: provisioning.Server{
 				Name:          "one",
