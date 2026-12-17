@@ -933,8 +933,15 @@ func assertSupportBundle(t *testing.T, tmpDir string, clusterName string, server
 		},
 	}
 
+	bundleDir, err := os.MkdirTemp(tmpDir, "support-bundle-*")
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_ = os.RemoveAll(bundleDir)
+	})
+
 	for i, bundle := range bundles {
-		target := filepath.Join(tmpDir, fmt.Sprintf("support-bundle-%d.zip", i))
+		target := filepath.Join(bundleDir, fmt.Sprintf("support-bundle-%d.zip", i))
 		mustRun(t, `../bin/operations-center.linux.%s support-bundle %s -o %s`, cpuArch, bundle.args, target)
 
 		files, m := readSupportBundle(t, target)
