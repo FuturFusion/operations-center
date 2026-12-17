@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,6 +17,8 @@ import (
 const (
 	openFGAConfDirName      = "openfga-cli-config"
 	openFGATokenDescription = "e2e OpenFGA authorization"
+	openFGASecretTemplate   = "e2e-openfga-secret"
+	openFGASecret           = "e2e-openfga-secret-value"
 )
 
 type assertCmd func(t *testing.T, resp cmdResponse, msgAndArgs ...any)
@@ -24,6 +27,15 @@ func assertCmdAllowed(t *testing.T, resp cmdResponse, msgAndArgs ...any) {
 	t.Helper()
 
 	require.NoError(t, fmtRunErr(resp), msgAndArgs...)
+}
+
+func assertCmdOutput(want string) assertCmd {
+	return func(t *testing.T, resp cmdResponse, msgAndArgs ...any) {
+		t.Helper()
+
+		require.NoError(t, fmtRunErr(resp), msgAndArgs...)
+		require.Equal(t, want, resp.OutputTrimmed(), msgAndArgs...)
+	}
 }
 
 func assertCmdDenied(entitlement string) assertCmd {
@@ -55,6 +67,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 
 	t.Cleanup(systemSecurityOIDCAndOpenFGACleanup(t, tmpDir))
 	t.Cleanup(provisioningTokenCleanup(t, openFGATokenDescription))
+	t.Cleanup(openFGAClusterTemplateCleanup(t, openFGASecretTemplate))
 
 	// A failed run without cleanup leaves its security config behind.
 	mustResetSystemSecurityOIDCAndOpenFGA(ctx, t, tmpDir)
@@ -68,6 +81,13 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 	backend.mustAssertInitialized(t)
 
 	confDir := mustCreateIsolatedCLIConfigDir(t, tmpDir, openFGAConfDirName)
+
+	t.Log("Create a cluster template with a secret through the TLS remote")
+	servicesConfigFilename := filepath.Join(tmpDir, "openfga_services_config.yaml")
+	err := os.WriteFile(servicesConfigFilename, []byte("secret: "+openFGASecret+"\n"), 0o600)
+	require.NoError(t, err)
+
+	mustRunWithTimeout(t, `../bin/operations-center.linux.%s provisioning cluster-template add %s --services-config %s`, time.Minute, cpuArch, openFGASecretTemplate, servicesConfigFilename)
 
 	_ = mustOIDCLogin(t, confDir, operationsCenterAddress)
 
@@ -83,6 +103,9 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 		assertCreate assertCmd
 		assertDelete assertCmd
 		assertAdmin  assertCmd
+		// assertSecret checks the secret of a cluster template. Operations Center
+		// hides it from callers without the permission to edit.
+		assertSecret assertCmd
 	}{
 		{
 			name: "no role",
@@ -94,6 +117,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			assertCreate: assertCmdDenied("can_create"),
 			assertDelete: assertCmdDenied("can_delete"),
 			assertAdmin:  assertCmdDenied("can_admin"),
+			assertSecret: assertCmdDenied("can_view"),
 		},
 		{
 			name: "viewer",
@@ -105,6 +129,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			assertCreate: assertCmdDenied("can_create"),
 			assertDelete: assertCmdDenied("can_delete"),
 			assertAdmin:  assertCmdDenied("can_admin"),
+			assertSecret: assertCmdOutput("[REDACTED]"),
 		},
 		{
 			name: "user",
@@ -116,6 +141,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			assertCreate: assertCmdDenied("can_create"),
 			assertDelete: assertCmdDenied("can_delete"),
 			assertAdmin:  assertCmdDenied("can_admin"),
+			assertSecret: assertCmdOutput("[REDACTED]"),
 		},
 		{
 			name: "operator",
@@ -127,6 +153,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			assertCreate: assertCmdDenied("can_create"),
 			assertDelete: assertCmdDenied("can_delete"),
 			assertAdmin:  assertCmdDenied("can_admin"),
+			assertSecret: assertCmdOutput("secret: " + openFGASecret),
 		},
 		{
 			name: "admin",
@@ -138,6 +165,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			assertCreate: assertCmdAllowed,
 			assertDelete: assertCmdAllowed,
 			assertAdmin:  assertCmdAllowed,
+			assertSecret: assertCmdOutput("secret: " + openFGASecret),
 		},
 	}
 
@@ -160,6 +188,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			createResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token add --description "%s" --uses 1 --lifetime 1h`, time.Minute, confDir, cpuArch, openFGATokenDescription)
 			deleteResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning token remove %s`, time.Minute, confDir, cpuArch, token.uuid)
 			adminResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s system settings show -f json`, time.Minute, confDir, cpuArch)
+			secretResp := runWithTimeout(t, `OPERATIONS_CENTER_CONF=%s ../bin/operations-center.linux.%s provisioning cluster-template show %s -f json | jq -r -e '.service_config_template'`, time.Minute, confDir, cpuArch, openFGASecretTemplate)
 
 			// Assertions
 			tc.assertInfo(t, infoResp, "role %q: query /1.0", tc.role)
@@ -168,6 +197,7 @@ func openFGAAuthorization(ctx context.Context, t *testing.T, tmpDir string) {
 			tc.assertCreate(t, createResp, "role %q: provisioning token add (can_create)", tc.role)
 			tc.assertDelete(t, deleteResp, "role %q: provisioning token remove (can_delete)", tc.role)
 			tc.assertAdmin(t, adminResp, "role %q: system settings show (can_admin)", tc.role)
+			tc.assertSecret(t, secretResp, "role %q: cluster template secret", tc.role)
 		})
 	}
 
@@ -237,5 +267,27 @@ func mustCreateOpenFGATargetToken(t *testing.T, tmpDir string) openFGATargetToke
 	return openFGATargetToken{
 		uuid:        uuid,
 		putFilename: putFilename,
+	}
+}
+
+func openFGAClusterTemplateCleanup(t *testing.T, name string) func() {
+	t.Helper()
+
+	return func() {
+		if noCleanup || (noCleanupOnError && t.Failed()) {
+			return
+		}
+
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
+		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(60*time.Second))
+		defer cancel()
+
+		stop := timeTrack(t, "cluster template cleanup")
+		defer stop()
+
+		resp := runWithContext(ctx, t, `../bin/operations-center.linux.%s provisioning cluster-template remove %s`, cpuArch, name)
+		if !resp.Success() {
+			t.Log(resp.Error())
+		}
 	}
 }
