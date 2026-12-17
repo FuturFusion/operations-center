@@ -967,7 +967,7 @@ func (c *imageCache) generating(cacheID string, fingerprintID string) *imageGene
 	return entry.generating
 }
 
-// open returns the cached image and records its use, or reports errCacheMiss,
+// open returns the cached image and records its use, or reports errCacheMiss
 // if it is not stored.
 func (c *imageCache) open(ctx context.Context, public bool, cacheID string, fingerprintID string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
 	imageFile, info, err := c.openFile(public, cacheID, fingerprintID)
@@ -984,7 +984,7 @@ func (c *imageCache) open(ctx context.Context, public bool, cacheID string, fing
 }
 
 // openFile returns the cached image without recording its use, or reports
-// errCacheMiss, if it is not stored.
+// errCacheMiss if it is not stored.
 func (c *imageCache) openFile(public bool, cacheID string, fingerprintID string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
 	imageFile, err := c.root.Open(c.imageFilename(public, cacheID, fingerprintID))
 	if err != nil {
@@ -1258,7 +1258,7 @@ func (c *imageCache) removeLocalRecordsByPrefix(ctx context.Context, prefix stri
 	})
 }
 
-// removeLocalRecord removes the record of a public image, if this member holds
+// removeLocalRecord removes the record of a public image if this member holds
 // it.
 func (c *imageCache) removeLocalRecord(ctx context.Context, public bool, cacheID string, fingerprintID string) error {
 	if !public || c.records == nil {

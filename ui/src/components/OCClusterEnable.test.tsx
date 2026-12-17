@@ -33,8 +33,8 @@ test("enables clustering and waits until the server answers clustered", async ()
   await user.click(
     await screen.findByRole("button", { name: "Enable clustering" }),
   );
-  await user.type(screen.getByLabelText("Server name"), "oc01");
-  const address = screen.getByLabelText("Server address");
+  await user.type(screen.getByLabelText("Member name"), "oc01");
+  const address = screen.getByLabelText("Member address");
   await user.clear(address);
   await user.type(address, "192.0.2.11:8443");
   await user.click(

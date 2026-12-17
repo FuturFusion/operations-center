@@ -39,18 +39,18 @@ var targets = []target{
 		kind:       "log",
 		pkgPath:    modulePath + "/internal/util/logger",
 		outputPath: "doc/reference/settings_log_components.md",
-		intro: `This is the complete list of the log components the daemon registers, grouped
-by their top level. A level configured for a component applies to all of its
-children as well, so a top level name is enough to cover everything below it.
+		intro: `This list contains all log components of Operations Center, grouped by
+their top level. A level for a component also applies to all of its children.
+So a top level name covers everything below it.
 `,
 	},
 	{
 		kind:       "metrics",
 		pkgPath:    modulePath + "/internal/util/metrics",
 		outputPath: "doc/reference/settings_metrics_components.md",
-		intro: `This is the complete list of the metrics components the daemon registers,
-grouped by their top level. Enabling a component enables all of its children as
-well, so a top level name is enough to cover everything below it.
+		intro: `This list contains all metrics components of Operations Center, grouped by
+their top level. Enabling a component also enables all of its children. So a
+top level name covers everything below it.
 `,
 	},
 }

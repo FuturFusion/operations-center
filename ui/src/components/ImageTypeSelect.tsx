@@ -12,7 +12,7 @@ const ImageTypeSelect: FC<Props> = ({ value, onChange }) => {
       <Form.Label>Image type</Form.Label>
       <Form.Check
         type="radio"
-        label="ISO (for use with virtual CD-ROM drives)"
+        label="ISO (for virtual or physical CD-ROM and DVD drives)"
         name="type"
         value="iso"
         checked={value == "iso"}
@@ -20,7 +20,7 @@ const ImageTypeSelect: FC<Props> = ({ value, onChange }) => {
       />
       <Form.Check
         type="radio"
-        label="USB (for use with virtual or physical USB sticks)"
+        label="Raw disk image (for virtual or physical USB sticks)"
         name="type"
         value="raw"
         checked={value == "raw"}

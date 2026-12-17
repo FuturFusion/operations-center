@@ -32,10 +32,10 @@ const ClusterBulkUpdateForm: FC<Props> = ({ formik }) => {
               Remove an iSCSI target
             </option>
             <option key="" value="add_nvme_storage_target">
-              Add a NVME-over-TCP target
+              Add an NVMe over TCP target
             </option>
             <option key="" value="remove_nvme_storage_target">
-              Remove a NVME-over-TCP target
+              Remove an NVMe over TCP target
             </option>
             <option key="" value="add_multipath_storage_target">
               Add a multipath LUN
@@ -59,6 +59,10 @@ const ClusterBulkUpdateForm: FC<Props> = ({ formik }) => {
         </Form.Group>
         <Form.Group className="mb-4" controlId="arguments">
           <Form.Label>Arguments</Form.Label>
+          <Form.Text muted className="d-block mb-1">
+            Arguments of the action in YAML or JSON. The cluster reference
+            describes the arguments of each bulk update action.
+          </Form.Text>
           <Form.Control
             type="text"
             as="textarea"

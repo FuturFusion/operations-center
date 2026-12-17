@@ -142,7 +142,7 @@ func workloadCleanup(t *testing.T, clusterName string, instanceNames []string) f
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(2*time.Minute))
 		defer cancel()
 

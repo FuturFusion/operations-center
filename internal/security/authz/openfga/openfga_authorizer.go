@@ -90,7 +90,7 @@ func CheckConnectivity(ctx context.Context, apiURL string, apiToken string, stor
 }
 
 // retryEnsureAuthorizationModel retries to ensure the authorization model
-// until it succeeds or ctx is cancelled, e.g. if OpenFGA was not reachable
+// until it succeeds or ctx is canceled, e.g. if OpenFGA was not reachable
 // when the authorizer was created.
 func (f *FGA) retryEnsureAuthorizationModel(ctx context.Context) {
 	ticker := time.NewTicker(10 * time.Second)

@@ -39,12 +39,14 @@ func main0(args []string, stdout io.Writer, stderr io.Writer, env env) error {
 
 	app := &cobra.Command{}
 	app.Use = config.ApplicationName
-	app.Short = "Command line client for operations center"
+	app.Short = "Command line client for Operations Center"
 	app.Long = `Description:
-  Command line client for operations center
+  Command line client for Operations Center
 
-  The operations center can be interacted with through the various commands
-  below. For help with any of those, simply call them with --help.
+  The client sends each command to the default remote. Without a default
+  remote, it connects to the local Operations Center through the Unix socket.
+  Use "operations-center remote add" and "operations-center remote switch" to
+  manage the remotes. Run any command with --help to show its usage.
 `
 
 	app.SetArgs(args)
@@ -67,12 +69,12 @@ func main0(args []string, stdout io.Writer, stderr io.Writer, env env) error {
 	}
 
 	app.PersistentPreRunE = globalCmd.PreRun
-	app.PersistentFlags().BoolVar(&globalCmd.flagVersion, "version", false, "Print version number")
-	app.PersistentFlags().BoolVarP(&globalCmd.flagHelp, "help", "h", false, "Print help")
-	app.PersistentFlags().BoolVarP(&globalCmd.flagQuiet, "quiet", "q", false, "Don't show progress information")
+	app.PersistentFlags().BoolVar(&globalCmd.flagVersion, "version", false, "Show the version of the CLI")
+	app.PersistentFlags().BoolVarP(&globalCmd.flagHelp, "help", "h", false, "Show the help of a command")
+	app.PersistentFlags().BoolVarP(&globalCmd.flagQuiet, "quiet", "q", false, "Do not show progress information")
 	app.PersistentFlags().BoolVar(&globalCmd.flagLogDebug, "debug", false, "Show all debug messages")
 	app.PersistentFlags().BoolVarP(&globalCmd.flagLogVerbose, "verbose", "v", false, "Show all information messages")
-	app.PersistentFlags().BoolVar(&globalCmd.flagForceLocal, "force-local", false, "Force using the local unix socket")
+	app.PersistentFlags().BoolVar(&globalCmd.flagForceLocal, "force-local", false, "Use the local Unix socket and ignore the default remote")
 
 	// Version handling
 	app.SetVersionTemplate("{{.Version}}\n")

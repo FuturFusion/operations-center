@@ -23,7 +23,7 @@ const submit = async (handler: Handler, bmcEndpoint: string) => {
     await view.user.type(screen.getByLabelText("URL"), bmcEndpoint);
   }
 
-  await view.user.click(screen.getByRole("button", { name: "Pre register" }));
+  await view.user.click(screen.getByRole("button", { name: "Pre-register" }));
 
   return { ...view, api, invalidate };
 };

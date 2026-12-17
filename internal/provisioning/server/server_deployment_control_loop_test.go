@@ -1129,7 +1129,7 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 			wantLastError:    "did not complete within " + config.ServerDeploymentRegistrationTimeout.String(),
 		},
 		{
-			name:        "cancelled - the BMC dropped the media on its own",
+			name:        "canceled - the BMC dropped the media on its own",
 			forceReboot: true,
 			resolution:  deploymentTestResolution(),
 			cancelAt:    api.ServerDeploymentStateWaitInstall,
@@ -1149,7 +1149,7 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 				deploymentStatesCancel,
 			),
 			wantStatus:       api.ServerStatusUnregistered,
-			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCancelled,
+			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCanceled,
 			assertWorld: func(t *testing.T, world *bmcWorld) {
 				t.Helper()
 
@@ -1160,7 +1160,7 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 			},
 		},
 		{
-			name:        "cancelled - from an early wait",
+			name:        "canceled - from an early wait",
 			forceReboot: true,
 			resolution:  deploymentTestResolution(),
 			cancelAt:    api.ServerDeploymentStateWaitPowerOffBIOS,
@@ -1172,10 +1172,10 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 				deploymentStatesCancel,
 			),
 			wantStatus:       api.ServerStatusUnregistered,
-			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCancelled,
+			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCanceled,
 		},
 		{
-			name:        "cancelled - from the install wait",
+			name:        "canceled - from the install wait",
 			forceReboot: true,
 			resolution:  deploymentTestResolution(),
 			cancelAt:    api.ServerDeploymentStateWaitInstall,
@@ -1192,16 +1192,16 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 				deploymentStatesCancel,
 			),
 			wantStatus:       api.ServerStatusUnregistered,
-			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCancelled,
+			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCanceled,
 			assertWorld: func(t *testing.T, world *bmcWorld) {
 				t.Helper()
 
-				require.Empty(t, world.mediaInserted(), "a cancelled deployment ejects the installation media")
-				require.False(t, world.isPoweredOn(), "a cancelled deployment leaves the server powered off")
+				require.Empty(t, world.mediaInserted(), "a canceled deployment ejects the installation media")
+				require.False(t, world.isPoweredOn(), "a canceled deployment leaves the server powered off")
 			},
 		},
 		{
-			name:              "cancelled - skipping the clean up",
+			name:              "canceled - skipping the clean up",
 			forceReboot:       true,
 			resolution:        deploymentTestResolution(),
 			cancelAt:          api.ServerDeploymentStateWaitInstall,
@@ -1219,7 +1219,7 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 				deploymentStatesCancelSkipCleanup,
 			),
 			wantStatus:       api.ServerStatusUnregistered,
-			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCancelled,
+			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCanceled,
 			assertWorld: func(t *testing.T, world *bmcWorld) {
 				t.Helper()
 
@@ -1228,7 +1228,7 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 			},
 		},
 		{
-			name:        "cancelled - the BMC completes the ejection after the power off",
+			name:        "canceled - the BMC completes the ejection after the power off",
 			forceReboot: true,
 			resolution:  deploymentTestResolution(),
 			cancelAt:    api.ServerDeploymentStateWaitInstall,
@@ -1248,15 +1248,15 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 				deploymentStatesCancel,
 			),
 			wantStatus:       api.ServerStatusUnregistered,
-			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCancelled,
+			wantStatusDetail: api.ServerStatusDetailUnregisteredDeploymentCanceled,
 			assertWorld: func(t *testing.T, world *bmcWorld) {
 				t.Helper()
 
 				require.Empty(
 					t, world.mediaInserted(),
-					"a cancelled deployment waits for the ejection it issued, instead of completing on the power state alone",
+					"a canceled deployment waits for the ejection it issued, instead of completing on the power state alone",
 				)
-				require.False(t, world.isPoweredOn(), "a cancelled deployment leaves the server powered off")
+				require.False(t, world.isPoweredOn(), "a canceled deployment leaves the server powered off")
 			},
 		},
 	}
@@ -1294,7 +1294,7 @@ func TestServerService_DeploymentControlLoopDrivesDeploymentToATerminalState(t *
 					require.NoError(t, svc.CancelDeploymentByName(ctx, worldServerName, tc.cancelSkipCleanup))
 
 					if tc.cancelTwice {
-						require.NoError(t, svc.CancelDeploymentByName(ctx, worldServerName, tc.cancelSkipCleanup), "cancelling twice is a no-op")
+						require.NoError(t, svc.CancelDeploymentByName(ctx, worldServerName, tc.cancelSkipCleanup), "canceling twice is a no-op")
 					}
 				})
 			}

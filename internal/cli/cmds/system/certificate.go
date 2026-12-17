@@ -21,11 +21,13 @@ type CmdCertificate struct {
 func (c *CmdCertificate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "certificate"
-	cmd.Short = "Interact with certificate config"
+	cmd.Short = "Manage the server certificate"
 	cmd.Long = `Description:
-  Interact with certificate config
+  Manage the server certificate
 
-  Show and set server certificate for operations center.
+  Operations Center presents its server certificate to the clients of the REST
+  API and to the managed servers. All members of an Operations Center cluster
+  share one server certificate.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -66,11 +68,11 @@ type cmdCertificateShow struct {
 func (c *cmdCertificateShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show"
-	cmd.Short = "Show server certificate"
+	cmd.Short = "Show the server certificate"
 	cmd.Long = `Description:
-  Show server certificate
+  Show the server certificate
 
-  The corresponding private key is never shown.
+  The private key is never shown.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -124,11 +126,17 @@ type cmdCertificateSet struct {
 
 func (c *cmdCertificateSet) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "set <server.crt> <server.key>"
-	cmd.Short = "Set server certificate"
+	cmd.Use = "set <cert.crt> <cert.key>"
+	cmd.Short = "Set the server certificate"
 	cmd.Long = `Description:
-  Set server certificate
+  Set the server certificate
+
+  Replaces the server certificate and its private key. <cert.crt> and
+  <cert.key> are PEM files. The certificate file can contain intermediate CA
+  certificates after the server certificate. Operations Center uses the new
+  certificate at once and sends it to the managed servers.
 `
+	cmd.Example = `  operations-center system certificate set server.crt server.key`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -181,12 +189,12 @@ type cmdCertificateRenew struct {
 func (c *cmdCertificateRenew) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "renew"
-	cmd.Short = "Renew server certificate"
+	cmd.Short = "Renew the server certificate"
 	cmd.Long = `Description:
-  Renew server certificate
+  Renew the server certificate
 
-  Triggers renewal of the server certificate through ACME. This requires ACME
-  to be configured in the security settings.
+  Renews the server certificate through ACME now. ACME must be configured in
+  "operations-center system security".
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

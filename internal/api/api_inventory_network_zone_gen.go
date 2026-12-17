@@ -50,7 +50,7 @@ func registerInventoryNetworkZoneHandler(router Router, authorizer *authz.Author
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryNetworkZoneHandler(router Router, authorizer *authz.Author
 //
 //	Get the network zones
 //
-//	Returns a list of network zones (structs).
+//	Returns a list of network zones .
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryNetworkZoneHandler(router Router, authorizer *authz.Author
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -190,7 +190,8 @@ func (i *networkZoneHandler) networkZoneGet(r *http.Request) response.Response {
 //
 //	Resync the network zone
 //
-//	Resync a specific network zone.
+//	Reads the network zone from Incus again and updates the inventory object.
+//	If the network zone no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

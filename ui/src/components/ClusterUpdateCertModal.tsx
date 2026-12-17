@@ -28,7 +28,7 @@ const ClusterUpdateCertModal: FC<Props> = ({ cluster, show, handleClose }) => {
       updateClusterCert(cluster.name, JSON.stringify(values, null, 2))
         .then((response) => {
           if (response.error_code == 0) {
-            notify.success(`Cluster ${cluster.name} certificate updated`);
+            notify.success(`Cluster ${cluster.name} certificate replaced`);
             return;
           }
           notify.error(errorMessage(response));
@@ -44,11 +44,11 @@ const ClusterUpdateCertModal: FC<Props> = ({ cluster, show, handleClose }) => {
     <ModalWindow
       show={show}
       handleClose={handleClose}
-      title="Update the cluster certificate"
+      title="Replace the cluster certificate"
       footer={
         <>
           <Button variant="success" onClick={formik.submitForm}>
-            Update
+            Replace
           </Button>
         </>
       }

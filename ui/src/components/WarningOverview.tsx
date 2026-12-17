@@ -69,13 +69,13 @@ const WarningOverview = () => {
           <div className="col-10 detail-table-cell">{warning?.type}</div>
         </div>
         <div className="row">
-          <div className="col-2 detail-table-header">First occurrence</div>
+          <div className="col-2 detail-table-header">First seen</div>
           <div className="col-10 detail-table-cell">
             {formatDate(warning?.first_occurrence)}
           </div>
         </div>
         <div className="row">
-          <div className="col-2 detail-table-header">Last occurrence</div>
+          <div className="col-2 detail-table-header">Last seen</div>
           <div className="col-10 detail-table-cell">
             {formatDate(warning?.last_occurrence)}
           </div>

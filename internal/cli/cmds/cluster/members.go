@@ -23,7 +23,7 @@ type CmdMembers struct {
 func (c *CmdMembers) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "members"
-	cmd.Short = "Interact with cluster members"
+	cmd.Short = "Manage the members of the Operations Center cluster"
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
 	cmd.Args = cobra.NoArgs
@@ -54,9 +54,9 @@ type cmdMembersList struct {
 func (c *cmdMembersList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List cluster members"
+	cmd.Short = "List the members"
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -127,17 +127,20 @@ func (c *cmdMembersRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "remove <name>"
 	cmd.Aliases = []string{"rm", "delete"}
-	cmd.Short = "Remove cluster members"
+	cmd.Short = "Remove a member"
 	cmd.Long = `Description:
-  Remove cluster members
+  Remove a member
 
-  The removed member is reset to an empty standalone server. A member, which
-  is the file target of files of updates, images or cluster artifacts, is only removed after
-  its files were moved to another member with "move-files". Use --force to skip
-  the checks and the reset, e.g. if the member is offline, its files are lost.
+  Removes a member from the Operations Center cluster and resets it to an empty
+  standalone Operations Center. A member that stores the files of updates,
+  images or cluster artifacts is not removed. Move its files first with
+  "operations-center cluster members move-files".
+
+  Use --force to remove a member whose files cannot be moved, for example
+  because it is offline. Its files are lost.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Remove the member without checks and without resetting it, its files are lost")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Skip the checks for stored files and do not reset the member. Its files are lost")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -174,13 +177,13 @@ type cmdMembersMoveFiles struct {
 func (c *cmdMembersMoveFiles) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "move-files <name> <target>"
-	cmd.Short = "Move the files of a cluster member to another one"
+	cmd.Short = "Move the files of a member to another member"
 	cmd.Long = `Description:
-  Move the files of a cluster member to another one
+  Move the files of a member to another member
 
-  The files of updates, images and cluster artifacts are stored by a single
-  member. Move them off a member, before removing it from the cluster. Both
-  members need to be online.
+  One member stores the files of each update, image and cluster artifact. Move
+  the files of a member before you remove it from the cluster. Both members
+  must be online.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

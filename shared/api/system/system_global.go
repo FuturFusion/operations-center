@@ -2,9 +2,12 @@ package system
 
 import "fmt"
 
+// The model name is set explicitly, because the type name collides with a
+// type of an imported package.
+
 // Network represents the network config, the part of this member and the part shared by all cluster members.
 //
-// swagger:model
+// swagger:model SystemNetworkSettings
 type Network struct {
 	NetworkLocal  `yaml:",inline"`
 	NetworkGlobal `yaml:",inline"`
@@ -62,7 +65,7 @@ type SettingsGlobal struct {
 //
 // swagger:model
 type SettingsGlobalPut struct {
-	// ServerRegistrationScriptlet hold the server registration scriptlet.
+	// Server registration scriptlet.
 	ServerRegistrationScriptlet string `json:"server_registration_scriptlet" yaml:"server_registration_scriptlet"`
 }
 
@@ -77,12 +80,19 @@ type Cluster struct {
 //
 // swagger:model SystemClusterPut
 type ClusterPut struct {
+	// Time in seconds without a heartbeat, after which a member of the
+	// Operations Center cluster counts as offline. The value must be greater
+	// than 10. A value of 0 or less means the default of 20.
+	// Example: 20
 	OfflineThresholdSeconds int `json:"offline_threshold_seconds" yaml:"offline_threshold_seconds"`
 }
 
+// The model name is set explicitly, because the type name collides with a
+// type of an imported package.
+
 // Security represents the system's security configuration.
 //
-// swagger:model
+// swagger:model SystemSecuritySettings
 type Security struct {
 	SecurityPut `yaml:",inline"`
 }
@@ -106,7 +116,7 @@ type SecurityPut struct {
 
 	// An array of X509 PEM encoded certificates that belong to trusted TLS clients.
 	// The SHA256 fingerprint of each certificate is derived when the configuration
-	// is loaded and trusted in addition to TrustedTLSClientCertFingerprints.
+	// is loaded and trusted in addition to `trusted_tls_client_cert_fingerprints`.
 	// In contrast to bare fingerprints, these certificates are
 	// also passed on to the servers and clusters deployed by Operations Center, if
 	// the user did not provide their own set.
@@ -130,7 +140,7 @@ type SecurityOIDC struct {
 	// OIDC Issuer.
 	Issuer string `json:"issuer" yaml:"issuer"`
 
-	// CLient ID used for communication with the OIDC issuer.
+	// Client ID used for communication with the OIDC issuer.
 	ClientID string `json:"client_id" yaml:"client_id"`
 
 	// Scopes to be requested.
@@ -156,7 +166,14 @@ type SecurityOpenFGA struct {
 	StoreID string `json:"store_id" yaml:"store_id"`
 }
 
+// The model name is set explicitly, because the type name collides with a
+// type of an imported package.
+
 // ACMEChallengeType represents challenge types for ACME configuration.
+//
+// Enum: HTTP-01,DNS-01
+//
+// swagger:model SystemACMEChallengeType
 type ACMEChallengeType string
 
 const (
@@ -178,14 +195,17 @@ func (a ACMEChallengeType) Validate() error {
 	return nil
 }
 
+// SecurityACME is the ACME related part of the system's security
+// configuration. Operations Center uses ACME to get and renew its TLS
+// certificate.
 type SecurityACME struct {
 	// Agree to ACME terms of service.
 	AgreeTOS bool `json:"agree_tos" yaml:"agree_tos"`
 
-	// CAURL holds the URL to the CA directory resource of the ACME service.
+	// URL of the CA directory resource of the ACME service.
 	CAURL string `json:"ca_url" yaml:"ca_url"`
 
-	// Challenge holds the ACME challenge type to use.
+	// ACME challenge type to use. Empty means HTTP-01.
 	Challenge ACMEChallengeType `json:"challenge" yaml:"challenge"`
 
 	// Domain for which the certificate is issued.
@@ -197,7 +217,7 @@ type SecurityACME struct {
 	// Address and interface for HTTP server (used by HTTP-01).
 	Address string `json:"http_challenge_address" yaml:"http_challenge_address"`
 
-	// Backend provider for the challenge (used by DNS-01)>
+	// Backend provider for the challenge (used by DNS-01).
 	Provider string `json:"provider" yaml:"provider"`
 
 	// Environment variables to set during the challenge (used by DNS-01).
@@ -219,57 +239,53 @@ type Updates struct {
 //
 // swagger:model
 type UpdatesPut struct {
-	// Source is the URL of the origin, the updates should be fetched from.
+	// URL of the update source that Operations Center downloads updates from.
+	// Empty means that Operations Center does not download updates, for
+	// example in an air-gapped setup.
 	Source string `json:"source" yaml:"source"`
 
 	// Root CA certificate used to verify the signature of index.sjson.
 	// Example: -----BEGIN CERTIFICATE-----\nMII...\n-----END CERTIFICATE-----
 	SignatureVerificationRootCA string `json:"signature_verification_root_ca" yaml:"signature_verification_root_ca"`
 
-	// Filter expression for updates using https://expr-lang.org/ on struct
-	// provisioning.Update.
-	// If a filter is defined, the filter needs to evaluate to true for the update
-	// being fetched by Operations Center.
-	// Empty filter expression does fallback to the default value defined below.
-	// To disable filtering, set to "true", which causes the filter to allow all
-	// updates.
+	// Filter expression for updates in the expr language
+	// (https://expr-lang.org/) on the fields of an update. Operations Center
+	// only downloads an update if the filter returns true. An empty value
+	// disables the filter, so Operations Center downloads all updates.
 	//
-	// Default: 'stable' in upstream_channels
+	// Default: "stable" in upstream_channels
 	//
-	// Example: 'stable' in upstream_channels
+	// Example: "stable" in upstream_channels
 	FilterExpression string `json:"filter_expression" yaml:"filter_expression"`
 
-	// Filter expression for update files using https://expr-lang.org/ on struct
-	// provisioning.UpdateFile.
-	// If a filter is defined, the filter needs to evaluate to true for the file
-	// being fetched by Operations Center.
-	// Empty filter expression does fallback to the default value defined below.
-	// To disable filtering, set to "true", which causes the filter to allow all
-	// files.
+	// Filter expression for update files in the expr language
+	// (https://expr-lang.org/) on the fields of an update file. Operations
+	// Center only downloads a file if the filter returns true. An empty value
+	// disables the filter, so Operations Center downloads all files.
 	//
-	// For file filter expression, the following helper functions are available:
-	//   - applies_to_architecture(arch string, expected_arch ...string) bool
-	//       Returns true if the 'arch' string matches one of the given
-	//       'expected_arch' strings or if 'architecure' is not set.
+	// The file filter has the function
+	// applies_to_architecture(architecture, expected_architecture...). It
+	// returns true if architecture matches one of the expected architectures or
+	// if architecture is empty.
 	//
-	// Default:
-	//   applies_to_architecture(architecture, "x86_64")
+	// Default: applies_to_architecture(architecture, "x86_64")
 	//
-	// Examples:
-	//   architecture == "x86_64"
+	// Example: architecture == "x86_64"
 	FileFilterExpression string `json:"file_filter_expression" yaml:"file_filter_expression"`
 
-	// UpdatesDefaultChannel is the update channel, which is used by default
-	// new updates fetched from upstream.
+	// Update channel that Operations Center assigns to new updates from the
+	// update source. Empty means `stable`.
+	// Example: stable
 	UpdatesDefaultChannel string `json:"updates_default_channel" yaml:"updates_default_channel"`
 
-	// ServerDefaultChannel is the default channel assigned to new server
-	// and cluster instances.
+	// Update channel that Operations Center assigns to new servers, clusters
+	// and tokens. Empty means `stable`.
+	// Example: stable
 	ServerDefaultChannel string `json:"server_default_channel" yaml:"server_default_channel"`
 
-	// ImageServerAuthenticationByQueryParam is a flag that allows to switch from
-	// HTTP header based image server authentication to query parameter instead.
-	// If set to true, authentication is done by `token` query parameter on the
-	// first request, if set to false, authentication is done by HTTP header.
+	// Selects how Operations Center authenticates with the update source. If
+	// true, Operations Center sends its token in the `token` query parameter.
+	// If false, it sends the token in the `X-IncusOS-Authentication` HTTP
+	// header.
 	ImageServerAuthenticationByQueryParam bool `json:"image_server_authentication_by_query_param" yaml:"image_server_authentication_by_query_param"`
 }

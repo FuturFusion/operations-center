@@ -82,7 +82,7 @@ func serverRestoreCleanup(t *testing.T, name string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(6*time.Minute))
 		defer cancel()
 

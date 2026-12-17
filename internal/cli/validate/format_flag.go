@@ -29,3 +29,6 @@ func FormatFlag(value string) error {
 
 	return nil
 }
+
+// FormatFlagUsage is the help text of the --format flag of list commands.
+const FormatFlagUsage = `Format (csv|json|table|yaml|compact). Add ",noheader" to hide the header. Add ",header" to show the header for csv, for example csv,header`

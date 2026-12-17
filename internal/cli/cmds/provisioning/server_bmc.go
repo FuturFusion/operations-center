@@ -17,9 +17,12 @@ type cmdServerBMC struct {
 func (c *cmdServerBMC) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "bmc"
-	cmd.Short = "Interact with the BMC of servers"
+	cmd.Short = "Control a server through its BMC"
 	cmd.Long = `Description:
-  Interact with the BMC of servers.
+  Control a server through its BMC
+
+  Controls a server through its baseboard management controller (BMC), for
+  example the power, the BIOS settings and the virtual media.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -127,9 +130,12 @@ type cmdServerBMCDataRefresh struct {
 func (c *cmdServerBMCDataRefresh) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "refresh <name>"
-	cmd.Short = "Refresh a server's BMC data"
+	cmd.Short = "Refresh the BMC data of a server"
 	cmd.Long = `Description:
-  Refresh a server's BMC data.
+  Refresh the BMC data of a server
+
+  Reads the BMC data of the server again, for example the hardware and the
+  virtual media devices.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -169,14 +175,15 @@ type cmdServerBMCServerPowerOn struct {
 func (c *cmdServerBMCServerPowerOn) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "server-power-on <name>"
-	cmd.Short = "Power on a server via BMC"
+	cmd.Short = "Power on a server through its BMC"
 	cmd.Long = `Description:
-  Power on a server via BMC
+  Power on a server through its BMC
 
-  Triggers a server power on via BMC.
+  Sends the Redfish reset type On to the server. With --force, it sends the
+  reset type ForceOn instead, which turns the server on at once.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger a power on")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Use the Redfish reset type ForceOn instead of On")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -215,14 +222,14 @@ type cmdServerBMCServerPowerOff struct {
 func (c *cmdServerBMCServerPowerOff) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "server-power-off <name>"
-	cmd.Short = "Power off a server via BMC"
+	cmd.Short = "Power off a server through its BMC"
 	cmd.Long = `Description:
-  Power off a server via BMC
+  Power off a server through its BMC
 
-  Triggers a server power off via BMC.
+  Shuts the server down gracefully.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger a server power off")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Turn the power off at once instead of a graceful shutdown")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -261,14 +268,14 @@ type cmdServerBMCServerRestart struct {
 func (c *cmdServerBMCServerRestart) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "server-restart <name>"
-	cmd.Short = "Restart a server via BMC"
+	cmd.Short = "Restart a server through its BMC"
 	cmd.Long = `Description:
-  Restart a server via BMC
+  Restart a server through its BMC
 
-  Triggers a server restart via BMC.
+  Restarts the server gracefully.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully trigger a server restart")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Reset the server at once instead of a graceful restart")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -310,12 +317,13 @@ const (
 func (c *cmdServerBMCServerLocate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "server-locate <name> <on|off>"
-	cmd.Short = "Set the state of the location indicator LED of a server via BMC"
+	cmd.Short = "Switch the location LED of a server on or off"
 	cmd.Long = `Description:
-  Set the state of the location indicator LED of a server via BMC
+  Switch the location LED of a server on or off
 
-  Turns the location indicator LED of a server on or off via BMC.
+  The location LED helps to find the server in the data center.
 `
+	cmd.Example = `  operations-center provisioning server bmc server-locate server1 on`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -356,25 +364,22 @@ type cmdServerBMCApplySecureBootCertificates struct {
 func (c *cmdServerBMCApplySecureBootCertificates) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "apply-secure-boot-certificates <name>"
-	cmd.Short = "Apply the secure boot certificates of a server via BMC"
+	cmd.Short = "Enroll the Secure Boot certificates of Hypervisor OS"
 	cmd.Long = `Description:
-  Apply the secure boot certificates of a server via BMC
+  Enroll the Secure Boot certificates of Hypervisor OS
 
-  Wipes the KEK, DB and DBX secure boot databases of the server and
-  reinitializes them with the secure boot certificates provided by IncusOS.
-  A database, that holds those certificates already, is left untouched.
+  Clears the KEK, DB and DBX Secure Boot databases of the server and fills them
+  with the Secure Boot certificates of Hypervisor OS. A database that already
+  holds these certificates is not changed. The Secure Boot allow lists of the
+  matching BIOS profiles define which current entries stay.
 
-  Which of the entries currently enrolled survive the wipe is defined by the
-  secure boot allow lists of the BIOS profiles matching the server.
+  The server must be powered off. Its BIOS must allow changes to the Secure
+  Boot databases. On most servers, this means Secure Boot is enabled with a
+  custom policy in user mode. Configure the BIOS with
+  "operations-center provisioning server bmc bios-attributes apply" and power
+  cycle the server first.
 
-  The server has to be powered off and its BIOS has to allow the secure boot
-  databases to be modified, which on most systems means secure boot being
-  enabled with a custom policy in user mode. Use "bios-attributes apply" to
-  configure the BIOS accordingly and power cycle the server for the settings to
-  take effect before running this command.
-
-  The enrolled certificates only take effect once the server is powered on
-  again and the firmware has picked them up.
+  The certificates take effect when the server is powered on again.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -412,17 +417,16 @@ type cmdServerBMCResetSecureBootKeys struct {
 func (c *cmdServerBMCResetSecureBootKeys) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "reset-secure-boot-keys <name>"
-	cmd.Short = "Reset the secure boot keys of a server via BMC"
+	cmd.Short = "Reset the Secure Boot keys of a server"
 	cmd.Long = `Description:
-  Reset the secure boot keys of a server via BMC
+  Reset the Secure Boot keys of a server
 
-  Clears the UEFI secure boot key databases of the server, which puts it into
-  the secure boot setup mode, where the key databases can be written without the
-  firmware checking the updates.
+  Clears the UEFI Secure Boot key databases of the server. This puts the server
+  in Secure Boot setup mode. In setup mode, the firmware accepts new keys
+  without checks.
 
-  The server has to be powered off. A server, that is in setup mode already, is
-  left untouched. The cleared key databases only take effect once the server is
-  powered on again and the firmware has picked them up.
+  The server must be powered off. A server that is already in setup mode is not
+  changed. The change takes effect when the server is powered on again.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

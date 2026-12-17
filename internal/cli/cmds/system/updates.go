@@ -24,11 +24,13 @@ type CmdUpdates struct {
 func (c *CmdUpdates) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "updates"
-	cmd.Short = "Interact with updates config"
+	cmd.Short = "Show and change the update configuration"
 	cmd.Long = `Description:
-  Interact with updates config
+  Show and change the update configuration
 
-  Configure updates config for operations center.
+  The update configuration holds the source of updates, the root CA
+  certificate that signs them, the filter expressions for updates and update
+  files and the default channels.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -62,9 +64,11 @@ type cmdUpdatesShow struct {
 func (c *cmdUpdatesShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show"
-	cmd.Short = "Show updates config"
+	cmd.Short = "Show the update configuration"
 	cmd.Long = `Description:
-  Show updates config.
+  Show the update configuration
+
+  The output is YAML, unless --format is set.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -119,10 +123,14 @@ type cmdUpdatesEdit struct {
 func (c *cmdUpdatesEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit"
-	cmd.Short = "Edit updates configuration"
+	cmd.Short = "Edit the update configuration"
 	cmd.Long = `Description:
-  Edit updates configuration
+  Edit the update configuration
+
+  ` + editor.HelpText + `
 `
+	cmd.Example = `  operations-center system updates show > updates.yaml
+  operations-center system updates edit < updates.yaml`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -133,7 +141,7 @@ func (c *cmdUpdatesEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing instance configurations.
 func (c *cmdUpdatesEdit) helpTemplate() string {
 	return `### This is a YAML representation of the updates configuration.
-### Any line starting with a '# will be ignored.`
+### Any line starting with a '#' is ignored.`
 }
 
 func (c *cmdUpdatesEdit) validateArgsAndFlags(cmd *cobra.Command, args []string) error {

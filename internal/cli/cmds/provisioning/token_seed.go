@@ -34,11 +34,13 @@ type cmdTokenSeed struct {
 func (c *cmdTokenSeed) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "seed"
-	cmd.Short = "Interact with token seeds"
+	cmd.Short = "Manage token seeds"
 	cmd.Long = `Description:
-  Interact with token seeds
+  Manage token seeds
 
-  Configure token seeds for use by operations center.
+  A token seed is a named seed configuration of a provisioning token. Use it to
+  download the same installation image more than once, or to deploy a server
+  through its BMC.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -107,16 +109,19 @@ type cmdTokenSeedAdd struct {
 
 func (c *cmdTokenSeedAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "add <uuid> <name> <pre-seed.yaml>"
-	cmd.Short = "Add a new token seed"
+	cmd.Use = "add <token-uuid> <token-seed-name> <seed.yaml>"
+	cmd.Short = "Add a token seed"
 	cmd.Long = `Description:
-  Add a new token seed
+  Add a token seed
 
-  Adds a new token seed to the operations center.
+  The seed file configures the installation, the network and the applications.
+  It has the format of the Hypervisor OS installation seed. The token seed name
+  can contain letters, digits, ".", "_" and "-".
 `
+	cmd.Example = `  operations-center provisioning token seed add <token-uuid> bmc-seed seed.yaml --public`
 
-	cmd.Flags().BoolVar(&c.public, "public", false, "Is fetching images based on this configuration allowed without authentication")
-	cmd.Flags().StringVar(&c.description, "description", "", "Description of the token")
+	cmd.Flags().BoolVar(&c.public, "public", false, "Allow downloading the images of this token seed without authentication. Required for a deployment through the BMC")
+	cmd.Flags().StringVar(&c.description, "description", "", "Description of the token seed")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -173,13 +178,13 @@ type cmdTokenSeedList struct {
 
 func (c *cmdTokenSeedList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "list <uuid>"
-	cmd.Short = "List available token seed configurations"
+	cmd.Use = "list <token-uuid>"
+	cmd.Short = "List the token seeds of a token"
 	cmd.Long = `Description:
-  List the available seed configurations for the given token
+  List the token seeds of a token
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -236,13 +241,17 @@ type cmdTokenSeedEdit struct {
 
 func (c *cmdTokenSeedEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "edit <uuid> <name>"
-	cmd.Short = "Edit available token seed configuration"
+	cmd.Use = "edit <token-uuid> <token-seed-name>"
+	cmd.Short = "Edit a token seed"
 	cmd.Long = `Description:
-  Edit the seed configuration for the given token
+  Edit a token seed
+
+  Edits the description, the public setting and the seed configuration.
+
+  ` + editor.HelpText + `
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully edit the token seed, even if it is in use by an active server deployment")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Change the token seed even if a server deployment uses it")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -253,7 +262,7 @@ func (c *cmdTokenSeedEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing token seed configurations.
 func (c *cmdTokenSeedEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
@@ -316,15 +325,15 @@ type cmdTokenSeedRename struct {
 
 func (c *cmdTokenSeedRename) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "rename <uuid> <name> <new-name>"
-	cmd.Short = "Rename a token seed configuration"
+	cmd.Use = "rename <token-uuid> <token-seed-name> <new-name>"
+	cmd.Short = "Rename a token seed"
 	cmd.Long = `Description:
-  Rename a token seed configuration
+  Rename a token seed
 
-  Renames a token seed configuration to a new name.
+  The URL of the installation images changes with the name.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully rename the token seed, even if it is in use by an active server deployment")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Rename the token seed even if a server deployment uses it")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -368,15 +377,18 @@ type cmdTokenSeedRemove struct {
 
 func (c *cmdTokenSeedRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "remove <uuid> <name>"
-	cmd.Short = "Remove a token seed configuration"
+	cmd.Use = "remove <token-uuid> <token-seed-name>"
+	cmd.Short = "Remove a token seed"
 	cmd.Long = `Description:
-  Remove a token seed configuration
+  Remove a token seed
 
-  Removes a token seed configuration from the operations center.
+  Removes the token seed and its cached installation images. The command fails
+  if an active server deployment uses the token seed. With --force, the command
+  skips this check. The deployment then fails if it still needs to download
+  the installation image.
 `
 
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, "forcefully remove the token seed, even if it is in use by an active server deployment")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, "Remove the token seed even if a server deployment uses it")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -415,10 +427,10 @@ type cmdTokenSeedShow struct {
 
 func (c *cmdTokenSeedShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "show <uuid> <name>"
-	cmd.Short = "Show information about a token seed"
+	cmd.Use = "show <token-uuid> <token-seed-name>"
+	cmd.Short = "Show a token seed"
 	cmd.Long = `Description:
-  Show information about a token seed.
+  Show a token seed
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -498,15 +510,21 @@ type cmdTokenSeedGetImage struct {
 
 func (c *cmdTokenSeedGetImage) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "get-image <uuid> <name> <target-file>"
-	cmd.Short = "Get a pre-seeded ISO or raw image for a token seed"
+	cmd.Use = "get-image <token-uuid> <token-seed-name> <target-file>"
+	cmd.Short = "Download the installation image of a token seed"
 	cmd.Long = `Description:
-  Get a pre-seeded ISO or raw image for a token seed.
-`
+  Download the installation image of a token seed
 
-	cmd.Flags().StringVar(&c.flagImageType, "type", "iso", "type of image (iso|raw)")
-	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture for the image (x86_64|aarch64)")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel, the most recent update should be taken from to generate the image")
+  The image uses the newest update of the channel that --channel names.
+  Without --channel, it uses the default update channel, not the channel of
+  the token. The target file must not exist.
+`
+	cmd.Example = `  operations-center provisioning token seed get-image <token-uuid> bmc-seed hypervisor-os.iso
+  operations-center provisioning token seed get-image <token-uuid> bmc-seed hypervisor-os.img --type raw`
+
+	cmd.Flags().StringVar(&c.flagImageType, "type", "iso", "Type of the image (iso|raw)")
+	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture of the image (x86_64|aarch64)")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

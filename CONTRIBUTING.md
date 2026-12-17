@@ -2,11 +2,11 @@
 
 ## Pull requests
 
-Changes to this project should be proposed as pull requests on Github
+Changes to this project should be proposed as pull requests on GitHub
 at: <https://github.com/futurfusion/operations-center>
 
-Proposed changes will then go through code review there and once acked,
-be merged in the main branch.
+Proposed changes then go through code review there. Once approved, they are
+merged into the main branch.
 
 ## License and copyright
 
@@ -19,8 +19,8 @@ The author of a change remains the copyright holder of their code (no copyright 
 
 We do NOT allow direct filing of issues by LLMs.
 
-We REQUIRE a human being to go through our issue reporting form on
-Github and accurately describe their issue and provide all needed
+We REQUIRE a human being to go through our issue tracker on
+GitHub and accurately describe their issue and provide all needed
 information.
 
 The more concise and to the point the issue is, the more likely it is to
@@ -40,8 +40,8 @@ to describing the issue at hand and we'll take it from there.
 
 We REQUIRE all contributions to Operations Center to be submitted by human beings who
 can assert full copyright ownership of their contribution or have been
-allowed by their employer to contribute. This is what the DCO (see below)
-requires of all contributors.
+allowed by their employer to contribute. This is what the DCO (Developer
+Certificate of Origin, see below) requires of all contributors.
 
 AI tools can sometimes be beneficial, particularly when it comes to
 finding patterns among a large data set (entire code base), performing

@@ -9,6 +9,9 @@ interface Props {
   onSubmit: (values: SystemSecurity) => void;
 }
 
+const isLetsEncrypt = (caURL: string) =>
+  !caURL || caURL.includes("letsencrypt.org");
+
 const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
   const formikInitialValues: SystemSecurity = {
     trusted_tls_client_cert_fingerprints:
@@ -91,6 +94,11 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
               <Form.Label>
                 Trusted TLS client certificate fingerprints
               </Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                SHA256 fingerprints of the trusted client certificates, one per
+                line. Upper case and lower case are both valid. Colons are
+                optional.
+              </Form.Text>
               <Form.Control
                 type="text"
                 as="textarea"
@@ -112,10 +120,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             <Form.Group className="mb-3" controlId="trusted_tls_certs">
               <Form.Label>Trusted TLS client certificates</Form.Label>
               <Form.Text className="d-block mb-2">
-                X509 PEM encoded certificates, separated by an empty line. The
-                fingerprint of each certificate is added to the list above
-                dynamically and the certificates are passed on to the servers
-                and clusters deployed by Operations Center.
+                PEM encoded X509 certificates, separated by an empty line. A
+                certificate grants the same access as its fingerprint.
+                Operations Center also passes the certificates on to the servers
+                and clusters that it deploys.
               </Form.Text>
               <Form.Control
                 type="text"
@@ -185,7 +193,12 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
               />
             </Form.Group>
             <Form.Group className="mb-3" controlId="trusted_https_proxies">
-              <Form.Label>Trusted reverse proxies (HTTPS)</Form.Label>
+              <Form.Label>Trusted HTTPS proxies</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                IP addresses of the load balancers or proxies that forward the
+                connections to Operations Center, one per line. The proxy must
+                pass TLS through to Operations Center.
+              </Form.Text>
               <Form.Control
                 type="text"
                 as="textarea"
@@ -202,8 +215,14 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
           </fieldset>
           <fieldset className="border p-3 mb-3 rounded">
             <legend className="fs-5">OIDC</legend>
+            <p className="text-muted small">
+              OIDC is active if the issuer URL and the client ID are set.
+            </p>
             <Form.Group className="mb-3" controlId="issuer">
               <Form.Label>Issuer URL</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                URL of the OIDC issuer.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="oidc.issuer"
@@ -214,6 +233,9 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="client_id">
               <Form.Label>Client ID</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                OIDC client ID of Operations Center at the issuer.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="oidc.client_id"
@@ -224,6 +246,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="scopes">
               <Form.Label>Scopes</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Comma separated list of the scopes to request. If it is empty,
+                Operations Center requests <code>openid, offline_access</code>.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="oidc.scopes"
@@ -234,6 +260,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="audience">
               <Form.Label>Audience</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                If it is set, the <code>aud</code> claim of the OIDC tokens must
+                contain this value.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="oidc.audience"
@@ -244,6 +274,12 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="Claim">
               <Form.Label>Identity claim</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Claim that identifies the user. If it is empty, Operations
+                Center uses the <code>email</code> claim, or the{" "}
+                <code>sub</code> claim if the token has no <code>email</code>{" "}
+                claim.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="oidc.claim"
@@ -255,8 +291,15 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
           </fieldset>
           <fieldset className="border p-3 mb-3 rounded">
             <legend className="fs-5">OpenFGA</legend>
+            <p className="text-muted small">
+              OpenFGA is active if all three fields are set. If OIDC is active
+              and all three fields are empty, every OIDC user has full access.
+            </p>
             <Form.Group className="mb-3" controlId="api_url">
               <Form.Label>API URL</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                URL of the OpenFGA API.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="openfga.api_url"
@@ -267,6 +310,11 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="api_token">
               <Form.Label>API token</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                API token for the communication with OpenFGA. Operations Center
+                writes its authorization model to the store, so the token needs
+                write access.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="openfga.api_token"
@@ -287,7 +335,13 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
           </fieldset>
           <fieldset className="border p-3 mb-3 rounded">
-            <legend className="fs-5">Let's Encrypt / ACME</legend>
+            <legend className="fs-5">ACME</legend>
+            <p className="text-muted small">
+              With ACME, Operations Center gets its server certificate from an
+              ACME server, for example Let&apos;s Encrypt. ACME is active if the
+              domain and the contact email are set and you agree to the terms of
+              service.
+            </p>
             <Form.Group
               className="mb-3 d-flex align-items-center gap-2"
               controlId="agree_tos"
@@ -300,19 +354,29 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
                 onBlur={formik.handleBlur}
               />
               <Form.Label className="me-2 mb-0">
-                Agree to{" "}
-                <a
-                  href="https://letsencrypt.org/repository/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="data-table-link"
-                >
-                  terms of service
-                </a>
+                Agree to the terms of service of the ACME server
+                {isLetsEncrypt(formik.values.acme.ca_url) && (
+                  <>
+                    {" ("}
+                    <a
+                      href="https://letsencrypt.org/repository/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="data-table-link"
+                    >
+                      Let&apos;s Encrypt
+                    </a>
+                    )
+                  </>
+                )}
               </Form.Label>
             </Form.Group>
             <Form.Group className="mb-3" controlId="ca_url">
-              <Form.Label>Issuer URL</Form.Label>
+              <Form.Label>ACME directory URL</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                URL of the directory resource of the ACME server. If it is
+                empty, Operations Center uses Let&apos;s Encrypt.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="acme.ca_url"
@@ -338,6 +402,9 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="domain">
               <Form.Label>Domain</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Domain for which the certificate is issued.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="acme.domain"
@@ -348,6 +415,9 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             </Form.Group>
             <Form.Group className="mb-3" controlId="email">
               <Form.Label>Contact email</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Email address for the account registration at the ACME server.
+              </Form.Text>
               <Form.Control
                 type="text"
                 name="acme.email"
@@ -359,6 +429,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
             {formik.values.acme.challenge == "HTTP-01" && (
               <Form.Group className="mb-3" controlId="http_challenge_address">
                 <Form.Label>HTTP challenge address</Form.Label>
+                <Form.Text muted className="d-block mb-1">
+                  Address of the HTTP server for the HTTP-01 challenge. If it is
+                  empty, Operations Center uses <code>:80</code>.
+                </Form.Text>
                 <Form.Control
                   type="text"
                   name="acme.http_challenge_address"
@@ -372,6 +446,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
               <>
                 <Form.Group className="mb-3" controlId="provider">
                   <Form.Label>DNS provider</Form.Label>
+                  <Form.Text muted className="d-block mb-1">
+                    Name of the DNS provider in lego, for example{" "}
+                    <code>cloudflare</code>.
+                  </Form.Text>
                   <Form.Control
                     type="text"
                     name="acme.provider"
@@ -382,6 +460,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
                 </Form.Group>
                 <Form.Group className="mb-3" controlId="provider_environment">
                   <Form.Label>DNS provider environment variables</Form.Label>
+                  <Form.Text muted className="d-block mb-1">
+                    Environment variables for the DNS provider, one{" "}
+                    <code>KEY=VALUE</code> per line.
+                  </Form.Text>
                   <Form.Control
                     type="text"
                     as="textarea"
@@ -397,6 +479,10 @@ const SystemCertForm: FC<Props> = ({ security, onSubmit }) => {
                 </Form.Group>
                 <Form.Group className="mb-3" controlId="provider_resolvers">
                   <Form.Label>DNS resolvers</Form.Label>
+                  <Form.Text muted className="d-block mb-1">
+                    DNS resolvers that lego uses for the DNS-01 challenge, one
+                    per line.
+                  </Form.Text>
                   <Form.Control
                     type="text"
                     as="textarea"

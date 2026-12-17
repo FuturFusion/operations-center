@@ -35,7 +35,11 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
       <div>
         <Form noValidate>
           <Form.Group className="mb-3" controlId="source">
-            <Form.Label>Image server URL</Form.Label>
+            <Form.Label>Update source URL</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              URL of the update source. Before Operations Center saves a change,
+              it tests the connection to the update source.
+            </Form.Text>
             <Form.Control
               type="text"
               name="source"
@@ -48,7 +52,11 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
             className="mb-3"
             controlId="signature_verification_root_ca"
           >
-            <Form.Label>Image metadata signing CA</Form.Label>
+            <Form.Label>Update signature root CA</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              PEM encoded root CA certificate that verifies the signature of the
+              updates from the update source.
+            </Form.Text>
             <Form.Control
               type="text"
               as="textarea"
@@ -60,7 +68,7 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
             />
           </Form.Group>
           <Form.Group
-            className="mb-3 d-flex align-items-center gap-2"
+            className="mb-1 d-flex align-items-center gap-2"
             controlId="authentication_by_param"
           >
             <Form.Check
@@ -71,12 +79,22 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
               onBlur={formik.handleBlur}
             />
             <Form.Label className="me-2 mb-0">
-              Send authentication data through HTTP query parameter instead of
-              header
+              Send the authentication token as a query parameter
             </Form.Label>
           </Form.Group>
+          <Form.Text muted className="d-block mb-3">
+            If Operations Center runs on Hypervisor OS, it authenticates at the
+            update source with a token of its host. By default, it sends the
+            token in an HTTP header. Use this for an update source that does not
+            accept the header.
+          </Form.Text>
           <Form.Group className="mb-3" controlId="filter_expression">
             <Form.Label>Filter expression</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Operations Center downloads only the updates that match, for
+              example <code>"stable" in upstream_channels</code>. If it is
+              empty, Operations Center downloads all updates.
+            </Form.Text>
             <Form.Control
               type="text"
               name="filter_expression"
@@ -87,6 +105,12 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-3" controlId="file_filter_expression">
             <Form.Label>File filter expression</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Operations Center downloads only the update files that match, for
+              example{" "}
+              <code>applies_to_architecture(architecture, "x86_64")</code>. If
+              it is empty, Operations Center downloads all files.
+            </Form.Text>
             <Form.Control
               type="text"
               name="file_filter_expression"
@@ -97,7 +121,8 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
           </Form.Group>
           <ChannelSelect
             formClasses="mb-3"
-            label="Default update channel for new servers"
+            label="Default channel for new servers and clusters"
+            hint="Operations Center assigns this channel to new servers, clusters and tokens. Empty means stable."
             value={formik.values.server_default_channel}
             onChange={(val) =>
               formik.setFieldValue("server_default_channel", val)
@@ -105,7 +130,8 @@ const SystemUpdatesForm: FC<Props> = ({ updates, onSubmit }) => {
           />
           <ChannelSelect
             formClasses="mb-3"
-            label="Default update channel for new images"
+            label="Default channel for new updates"
+            hint="Operations Center assigns each new update to this channel. Empty means stable."
             value={formik.values.updates_default_channel}
             onChange={(val) =>
               formik.setFieldValue("updates_default_channel", val)

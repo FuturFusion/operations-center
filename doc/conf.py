@@ -95,11 +95,11 @@ source_suffix = ".md"
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
-exclude_patterns = ["html", "README.md", ".sphinx", "config_options_cheat_sheet.md", "reference/settings_log_components.md", "reference/settings_metrics_components.md", "development/server-deployment-states.md"]
+exclude_patterns = ["html", ".sphinx", "config_options_cheat_sheet.md", "reference/settings_log_components.md", "reference/settings_metrics_components.md", "development/server-deployment-states.md"]
 
 # Open Graph configuration
 
-ogp_site_url = "https:/docs.futurfusion.io/operations-center/main/"
+ogp_site_url = "https://docs.futurfusion.io/operations-center/main/"
 ogp_site_name = "Operations Center documentation"
 ogp_image = "https://futurfusion.io/images/logo.png"
 
@@ -107,6 +107,8 @@ ogp_image = "https://futurfusion.io/images/logo.png"
 
 linkcheck_ignore = [
   r'https://developer.hashicorp.com/.*',
+  # The Hypervisor OS documentation is not public yet.
+  r'https://docs.futurfusion.io/hypervisor-os/.*',
 ]
 
 linkcheck_anchors_ignore_for_url = [r"https://github\.com/.*", r"https://linuxcontainers.org/incus-os/docs/main/reference/api/.*"]

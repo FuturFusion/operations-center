@@ -19,7 +19,7 @@ const Channel = () => {
   });
 
   if (isLoading) {
-    return <div>Loading updates...</div>;
+    return <div>Loading channels...</div>;
   }
 
   if (error) {

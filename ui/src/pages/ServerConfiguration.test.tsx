@@ -74,7 +74,7 @@ test("shows the configuration of the server", async () => {
   await renderConfiguration();
 
   expect(screen.getByLabelText("Name")).toHaveValue("server01");
-  expect(screen.getByLabelText("Connection URL")).toHaveValue(
+  expect(screen.getByLabelText("Public connection URL")).toHaveValue(
     "https://server01:8443",
   );
   expect(screen.getByLabelText("URL")).toHaveValue("https://bmc01");

@@ -41,6 +41,10 @@ const ImageSourceForm: FC<Props> = ({ source, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-3" controlId="url">
             <Form.Label>URL</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              URL of a simplestreams server, for example{" "}
+              <code>https://images.linuxcontainers.org</code>.
+            </Form.Text>
             <Form.Control
               type="text"
               name="url"
@@ -59,8 +63,14 @@ const ImageSourceForm: FC<Props> = ({ source, onSubmit }) => {
               onBlur={formik.handleBlur}
             />
             <Form.Text muted>
-              Only images matching the filter expression are fetched, e.g.
-              architecture == "amd64". Use "true" to fetch all images.
+              Operations Center copies only the files that match, for example{" "}
+              <code>
+                operating_system == &quot;Debian&quot; &amp;&amp; architecture
+                == &quot;amd64&quot;
+              </code>
+              . The fields are name, operating_system, release, architecture,
+              variant, version, filename, file_type and size. Use{" "}
+              <code>true</code> to copy all files.
             </Form.Text>
           </Form.Group>
         </Form>

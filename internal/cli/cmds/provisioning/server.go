@@ -32,11 +32,12 @@ type CmdServer struct {
 func (c *CmdServer) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "server"
-	cmd.Short = "Interact with servers"
+	cmd.Short = "Manage servers"
 	cmd.Long = `Description:
-  Interact with servers
+  Manage servers
 
-  Configure servers for use by operations center.
+  Manages the Hypervisor OS servers that are registered with Operations
+  Center.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -165,16 +166,16 @@ type cmdServerList struct {
 func (c *cmdServerList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available servers"
+	cmd.Short = "List the servers"
 	cmd.Long = `Description:
-  List the available servers
+  List the servers
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterStatus, "status", "", "status to filter for, valid values: pending, ready")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the servers of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterStatus, "status", "", "Show only the servers with this status (unknown|unregistered|deploying|pending|ready|offline)")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -263,18 +264,26 @@ type cmdServerPreRegister struct {
 func (c *cmdServerPreRegister) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "pre-register <name>"
-	cmd.Short = "Pre register a server"
+	cmd.Short = "Pre-register a server"
 	cmd.Long = `Description:
-  Pre register a server for deployment through BMC.
+  Pre-register a server
+
+  Creates a server with the status unregistered and the access data of its BMC
+  (baseboard management controller). Install the server with
+  "operations-center provisioning server deploy". Operations Center tests the
+  connection to the BMC.
 `
+	cmd.Example = `  operations-center provisioning server pre-register server1 \
+    --bmc-api-type redfish-v1-generic --bmc-endpoint https://192.0.2.20 \
+    --bmc-username admin --bmc-password secret`
 
 	cmd.Flags().StringVar(&c.description, "description", "", "Description of the server")
-	cmd.Flags().StringVar(&c.channel, "channel", "stable", "Channel the server should subscribe to")
+	cmd.Flags().StringVar(&c.channel, "channel", "stable", "Update channel of the server")
 	cmd.Flags().StringVar(&c.publicConnectionURL, "public-connection-url", "", "Public connection URL of the server")
-	cmd.Flags().StringVar(&c.bmcAPIType, "bmc-api-type", "", "API type of the BMC of the server (e.g. redfish-v1-generic)")
-	cmd.Flags().StringVar(&c.bmcEndpoint, "bmc-endpoint", "", "Endpoint of the BMC")
-	cmd.Flags().StringVar(&c.bmcCertificateFile, "bmc-certificate-file", "", "Filename pointing to the trusted server certificate PEM of the BMC")
-	cmd.Flags().BoolVar(&c.bmcAutoPinCertificate, "bmc-auto-pin-certificate", false, "Auto accept and pin the certificate presented by the BMC")
+	cmd.Flags().StringVar(&c.bmcAPIType, "bmc-api-type", "", "API type of the BMC (redfish-v1-generic)")
+	cmd.Flags().StringVar(&c.bmcEndpoint, "bmc-endpoint", "", "URL of the BMC, for example https://192.0.2.20")
+	cmd.Flags().StringVar(&c.bmcCertificateFile, "bmc-certificate-file", "", "PEM file with the trusted certificate of the BMC")
+	cmd.Flags().BoolVar(&c.bmcAutoPinCertificate, "bmc-auto-pin-certificate", false, "Trust the certificate that the BMC presents on the first connection")
 	cmd.Flags().StringVar(&c.bmcUsername, "bmc-username", "", "Username for the BMC")
 	cmd.Flags().StringVar(&c.bmcPassword, "bmc-password", "", "Password for the BMC")
 
@@ -341,9 +350,15 @@ type cmdServerEdit struct {
 func (c *cmdServerEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit <name>"
-	cmd.Short = "Edit server"
+	cmd.Short = "Edit a server"
 	cmd.Long = `Description:
-  Edit the server
+  Edit a server
+
+  Edits the description, the properties, the channel, the public connection
+  URL and the BMC settings of a server. A server in a cluster cannot change its
+  channel. Change the channel of the cluster instead.
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -355,7 +370,7 @@ func (c *cmdServerEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing server configurations.
 func (c *cmdServerEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
@@ -416,7 +431,8 @@ func (c *cmdServerRemove) Command() *cobra.Command {
 	cmd.Long = `Description:
   Remove a server
 
-  Removes a server from the operations center.
+  Removes a server from Operations Center. The server itself is not changed. A
+  server in a cluster or in the Operations Center cluster cannot be removed.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -458,7 +474,8 @@ func (c *cmdServerRename) Command() *cobra.Command {
 	cmd.Long = `Description:
   Rename a server
 
-  Renames a server to a new name.
+  Renames a server in Operations Center. A server in a cluster or in the
+  Operations Center cluster cannot be renamed.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -503,9 +520,9 @@ func (c *cmdServerResync) Command() *cobra.Command {
 	cmd.Use = "resync <name>"
 	cmd.Short = "Resync a server"
 	cmd.Long = `Description:
-  Resync a server's state
+  Resync a server
 
-  Resyncs a server's state to the inventory.
+  Checks the connection to the server and reads its data now.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -550,17 +567,17 @@ type cmdServerShow struct {
 func (c *cmdServerShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name>"
-	cmd.Short = "Show information about a server"
+	cmd.Short = "Show a server"
 	cmd.Long = `Description:
-  Show information about a server.
+  Show a server
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowProperties, "properties", false, "show server properties")
-	cmd.Flags().BoolVar(&c.flagShowResources, "resources", false, "show server resource details")
-	cmd.Flags().BoolVar(&c.flagShowOSData, "os-data", false, "show server OS data")
-	cmd.Flags().BoolVar(&c.flagShowVersionData, "version-data", false, "show server version data")
-	cmd.Flags().BoolVar(&c.flagShowBMCData, "bmc-data", false, "show bmc data")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowProperties, "properties", false, "Add the properties to the text summary")
+	cmd.Flags().BoolVar(&c.flagShowResources, "resources", false, "Add the hardware resources to the text summary")
+	cmd.Flags().BoolVar(&c.flagShowOSData, "os-data", false, "Add the OS data to the text summary")
+	cmd.Flags().BoolVar(&c.flagShowVersionData, "version-data", false, "Add the version data to the text summary")
+	cmd.Flags().BoolVar(&c.flagShowBMCData, "bmc-data", false, "Add the BMC data to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -686,9 +703,12 @@ type cmdServerChangelog struct {
 func (c *cmdServerChangelog) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "changelog <name>"
-	cmd.Short = "Changelog information about a server"
+	cmd.Short = "Show the changelog of a server"
 	cmd.Long = `Description:
-  Changelog information about a server.
+  Show the changelog of a server
+
+  Shows the changes from the installed version to the newest update in the
+  channel of the server.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -751,5 +771,15 @@ func (c *cmdServerOS) Command() *cobra.Command {
 		},
 	}
 
-	return cli.NewCommand(args)
+	cmd := cli.NewCommand(args)
+	cmd.Short = "Use the Hypervisor OS API of a server"
+	cmd.Long = `Description:
+  Use the Hypervisor OS API of a server
+
+  Gives access to the full Hypervisor OS API of a server. Add the server name
+  with a colon to each command, for example "server1:".
+`
+	cmd.Example = `  operations-center provisioning server os system logging show server1:`
+
+	return cmd
 }

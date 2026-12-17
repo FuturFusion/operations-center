@@ -105,7 +105,7 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
     <>
       <MdStart
         size={25}
-        title="Deploy IncusOS"
+        title="Deploy Hypervisor OS"
         style={actionStyle}
         onClick={() => {
           setShowModal(true);
@@ -115,7 +115,7 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
         show={showModal}
         scrollable
         handleClose={handleClose}
-        title={`Deploy IncusOS on "${server.name}"`}
+        title={`Deploy Hypervisor OS on "${server.name}"`}
         footer={
           <LoadingButton
             isLoading={opInProgress}
@@ -142,8 +142,8 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
               {tokens.map((token) => (
                 <option key={token.uuid} value={token.uuid}>
                   {token.uuid}
-                  {token.description && ` - ${token.description}`} (
-                  {token.uses_remaining} uses left)
+                  {token.description && `: ${token.description}`} (
+                  {token.uses_remaining} remaining uses)
                 </option>
               ))}
             </Form.Select>
@@ -163,18 +163,23 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
                   disabled={!tokenSeed.public}
                 >
                   {tokenSeed.name}
-                  {tokenSeed.description && ` - ${tokenSeed.description}`}
+                  {tokenSeed.description && `: ${tokenSeed.description}`}
                   {!tokenSeed.public && " (not public)"}
                 </option>
               ))}
             </Form.Select>
             <Form.Text>
-              The BMC fetches the installation media without authentication, so
-              only public seeds can be deployed.
+              The BMC downloads the installation media without authentication.
+              You can deploy only a public token seed.
             </Form.Text>
           </Form.Group>
           <Form.Group className="mb-3" controlId="virtual_media_id">
             <Form.Label>Virtual media</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Virtual media device of the BMC for the installation media.
+              &quot;Automatic&quot; picks the first device that supports the
+              image type.
+            </Form.Text>
             <Form.Select
               value={virtualMediaID}
               onChange={(e) => setVirtualMediaID(e.target.value)}
@@ -203,21 +208,22 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
             onChange={setChannel}
             disabled={opInProgress}
             formClasses="mb-3 mt-3"
+            hint="Channel of the update that Operations Center uses to build the image. If it is empty, Operations Center uses the default channel for new updates."
           />
           <Form.Group className="mb-3" controlId="secure_boot_enrollment_media">
             <Form.Check
               type="checkbox"
-              label="Enroll the secure boot certificates from an enrollment media"
+              label="Enroll the Secure Boot certificates from an enrollment media"
               checked={secureBootEnrollmentMedia}
               onChange={(e) => setSecureBootEnrollmentMedia(e.target.checked)}
               disabled={opInProgress || skipSecureBootCertificates}
             />
             <Form.Text>
-              Required for a BMC, whose Redfish API does not support the
-              modification of the UEFI key databases. Operations Center then
-              clears the key databases of the server, which puts it into the
-              secure boot setup mode, and boots a generated enrollment media,
-              that enrolls the certificates of IncusOS.
+              Required if the Redfish API of the BMC cannot change the UEFI key
+              databases. Operations Center then clears the key databases of the
+              server. This puts the server into the Secure Boot setup mode. Then
+              Operations Center boots an enrollment media that enrolls the
+              certificates of Hypervisor OS.
             </Form.Text>
           </Form.Group>
           <Form.Group
@@ -226,29 +232,28 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
           >
             <Form.Check
               type="checkbox"
-              label="Skip the enrollment of the secure boot certificates"
+              label="Skip the enrollment of the Secure Boot certificates"
               checked={skipSecureBootCertificates}
               onChange={(e) => setSkipSecureBootCertificates(e.target.checked)}
               disabled={opInProgress || secureBootEnrollmentMedia}
             />
             <Form.Text>
-              Required for a BMC, that does not expose secure boot at all. The
-              certificates then have to be enrolled manually before the
-              deployment.
+              Required if the BMC does not support Secure Boot at all. Enroll
+              the certificates manually before the deployment.
             </Form.Text>
           </Form.Group>
           <Form.Group className="mb-3" controlId="force">
             <Form.Check
               type="checkbox"
-              label='Accept a token seed, that does not set "force_reboot"'
+              label="Accept a token seed without automatic reboot"
               checked={force}
               onChange={(e) => setForce(e.target.checked)}
               disabled={opInProgress}
             />
             <Form.Text>
-              The deployment then relies on the read progress of the
-              installation media alone to tell, when the first stage of the
-              installation is done.
+              The token seed does not set <code>force_reboot</code>. Operations
+              Center then decides from the read progress of the installation
+              media when the installation is done.
             </Form.Text>
           </Form.Group>
         </Form>

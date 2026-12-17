@@ -70,7 +70,7 @@ func startRedfishProxy(t *testing.T, instanceName string) string {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
 		defer cancel()
 

@@ -28,9 +28,9 @@ type CmdStoragePool struct {
 func (c *CmdStoragePool) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "storage-pool"
-	cmd.Short = "Interact with storage pools"
+	cmd.Short = "Query the storage pools in the inventory"
 	cmd.Long = `Description:
-  Interact with storage pools
+  Query the storage pools in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -99,16 +99,20 @@ var storagePoolShowColumnPipelines = map[string]string{
 func (c *cmdStoragePoolList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available storage_pools"
+	cmd.Short = "List the storage pools"
 	cmd.Long = `Description:
-  List the available storage_pools
+  List the storage pools
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", storagePoolDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", storagePoolDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -209,13 +213,13 @@ type cmdStoragePoolShow struct {
 func (c *cmdStoragePoolShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a storage_pool"
+	cmd.Short = "Show an inventory storage pool"
 	cmd.Long = `Description:
-  Show information about a storage_pool.
+  Show an inventory storage pool
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -315,11 +319,12 @@ type cmdStoragePoolResync struct {
 func (c *cmdStoragePoolResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a storage pool"
+	cmd.Short = "Resync an inventory storage pool"
 	cmd.Long = `Description:
-  Resync a storage pool
+  Resync an inventory storage pool
 
-  Resyncs the state of a storage pool from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

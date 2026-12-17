@@ -28,11 +28,13 @@ type CmdClusterTemplate struct {
 func (c *CmdClusterTemplate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "cluster-template"
-	cmd.Short = "Interact with cluster-templates"
+	cmd.Short = "Manage cluster templates"
 	cmd.Long = `Description:
-  Interact with cluster-templates
+  Manage cluster templates
 
-  Configure cluster-templates for use by operations center.
+  A cluster template is a reusable cluster configuration with variables. A
+  variable has the form @VARIABLE_NAME@. Use the template with
+  "operations-center provisioning cluster add --cluster-template".
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -97,17 +99,23 @@ type cmdClusterTemplateAdd struct {
 func (c *cmdClusterTemplateAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "add <name>"
-	cmd.Short = "Add a new cluster-template"
+	cmd.Short = "Add a cluster template"
 	cmd.Long = `Description:
-  Add a new cluster-template
+  Add a cluster template
 
-  Adds a new cluster-template to the operations center.
+  Each variable in the templates needs a definition, and each definition must
+  be used. The variable definitions are a YAML file. Each variable is a key
+  with a description and an optional default. A variable without a default is
+  required.
 `
+	cmd.Example = `  operations-center provisioning cluster-template add my-template \
+    --services-config services.yaml --application-seed-config application.yaml \
+    --variables variables.yaml`
 
 	cmd.Flags().StringVar(&c.description, "description", "", "Description of the cluster template")
-	cmd.Flags().StringVarP(&c.servicesConfigFile, "services-config", "c", "", "Services config for the cluster template")
-	cmd.Flags().StringVarP(&c.applicationConfigFile, "application-seed-config", "a", "", "Application seed configuration for the cluster template")
-	cmd.Flags().StringVar(&c.variablesFile, "variables", "", "Variable definitions for the cluster template")
+	cmd.Flags().StringVarP(&c.servicesConfigFile, "services-config", "c", "", "File with the service configuration template")
+	cmd.Flags().StringVarP(&c.applicationConfigFile, "application-seed-config", "a", "", "File with the application configuration template")
+	cmd.Flags().StringVar(&c.variablesFile, "variables", "", "YAML file with the variable definitions")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -182,12 +190,14 @@ type cmdClusterTemplateEdit struct {
 func (c *cmdClusterTemplateEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit <name>"
-	cmd.Short = "Edit a cluster-template"
+	cmd.Short = "Edit a cluster template"
 	cmd.Long = `Description:
-  Edit a cluster-template
+  Edit a cluster template
 
   Edits the description, the templates and the variable definitions of a
-  cluster-template.
+  cluster template.
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -199,7 +209,7 @@ func (c *cmdClusterTemplateEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing cluster template configurations.
 func (c *cmdClusterTemplateEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
@@ -261,12 +271,12 @@ type cmdClusterTemplateList struct {
 func (c *cmdClusterTemplateList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available cluster-templates"
+	cmd.Short = "List the cluster templates"
 	cmd.Long = `Description:
-  List the available cluster-templates
+  List the cluster templates
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
 
@@ -310,11 +320,11 @@ type cmdClusterTemplateRemove struct {
 func (c *cmdClusterTemplateRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "remove <name>"
-	cmd.Short = "Remove a cluster-template"
+	cmd.Short = "Remove a cluster template"
 	cmd.Long = `Description:
-  Remove a cluster-template
+  Remove a cluster template
 
-  Removes a cluster-template from the operations center.
+  Clusters that were created from the template are not changed.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -352,11 +362,9 @@ type cmdClusterTemplateRename struct {
 func (c *cmdClusterTemplateRename) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "rename <name> <new-name>"
-	cmd.Short = "Rename a cluster-template"
+	cmd.Short = "Rename a cluster template"
 	cmd.Long = `Description:
-  Rename a cluster-template
-
-  Renames a cluster-template to a new name.
+  Rename a cluster template
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -401,9 +409,9 @@ type cmdClusterTemplateShow struct {
 func (c *cmdClusterTemplateShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name>"
-	cmd.Short = "Show information about a cluster-template"
+	cmd.Short = "Show a cluster template"
 	cmd.Long = `Description:
-  Show information about a cluster-template.
+  Show a cluster template
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)

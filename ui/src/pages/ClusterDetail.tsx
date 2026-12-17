@@ -108,7 +108,7 @@ const ClusterDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Cluster?"
+        title="Delete cluster?"
         footer={
           <>
             <LoadingButton
@@ -129,7 +129,7 @@ const ClusterDetail = () => {
           </div>
           <div className="my-3">
             <Form.Group controlId="deleteMode">
-              <Form.Label>Deletion mode:</Form.Label>
+              <Form.Label>Deletion mode</Form.Label>
               <Form.Check
                 type="radio"
                 id="delete-normal"
@@ -140,7 +140,11 @@ const ClusterDetail = () => {
                 onChange={(e) => setDeletionMode(e.target.value as DeleteMode)}
                 disabled={deleteInProgress}
               />
-
+              <Form.Text muted className="d-block ms-4 mb-2">
+                Removes the cluster from Operations Center. The cluster must
+                have the status <code>pending</code> or <code>unknown</code> and
+                no servers.
+              </Form.Text>
               <Form.Check
                 type="radio"
                 id="delete-force"
@@ -151,7 +155,10 @@ const ClusterDetail = () => {
                 onChange={(e) => setDeletionMode(e.target.value as DeleteMode)}
                 disabled={deleteInProgress}
               />
-
+              <Form.Text muted className="d-block ms-4 mb-2">
+                Removes the cluster, its servers and its inventory from
+                Operations Center. It does not change the cluster itself.
+              </Form.Text>
               <Form.Check
                 type="radio"
                 id="delete-factory-reset"
@@ -162,6 +169,10 @@ const ClusterDetail = () => {
                 onChange={(e) => setDeletionMode(e.target.value as DeleteMode)}
                 disabled={deleteInProgress}
               />
+              <Form.Text muted className="d-block ms-4">
+                Like force. Also performs a factory reset of each server, which
+                deletes all data on the servers.
+              </Form.Text>
             </Form.Group>
           </div>
         </div>

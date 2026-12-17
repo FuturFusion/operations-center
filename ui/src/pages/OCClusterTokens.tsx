@@ -16,7 +16,7 @@ const OCClusterTokens = () => {
     queryFn: fetchOCClusterTokens,
   });
 
-  const headers = ["Server name", "Expires", "Actions"];
+  const headers = ["Member name", "Expires at", "Actions"];
   const rows = tokens.map((token) => ({
     cols: [
       { content: token.server_name, sortKey: token.server_name },

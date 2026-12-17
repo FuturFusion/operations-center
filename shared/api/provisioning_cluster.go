@@ -10,6 +10,8 @@ import (
 	incusapi "github.com/lxc/incus/v7/shared/api"
 )
 
+// ClusterStatus is the status of a cluster from the point of view of
+// Operations Center.
 type ClusterStatus string
 
 const (
@@ -92,40 +94,42 @@ func (s ClusterDeleteMode) String() string {
 }
 
 type ClusterUpdateInProgressStatus struct {
-	// InProgress is true, if a cluster wide update is on going and false
-	// otherwise.
-	// Example: true
+	// Kind of the cluster wide operation that is in progress. Empty means that
+	// no operation is in progress. `error` means that the operation failed
+	// permanently, see `error`.
 	InProgress ClusterUpdateInProgress `json:"in_progress" yaml:"in_progress"`
 
-	// Error contains the error description, if the cluster update failed permanently.
+	// Error description, if the cluster update failed permanently.
 	Error string `json:"error" yaml:"error"`
 
-	// StatusDescription contains progress information for the user in plain text
-	// form.
+	// Progress information for the user in plain text.
 	// Example: [3/20] Evacuating server xyz
 	StatusDescription *string `json:"status_description,omitempty" yaml:"status_description"`
 
-	// PendingReboot contains the list of server names of the servers, which still
-	// have to be rebooted as part of the ongoing operation. A server is removed
-	// from the list as soon as its reboot has been triggered. It is read only and
-	// calculated.
+	// Names of the servers that still need a reboot as part of the ongoing
+	// operation. Operations Center removes a server from the list as soon as it
+	// triggers its reboot. This field is read only and calculated.
 	PendingReboot []string `json:"pending_reboot" yaml:"pending_reboot"`
 
-	// Applications holds the names of the applications the ongoing update is
-	// restricted to. If empty, the update is not restricted to applications.
+	// Names of the applications that the ongoing update is restricted to. If
+	// empty, the update is not restricted to applications.
 	// Example: ["incus"]
 	Applications []string `json:"applications,omitempty" yaml:"applications,omitempty"`
 
-	// OSOnly is true, if the ongoing update is restricted to the operating
-	// system and leaves the installed applications on the version they are on.
+	// True if the ongoing update is restricted to the operating system. The
+	// installed applications stay on their version.
 	OSOnly bool `json:"os_only,omitempty" yaml:"os_only,omitempty"`
 
-	// LastUpdated is the time, when this information has been updated for the
-	// last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }
 
+// ClusterUpdateInProgress is the kind of the cluster wide operation that is in progress.
+//
+// Enum: ["","applying updates","applying updates with reboot","restarting servers","rolling reboot","error"]
+//
+// Empty means that no operation is in progress.
 type ClusterUpdateInProgress string
 
 const (
@@ -140,24 +144,19 @@ const (
 // ClusterUpdateStatus contains the update status of each server of the cluster
 // as well as an aggregated cluster update status.
 type ClusterUpdateStatus struct {
-	// NeedsUpdate holds the list of server names of the servers within the
-	// cluster, which need to be updated. If NeedsUpdate is empty, all servers are
-	// up to date.
+	// Names of the servers of the cluster that need an update. If empty, all
+	// servers are up to date.
 	NeedsUpdate []string `json:"needs_update,omitempty" yaml:"needs_update"`
 
-	// NeedsReboot holds the list of server names of the servers within the
-	// cluster, which need to be rebooted. If NeedsReboot is empty, all servers
-	// are up to date and don't require a reboot.
+	// Names of the servers of the cluster that need a reboot. If empty, no
+	// server needs a reboot.
 	NeedsReboot []string `json:"needs_reboot,omitempty" yaml:"needs_reboot"`
 
-	// InMaintenance holds the list of server names of the servers within the
-	// cluster, which are currently in a maintenance state other than
-	// `NotInMaintenance`. If InMaintenance is empty, all servers are fully
-	// operational and not in maintenance.
+	// Names of the servers of the cluster that are in maintenance, for example
+	// because they are evacuated. If empty, no server is in maintenance.
 	InMaintenance []string `json:"in_maintenance,omitempty" yaml:"in_maintenance"`
 
-	// InProgressStatus holds the status information about an ongoing cluster
-	// update, if any.
+	// Status of an ongoing cluster wide update, if any.
 	InProgressStatus ClusterUpdateInProgressStatus `json:"in_progress_status" yaml:"in_progress_status"`
 }
 
@@ -204,16 +203,15 @@ func (c *ClusterUpdateStatus) Scan(value any) error {
 }
 
 type ClusterConfigRollingRestart struct {
-	// PostRestoreDelay holds the time.Duration (as string, e.g. "15m"), that is
-	// waited between the resore of a server and the evacuation of the next
-	// server. This should be set if RestoreMode is kept at the default value in
-	// order to grant a cluster enough time to move previously evacuated instances
-	// back to their originating server.
+	// Time to wait between the restore of a server and the evacuation of the
+	// next server, as a duration string, for example `15m`. Empty means 1
+	// minute. Set it if `restore_mode` is empty. This gives the cluster enough
+	// time to move the evacuated instances back to their original server.
 	PostRestoreDelay string `json:"post_restore_delay" yaml:"post_restore_delay"`
 
-	// RestoreMode is the mode applied dring Incus restore operation. Valid
-	// values are "" (default, move instances back, that have been evacuated
-	// previously) and "skip" (skip moving evacuated instances back).
+	// Mode of the Incus restore operation. Empty (the default) moves the
+	// evacuated instances back to the server. `skip` does not move the
+	// evacuated instances back.
 	// Example: skip
 	RestoreMode string `json:"restore_mode" yaml:"restore_mode"`
 }
@@ -255,19 +253,20 @@ func (c *ClusterConfig) Scan(value any) error {
 	}
 }
 
-// ClusterPut defines the updateable part of a cluster of servers running
+// ClusterPut defines the updatable part of a cluster of servers running
 // Hypervisor OS.
 //
 // swagger:model
 type ClusterPut struct {
-	// URL, hostname or IP address of the cluster endpoint.
-	// This is only user facing, e.g. the address of a load balancer infront of
-	// the cluster and not used by Operations Center for direct communication
-	// Operations Center relies on the connection URL of the cluster members.
+	// URL, hostname or IP address that users use to reach the cluster, for
+	// example the address of a load balancer in front of the cluster.
+	// Operations Center shows this value, but it does not use it to connect.
+	// Operations Center connects to the `connection_url` of each server of the
+	// cluster.
 	// Example: https://incus.local:6443
 	ConnectionURL string `json:"connection_url" yaml:"connection_url"`
 
-	// Channel the cluster is following for updates.
+	// Update channel that the cluster follows.
 	// Example: stable
 	Channel string `json:"channel" yaml:"channel"`
 
@@ -275,15 +274,15 @@ type ClusterPut struct {
 	// Example: Lab cluster with limited resources.
 	Description string `json:"description" yaml:"description"`
 
-	// Properties contains properties of the cluster as key/value pairs.
+	// Properties of the cluster as key/value pairs.
 	// Example (in YAML notation for readability):
 	//   properties:
 	//     env: lab
 	Properties ConfigMap `json:"properties" yaml:"properties"`
 
-	// Config contains cluster wide configuration used by Operations Center
-	// when interacting with the cluster. For example waiting delays during
-	// cluster evacuation and restore, before a subsequent server is processed.
+	// Configuration that Operations Center uses when it interacts with the
+	// cluster, for example the delays during the evacuation and the restore of the
+	// servers of the cluster.
 	Config ClusterConfig `json:"config" yaml:"config"`
 }
 
@@ -293,7 +292,7 @@ type ClusterPut struct {
 type Cluster struct {
 	ClusterPut `yaml:",inline"`
 
-	// A human-friendly name for this cluster.
+	// Name of the cluster.
 	// Example: MyCluster
 	Name string `json:"name" yaml:"name"`
 
@@ -308,19 +307,17 @@ type Cluster struct {
 	// Example: fd200419b271f1dc2a5591b693cc5774b7f234e1ff8c6b78ad703b6888fe2b69
 	Fingerprint string `json:"fingerprint" yaml:"fingerprint"`
 
-	// Status contains the status the cluster is currently in from the point of view of Operations Center.
-	// Possible values for status are: pending, ready
+	// Status of the cluster from the point of view of Operations Center.
+	// Enum: unknown,pending,ready
 	// Example: pending
 	Status ClusterStatus `json:"status" yaml:"status"`
 
-	// UpdateStatus contains the aggregated update state for the cluster,
-	// which consists of the lowest state of all the servers of the cluster.
-	//
-	// Additionally, it contains details about an ongoing cluster wide update
-	// process if any.
+	// Aggregated update state of the cluster. It is the lowest state of all
+	// servers of the cluster. It also contains details about an ongoing cluster
+	// wide update, if any.
 	UpdateStatus ClusterUpdateStatus `json:"update_status" yaml:"update_status"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }
@@ -331,33 +328,33 @@ type Cluster struct {
 type ClusterPost struct {
 	Cluster `yaml:",inline"`
 
-	// Names of the servers beloning to the cluster.
+	// Names of the servers that belong to the cluster.
 	// Example: ["server1", "server2"]
 	ServerNames []string `json:"server_names" yaml:"server_names"`
 
-	// ServerType is the expected type of servers to be clustered.
-	// Clustering will fail, if not all the servers are of the same type.
+	// Expected type of the servers. Creating the cluster fails if the servers do
+	// not all have this type.
+	// Enum: unknown,incus,incus-lts-7.0,migration-manager,operations-center
 	ServerType ServerType `json:"server_type" yaml:"server_type"`
 
-	// ServicesConfig contains the configuration for each service, which should be configured on Hypervisor OS.
-	// Operations Center is simply passing forward the settings to Hypervisor OS.
-	// For details about the configuration settings available refer to the service
-	// API definitions in https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+	// Configuration of each Hypervisor OS service that Operations Center
+	// configures on the servers. Operations Center passes the settings to
+	// Hypervisor OS without changes. For the available settings, see the
+	// service API definitions in
+	// https://github.com/lxc/incus-os/tree/main/incus-osd/api.
 	ServicesConfig map[string]any `json:"services_config" yaml:"services_config"`
 
-	// ApplicationSeedConfig contains the seed configuration for the application, which is
-	// applied during post clustering. This configuration is application specific.
+	// Seed configuration of the application. Operations Center applies it after
+	// it creates the cluster. The content depends on the application.
 	ApplicationSeedConfig map[string]any `json:"application_seed_config" yaml:"application_seed_config"`
 
-	// ClusterTemplate contains the name of a cluster template, which should be
-	// used for the cluster creation.
-	// If ClusterTemplate is a none empty string, the respective cluster template
-	// is used and the values in ServiceConfig and ApplicationConfig are
-	// disregarded. If the cluster template is not found, an error is returned.
+	// Name of a cluster template to create the cluster from. If it is not empty,
+	// Operations Center uses the cluster template and ignores
+	// `services_config` and `application_seed_config`. If the cluster template
+	// does not exist, the request fails.
 	ClusterTemplate string `json:"cluster_template" yaml:"cluster_template"`
 
-	// ClusterTemplateVariableValues contains the variable values, which should
-	// be applied to the respective placeholders in the cluster template.
+	// Values for the variables of the cluster template.
 	ClusterTemplateVariableValues ConfigMap `json:"cluster_template_variable_values" yaml:"cluster_template_variable_values"`
 }
 
@@ -369,11 +366,17 @@ type ClusterCertificatePut struct {
 	// Example: X509 PEM certificate
 	ClusterCertificate string `json:"cluster_certificate" yaml:"cluster_certificate"`
 
-	// The new certificate key (X509 PEM encoded) for the cluster.
-	// Example: X509 PEM certificate key
+	// The new PEM encoded private key for the cluster.
+	// Example: PEM private key
 	ClusterCertificateKey string `json:"cluster_certificate_key" yaml:"cluster_certificate_key"`
 }
 
+// ClusterBulkUpdateAction is the action of a bulk update of a cluster.
+//
+// Enum: add_network_interface_vlan_tags,remove_network_interface_vlan_tags,update_system_logging,update_system_kernel,add_application,add_iscsi_storage_target,remove_iscsi_storage_target,add_multipath_storage_target,remove_multipath_storage_target,add_nvme_storage_target,remove_nvme_storage_target,update_lvm_config
+//
+// The cluster reference in the documentation describes the arguments of each
+// action.
 type ClusterBulkUpdateAction string
 
 const (
@@ -393,12 +396,12 @@ const (
 )
 
 // ClusterBulkUpdateLVMConfig holds the arguments of the bulk update action
-// update_lvm_config. It only contains the LVM settings that IncusOS applies
-// without a restart of the LVM service.
+// update_lvm_config. It only contains the LVM settings that Hypervisor OS
+// applies without a restart of the LVM service.
 type ClusterBulkUpdateLVMConfig struct {
-	// SkipDiscards stops LVM from sending discard (TRIM) requests for space it
-	// frees on the physical volumes. Use it on storage arrays where discards are
-	// slow or not supported. Required.
+	// If true, LVM does not send discard (TRIM) requests for the space it frees
+	// on the physical volumes. Use it on storage arrays where discards are slow
+	// or not supported. Required.
 	// Example: true
 	SkipDiscards *bool `json:"skip_discards" yaml:"skip_discards"`
 }
@@ -416,10 +419,10 @@ type ClusterAddServersPost struct {
 	// images and logs) are skipped.
 	SkipPostJoinOperations bool `json:"skip_post_join_operations" yaml:"skip_post_join_operations"`
 
-	// If set to true, the IncusOS services configuration (lvm, iscsi, multipath, nvme, ceph, linstor, ovn) is
-	// copied from an existing member of the cluster to the servers to be added, before they join the cluster.
-	// Member dependent addresses, such as the linstor listen address and the ovn tunnel address, are adapted
-	// for each added server.
+	// If set to true, the Hypervisor OS services configuration (LVM, iSCSI, multipath, NVMe, Ceph, LINSTOR,
+	// OVN) is copied from an existing member of the cluster to the servers to be added, before they join the
+	// cluster. Member dependent addresses, such as the LINSTOR listen address and the OVN tunnel address, are
+	// adapted for each added server.
 	CopyServicesConfig bool `json:"copy_services_config" yaml:"copy_services_config"`
 }
 
@@ -428,14 +431,14 @@ type ClusterAddServersPost struct {
 //
 // swagger:model
 type ClusterRemoveServersPost struct {
-	// Name of the server to be removed from the cluster.
+	// Names of the servers to remove from the cluster.
 	// Example: ["server1"]
 	ServerNames []string `json:"server_names" yaml:"server_names"`
 
 	// If set to true, the servers are removed from the cluster even if they are unreachable
 	// or not evacuated. Local instances and custom storage volumes of the removed servers
-	// are lost and the removed servers are not factory reset. The server records are kept in
-	// operations center, no longer being part of the cluster.
+	// are lost and the removed servers are not factory reset. Operations Center keeps the
+	// server records, but the servers are no longer part of the cluster.
 	// Example: false
 	Force bool `json:"force" yaml:"force"`
 }
@@ -443,15 +446,16 @@ type ClusterRemoveServersPost struct {
 type ClusterMemberConfigKey = incusapi.ClusterMemberConfigKey
 
 // ClusterBulkUpdatePost represents a cluster bulk update request containing
-// action and optional arguments.
+// the action and its arguments.
 //
 // swagger:model
 type ClusterBulkUpdatePost struct {
-	// Action to be executed for this bulk update.
+	// Action to run on all servers of the cluster.
 	Action ClusterBulkUpdateAction `json:"action" yaml:"action"`
 
-	// Arguments for the action, the exact structure depends on the
-	// defined action.
+	// Arguments of the action. This field is required. The structure depends on
+	// the action. See the bulk operations in the cluster reference of the
+	// documentation for the arguments of each action.
 	Arguments *json.RawMessage `json:"arguments" yaml:"arguments"`
 }
 
@@ -459,23 +463,22 @@ type ClusterBulkUpdatePost struct {
 //
 // swagger:model
 type ClusterUpdatePost struct {
-	// Reboot indicates if after the update a rolling reboot of the servers
-	// should be triggered or not. If reboot is set to true, the servers are
-	// rebooted, otherwise only the updates are applied without reboot (OS updates
-	// will require a reboot at a later stage).
+	// Reboot the servers one after the other after the update. If it is `false`,
+	// Operations Center only applies the updates. An update of the operating
+	// system then needs a reboot later.
 	Reboot bool `json:"reboot" yaml:"reboot"`
 
-	// Applications restricts the update to the given applications and leaves the
-	// operating system untouched. Each application has to be installed on at
-	// least one server, servers without it are skipped. If empty, the update is
-	// not restricted to applications. It can neither be combined with reboot nor
-	// with os_only.
+	// Restrict the update to these applications and leave the operating system as
+	// it is. Each application must be installed on at least one server. Operations
+	// Center skips the servers without it. If it is empty, the update is not
+	// restricted to applications. It cannot be combined with `reboot` or `os_only`
+	// set to `true`.
 	// Example: ["incus"]
 	Applications []string `json:"applications" yaml:"applications"`
 
-	// OSOnly restricts the update to the operating system and leaves the
-	// installed applications on the version they are on. It can not be combined
-	// with applications.
+	// Restrict the update to the operating system and leave the installed
+	// applications at their current version. It cannot be combined with
+	// `applications`.
 	OSOnly bool `json:"os_only" yaml:"os_only"`
 }
 

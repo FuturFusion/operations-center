@@ -10,7 +10,7 @@ interface Props {
 const SecondaryIncusSelect: FC<Props> = ({ value, onChange }) => {
   return (
     <Form.Group className="mb-4" controlId="type">
-      <Form.Label>Secondary application</Form.Label>
+      <Form.Label>Additional applications</Form.Label>
       {Object.entries(secondaryIncusAppOptions).map(([key, label]) => (
         <Form.Check
           type="checkbox"

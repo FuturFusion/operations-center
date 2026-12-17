@@ -12,6 +12,7 @@ import YAML from "yaml";
 export interface OSActionField {
   name: string;
   label: string;
+  hint?: ReactNode;
   required?: boolean;
   options?: string[];
   defaultValue?: string;
@@ -231,6 +232,11 @@ const OSAction: FC<Props> = ({
                       />
                     )}
                   </>
+                )}
+                {field.hint && (
+                  <Form.Text muted className="d-block">
+                    {field.hint}
+                  </Form.Text>
                 )}
               </Form.Group>
             ))}

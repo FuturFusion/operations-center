@@ -152,7 +152,7 @@ type environment interface {
 type Daemon struct {
 	env environment
 
-	// deployableApplications are the primary applications, that Operations
+	// deployableApplications are the primary applications that Operations
 	// Center deploys. The first one is the default.
 	deployableApplications []string
 

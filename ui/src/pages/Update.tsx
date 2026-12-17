@@ -11,7 +11,7 @@ const Update = () => {
   const tabs = [
     {
       key: "images",
-      title: "Images",
+      title: "Updates",
       content: <UpdateList />,
     },
     {

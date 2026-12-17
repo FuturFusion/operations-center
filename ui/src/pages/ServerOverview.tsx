@@ -85,14 +85,20 @@ const ServerOverview = () => {
       </div>
       <div className="row">
         <div className="col-2 detail-table-header">Connection URL</div>
+        <div className="col-10 detail-table-cell">{server?.connection_url}</div>
+      </div>
+      <div className="row">
+        <div className="col-2 detail-table-header">Public connection URL</div>
         <div className="col-10 detail-table-cell">
-          <Link
-            to={`${server?.public_connection_url || server?.connection_url}`}
-            target="_blank"
-            className="data-table-link"
-          >
-            {server?.public_connection_url || server?.connection_url}
-          </Link>
+          {server?.public_connection_url && (
+            <Link
+              to={server.public_connection_url}
+              target="_blank"
+              className="data-table-link"
+            >
+              {server.public_connection_url}
+            </Link>
+          )}
         </div>
       </div>
       <div className="row">

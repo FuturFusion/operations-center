@@ -17,7 +17,7 @@ import (
 type Token struct {
 	TokenPut `yaml:",inline"`
 
-	// UUID of the token, which serves as the the token.
+	// UUID of the token. The UUID is the token.
 	// Example: b32d0079-c48b-4957-b1cb-bef54125c861
 	UUID uuid.UUID `json:"uuid" yaml:"uuid"`
 }
@@ -26,7 +26,7 @@ type Token struct {
 //
 // swagger:model
 type TokenPut struct {
-	// Value indicating, how many times the token might be used for registration.
+	// Number of registrations that the token still allows.
 	// Example: 10
 	UsesRemaining int `json:"uses_remaining" yaml:"uses_remaining"`
 
@@ -34,12 +34,14 @@ type TokenPut struct {
 	// Example: "2025-02-04T07:25:47Z"
 	ExpireAt time.Time `json:"expire_at" yaml:"expire_at"`
 
-	// Description of this token.
+	// Description of the provisioning token.
 	// Example: "Test Environment"
 	Description string `json:"description" yaml:"description"`
 
-	// Channel, used to seed images as well as which gets assigned to servers
-	// using this token during provisioning.
+	// Update channel for the images of the token. Operations Center also
+	// assigns it to the servers that register with the token. If it is empty
+	// when the token is created, Operations Center uses the server default
+	// channel (`updates.server_default_channel`).
 	// Example: "stable"
 	Channel string `json:"channel" yaml:"channel"`
 }
@@ -167,37 +169,44 @@ func tokenSeedImagePathSegments(imageType ImageType, architecture images.UpdateF
 // TokenImagePost defines the configuration to generate a pre-seeded ISO or raw
 // image for a given Token.
 //
-// Operations Center just passes through the provided configuration for
-// applications.yaml, install.yaml and network.yaml as is without any validation
-// of the provided configuration besides of ensuring it to be valid yaml and to
-// only contain fields, which are part of the respective seed definition.
-// Unknown fields are rejected instead of being silently ignored.
+// Operations Center passes the configuration for applications.yaml,
+// install.yaml, migration-manager.yaml, network.yaml and operations-center.yaml
+// to the image without changes. It only checks that the configuration is valid
+// YAML and that it contains only fields of the respective seed. It rejects
+// unknown fields.
 //
-// The incus.yaml and update.yaml seeds are managed by Operations Center itself
-// and are therefore not accepted as part of the provided configuration.
+// Operations Center manages the incus.yaml and update.yaml seeds itself. It
+// rejects them in the provided configuration.
 //
 // swagger:model
 type TokenImagePost struct {
-	// Type contains the type of image to be generated.
-	// Possible values for status are: iso, raw
+	// Type of the image to generate.
+	// Enum: iso,raw
 	// Example: iso
 	Type ImageType `json:"type" yaml:"type"`
 
-	// Architecture contains the CPU architecture the image should be generated
-	// for.
+	// CPU architecture to generate the image for, `x86_64` or `aarch64`.
+	// Example: x86_64
 	Architecture images.UpdateFileArchitecture `json:"architecture" yaml:"architecture"`
 
-	// Seeds represents the seed configuration for e.g. applications.yaml,
-	// install.yaml and network.yaml.
+	// Seed configuration for the image.
 	Seeds TokenSeedConfigs `json:"seeds" yaml:"seeds"`
 }
 
 // TokenProviderConfig defines the provider configuration for a given token.
 //
+// It is the content of the provider.yaml seed in the images of the token. The
+// field `name` is always `operations-center`. The field `config` contains the
+// keys `server_url` (the address of Operations Center), `server_token` (the
+// UUID of the token) and, if set, `server_certificate` (the certificate of
+// Operations Center).
+//
 // swagger:model
 type TokenProviderConfig struct {
 	api.SystemProviderConfig `yaml:",inline"`
 
+	// Version of the provider seed format.
+	// Example: 1
 	Version string `json:"version" yaml:"version"`
 }
 
@@ -211,85 +220,86 @@ func TokenSeedManagedSeedHints() map[string]string {
 	}
 }
 
+// TokenSeedConfigs defines the seeds that Operations Center writes to a
+// pre-seeded image. Each field becomes one seed file in the image. The
+// incus.yaml and update.yaml seeds are not accepted, because Operations Center
+// manages them itself.
 type TokenSeedConfigs struct {
-	// Applications represents the applications configuration (applications.yaml) to be included in the pre-seeded image.
+	// Applications seed (applications.yaml) of the pre-seeded image.
 	Applications SeedApplications `json:"applications" yaml:"applications"`
 
-	// Install represents the install configuration (install.yaml) to be included in the pre-seeded image.
+	// Install seed (install.yaml) of the pre-seeded image.
 	Install SeedInstall `json:"install" yaml:"install"`
 
-	// MigrationManager represents the seed configuration for migration manager (migration-manager.yaml) to be included in the pre-seeded image.
+	// Migration Manager seed (migration-manager.yaml) of the pre-seeded image.
 	MigrationManager SeedMigrationManager `json:"migration_manager" yaml:"migration_manager"`
 
-	// Network represents the network configuration (network.yaml) to be included in the pre-seeded image.
+	// Network seed (network.yaml) of the pre-seeded image.
 	Network SeedNetwork `json:"network" yaml:"network"`
 
-	// OperationsCenter represents the seed configuration for operations center (operations-center.yaml) to be included in the pre-seeded image.
+	// Operations Center seed (operations-center.yaml) of the pre-seeded image.
 	OperationsCenter SeedOperationsCenter `json:"operations_center" yaml:"operations_center"`
 }
 
 // TokenSeedPost defines a named token seed configuration, for which a
 // pre-seeded ISO or raw image can be fetched later.
 //
-// Operations Center just passes through the provided configuration for
-// application.yaml, install.yaml and network.yaml as is without any validation
-// of the provided configuration besides of ensuring it to be valid yaml and to
-// only contain fields, which are part of the respective seed definition.
-// Unknown fields are rejected instead of being silently ignored.
+// Operations Center passes the configuration for applications.yaml,
+// install.yaml, migration-manager.yaml, network.yaml and operations-center.yaml
+// to the image without changes. It only checks that the configuration is valid
+// YAML and that it contains only fields of the respective seed. It rejects
+// unknown fields.
 //
-// The incus.yaml and update.yaml seeds are managed by Operations Center itself
-// and are therefore not accepted as part of the provided configuration.
+// Operations Center manages the incus.yaml and update.yaml seeds itself. It
+// rejects them in the provided configuration.
 //
 // swagger:model
 type TokenSeedPost struct {
-	// Name contains the name of the token seed configuration.
+	// Name of the token seed.
 	// Example: MyConfig
 	Name string `json:"name" yaml:"name"`
 
 	TokenSeedPut `yaml:",inline"`
 }
 
-// TokenSeedPut defines the updateable part of a named token seed
+// TokenSeedPut defines the updatable part of a named token seed
 // configuration, for which a pre-seeded ISO or raw image can be fetched later.
 //
-// Operations Center just passes through the provided configuration for
-// application.yaml, install.yaml and network.yaml as is without any validation
-// of the provided configuration besides of ensuring it to be valid yaml and to
-// only contain fields, which are part of the respective seed definition.
-// Unknown fields are rejected instead of being silently ignored.
+// Operations Center passes the configuration for applications.yaml,
+// install.yaml, migration-manager.yaml, network.yaml and operations-center.yaml
+// to the image without changes. It only checks that the configuration is valid
+// YAML and that it contains only fields of the respective seed. It rejects
+// unknown fields.
 //
-// The incus.yaml and update.yaml seeds are managed by Operations Center itself
-// and are therefore not accepted as part of the provided configuration.
+// Operations Center manages the incus.yaml and update.yaml seeds itself. It
+// rejects them in the provided configuration.
 //
 // swagger:model
 type TokenSeedPut struct {
-	// Description contains the description of the token seed configuration.
+	// Description of the token seed.
 	// Example: Configuration for lab servers.
 	Description string `json:"description" yaml:"description"`
 
-	// Public defines, if images generated based on the given token seed
-	// configuration can be retrieved without authentication. If public is set to
-	// `true`, no authentication is necessary, otherwise authentication is
-	// required.
+	// If true, clients can get the images of this token seed without
+	// authentication. If false, authentication is required.
 	// Example: true
 	Public bool `json:"public" yaml:"public"`
 
-	// Seeds represents the seed configuration for e.g. application.yaml,
-	// install.yaml and network.yaml.
+	// Seed configuration for the images of the token seed.
 	Seeds TokenSeedConfigs `json:"seeds" yaml:"seeds"`
 }
 
 // TokenSeed defines a named token seed configuration, for which a
 // pre-seeded ISO or raw image can be fetched later.
 //
-// Operations Center just passes through the provided configuration for
-// application.yaml, install.yaml and network.yaml as is without any validation
-// of the provided configuration besides of ensuring it to be valid yaml and to
-// only contain fields, which are part of the respective seed definition.
-// Unknown fields are rejected instead of being silently ignored.
+// Operations Center passes the configuration for applications.yaml,
+// install.yaml, migration-manager.yaml, network.yaml and operations-center.yaml
+// to the image without changes. It only checks that the configuration is valid
+// YAML and that it contains only fields of the respective seed. It rejects
+// unknown fields.
 //
-// The incus.yaml and update.yaml seeds are managed by Operations Center itself
-// and are therefore not accepted as part of the provided configuration.
+// Operations Center manages the incus.yaml and update.yaml seeds itself. It
+// rejects them in the provided configuration.
 //
 // swagger:model
 type TokenSeed struct {
@@ -299,7 +309,7 @@ type TokenSeed struct {
 	// Example: b32d0079-c48b-4957-b1cb-bef54125c861
 	Token uuid.UUID `json:"token_uuid" yaml:"token_uuid"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }

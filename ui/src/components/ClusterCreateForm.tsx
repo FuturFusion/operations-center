@@ -41,7 +41,7 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
     }
 
     if (values.server_names.length <= 0) {
-      errors.server_names = "List of server names can not be empty";
+      errors.server_names = "List of server names cannot be empty";
     }
 
     if (mode == CreateType.Template && values.cluster_template == "") {
@@ -166,6 +166,10 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-4" controlId="properties">
             <Form.Label>Properties</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Key value pairs to label the cluster, for example{" "}
+              <code>env: lab</code>.
+            </Form.Text>
             <KeyValueWidget
               value={formik.values.properties}
               onChange={(value) => formik.setFieldValue("properties", value)}
@@ -173,6 +177,11 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-4" controlId="connectionURL">
             <Form.Label>Connection URL</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              URL that users use to reach the cluster, for example the address
+              of a load balancer. Operations Center shows this URL, but does not
+              use it to connect to the cluster.
+            </Form.Text>
             <Form.Control
               type="text"
               name="connection_url"
@@ -190,12 +199,16 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
           </Form.Group>
           <ChannelSelect
             formClasses="mb-4"
+            hint="Update channel of the cluster. All members follow it. If it is empty, Operations Center uses the default channel for new servers and clusters."
             value={formik.values.channel}
             onChange={(val) => formik.setFieldValue("channel", val)}
             disabled={formik.isSubmitting}
           />
           <Form.Group className="mb-4" controlId="serverType">
             <Form.Label>Server type</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              A change clears the selected servers.
+            </Form.Text>
             <Form.Select
               value={formik.values.server_type}
               onChange={(e) => {
@@ -204,7 +217,7 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
               }}
               disabled={formik.isSubmitting}
             >
-              {/* Cluster create offers every server type, also incus on HypervisorOS. */}
+              {/* Cluster create offers every server type, also incus on Hypervisor OS. */}
               {/* TODO: Revisit. Operations Center may only manage servers with the same OS as itself in the future. */}
               {Object.entries(IncusServerTypeString).map(([key, value]) => (
                 <option key={key} value={key}>
@@ -215,6 +228,11 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
           </Form.Group>
           <Form.Group className="mb-4" controlId="serverNames">
             <Form.Label>Servers</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Servers of the selected type that are not in a cluster. Hold Ctrl
+              (Cmd on macOS) to select more than one server. All servers must
+              have the status <code>ready</code> and the same configuration.
+            </Form.Text>
             <Form.Select
               multiple
               value={formik.values.server_names}
@@ -244,7 +262,12 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
           {mode == CreateType.Manual && (
             <>
               <Form.Group className="mb-4" controlId="servicesConfig">
-                <Form.Label>Services config</Form.Label>
+                <Form.Label>Service configuration</Form.Label>
+                <Form.Text muted className="d-block mb-1">
+                  Configuration of the Hypervisor OS services in YAML or JSON.
+                  Each service name is a top-level key. Operations Center
+                  applies it on each server.
+                </Form.Text>
                 <Form.Control
                   type="text"
                   as="textarea"
@@ -258,7 +281,11 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
                 />
               </Form.Group>
               <Form.Group className="mb-4" controlId="applicationSeedConfig">
-                <Form.Label>Application seed config</Form.Label>
+                <Form.Label>Application configuration</Form.Label>
+                <Form.Text muted className="d-block mb-1">
+                  Incus preseed configuration in YAML or JSON, for example the
+                  networks, storage pools and profiles of the cluster.
+                </Form.Text>
                 <Form.Control
                   type="text"
                   as="textarea"
@@ -276,7 +303,7 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
           {mode == CreateType.Template && (
             <>
               <Form.Group className="mb-4" controlId="templates">
-                <Form.Label>Templates</Form.Label>
+                <Form.Label>Cluster template</Form.Label>
                 <Form.Select
                   name="cluster_template"
                   value={formik.values.cluster_template}
@@ -299,7 +326,12 @@ const ClusterCreateForm: FC<Props> = ({ mode, onSubmit }) => {
                 </Form.Control.Feedback>
               </Form.Group>
               <Form.Group className="mb-4" controlId="variables">
-                <Form.Label>Variables</Form.Label>
+                <Form.Label>Variable values</Form.Label>
+                <Form.Text muted className="d-block mb-1">
+                  Values of the template variables in YAML, one variable per
+                  line, for example <code>STORAGE_TARGET: 10.0.0.5</code>. A
+                  variable without a default value is required.
+                </Form.Text>
                 <Form.Control
                   type="text"
                   as="textarea"

@@ -29,17 +29,17 @@ func (c *cmdServerBIOSProfile) Command() *cobra.Command {
 	cmd.Use = "bios-profile <name>"
 	cmd.Short = "Show the BIOS profiles resolved for a server"
 	cmd.Long = `Description:
-  Show the BIOS attributes and the secure boot configuration, that would be
-  applied to a server before IncusOS is installed on it.
+  Show the BIOS profiles resolved for a server
 
-  They are accumulated from all the BIOS profiles matching the data reported by
-  the BMC of the server, processed by priority ascending, so a profile with a
-  higher priority extends or overwrites what the profiles with a lower priority
-  have contributed.
+  Shows the BIOS attributes and the Secure Boot configuration that a deployment
+  applies to the server. Operations Center combines all BIOS profiles that
+  match the BMC data of the server, in the order of their priority. A profile
+  with a higher priority extends or overrides the profiles with a lower
+  priority.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagValidate, "validate", false, "Validate the resolved attributes against the BIOS attribute registry of the server's BMC")
+	cmd.Flags().BoolVar(&c.flagValidate, "validate", false, "Check the resolved attributes against the BIOS attribute registry of the BMC")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

@@ -72,6 +72,35 @@ func registerClusterMembershipHandler(
 	router.HandleFunc("DELETE /tokens/{name}", response.With(handler.tokenDelete, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanAdmin)))
 }
 
+// swagger:operation POST /1.0/membership/:enable membership membership_enable_post
+//
+//	Enable clustering
+//
+//	Makes this Operations Center the first member of a new Operations Center
+//	cluster. Operations Center restarts as a cluster member. The cluster address
+//	cannot be changed later.
+//
+//	---
+//	consumes:
+//	  - application/json
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: body
+//	    name: cluster_bootstrap_post
+//	    description: Name of this member and the address for the communication between the members.
+//	    required: true
+//	    schema:
+//	      $ref: "#/definitions/ClusterBootstrapPost"
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/EmptySyncResponse"
+//	  "400":
+//	    $ref: "#/responses/BadRequest"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) enablePost(r *http.Request) response.Response {
 	var req api.ClusterBootstrapPost
 	// Parse the request
@@ -97,6 +126,36 @@ func (m *membershipHandler) enablePost(r *http.Request) response.Response {
 	return response.EmptySyncResponse
 }
 
+// swagger:operation POST /1.0/membership/:join membership membership_join_post
+//
+//	Join an existing cluster
+//
+//	Makes this Operations Center a member of an existing Operations Center
+//	cluster and restarts it. The data of the cluster replaces the data of this
+//	Operations Center. If this Operations Center manages servers or clusters, the
+//	request fails unless `force` is true.
+//
+//	---
+//	consumes:
+//	  - application/json
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: body
+//	    name: cluster_join_post
+//	    description: Join token, name of this member and the address for the communication between the members.
+//	    required: true
+//	    schema:
+//	      $ref: "#/definitions/ClusterJoinPost"
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/EmptySyncResponse"
+//	  "400":
+//	    $ref: "#/responses/BadRequest"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) joinPost(r *http.Request) response.Response {
 	var req api.ClusterJoinPost
 	// Parse the request
@@ -120,6 +179,22 @@ func (m *membershipHandler) joinPost(r *http.Request) response.Response {
 	return response.EmptySyncResponse
 }
 
+// swagger:operation GET /1.0/membership/members membership membership_members_get
+//
+//	Get the members
+//
+//	Returns the members of the Operations Center cluster.
+//
+//	---
+//	produces:
+//	  - application/json
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/ClusterMembersResponse"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) membersGet(r *http.Request) response.Response {
 	if m.service.Gateway().Cluster() == nil {
 		return response.InternalError(errors.New("Cluster is still initializing"))
@@ -140,6 +215,34 @@ func (m *membershipHandler) membersGet(r *http.Request) response.Response {
 	return response.SyncResponse(true, members)
 }
 
+// swagger:operation POST /1.0/membership/tokens membership membership_tokens_post
+//
+//	Issue a join token
+//
+//	Issues a join token for a new member. Get the token with
+//	`GET /1.0/membership/tokens/{name}`. The token can be used once.
+//
+//	---
+//	consumes:
+//	  - application/json
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: body
+//	    name: cluster_token_post
+//	    description: Name of the new member and the time until the token expires.
+//	    required: true
+//	    schema:
+//	      $ref: "#/definitions/ClusterTokenPost"
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/EmptySyncResponse"
+//	  "400":
+//	    $ref: "#/responses/BadRequest"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) tokenPost(r *http.Request) response.Response {
 	var req api.ClusterTokenPost
 
@@ -161,6 +264,22 @@ func (m *membershipHandler) tokenPost(r *http.Request) response.Response {
 	return response.EmptySyncResponse
 }
 
+// swagger:operation GET /1.0/membership/tokens membership membership_tokens_get
+//
+//	Get the join tokens
+//
+//	Returns the join tokens of the Operations Center cluster.
+//
+//	---
+//	produces:
+//	  - application/json
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/ClusterJoinTokensResponse"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) tokensGet(r *http.Request) response.Response {
 	tokens, err := m.service.GetTokens(r.Context())
 	if err != nil {
@@ -170,6 +289,30 @@ func (m *membershipHandler) tokensGet(r *http.Request) response.Response {
 	return response.SyncResponse(true, tokens.ToAPI())
 }
 
+// swagger:operation GET /1.0/membership/tokens/{name} membership membership_token_get
+//
+//	Get a join token
+//
+//	Returns the join token of a new member, encoded for the `join` request.
+//
+//	---
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: path
+//	    name: name
+//	    description: Name of the new member
+//	    type: string
+//	    required: true
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/ClusterJoinTokenResponse"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "404":
+//	    $ref: "#/responses/NotFound"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) tokenGet(r *http.Request) response.Response {
 	name := r.PathValue("name")
 
@@ -186,6 +329,42 @@ func (m *membershipHandler) tokenGet(r *http.Request) response.Response {
 	return response.SyncResponse(true, tokenStr)
 }
 
+// swagger:operation DELETE /1.0/membership/members/{name} membership membership_member_delete
+//
+//	Remove a member
+//
+//	Removes a member from the Operations Center cluster and resets it to an
+//	empty standalone Operations Center. A member that stores the files of
+//	updates, images or cluster artifacts is not removed. Move its files first.
+//
+//	---
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: path
+//	    name: name
+//	    description: Name of the member
+//	    type: string
+//	    required: true
+//	  - in: query
+//	    name: force
+//	    description: |-
+//	      If true, skip the checks for stored files and do not reset the member.
+//	      Use it to remove a member that is offline. Its files are lost.
+//	      Defaults to false.
+//	    type: boolean
+//	    x-example: true
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/EmptySyncResponse"
+//	  "400":
+//	    $ref: "#/responses/BadRequest"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "404":
+//	    $ref: "#/responses/NotFound"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) memberDelete(r *http.Request) response.Response {
 	name := r.PathValue("name")
 	force, _ := strconv.ParseBool(r.URL.Query().Get("force"))
@@ -282,6 +461,42 @@ func (m *membershipHandler) checkServerNameUnused(ctx context.Context, name stri
 		WithDetail("server", name)
 }
 
+// swagger:operation POST /1.0/membership/members/{name}/:move-files membership membership_member_move_files_post
+//
+//	Move the files of a member to another member
+//
+//	One member stores the files of each update, image and cluster artifact.
+//	Move the files of a member before you remove it from the cluster. Both
+//	members must be online.
+//
+//	---
+//	consumes:
+//	  - application/json
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: path
+//	    name: name
+//	    description: Name of the member
+//	    type: string
+//	    required: true
+//	  - in: body
+//	    name: cluster_member_move_files_post
+//	    description: Member that takes over the files.
+//	    required: true
+//	    schema:
+//	      $ref: "#/definitions/ClusterMemberMoveFilesPost"
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/EmptySyncResponse"
+//	  "400":
+//	    $ref: "#/responses/BadRequest"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "404":
+//	    $ref: "#/responses/NotFound"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) memberMoveFilesPost(r *http.Request) response.Response {
 	var req api.ClusterMemberMoveFilesPost
 
@@ -298,6 +513,30 @@ func (m *membershipHandler) memberMoveFilesPost(r *http.Request) response.Respon
 	return response.EmptySyncResponse
 }
 
+// swagger:operation DELETE /1.0/membership/tokens/{name} membership membership_token_delete
+//
+//	Delete a join token
+//
+//	Deletes the join token of a new member.
+//
+//	---
+//	produces:
+//	  - application/json
+//	parameters:
+//	  - in: path
+//	    name: name
+//	    description: Name of the new member
+//	    type: string
+//	    required: true
+//	responses:
+//	  "200":
+//	    $ref: "#/responses/EmptySyncResponse"
+//	  "403":
+//	    $ref: "#/responses/Forbidden"
+//	  "404":
+//	    $ref: "#/responses/NotFound"
+//	  "500":
+//	    $ref: "#/responses/InternalServerError"
 func (m *membershipHandler) tokenDelete(r *http.Request) response.Response {
 	name := r.PathValue("name")
 

@@ -15,7 +15,10 @@ type NetworkLocalPut struct {
 	// Address and port to bind the REST API to.
 	RestServerAddress string `json:"rest_server_address" yaml:"rest_server_address"`
 
-	// Address and port used for intra-cluster communication. Used when enabling or joining a cluster without another address, and can not be changed while clustered.
+	// Address and port of this member for the communication within the
+	// Operations Center cluster. Enabling or joining a cluster uses it if the
+	// request has no address. It cannot be changed while the member is in a
+	// cluster.
 	ClusterAddress string `json:"cluster_address" yaml:"cluster_address"`
 }
 
@@ -31,25 +34,25 @@ type SettingsLocal struct {
 //
 // swagger:model
 type SettingsLocalPut struct {
-	// Daemon log level.
+	// Log level of Operations Center. Empty means `WARN`.
+	// Enum: ["","TRACE","DEBUG","INFO","WARN","ERROR"]
 	LogLevel string `json:"log_level" yaml:"log_level"`
 
-	// Log levels per component, overriding LogLevel. The keys are component
-	// names, a level configured for a component applies to all of its children
-	// as well.
+	// Log levels per component. They override `log_level`. The keys are component
+	// names. A level of a component also applies to all of its children.
 	// Example: {"provisioning": "DEBUG"}
 	LogLevels map[string]string `json:"log_levels" yaml:"log_levels"`
 
-	// PprofEnabled enables the pprof debug endpoints under /internal/debug/pprof.
+	// Enable the pprof debug endpoints under `/internal/debug/pprof`.
 	// Example: false
 	PprofEnabled bool `json:"pprof_enabled" yaml:"pprof_enabled"`
 
-	// MetricsEnabled enables the metrics endpoint /1.0/metrics.
+	// Enable the metrics endpoint `/1.0/metrics`.
 	// Example: true
 	MetricsEnabled bool `json:"metrics_enabled" yaml:"metrics_enabled"`
 
-	// MetricsComponents lists the components that expose metrics.
-	// Enabling a component also enables all of its children.
+	// Components that expose metrics. Enabling a component also enables all of its
+	// children.
 	// Example: ["runtime"]
 	MetricsComponents []string `json:"metrics_components" yaml:"metrics_components"`
 }

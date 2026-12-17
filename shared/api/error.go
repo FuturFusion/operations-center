@@ -141,22 +141,21 @@ const (
 //
 // swagger:model
 type ErrorMetadata struct {
-	// Reason is a stable, machine readable identifier for the cause of the error.
+	// Stable, machine readable identifier for the cause of the error.
 	// Example: not_found
 	Reason ErrorReason `json:"reason" yaml:"reason"`
 
-	// Hint tells the user how to resolve the error, if the error is known to be
-	// resolvable by the user.
+	// Instructions for the user to resolve the error. Set only if the user can
+	// resolve the error.
 	// Example: Remove the server from the cluster first.
 	Hint string `json:"hint,omitempty" yaml:"hint,omitempty"`
 
-	// Details contains the dynamic values of the error message in machine
-	// readable form.
+	// Dynamic values of the error message in machine readable form.
 	// Example: {"server": "server01"}
 	Details map[string]string `json:"details,omitempty" yaml:"details,omitempty"`
 
-	// RequestID is the ID of the request, which caused the error. It allows to
-	// find the corresponding records in the log of the server.
+	// ID of the request that caused the error. Use it to find the related records
+	// in the log of Operations Center.
 	// Example: 550e8400-e29b-41d4-a716-446655440000
 	RequestID string `json:"request_id,omitempty" yaml:"request_id,omitempty"`
 }

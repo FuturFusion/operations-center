@@ -1,5 +1,5 @@
 // Package service stands in for a package holding business logic. It is
-// recognised as one because of the _service.go file, which is how the scan
+// recognized as one because of the _service.go file, which is how the scan
 // tells business logic from the rest without a list anybody has to maintain.
 package service
 

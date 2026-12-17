@@ -13,14 +13,14 @@ const BootSecuritySelect: FC<Props> = ({ value, onChange }) => {
     <Form.Group className="mb-4" controlId="boot_security">
       <Form.Label>Boot security</Form.Label>
       <div className="form-text text-muted mb-3">
-        IncusOS relies on both UEFI Secure Boot and a TPM 2.0 module to provide
-        strong boot security. Unfortunately some systems don't fully support
-        those features. To handle that, IncusOS can be installed with degraded
+        Hypervisor OS uses UEFI Secure Boot and a TPM 2.0 (Trusted Platform
+        Module) for a strong boot security. Some systems do not support these
+        features fully. On such systems, install Hypervisor OS with a degraded
         boot security.
       </div>
       <Form.Check
         type="radio"
-        label="Optimal boot security (UEFI Secure Boot & TPM 2.0)"
+        label="Optimal boot security (UEFI Secure Boot and TPM 2.0)"
         name="boot_security"
         checked={value == BootSecurity.OPTIMAL}
         onChange={() => onChange(BootSecurity.OPTIMAL)}

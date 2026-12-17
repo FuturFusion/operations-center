@@ -68,7 +68,7 @@ test("filters the clusters", async () => {
 
   await screen.findByText("alpha");
 
-  const search = screen.getByPlaceholderText("Search");
+  const search = screen.getByPlaceholderText(/^Filter expression/);
   expect(search).toHaveValue("name=='alpha'");
 
   await user.clear(search);
@@ -108,7 +108,7 @@ test("lists the cluster templates", async () => {
     ]),
   });
 
-  await user.click(screen.getByRole("tab", { name: "Templates" }));
+  await user.click(screen.getByRole("tab", { name: "Cluster templates" }));
   await screen.findByText("db");
 
   expect(shownNames()).toEqual(["db", "web"]);

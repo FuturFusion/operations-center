@@ -50,7 +50,7 @@ func registerInventoryNetworkPeerHandler(router Router, authorizer *authz.Author
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryNetworkPeerHandler(router Router, authorizer *authz.Author
 //
 //	Get the network peers
 //
-//	Returns a list of network peers (structs).
+//	Returns a list of network peers .
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryNetworkPeerHandler(router Router, authorizer *authz.Author
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -192,7 +192,8 @@ func (i *networkPeerHandler) networkPeerGet(r *http.Request) response.Response {
 //
 //	Resync the network peer
 //
-//	Resync a specific network peer.
+//	Reads the network peer from Incus again and updates the inventory object.
+//	If the network peer no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

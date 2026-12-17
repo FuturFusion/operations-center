@@ -127,12 +127,18 @@ const ClusterUpdateBtn: FC<Props> = ({ cluster, recommended }) => {
           <div className="mb-3">
             Are you sure you want to update the cluster "{cluster.name}"?
           </div>
+          <p>
+            An update of the operating system also updates all installed
+            applications, unless you leave them on their current version. The
+            servers apply the operating system update at their next reboot. An
+            application update applies right away.
+          </p>
           <h3>What to update</h3>
           <Form.Check
             type="radio"
             id={`update-${cluster.name}-os`}
             name={`update-${cluster.name}-mode`}
-            label="Operating system and applications"
+            label="Operating system"
             checked={updateMode === "os"}
             onChange={() => setUpdateMode("os")}
           />
@@ -148,7 +154,7 @@ const ClusterUpdateBtn: FC<Props> = ({ cluster, recommended }) => {
               <Form.Check
                 type="checkbox"
                 id={`update-${cluster.name}-reboot`}
-                label="Perform a rolling reboot following the installation of the update"
+                label="Reboot the servers one at a time after the update"
                 checked={reboot}
                 onChange={(e) => setReboot(e.target.checked)}
               />
@@ -192,12 +198,6 @@ const ClusterUpdateBtn: FC<Props> = ({ cluster, recommended }) => {
               ))}
             </div>
           )}
-          <p className="mt-3">
-            An update of the operating system also updates every installed
-            application, unless it is restricted to the operating system. The
-            operating system update is staged and applied with the reboot of the
-            servers, while an application is updated right away.
-          </p>
         </div>
       </ModalWindow>
     </>

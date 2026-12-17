@@ -90,14 +90,16 @@ const SupportBundleBtn: FC<Props> = ({ target, asButton }) => {
       >
         <p>Create a support bundle for the {describeTarget(target)}.</p>
         <p>
-          The bundle is a zip archive with the records of Operations Center, the
-          configuration and state from Incus and IncusOS and the IncusOS journal
-          and logs of the involved servers. Data, which can not be collected, is
-          replaced by an error file in the archive.
+          The bundle is a zip archive. It contains the records of Operations
+          Center, the configuration and the state from Incus and Hypervisor OS,
+          and the journal and the logs of the servers. If Operations Center
+          cannot collect a part of the data, the archive contains an error file
+          instead.
         </p>
         <p>
-          Secrets in the configuration are redacted, logs are included as is.
-          Collecting the data can take several minutes.
+          Operations Center replaces the secrets in the configuration with
+          <code>[REDACTED]</code>. It does not change the logs. Review the
+          bundle before you share it. The collection can take several minutes.
         </p>
       </ModalWindow>
     </>

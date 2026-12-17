@@ -6,17 +6,23 @@ terminology of Operations Center.
 ```{toctree}
 :maxdepth: 1
 
-API </reference/api>
-Cluster Template </reference/cluster-template>
-Cluster </reference/cluster>
-Inventory </reference/inventory>
-Metrics </reference/metrics>
-High availability </reference/high-availability>
 Server </reference/server>
-Settings </reference/settings>
-Support bundle </reference/support-bundle>
-Token </reference/token>
+Provisioning token </reference/token>
+Cluster </reference/cluster>
+Cluster template </reference/cluster-template>
 Update </reference/update>
 Update channel </reference/channel>
-Filtering </reference/filters>
+Inventory </reference/inventory>
+Incus image server </reference/image-server>
+Warnings </reference/warning>
+Authentication </reference/authentication>
+Operations Center cluster </reference/high-availability>
+Operations Center host </reference/operations-center-host>
+Settings </reference/settings>
+Metrics </reference/metrics>
+Support bundle </reference/support-bundle>
+Filters </reference/filters>
+CLI </reference/cli>
+REST API </reference/api>
+Glossary </reference/glossary>
 ```

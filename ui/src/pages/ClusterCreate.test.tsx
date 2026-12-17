@@ -56,7 +56,7 @@ test("validates the required fields", async () => {
   expect(await screen.findByText("Name is required")).toBeInTheDocument();
   expect(screen.getByText("Connection URL is required")).toBeInTheDocument();
   expect(
-    screen.getByText("List of server names can not be empty"),
+    screen.getByText("List of server names cannot be empty"),
   ).toBeInTheDocument();
   expect(api.calls(create)).toHaveLength(0);
 });
@@ -83,9 +83,9 @@ test("creates a cluster manually", async () => {
   );
 
   await fillRequired(user);
-  await user.click(screen.getByLabelText("Services config"));
+  await user.click(screen.getByLabelText("Service configuration"));
   await user.paste("lvm:\n  enabled: true");
-  await user.click(screen.getByLabelText("Application seed config"));
+  await user.click(screen.getByLabelText("Application configuration"));
   await user.paste("preseed: {}");
   await user.click(screen.getByRole("button", { name: "Create" }));
 
@@ -111,7 +111,7 @@ test("rejects an invalid services config without a request", async () => {
   const { user, api } = renderPage("/ui/provisioning/clusters/create");
 
   await fillRequired(user);
-  await user.click(screen.getByLabelText("Services config"));
+  await user.click(screen.getByLabelText("Service configuration"));
   await user.paste("lvm: [unclosed");
   await user.click(screen.getByRole("button", { name: "Create" }));
 
@@ -149,9 +149,11 @@ test("creates a cluster from a template", async () => {
   );
 
   await fillRequired(user);
-  expect(screen.queryByLabelText("Services config")).not.toBeInTheDocument();
-  await user.selectOptions(screen.getByLabelText("Templates"), "db");
-  await user.click(screen.getByLabelText("Variables"));
+  expect(
+    screen.queryByLabelText("Service configuration"),
+  ).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Cluster template"), "db");
+  await user.click(screen.getByLabelText("Variable values"));
   await user.paste("region: eu");
   await user.click(screen.getByRole("button", { name: "Create" }));
 
@@ -177,8 +179,8 @@ test("rejects invalid template variables without a request", async () => {
   const { user, api } = renderPage("/ui/provisioning/clusters/create/template");
 
   await fillRequired(user);
-  await user.selectOptions(screen.getByLabelText("Templates"), "web");
-  await user.click(screen.getByLabelText("Variables"));
+  await user.selectOptions(screen.getByLabelText("Cluster template"), "web");
+  await user.click(screen.getByLabelText("Variable values"));
   await user.paste("region: [unclosed");
   await user.click(screen.getByRole("button", { name: "Create" }));
 

@@ -27,7 +27,7 @@ const TokenSeeds = () => {
     return <div>Error while loading seeds: {error.message}</div>;
   }
 
-  const headers = ["Name", "Public", "Last updated", ""];
+  const headers = ["Name", "Public", "Last updated", "Actions"];
 
   const rows = seeds.map((item) => {
     return {
@@ -71,7 +71,7 @@ const TokenSeeds = () => {
                   navigate(`/ui/provisioning/tokens/${uuid}/seeds/create`)
                 }
               >
-                Create seed
+                Create token seed
               </Button>
             </div>
           </div>

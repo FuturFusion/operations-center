@@ -34,6 +34,13 @@ const SystemSettingsForm: FC<Props> = ({ settings, onSubmit }) => {
         <Form noValidate>
           <Form.Group className="mb-3" controlId="log_level">
             <Form.Label>Log level</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Default log level of the Operations Center logs. In an Operations
+              Center cluster, the log level, pprof and metrics settings apply
+              only to the member that serves this page. To set log levels per
+              component or to choose the metrics components, run{" "}
+              <code>operations-center system settings edit</code>.
+            </Form.Text>
             <Form.Select
               name="log_level"
               value={formik.values.log_level}
@@ -42,7 +49,9 @@ const SystemSettingsForm: FC<Props> = ({ settings, onSubmit }) => {
               isInvalid={!!formik.errors.log_level && formik.touched.log_level}
               disabled={formik.isSubmitting}
             >
-              <option key="" value=""></option>
+              <option key="" value="">
+                Default (WARN)
+              </option>
               {Object.values(LogLevel).map((value) => (
                 <option key={value} value={value}>
                   {value}
@@ -54,7 +63,7 @@ const SystemSettingsForm: FC<Props> = ({ settings, onSubmit }) => {
             </Form.Control.Feedback>
           </Form.Group>
           <Form.Group
-            className="mb-3 d-flex align-items-center gap-2"
+            className="mb-1 d-flex align-items-center gap-2"
             controlId="pprof_enabled"
           >
             <Form.Check
@@ -69,8 +78,13 @@ const SystemSettingsForm: FC<Props> = ({ settings, onSubmit }) => {
               Enable pprof debug endpoints
             </Form.Label>
           </Form.Group>
+          <Form.Text muted className="d-block mb-3">
+            Serves the Go runtime profiling data below{" "}
+            <code>/internal/debug/pprof/</code>, for example to investigate an
+            issue with the development team.
+          </Form.Text>
           <Form.Group
-            className="mb-3 d-flex align-items-center gap-2"
+            className="mb-1 d-flex align-items-center gap-2"
             controlId="metrics_enabled"
           >
             <Form.Check
@@ -85,11 +99,19 @@ const SystemSettingsForm: FC<Props> = ({ settings, onSubmit }) => {
               Enable metrics endpoint
             </Form.Label>
           </Form.Group>
+          <Form.Text muted className="d-block mb-3">
+            Serves the metrics at <code>/1.0/metrics</code>.
+          </Form.Text>
           <Form.Group
             className="mb-3"
             controlId="server_registration_scriptlet"
           >
-            <Form.Label>Server Registration Scriptlet</Form.Label>
+            <Form.Label>Server registration scriptlet</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Starlark scriptlet that runs when a server registers. The entry
+              point is the function <code>server_registration</code>. It can set
+              properties of the server and change its configuration.
+            </Form.Text>
             <Form.Control
               type="text"
               as="textarea"

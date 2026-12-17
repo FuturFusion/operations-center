@@ -27,9 +27,13 @@ type cmdClusterArtifact struct {
 func (c *cmdClusterArtifact) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "artifact"
-	cmd.Short = "Interact with cluster artifacts"
+	cmd.Short = "Read the artifacts of a cluster"
 	cmd.Long = `Description:
-  Interact with cluster artifacts
+  Read the artifacts of a cluster
+
+  A cluster artifact is a set of files that Operations Center creates for a
+  cluster, for example the OpenTofu configuration "terraform-configuration".
+  The files can contain sensitive data.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -76,13 +80,13 @@ type cmdClusterArtifactList struct {
 
 func (c *cmdClusterArtifactList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "list <clusterName>"
-	cmd.Short = "List available cluster artifacts"
+	cmd.Use = "list <cluster-name>"
+	cmd.Short = "List the artifacts of a cluster"
 	cmd.Long = `Description:
-  List the available cluster artifacts.
+  List the artifacts of a cluster
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -130,10 +134,12 @@ type cmdClusterArtifactShow struct {
 
 func (c *cmdClusterArtifactShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "show <clusterName> <artifactName>"
-	cmd.Short = "Show information about a cluster artifact"
+	cmd.Use = "show <cluster-name> <artifact>"
+	cmd.Short = "Show a cluster artifact"
 	cmd.Long = `Description:
-  Show information about a cluster artifact.
+  Show a cluster artifact
+
+  Shows the fields and the files of an artifact.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -237,11 +243,15 @@ type cmdClusterArtifactGetArchive struct {
 
 func (c *cmdClusterArtifactGetArchive) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "archive <clusterName> <artifactName> <target-file.zip>"
-	cmd.Short = "Get cluster artifact as zip archive"
+	cmd.Use = "archive <cluster-name> <artifact> <target-file>"
+	cmd.Short = "Download a cluster artifact as ZIP file"
 	cmd.Long = `Description:
-  Get the cluster artifact as zip archive.
+  Download a cluster artifact as ZIP file
+
+  Writes all files of the artifact to <target-file> as a ZIP file. The target
+  file must not exist.
 `
+	cmd.Example = `  operations-center provisioning cluster artifact archive cluster1 terraform-configuration tf.zip`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -304,11 +314,15 @@ type cmdClusterArtifactGetFile struct {
 
 func (c *cmdClusterArtifactGetFile) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "file <clusterName> <artifactName> <filename> <target-file.zip>"
-	cmd.Short = "Get cluster artifact file"
+	cmd.Use = "file <cluster-name> <artifact> <filename> <target-file>"
+	cmd.Short = "Download a file of a cluster artifact"
 	cmd.Long = `Description:
-  Get a cluster artifact file.
+  Download a file of a cluster artifact
+
+  Writes the file to <target-file>. The target file must not exist. Get the
+  file names with "operations-center provisioning cluster artifact show".
 `
+	cmd.Example = `  operations-center provisioning cluster artifact file cluster1 terraform-configuration providers.tf providers.tf`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

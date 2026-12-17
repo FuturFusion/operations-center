@@ -896,3 +896,59 @@ func TestServerFilterFromURLValues(t *testing.T) {
 		})
 	}
 }
+
+func TestServerStatusDetail_UnmarshalText(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		text string
+
+		want      api.ServerStatusDetail
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name:      "valid status detail",
+			text:      "deployment canceled",
+			want:      api.ServerStatusDetailUnregisteredDeploymentCanceled,
+			assertErr: require.NoError,
+		},
+		{
+			name:      "British spelling of deployment canceled is accepted",
+			text:      "deployment cancelled",
+			want:      api.ServerStatusDetailUnregisteredDeploymentCanceled,
+			assertErr: require.NoError,
+		},
+		{
+			name:      "British spelling of canceling is accepted",
+			text:      "cancelling",
+			want:      api.ServerStatusDetailDeployingCanceling,
+			assertErr: require.NoError,
+		},
+		{
+			name:      "empty status detail",
+			text:      "",
+			want:      api.ServerStatusDetailNone,
+			assertErr: require.NoError,
+		},
+		{
+			name:      "invalid status detail",
+			text:      "not-a-detail",
+			want:      api.ServerStatusDetailNone,
+			assertErr: require.Error,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var detail api.ServerStatusDetail
+
+			err := detail.UnmarshalText([]byte(tc.text))
+
+			tc.assertErr(t, err)
+			require.Equal(t, tc.want, detail, "the status detail after unmarshaling")
+		})
+	}
+}

@@ -33,11 +33,12 @@ type CmdIncusImage struct {
 func (c *CmdIncusImage) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "incus"
-	cmd.Short = "Interact with Incus images"
+	cmd.Short = "Manage Incus images"
 	cmd.Long = `Description:
-  Interact with Incus images
+  Manage Incus images
 
-  Manage Incus images.
+  Operations Center serves the Incus images as a simplestreams image server
+  below /incus-images.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -113,12 +114,12 @@ type cmdIncusImagesList struct {
 func (c *cmdIncusImagesList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available Incus images"
+	cmd.Short = "List the Incus images"
 	cmd.Long = `Description:
-  List the available Incus images
+  List the Incus images
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -170,12 +171,14 @@ type cmdIncusImageShow struct {
 func (c *cmdIncusImageShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name>"
-	cmd.Short = "Show information about an Incus image"
+	cmd.Short = "Show an Incus image"
 	cmd.Long = `Description:
-  Show information about an Incus image.
+  Show an Incus image
+
+  Shows the fields of the image and its versions with their files.
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -262,29 +265,29 @@ type cmdIncusImageAdd struct {
 
 func (c *cmdIncusImageAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "add <metadata tarball> <file> [<file> ...]"
+	cmd.Use = "add [<metadata-tarball>] <file> [<file>...]"
 	cmd.Short = "Add an Incus image version"
 	cmd.Long = `Description:
-  Add an Incus image version.
+  Add an Incus image version
 
-  The required metadata is either provided through a metadata tarball, which
-  is the first positional argument, or through the respective flags (e.g.
-  --os). The two variants are mutually exclusive, if any of --os, --arch or
-  --image-version is set, all the required flags have to be set and every
-  positional argument is an image file.
+  Give the metadata of the version either as a metadata tarball or as flags.
 
-  The metadata tarball is the file, "incus image export" writes as <target>,
-  Incus itself names it incus.tar.xz. Its name does not matter, it is
-  recognized by its content.
+  The metadata tarball is the incus.tar.xz file that "incus image export"
+  writes. Give it as the first argument. Its name does not matter.
 
-  The type of the image files is detected from their content.
+  Without a metadata tarball, set --os, --arch and --image-version. Then every
+  argument is an image file.
+
+  Operations Center detects the type of each file from its content.
 `
+	cmd.Example = `  operations-center image incus add incus.tar.xz rootfs.squashfs
+  operations-center image incus add rootfs.squashfs --os myos --arch amd64 --image-version 20261215`
 
-	cmd.Flags().StringVar(&c.flagOS, "os", "", "Operating system name of the image version (required, if no metadata tarball is provided)")
-	cmd.Flags().StringVar(&c.flagRelease, "release", "current", "Release identifier of the image version")
-	cmd.Flags().StringVar(&c.flagArchitecture, "arch", "", "Architecture of the image version (required, if no metadata tarball is provided)")
-	cmd.Flags().StringVar(&c.flagVariant, "variant", "default", "Variant of the image version")
-	cmd.Flags().StringVar(&c.flagVersion, "image-version", "", "Version of the image (required, if no metadata tarball is provided)")
+	cmd.Flags().StringVar(&c.flagOS, "os", "", "Operating system of the image. Required without a metadata tarball")
+	cmd.Flags().StringVar(&c.flagRelease, "release", "current", "Release of the image")
+	cmd.Flags().StringVar(&c.flagArchitecture, "arch", "", "Architecture of the image (amd64|arm64|armhf|riscv64). Required without a metadata tarball")
+	cmd.Flags().StringVar(&c.flagVariant, "variant", "default", "Variant of the image")
+	cmd.Flags().StringVar(&c.flagVersion, "image-version", "", "Version of the image, starting with a date in the form yyyymmdd. Required without a metadata tarball")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -404,9 +407,13 @@ type cmdIncusImageEdit struct {
 func (c *cmdIncusImageEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit <name>"
-	cmd.Short = "Edit Incus image"
+	cmd.Short = "Edit an Incus image"
 	cmd.Long = `Description:
-  Edit the Incus image
+  Edit an Incus image
+
+  Edits the aliases and the description of an image.
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -418,7 +425,7 @@ func (c *cmdIncusImageEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing incus image settings.
 func (c *cmdIncusImageEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
@@ -477,7 +484,7 @@ func (c *cmdIncusImageRemove) Command() *cobra.Command {
 	cmd.Long = `Description:
   Remove an Incus image
 
-  Removes an Incus image from the operations center.
+  Removes an Incus image with all its versions and files.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -515,11 +522,11 @@ type cmdIncusImageVersionRemove struct {
 func (c *cmdIncusImageVersionRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "remove-version <name> <version>"
-	cmd.Short = "Remove an Incus image version version"
+	cmd.Short = "Remove an Incus image version"
 	cmd.Long = `Description:
   Remove an Incus image version
 
-  Removes an Incus image version from the operations center.
+  Removes a version of an Incus image with its files.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -557,11 +564,15 @@ type cmdIncusImageVersionGetFile struct {
 
 func (c *cmdIncusImageVersionGetFile) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "file <name> <version> <filename> <target-filename>"
-	cmd.Short = "Get Incus image version file"
+	cmd.Use = "file <name> <version> <filename> <target-file>"
+	cmd.Short = "Download a file of an Incus image version"
 	cmd.Long = `Description:
-  Get a file of an Incus image version.
+  Download a file of an Incus image version
+
+  Writes the file to <target-file>. The target file must not exist. Get the
+  versions and their file names with "operations-center image incus show".
 `
+	cmd.Example = `  operations-center image incus file almalinux:10:amd64:cloud 20261215_05:24 rootfs.squashfs ./rootfs.squashfs`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

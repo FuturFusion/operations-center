@@ -135,6 +135,18 @@ var updates = map[int]update{
 	44: updateFromV43,
 	45: updateFromV44,
 	46: updateFromV45,
+	47: updateFromV46,
+}
+
+func updateFromV46(ctx context.Context, tx *sql.Tx) error {
+	// v46..v47 store the American spelling of the canceled deployment values.
+	_, err := tx.ExecContext(ctx, `
+UPDATE servers SET status_detail = 'deployment canceled' WHERE status_detail = 'deployment cancelled';
+UPDATE servers SET status_detail = 'canceling' WHERE status_detail = 'cancelling';
+UPDATE servers SET status_internal = json_set(status_internal, '$.deployment.state', 'canceled')
+  WHERE json_extract(status_internal, '$.deployment.state') = 'cancelled';
+`)
+	return MapDBError(err)
 }
 
 func updateFromV45(ctx context.Context, tx *sql.Tx) error {

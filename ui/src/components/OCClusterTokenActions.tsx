@@ -84,8 +84,8 @@ const OCClusterTokenActions: FC<Props> = ({ token }) => {
         }
       >
         <p>
-          Delete the join token for {token.server_name}? The server can not join
-          with it anymore.
+          Delete the join token for {token.server_name}? The new member cannot
+          join with it anymore.
         </p>
       </ModalWindow>
     </>

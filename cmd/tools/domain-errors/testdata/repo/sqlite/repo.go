@@ -1,6 +1,6 @@
 // Package sqlite stands in for the infrastructure layer, which may hand a bare
 // kind to its caller. It sits under a repo directory on purpose, that is how
-// the layer is recognised.
+// the layer is recognized.
 package sqlite
 
 import (

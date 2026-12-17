@@ -64,7 +64,7 @@ func registerUpdateHandler(router Router, authorizer *authz.Authorizer, service 
 //	parameters:
 //	  - in: query
 //	    name: channel
-//	    description: Upstream channel to filter for.
+//	    description: Upstream channel to filter for. This is the channel of the update source, not a channel of Operations Center.
 //	    type: string
 //	    x-example: stable
 //	  - in: query
@@ -81,6 +81,7 @@ func registerUpdateHandler(router Router, authorizer *authz.Authorizer, service 
 //	    name: status
 //	    description: Status to filter for.
 //	    type: string
+//	    enum: [unknown, pending, ready]
 //	    x-example: ready
 //	responses:
 //	  "200":
@@ -94,7 +95,7 @@ func registerUpdateHandler(router Router, authorizer *authz.Authorizer, service 
 //
 //	Get the updates
 //
-//	Returns a list of updates (structs) sorted by version.
+//	Returns a list of updates sorted by version.
 //	Versions are date strings of the form yyyymmddHHMM, most recent date first.
 //
 //	---
@@ -103,7 +104,7 @@ func registerUpdateHandler(router Router, authorizer *authz.Authorizer, service 
 //	parameters:
 //	  - in: query
 //	    name: channel
-//	    description: Upstream channel to filter for.
+//	    description: Upstream channel to filter for. This is the channel of the update source, not a channel of Operations Center.
 //	    type: string
 //	    x-example: stable
 //	  - in: query
@@ -120,6 +121,7 @@ func registerUpdateHandler(router Router, authorizer *authz.Authorizer, service 
 //	    name: status
 //	    description: Status to filter for.
 //	    type: string
+//	    enum: [unknown, pending, ready]
 //	    x-example: ready
 //	responses:
 //	  "200":
@@ -190,9 +192,11 @@ func (u *updateHandler) updatesGet(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/provisioning/updates updates updates_post
 //
-//	Add a update
+//	Add an update
 //
-//	Creates a new update.
+//	Creates a new update from an update archive. The request body is a tar
+//	archive with one update. Use this to provide updates without internet
+//	access.
 //
 //	---
 //	consumes:
@@ -225,24 +229,25 @@ func (u *updateHandler) updatesPost(r *http.Request) response.Response {
 //
 //	Remove updates
 //
-//	Remove updates and free up the disk space occupied by them.
+//	Remove updates and their files to free up disk space.
 //
-//	By default, protected updates are kept. An update is protected, if a
-//	server uses its version or if it was uploaded. A server uses the versions
-//	of its OS and its applications, and the OS version staged for the next
-//	reboot.
+//	By default, the cleanup keeps protected updates. An update is protected if
+//	a server uses its version or if it was uploaded. A server uses the versions
+//	of its operating system and its applications. It also uses the operating
+//	system version that is staged for the next reboot.
 //
-//	Updates that are pending for at most 24 hours are kept as well, since
-//	their download might still be in progress.
+//	The cleanup also keeps updates that are pending for at most 24 hours,
+//	because their download might still be in progress.
 //
-//	With `force=true`, all updates are removed, including the protected and
-//	pending ones. Use this only if the disk is full and the default cleanup fails.
+//	With `force=true`, the cleanup removes all updates, including the protected
+//	and pending ones. Use it only if the disk is full and the default cleanup
+//	fails.
 //
 //	---
 //	parameters:
 //	  - in: query
 //	    name: force
-//	    description: If set, all updates are removed, including the protected and pending ones.
+//	    description: If `true`, remove all updates, including the protected and pending ones. The default `false` keeps them.
 //	    type: boolean
 //	    x-example: true
 //	produces:
@@ -548,22 +553,23 @@ func (u *updateHandler) updatePut(r *http.Request) response.Response {
 //	  - in: query
 //	    name: architecture
 //	    description: |-
-//	      Architecture the changelog should be generated for. Defaults to "x86_64".
+//	      Architecture the changelog is generated for. Defaults to `x86_64`. An
+//	      unknown architecture also means `x86_64`.
 //	    type: string
+//	    enum: [x86_64, aarch64]
 //	    x-example: aarch64
 //	  - in: query
 //	    name: channel
 //	    description: |-
-//	      Channel the changelog should be generated for. Defaults to "stable".
+//	      Channel the changelog should be generated for. Defaults to `stable`.
 //	    type: string
 //	    x-example: stable
 //	  - in: query
 //	    name: upstream
 //	    type: boolean
 //	    description: |-
-//	      If set, the channel name is an upstream channel. If not set, channel
-//	      name is an update channel. By default this is not set.
-//	      default.
+//	      If true, `channel` names an upstream channel. Otherwise it names a
+//	      channel of Operations Center. Defaults to false.
 //	produces:
 //	  - text/plain
 //	  - application/json
@@ -615,7 +621,7 @@ func (u *updateHandler) updateChangelogGet(r *http.Request) response.Response {
 //
 //	Get the update files
 //
-//	Returns a list of update files (structs).
+//	Returns a list of update files.
 //
 //	---
 //	produces:

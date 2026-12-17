@@ -129,7 +129,7 @@ const OSApplications: FC = () => {
                   [
                     <OSAction
                       key="backup"
-                      label="Backup application"
+                      label="Back up application"
                       mode="download"
                       icon={<MdOutlineBackup size={22} />}
                       filename={`${name}-backup`}
@@ -152,7 +152,7 @@ const OSApplications: FC = () => {
                       label="Factory reset application"
                       mode="confirm"
                       icon={<MdOutlineSettingsBackupRestore size={22} />}
-                      confirmMessage={`Factory-reset the ${name} application? This wipes its local configuration.`}
+                      confirmMessage={`Factory reset the ${name} application? This deletes its local configuration.`}
                       run={() => runOSAction(endpoint, "factory-reset", {})}
                       successMessage={`Application ${name} factory reset`}
                     />,

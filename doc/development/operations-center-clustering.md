@@ -1,4 +1,4 @@
-# Operations Center Clustering
+# Operations Center clustering
 
 This page lists the rules for code that runs in an Operations Center cluster.
 Follow them when you change Operations Center.
@@ -12,12 +12,13 @@ For the user view of a cluster, see {doc}`/reference/high-availability`.
 ## Overview
 
 Operations Center stores its data in cowsql. Cowsql is SQLite, replicated with
-the Raft consensus protocol. A standalone server is a cluster with one member.
+the Raft consensus protocol. A standalone Operations Center is a cluster with
+one member.
 The same code runs in both cases.
 
 * **Global database:** Cowsql replicates the global database to all members.
   It holds all domain data, the members, the shared configuration and the
-  cluster wide patches.
+  cluster-wide patches.
 * **Local database:** Each member has a plain SQLite database in
   `var/database/local.db`. It holds the Raft nodes and the member patches.
 * **Local configuration:** `config.yml` holds the configuration of one member
@@ -103,7 +104,7 @@ if err != nil {
     return err
 }
 
-// Delete the files only after the commit. A rollback can not restore them.
+// Delete the files only after the commit. A rollback cannot restore them.
 for _, update := range removed {
     err = s.files.Delete(ctx, update)
     ...
@@ -144,8 +145,8 @@ These tests must not call `t.Parallel`, because the transactor is global.
 Members with different versions can run at the same time during an upgrade. A
 member with a newer schema waits until all members have the new version.
 
-* Append a new update function to the `updates` list in
-  `internal/sql/dbschema`. Never change, remove or reorder an existing update.
+* Add a new update function to the `updates` map in `internal/sql/dbschema`,
+  with the next version number as the key. Never change, remove or reorder an existing update.
 * Change `schema/000001_freshschema.sql` to match the result of all updates.
 * An update must only change the database. It must not call services or the
   API.
@@ -212,7 +213,7 @@ Rules:
 * A route that touches the database must be behind `requireDatabase`. Before
   the database is open, the database handle is `nil`.
 * A route that members need while they start must not use
-  `authn.WithRefuseWhileStarting`. The internal API and the IncusOS API stay
+  `authn.WithRefuseWhileStarting`. The internal API and the Hypervisor OS API stay
   available during startup. Members need them to open the database.
 * A wrapper of `http.ResponseWriter` must implement `http.Hijacker`. The cowsql
   gateway hijacks connections between members.
@@ -280,10 +281,10 @@ The configuration has two parts:
   and pprof settings.
 
 A change of the shared configuration is stored in the database, then every
-member reloads it. If an online member can not apply the change, the change is
+member reloads it. If an online member cannot apply the change, the change is
 reverted. A member that is offline applies the stored configuration when it
 starts. Only the changed section is written. This way a member that missed a
-change can not overwrite it.
+change cannot overwrite it.
 
 ### Add a shared configuration option
 
@@ -316,7 +317,7 @@ change can not overwrite it.
   `config.WithIfMatch`. The `GET` must compute the ETag from the shared part
   only. Otherwise concurrent changes through different members are lost.
 * A listener of a shared signal runs on every member. It must be idempotent. It
-  must return an error if it can not apply the change.
+  must return an error if it cannot apply the change.
 * If only one member must act on a change, the listener must check that it runs
   on the leader. An example is the ACME certificate renewal.
 * A listener must not react to the initial load of the configuration
@@ -329,7 +330,7 @@ change can not overwrite it.
 
 Images, update files and cluster artifacts are stored on the member that
 created or downloaded them. The column `member_id` records the member. A
-standalone server uses `memberfiles.StandaloneMemberID`.
+standalone Operations Center uses `memberfiles.StandaloneMemberID`.
 
 ### Add a file based entity
 
@@ -395,8 +396,9 @@ standalone server uses `memberfiles.StandaloneMemberID`.
   database can wait a long time for other members.
 * The listeners start before the database. Code that runs at startup must not
   expect the database before it is registered.
-* A server action that takes a member host down must call
-  `checkOperationsCenterQuorum`. This applies to power off, reboot and update.
+* A server action that takes the Operations Center host of a member down must
+  call `checkOperationsCenterQuorum`. This applies to power off, reboot and
+  update.
   Actions on member server records must respect
   `refuseOperationsCenterMember`.
 
@@ -433,10 +435,10 @@ reverter.Add(func() {
 
 ## Build and dependencies
 
-* The daemon needs the raft and cowsql libraries. Run `make deps` once. Use
+* The daemon needs the Raft and cowsql libraries. Run `make deps` once. Use
   the build tag `libsqlite3`, as the `Makefile` does.
 * The CLI builds without cgo. Packages that the CLI imports must not need cgo.
-* IncusOS does not yet ship the libraries. The end to end tests copy them into
+* Hypervisor OS does not yet ship the libraries. The end to end tests copy them into
   the virtual machine.
 
 ## Testing

@@ -96,7 +96,7 @@ func oidcAuthentication(ctx context.Context, t *testing.T, tmpDir string) {
 	// Run test
 	assertOIDCAccessTokenRefresh(t, confDir, tokensFilename, provider)
 
-	assertOIDCClaimIsHonoured(ctx, t, tmpDir, confDir, provider)
+	assertOIDCClaimIsHonored(ctx, t, tmpDir, confDir, provider)
 
 	assertOIDCBrowserLoginRedirect(t, operationsCenterAddress, provider)
 }
@@ -166,7 +166,7 @@ func assertOIDCAccessTokenRefresh(t *testing.T, confDir string, tokensFilename s
 	require.EqualValues(t, 1, provider.DeviceAuthorizationCount(), "expect the refresh to not trigger a new device authorization")
 }
 
-func assertOIDCClaimIsHonoured(ctx context.Context, t *testing.T, tmpDir string, confDir string, provider *oidcProvider) {
+func assertOIDCClaimIsHonored(ctx context.Context, t *testing.T, tmpDir string, confDir string, provider *oidcProvider) {
 	t.Helper()
 
 	stop := timeTrack(t)
@@ -264,7 +264,7 @@ func provisioningTokenCleanup(t *testing.T, description string) func() {
 			return
 		}
 
-		// In t.Cleanup, t.Context() is already cancelled, so we need a detached context.
+		// In t.Cleanup, t.Context() is already canceled, so we need a detached context.
 		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(60*time.Second))
 		defer cancel()
 
