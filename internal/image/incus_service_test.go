@@ -3001,3 +3001,53 @@ func TestImageIncusService_SyncLocalImageRunning(t *testing.T) {
 	close(release)
 	require.ErrorIs(t, <-first, boom.Error, "The running synchronization reports its own result")
 }
+
+func TestImageIncusService_RefreshFromSourceRunning(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	started := make(chan struct{})
+	release := make(chan struct{})
+	firstCall := make(chan struct{}, 1)
+	firstCall <- struct{}{}
+
+	simplestreams := &adapterMock.SimplestreamsPortMock{
+		GetImageListFunc: func(ctx context.Context, source image.IncusImageSource) (image.IncusImages, error) {
+			select {
+			case <-firstCall:
+				close(started)
+				<-release
+
+			default:
+			}
+
+			return nil, boom.Error
+		},
+	}
+
+	imageSvc := image.NewIncusImage(nil, nil, simplestreams, xz.New())
+
+	first := make(chan error, 1)
+	go func() {
+		first <- imageSvc.RefreshFromSource(t.Context(), image.IncusImageSource{Name: "first"})
+	}()
+
+	<-started
+
+	// Run test
+	sameSourceErr := imageSvc.RefreshFromSource(t.Context(), image.IncusImageSource{Name: "first"})
+	otherSourceErr := imageSvc.RefreshFromSource(t.Context(), image.IncusImageSource{Name: "other"})
+
+	close(release)
+	firstErr := <-first
+
+	afterFirstErr := imageSvc.RefreshFromSource(t.Context(), image.IncusImageSource{Name: "first"})
+
+	// Assert
+	require.ErrorIs(t, sameSourceErr, image.ErrRefreshRunning, "A second refresh of the same source reports the running one")
+	errassert.DomainError(domain.ErrOperationNotPermitted, "")(t, sameSourceErr, "A second refresh of the same source is not permitted")
+	errassert.HintIs("Wait for the running refresh to finish.")(t, sameSourceErr, "The hint tells the user to wait for the running refresh")
+	require.ErrorIs(t, otherSourceErr, boom.Error, "A refresh of another source runs in parallel")
+	require.ErrorIs(t, firstErr, boom.Error, "The running refresh reports its own result")
+	require.ErrorIs(t, afterFirstErr, boom.Error, "A refresh runs again after the running refresh ended")
+}

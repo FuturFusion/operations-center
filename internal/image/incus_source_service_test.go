@@ -2,6 +2,7 @@ package image_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -453,12 +454,14 @@ func TestSourceService_RefreshAll(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name                             string
-		repoGetAll                       image.IncusImageSources
-		repoGetAllErr                    error
-		imageSourcerRefreshFromSourceErr error
+		name                       string
+		repoGetAll                 image.IncusImageSources
+		repoGetAllErr              error
+		refreshFromSourceErrByName map[string]error
 
-		assertErr require.ErrorAssertionFunc
+		assertErr     require.ErrorAssertionFunc
+		wantRefreshed []string
+		wantSkipped   []string
 	}{
 		{
 			name: "success",
@@ -467,14 +470,42 @@ func TestSourceService_RefreshAll(t *testing.T) {
 					Name: "one",
 				},
 			},
+			refreshFromSourceErrByName: nil,
 
-			assertErr: require.NoError,
+			assertErr:     require.NoError,
+			wantRefreshed: []string{"one"},
+			wantSkipped:   nil,
 		},
 		{
-			name:          "error - repo.GetAll",
-			repoGetAllErr: boom.Error,
+			name: "success - skip sources with a running refresh",
+			repoGetAll: image.IncusImageSources{
+				{
+					Name: "one",
+				},
+				{
+					Name: "two",
+				},
+				{
+					Name: "three",
+				},
+			},
+			refreshFromSourceErrByName: map[string]error{
+				"one":   fmt.Errorf("wrapped: %w", image.ErrRefreshRunning),
+				"three": fmt.Errorf("wrapped: %w", image.ErrRefreshRunning),
+			},
 
-			assertErr: boom.ErrorIs,
+			assertErr:     require.NoError,
+			wantRefreshed: []string{"one", "two", "three"},
+			wantSkipped:   []string{"one", "three"},
+		},
+		{
+			name:                       "error - repo.GetAll",
+			repoGetAllErr:              boom.Error,
+			refreshFromSourceErrByName: nil,
+
+			assertErr:     boom.ErrorIs,
+			wantRefreshed: nil,
+			wantSkipped:   nil,
 		},
 		{
 			name: "error - imageSourcer.RefreshFromSource",
@@ -482,10 +513,21 @@ func TestSourceService_RefreshAll(t *testing.T) {
 				{
 					Name: "one",
 				},
+				{
+					Name: "two",
+				},
+				{
+					Name: "three",
+				},
 			},
-			imageSourcerRefreshFromSourceErr: boom.Error,
+			refreshFromSourceErrByName: map[string]error{
+				"one": fmt.Errorf("wrapped: %w", image.ErrRefreshRunning),
+				"two": boom.Error,
+			},
 
-			assertErr: boom.ErrorIs,
+			assertErr:     boom.ErrorIs,
+			wantRefreshed: []string{"one", "two"},
+			wantSkipped:   []string{"one"},
 		},
 	}
 
@@ -500,19 +542,23 @@ func TestSourceService_RefreshAll(t *testing.T) {
 				},
 			}
 
+			var refreshed []string
 			incusImageSourcer := &mock.ImageIncusServiceMock{
 				RefreshFromSourceFunc: func(ctx context.Context, source image.IncusImageSource) error {
-					return tc.imageSourcerRefreshFromSourceErr
+					refreshed = append(refreshed, source.Name)
+					return tc.refreshFromSourceErrByName[source.Name]
 				},
 			}
 
 			imageSvc := image.NewIncusSource(repo, incusImageSourcer)
 
 			// Run test
-			err := imageSvc.RefreshAll(t.Context())
+			skipped, err := imageSvc.RefreshAll(t.Context())
 
 			// Assert
 			tc.assertErr(t, err)
+			require.Equal(t, tc.wantRefreshed, refreshed, "RefreshAll refreshes the expected sources")
+			require.Equal(t, tc.wantSkipped, skipped, "RefreshAll reports the sources with a running refresh")
 		})
 	}
 }

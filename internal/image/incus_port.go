@@ -21,6 +21,8 @@ type ImageIncusService interface {
 	GetVersionFileByName(ctx context.Context, name string, version string, filename string) (_ io.ReadCloser, size int64, _ error)
 	Update(ctx context.Context, incusImage IncusImage) error
 	ValidateFilterExpression(ctx context.Context, filterExpression string) error
+	// RefreshFromSource refreshes the images of source.
+	// It returns ErrRefreshRunning if a refresh of source is already running.
 	RefreshFromSource(ctx context.Context, source IncusImageSource) error
 
 	// Actions on the files stored on this member, requested by other cluster members.
@@ -30,6 +32,10 @@ type ImageIncusService interface {
 
 // ErrSyncRunning reports that the files of an image are synchronized already, the running synchronization reports its own result.
 var ErrSyncRunning = errors.New("The files of the image are synchronized already")
+
+// ErrRefreshRunning reports that a refresh of the image source is already running.
+// The running refresh reports its own result.
+var ErrRefreshRunning = errors.New("A refresh of the image source is already running")
 
 // ImageFileTargetPort lets other cluster members manage the image files they store.
 type ImageFileTargetPort interface {

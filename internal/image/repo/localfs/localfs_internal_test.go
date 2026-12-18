@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -303,6 +304,253 @@ func TestLocalfs_Put(t *testing.T) {
 			require.Equal(t, tc.wantSize, size)
 		})
 	}
+}
+
+func TestLocalfs_PutSameFileTwice(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+	img := &image.IncusImage{
+		Name:            "os:release:arch:variant",
+		OperatingSystem: "os",
+		Release:         "release",
+		Architecture:    "arch",
+		Variant:         "variant",
+	}
+
+	// Run test
+	firstCommit, firstCancel, _, firstErr := lfs.Put(t.Context(), img, "1", "file.name", io.NopCloser(bytes.NewBufferString("first")))
+	secondCommit, secondCancel, _, secondErr := lfs.Put(t.Context(), img, "1", "file.name", io.NopCloser(bytes.NewBufferString("second")))
+
+	firstCommitErr := firstCommit()
+	secondCommitErr := secondCommit()
+	firstCancelErr := firstCancel()
+	secondCancelErr := secondCancel()
+
+	// Assert
+	require.NoError(t, firstErr, "The first download is stored")
+	require.NoError(t, secondErr, "A parallel download of the same file is stored")
+	require.NoError(t, firstCommitErr, "The first download is committed")
+	require.NoError(t, secondCommitErr, "A parallel download of the same file is committed")
+	require.NoError(t, firstCancelErr, "Cancel after commit does nothing")
+	require.NoError(t, secondCancelErr, "Cancel after commit does nothing")
+
+	content, err := os.ReadFile(filepath.Join(tmpDir, "os/release/arch/variant/1/file.name"))
+	require.NoError(t, err)
+	require.Equal(t, "second", string(content), "The last commit wins")
+
+	entries, err := os.ReadDir(filepath.Join(tmpDir, "os/release/arch/variant/1"))
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "No temporary file is left")
+}
+
+func TestLocalfs_PutCancelAfterFailedCommit(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+	img := &image.IncusImage{
+		Name:            "os:release:arch:variant",
+		OperatingSystem: "os",
+		Release:         "release",
+		Architecture:    "arch",
+		Variant:         "variant",
+	}
+
+	stream := &closeCounter{Reader: bytes.NewBufferString("foobar")}
+
+	commit, cancel, _, err := lfs.Put(t.Context(), img, "1", "file.name", stream)
+	require.NoError(t, err)
+
+	// A parallel delete of the version removes the temporary file.
+	err = os.RemoveAll(filepath.Join(tmpDir, "os/release/arch/variant/1"))
+	require.NoError(t, err)
+
+	// Run test
+	commitErr := commit()
+	cancelErr := cancel()
+
+	// Assert
+	require.ErrorIs(t, commitErr, os.ErrNotExist, "The rename of the removed temporary file fails")
+	require.NoError(t, cancelErr, "Cancel does not close the files again")
+	require.Equal(t, 1, stream.closed, "The stream is closed once")
+}
+
+func TestLocalfs_PutCreateTemporaryFileError(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+	img := &image.IncusImage{
+		Name:            "os:release:arch:variant",
+		OperatingSystem: "os",
+		Release:         "release",
+		Architecture:    "arch",
+		Variant:         "variant",
+	}
+
+	versionDir := filepath.Join(tmpDir, "os/release/arch/variant/1")
+	err := os.MkdirAll(versionDir, 0o700)
+	require.NoError(t, err)
+	err = os.Chmod(versionDir, 0o500)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		err := os.Chmod(versionDir, 0o700)
+		require.NoError(t, err)
+	})
+
+	stream := &closeCounter{Reader: bytes.NewBufferString("foobar")}
+
+	// Run test
+	_, cancel, _, err := lfs.Put(t.Context(), img, "1", "file.name", stream)
+	cancelErr := cancel()
+
+	// Assert
+	require.ErrorIs(t, err, fs.ErrPermission, "The temporary file cannot be created")
+	require.NoError(t, cancelErr, "Cancel does not remove a temporary file that was never created")
+	require.Equal(t, 1, stream.closed, "The stream is closed once")
+}
+
+func TestLocalfs_RemovePartialFiles(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	tmpDir := t.TempDir()
+	lfs := New(fsroot.Open(t, tmpDir))
+
+	versionDir := filepath.Join(tmpDir, "os/release/arch/variant/1")
+	err := os.MkdirAll(versionDir, 0o700)
+	require.NoError(t, err)
+
+	for _, filename := range []string{
+		"disk-kvm.img",
+		"disk-kvm.img.partial",
+		"disk-kvm.img.1234567.partial",
+		"incus.tar.xz",
+	} {
+		err = os.WriteFile(filepath.Join(versionDir, filename), []byte("content"), 0o600)
+		require.NoError(t, err)
+	}
+
+	// Run test
+	err = lfs.RemovePartialFiles()
+
+	// Assert
+	require.NoError(t, err)
+
+	entries, err := os.ReadDir(versionDir)
+	require.NoError(t, err)
+
+	remaining := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		remaining = append(remaining, entry.Name())
+	}
+
+	require.Equal(t, []string{"disk-kvm.img", "incus.tar.xz"}, remaining, "Only the temporary files of downloads are removed")
+}
+
+func TestLocalfs_RemovePartialFilesError(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+
+	const partialFile = "disk-kvm.img.1234567.partial"
+
+	tests := []struct {
+		name        string
+		lockedModes map[string]os.FileMode
+
+		wantErrPaths []string
+	}{
+		{
+			name:        "unreadable directory",
+			lockedModes: map[string]os.FileMode{"1": 0o000},
+
+			wantErrPaths: []string{"os/release/arch/variant/1"},
+		},
+		{
+			name:        "directory is not writable",
+			lockedModes: map[string]os.FileMode{"2": 0o500},
+
+			wantErrPaths: []string{"os/release/arch/variant/2/" + partialFile},
+		},
+		{
+			name:        "unreadable and not writable directories",
+			lockedModes: map[string]os.FileMode{"1": 0o000, "2": 0o500},
+
+			wantErrPaths: []string{"os/release/arch/variant/1", "os/release/arch/variant/2/" + partialFile},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			tmpDir := t.TempDir()
+			lfs := New(fsroot.Open(t, tmpDir))
+			variantDir := filepath.Join(tmpDir, "os/release/arch/variant")
+
+			// The writable directory "9" sorts after the locked directories.
+			for _, version := range []string{"1", "2", "9"} {
+				err := os.MkdirAll(filepath.Join(variantDir, version), 0o700)
+				require.NoError(t, err)
+				err = os.WriteFile(filepath.Join(variantDir, version, partialFile), []byte("content"), 0o600)
+				require.NoError(t, err)
+			}
+
+			unlock := func() {
+				for version := range tc.lockedModes {
+					err := os.Chmod(filepath.Join(variantDir, version), 0o700)
+					require.NoError(t, err)
+				}
+			}
+
+			t.Cleanup(unlock)
+
+			for version, mode := range tc.lockedModes {
+				err := os.Chmod(filepath.Join(variantDir, version), mode)
+				require.NoError(t, err)
+			}
+
+			// Run test
+			err := lfs.RemovePartialFiles()
+
+			// Assert
+			require.ErrorIs(t, err, fs.ErrPermission, "The permission error is returned")
+			for _, path := range tc.wantErrPaths {
+				require.ErrorContains(t, err, path, "The error names the affected path")
+			}
+
+			require.NoFileExists(t, filepath.Join(variantDir, "9", partialFile), "The walk continues after an error")
+
+			unlock()
+			for version := range tc.lockedModes {
+				require.FileExists(t, filepath.Join(variantDir, version, partialFile), "The temporary file in a locked directory remains")
+			}
+		})
+	}
+}
+
+type closeCounter struct {
+	io.Reader
+
+	closed int
+}
+
+func (c *closeCounter) Close() error {
+	c.closed++
+	return nil
 }
 
 func errCloser(r io.Reader, err error) io.ReadCloser {

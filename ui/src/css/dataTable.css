@@ -33,3 +33,12 @@
 tr.no-bottom-border td {
   border-bottom: none !important;
 }
+
+/* Long values without spaces, for example URLs, cannot wrap. Cut them so the table keeps its width. */
+.data-table-truncate {
+  display: block;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
