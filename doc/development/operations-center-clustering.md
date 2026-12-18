@@ -250,6 +250,10 @@ other members stopped it, or after 30 seconds at most.
 * A task must stop when its context is canceled. Listeners that a task adds
   must be removed on `ctx.Done()`. Otherwise a new term adds the listener
   again.
+* The leader task `renew_acme_certificate` owns each renewal of the ACME
+  certificate. This includes a renewal that a user or a change of the ACME
+  configuration requests. If the background tasks are disabled, the task runs
+  without its periodic renewal.
 * The leader starts a task once per term. A task that can fail to start must
   retry by itself.
 * Use `BeforeStart` to clean up state of a former leader before a task starts.
