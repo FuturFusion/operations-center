@@ -107,6 +107,18 @@ jobs:
           # Required for github access with increased rate limiting during test
           # of github repo to access GH releases.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The raft trace of the members is part of the logs saved for a failed test.
+          LIBRAFT_TRACE: "1"
+          OPERATIONS_CENTER_CLUSTER_TEST_LOG_DIR: ${{ github.workspace }}/cluster-test-logs
         run: |
           # The shallow checkout has no tags. The version is lastSQLiteRelease of cluster_tests/upgrade_test.go.
           make cluster-test UI=0 CLUSTER_TEST_LEGACY_VERSION=v0.11.0
+
+      - name: Upload cluster test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cluster-test-logs-${{ matrix.go }}-attempt-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/cluster-test-logs
+          retention-days: 7
+          if-no-files-found: ignore

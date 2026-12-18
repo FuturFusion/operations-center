@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -95,6 +96,10 @@ func newTestCluster(t *testing.T) *testCluster {
 			m.kill()
 		}
 
+		if t.Failed() {
+			c.saveLogs(t)
+		}
+
 		if os.Getenv("OPERATIONS_CENTER_CLUSTER_TEST_NO_CLEANUP") == "" {
 			_ = os.RemoveAll(root)
 		} else {
@@ -103,6 +108,45 @@ func newTestCluster(t *testing.T) *testCluster {
 	})
 
 	return c
+}
+
+func (c *testCluster) saveLogs(t *testing.T) {
+	t.Helper()
+
+	dir := os.Getenv("OPERATIONS_CENTER_CLUSTER_TEST_LOG_DIR")
+	if dir == "" {
+		return
+	}
+
+	dir = filepath.Join(dir, t.Name())
+	for _, m := range c.created {
+		target := filepath.Join(dir, m.name)
+		err := os.MkdirAll(target, 0o700)
+		if err != nil {
+			t.Errorf("Failed to create the log directory of %s: %v", m.name, err)
+			continue
+		}
+
+		// out.log holds stdout and stderr of the daemon, including the raft trace with LIBRAFT_TRACE set.
+		for _, name := range []string{"daemon.log", "out.log"} {
+			content, err := os.ReadFile(filepath.Join(m.dir, name))
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+
+			if err != nil {
+				t.Errorf("Failed to read %s of %s: %v", name, m.name, err)
+				continue
+			}
+
+			err = os.WriteFile(filepath.Join(target, name), content, 0o600)
+			if err != nil {
+				t.Errorf("Failed to save %s of %s: %v", name, m.name, err)
+			}
+		}
+	}
+
+	t.Logf("The logs of the members are saved in %q", dir)
 }
 
 // logOnFailure prints the logs the members write during the subtest t, if t fails.
@@ -1839,6 +1883,8 @@ func TestClusterHandover(t *testing.T) {
 	})
 
 	t.Run("the leader and another voter stopped at once hand over their roles", func(t *testing.T) {
+		c.logOnFailure(t)
+
 		for attempt := range 2 {
 			leader := c.leader(t)
 
