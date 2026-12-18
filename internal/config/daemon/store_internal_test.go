@@ -181,13 +181,15 @@ func Test_store_reload_during_publish(t *testing.T) {
 func Test_store_reload_notifyError(t *testing.T) {
 	t.Parallel()
 
-	notified := 0
+	// Setup
+	var notified []section
+
 	s := newStore(nil,
 		func(_ context.Context, _ section, _ string, newCfg string) (string, publishFunc, error) {
 			return newCfg, nil, nil
 		},
-		func(_ context.Context, _ section, _ string, newCfg string) error {
-			notified++
+		func(_ context.Context, update section, _ string, newCfg string) error {
+			notified = append(notified, update)
 			if newCfg == "broken" {
 				return errors.New("listener failed")
 			}
@@ -199,17 +201,110 @@ func Test_store_reload_notifyError(t *testing.T) {
 		"initial",
 	)
 
-	// A listener failing to apply a reloaded config is reported, so the publishing member reverts the change.
-	err := s.reload(t.Context(), func(context.Context) (string, error) { return "broken", nil })
-	require.ErrorContains(t, err, "listener failed")
-	require.Equal(t, "broken", s.Get(), "the reloaded config is committed before the listeners run")
-	require.Equal(t, 1, notified)
+	fetch := func(cfg string) func(context.Context) (string, error) {
+		return func(context.Context) (string, error) { return cfg, nil }
+	}
 
-	// A change of this member only logs a failing listener.
-	err = s.Update(t.Context(), sectionChanged, func(context.Context, string) string { return "broken" })
-	require.NoError(t, err)
-	require.Equal(t, 2, notified)
+	// Run test
+	errBroken := s.reload(t.Context(), fetch("broken"))
+	gotBroken := s.Get()
 
-	require.NoError(t, s.reload(t.Context(), func(context.Context) (string, error) { return "fine", nil }))
-	require.Equal(t, "fine", s.Get())
+	errUpdate := s.Update(t.Context(), sectionChanged, func(context.Context, string) string { return "broken" })
+
+	errFetch := s.reload(t.Context(), func(context.Context) (string, error) { return "", errors.New("fetch failed") })
+
+	errFine := s.reload(t.Context(), fetch("fine"))
+	gotFine := s.Get()
+
+	errAgain := s.reload(t.Context(), fetch("fine"))
+
+	// Assert
+	require.ErrorContains(t, errBroken, "listener failed", "a listener failing to apply a reloaded config is reported, so the publishing member reverts the change")
+	require.Equal(t, "broken", gotBroken, "the reloaded config is committed before the listeners run")
+	require.NoError(t, errUpdate, "a change of this member only logs a failing listener")
+	require.ErrorContains(t, errFetch, "fetch failed", "a failed fetch is reported")
+	require.NoError(t, errFine, "the reload after a failed one succeeds")
+	require.Equal(t, "fine", gotFine, "the reload after a failed one commits the config")
+	require.NoError(t, errAgain, "a reload without a failure before succeeds")
+	require.Equal(t, []section{sectionChanged, sectionChanged, sectionChanged, sectionReapply, sectionChanged}, notified, "the reload after a failed one notifies the changed sections, then every section, also after a failed fetch, then only the changed ones again")
+}
+
+func Test_store_reload_retryError(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	var notified []section
+
+	s := newStore(nil,
+		func(_ context.Context, _ section, _ string, newCfg string) (string, publishFunc, error) {
+			return newCfg, nil, nil
+		},
+		func(_ context.Context, update section, _ string, newCfg string) error {
+			notified = append(notified, update)
+			if newCfg == "broken" || update == sectionReapply {
+				return errors.New("listener failed")
+			}
+
+			return nil
+		},
+		func(cfg string) (string, error) { return cfg, nil },
+		func(context.Context, localConfig, string, string, enver) error { return nil },
+		"initial",
+	)
+
+	fetch := func(cfg string) func(context.Context) (string, error) {
+		return func(context.Context) (string, error) { return cfg, nil }
+	}
+
+	// Run test
+	errBroken := s.reload(t.Context(), fetch("broken"))
+	errOther := s.reload(t.Context(), fetch("other"))
+	errAgain := s.reload(t.Context(), fetch("other"))
+
+	// Assert
+	require.ErrorContains(t, errBroken, "listener failed", "a failure of a changed section is reported")
+	require.NoError(t, errOther, "a failed retry of the other sections does not revert the change")
+	require.NoError(t, errAgain, "a failed retry is not reported")
+	require.Equal(t, []section{sectionChanged, sectionChanged, sectionReapply, sectionChanged, sectionReapply}, notified, "a failed retry is retried at the next reload")
+}
+
+func Test_store_reload_failedAgain(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	var notified []section
+
+	s := newStore(nil,
+		func(_ context.Context, _ section, _ string, newCfg string) (string, publishFunc, error) {
+			return newCfg, nil, nil
+		},
+		func(_ context.Context, update section, oldCfg string, newCfg string) error {
+			notified = append(notified, update)
+			if newCfg == "broken" && (update == sectionReapply || oldCfg != newCfg) {
+				return errors.New("listener failed")
+			}
+
+			return nil
+		},
+		func(cfg string) (string, error) { return cfg, nil },
+		func(context.Context, localConfig, string, string, enver) error { return nil },
+		"initial",
+	)
+
+	fetch := func(cfg string) func(context.Context) (string, error) {
+		return func(context.Context) (string, error) { return cfg, nil }
+	}
+
+	// Run test
+	errBroken := s.reload(t.Context(), fetch("broken"))
+	errAgain := s.reload(t.Context(), fetch("broken"))
+	errFine := s.reload(t.Context(), fetch("fine"))
+	errFineAgain := s.reload(t.Context(), fetch("fine"))
+
+	// Assert
+	require.ErrorContains(t, errBroken, "listener failed", "a failure of a changed section is reported")
+	require.ErrorContains(t, errAgain, "listener failed", "a failed retry of the config that failed before is reported, so the publishing member reverts it")
+	require.NoError(t, errFine, "the reload of another config succeeds")
+	require.NoError(t, errFineAgain, "the reload after a successful retry succeeds")
+	require.Equal(t, []section{sectionChanged, sectionChanged, sectionReapply, sectionChanged, sectionReapply, sectionChanged}, notified, "the reload of the failed config retries every section until a retry succeeds")
 }

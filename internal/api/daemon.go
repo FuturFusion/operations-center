@@ -2258,7 +2258,20 @@ func (d *Daemon) memberTasks(serverSvc provisioning.ServerService, imageFlasher 
 		return nil
 	}
 
+	// Background task to reload the shared config. A member misses the push of a change while it counts as offline.
+	reloadSharedConfigTask := func(ctx context.Context) error {
+		err := d.membershipSvc.ReloadSharedConfig(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "Shared config reload failed", logger.Err(err))
+
+			return err
+		}
+
+		return nil
+	}
+
 	return []task.TaskFunc{
+		memberTask(componentTaskReloadSharedConfig, config.SharedConfigReloadInterval, 10*time.Second, reloadSharedConfigTask),
 		memberTask(componentTaskPruneSeedImageCache, config.SeedImageCachePruneInterval, 10*time.Second, pruneSeedImageCacheTask),
 		memberTask(componentTaskPruneSecureBootMedia, config.SecureBootMediaPruneInterval, 10*time.Second, pruneSecureBootMediaTask),
 	}
