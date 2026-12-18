@@ -112,6 +112,7 @@ import (
 	systemACME "github.com/FuturFusion/operations-center/internal/system/adapter/acme"
 	systemServiceMiddleware "github.com/FuturFusion/operations-center/internal/system/middleware"
 	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
+	systemMemberfiles "github.com/FuturFusion/operations-center/internal/system/repo/memberfiles"
 	systemRepoMiddleware "github.com/FuturFusion/operations-center/internal/system/repo/middleware"
 	systemSqlite "github.com/FuturFusion/operations-center/internal/system/repo/sqlite"
 	"github.com/FuturFusion/operations-center/internal/util/certificate"
@@ -499,7 +500,15 @@ func (d *Daemon) Start(ctx context.Context) error {
 	serverSvc.SetClusterService(clusterSvc)
 	clusterTemplateSvc := d.setupClusterTemplateService(dbWithTransaction)
 
-	d.systemSvc = d.setupSystemService(serverSvc, clusterSvc)
+	// The mover, the removal checks and the backup reach the membership service once it is set up.
+	fileMover := memberfiles.NewMover(
+		func() memberfiles.Cluster { return d.membershipSvc },
+		provisioningSqlite.NewUpdate(dbWithTransaction),
+		imageSqlite.NewIncusImage(dbWithTransaction),
+		clusterArtifactRepo,
+	)
+
+	d.systemSvc = d.setupSystemService(serverSvc, clusterSvc, fileMover)
 	supportBundleSvc := setupSupportBundleService(serverSvc, clusterSvc, client, d.supportBundleTasks)
 
 	restored := d.systemSvc.IsRestoreApplied(ctx)
@@ -509,14 +518,6 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// Prefer to start the seed image generation before the server deployment.
 	// The handover does not guarantee this order, so the deployment tries again.
 	tasks := append([]clusteringSvc.LeaderTask{lifecycleEventsMonitorTask(clusterSvc), seedImageGenerationTask()}, d.backgroundTasks(updateSvc, imageSourceSvc, serverSvc, clusterSvc, warningLogEmitter)...)
-
-	// The mover and the removal checks reach the membership service once it is set up.
-	fileMover := memberfiles.NewMover(
-		func() memberfiles.Cluster { return d.membershipSvc },
-		provisioningSqlite.NewUpdate(dbWithTransaction),
-		imageSqlite.NewIncusImage(dbWithTransaction),
-		clusterArtifactRepo,
-	)
 
 	// Setup API routes
 	membershipSvc, isClustered, err := d.setupClusterMembershipService(ctx, localDB, tasks, warningSvc,
@@ -1525,7 +1526,7 @@ func (d *Daemon) setupChannelService(db dbdriver.DBTX, updateSvc provisioning.Up
 	)
 }
 
-func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, clusterSvc provisioning.ClusterService) system.SystemService {
+func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, clusterSvc provisioning.ClusterService, fileMover memberfiles.Mover) system.SystemService {
 	return systemServiceMiddleware.NewSystemServiceWithSlog(
 		system.NewSystemService(
 			d.env, serverSvc,
@@ -1553,6 +1554,7 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, cluste
 					return d.membershipSvc.DumpGlobalDatabase(ctx)
 				})),
 				systemRepoMiddleware.NewBackupRepoWithSlog(systemLocalfs.NewBackup(d.varRoot)),
+				systemRepoMiddleware.NewMemberFilesRepoWithSlog(systemMemberfiles.New(fileMover)),
 				d.requestRestart,
 			),
 		),

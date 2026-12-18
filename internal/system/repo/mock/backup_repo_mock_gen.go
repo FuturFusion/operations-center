@@ -25,7 +25,7 @@ var _ system.BackupRepo = &BackupRepoMock{}
 //			CompleteRestoreFunc: func(ctx context.Context) error {
 //				panic("mock out the CompleteRestore method")
 //			},
-//			CreateFunc: func(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (io.ReadCloser, error) {
+//			CreateFunc: func(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (io.ReadCloser, error) {
 //				panic("mock out the Create method")
 //			},
 //			DiscardFunc: func(ctx context.Context) error {
@@ -51,7 +51,7 @@ type BackupRepoMock struct {
 	CompleteRestoreFunc func(ctx context.Context) error
 
 	// CreateFunc mocks the Create method.
-	CreateFunc func(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (io.ReadCloser, error)
+	CreateFunc func(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (io.ReadCloser, error)
 
 	// DiscardFunc mocks the Discard method.
 	DiscardFunc func(ctx context.Context) error
@@ -80,6 +80,8 @@ type BackupRepoMock struct {
 			Options system.BackupOptions
 			// SnapshotDatabase is the snapshotDatabase argument value.
 			SnapshotDatabase func(ctx context.Context, dir string) error
+			// MemberFiles is the memberFiles argument value.
+			MemberFiles system.MemberFilesRepo
 		}
 		// Discard holds details about calls to the Discard method.
 		Discard []struct {
@@ -145,7 +147,7 @@ func (mock *BackupRepoMock) CompleteRestoreCalls() []struct {
 }
 
 // Create calls CreateFunc.
-func (mock *BackupRepoMock) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (io.ReadCloser, error) {
+func (mock *BackupRepoMock) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (io.ReadCloser, error) {
 	if mock.CreateFunc == nil {
 		panic("BackupRepoMock.CreateFunc: method is nil but BackupRepo.Create was just called")
 	}
@@ -153,15 +155,17 @@ func (mock *BackupRepoMock) Create(ctx context.Context, options system.BackupOpt
 		Ctx              context.Context
 		Options          system.BackupOptions
 		SnapshotDatabase func(ctx context.Context, dir string) error
+		MemberFiles      system.MemberFilesRepo
 	}{
 		Ctx:              ctx,
 		Options:          options,
 		SnapshotDatabase: snapshotDatabase,
+		MemberFiles:      memberFiles,
 	}
 	mock.lockCreate.Lock()
 	mock.calls.Create = append(mock.calls.Create, callInfo)
 	mock.lockCreate.Unlock()
-	return mock.CreateFunc(ctx, options, snapshotDatabase)
+	return mock.CreateFunc(ctx, options, snapshotDatabase, memberFiles)
 }
 
 // CreateCalls gets all the calls that were made to Create.
@@ -172,11 +176,13 @@ func (mock *BackupRepoMock) CreateCalls() []struct {
 	Ctx              context.Context
 	Options          system.BackupOptions
 	SnapshotDatabase func(ctx context.Context, dir string) error
+	MemberFiles      system.MemberFilesRepo
 } {
 	var calls []struct {
 		Ctx              context.Context
 		Options          system.BackupOptions
 		SnapshotDatabase func(ctx context.Context, dir string) error
+		MemberFiles      system.MemberFilesRepo
 	}
 	mock.lockCreate.RLock()
 	calls = mock.calls.Create

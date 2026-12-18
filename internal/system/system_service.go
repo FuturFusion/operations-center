@@ -43,6 +43,7 @@ type systemService struct {
 	cacheRepo       CacheRepo
 	databaseRepo    DatabaseRepo
 	backupRepo      BackupRepo
+	memberFilesRepo MemberFilesRepo
 	certificateRepo CertificateRepo
 
 	// updateClusterCertificate persists the cluster certificate on all members.
@@ -87,11 +88,12 @@ func WithClusterMemberCertificates(isMemberCertificate func(certificatePEM strin
 }
 
 // WithBackup sets the dependencies of backup and restore. requestRestart asks the daemon to restart, which applies a staged restore.
-func WithBackup(clusterSvc ProvisioningClusterService, databaseRepo DatabaseRepo, backupRepo BackupRepo, requestRestart func()) SystemServiceOption {
+func WithBackup(clusterSvc ProvisioningClusterService, databaseRepo DatabaseRepo, backupRepo BackupRepo, memberFilesRepo MemberFilesRepo, requestRestart func()) SystemServiceOption {
 	return func(s *systemService) {
 		s.clusterSvc = clusterSvc
 		s.databaseRepo = databaseRepo
 		s.backupRepo = backupRepo
+		s.memberFilesRepo = memberFilesRepo
 		s.requestRestart = requestRestart
 	}
 }

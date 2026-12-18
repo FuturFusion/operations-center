@@ -78,7 +78,7 @@ func (_d BackupRepoWithSlog) CompleteRestore(ctx context.Context) (err error) {
 }
 
 // Create implements system.BackupRepo.
-func (_d BackupRepoWithSlog) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (readCloser io.ReadCloser, err error) {
+func (_d BackupRepoWithSlog) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (readCloser io.ReadCloser, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
@@ -86,6 +86,7 @@ func (_d BackupRepoWithSlog) Create(ctx context.Context, options system.BackupOp
 			slog.Any("ctx", ctx),
 			slog.Any("options", options),
 			slog.Any("snapshotDatabase", snapshotDatabase),
+			slog.Any("memberFiles", memberFiles),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -107,7 +108,7 @@ func (_d BackupRepoWithSlog) Create(ctx context.Context, options system.BackupOp
 			log.DebugContext(ctx, "<= method Create finished")
 		}
 	}()
-	return _d._base.Create(ctx, options, snapshotDatabase)
+	return _d._base.Create(ctx, options, snapshotDatabase, memberFiles)
 }
 
 // Discard implements system.BackupRepo.

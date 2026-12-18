@@ -4,8 +4,9 @@ Operations Center can back up its state into a `gzip` compressed tar archive and
 restore it again.
 
 ```{note}
-Backup and restore are only supported for a standalone Operations Center. They
-are refused while Operations Center is clustered.
+A backup is always restored on a standalone Operations Center. A restore is
+refused while Operations Center is clustered. See
+[Back up and restore a cluster](#back-up-and-restore-a-cluster).
 ```
 
 ## Content of a backup
@@ -75,6 +76,32 @@ in progress, when the backup has been created, are aborted after the restore:
 
 * Cluster updates are aborted.
 * Server deployments are canceled, the servers are left untouched.
+
+## Back up and restore a cluster
+
+A backup can be created on any member of a cluster. It holds the files of all
+members, so every member storing files of the backup has to be online. The
+backup holds the database and the cluster certificate as the ones of a
+standalone Operations Center, which presents the certificate the managed servers
+know.
+
+To restore the backup of a cluster:
+
+1. Stop the members of the previous cluster, which are not reused. Otherwise
+   both clusters manage the same servers.
+1. Restore the backup on a standalone Operations Center, for example a new one
+   or a member removed from the cluster.
+1. Enable clustering on it.
+1. Join the other members to it. A member of the previous cluster is removed
+   from it first, a join replaces its state.
+
+Enabling clustering creates a new cluster certificate. Operations Center
+updates the certificate pinned by the managed servers.
+
+The managed servers connect to the `address` of the
+[network settings](settings.md#network-settings), which the backup holds. If it
+names a member of the previous cluster, which is not part of the restored one,
+change it to an address of the restored cluster, for example its load balancer.
 
 Backup and restore require the `can_admin` entitlement on the server. The
 `admin` relation grants this entitlement.

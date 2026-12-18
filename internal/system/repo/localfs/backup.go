@@ -86,7 +86,7 @@ func NewBackup(varRoot *os.Root) backup {
 	}
 }
 
-func (b backup) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (io.ReadCloser, error) {
+func (b backup) Create(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (io.ReadCloser, error) {
 	err := b.varRoot.MkdirAll(backupDirName, 0o700)
 	if err != nil {
 		return nil, err
@@ -128,13 +128,22 @@ func (b backup) Create(ctx context.Context, options system.BackupOptions, snapsh
 		return nil, err
 	}
 
+	// Listed after the snapshot, so the files of all its records are included.
+	remote := remoteFiles{repo: memberFiles}
+	if memberFiles != nil {
+		remote.sets, err = memberFiles.GetRemote(ctx, includedStores(options))
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	pr, pw := io.Pipe()
 	done := make(chan struct{})
 
 	go func() {
 		defer close(done)
 
-		_ = pw.CloseWithError(writeBackup(pw, b.varRoot, snapshotRoot, options))
+		_ = pw.CloseWithError(writeBackup(ctx, pw, b.varRoot, snapshotRoot, options, remote))
 	}()
 
 	reverter.Success()
@@ -149,12 +158,26 @@ func (b backup) Create(ctx context.Context, options system.BackupOptions, snapsh
 }
 
 // snapshotKeyPairs copies the key pairs to snapshotRoot, so a renewal during the backup can not mix old and new.
+// A cluster member copies the cluster key pair as the server key pair.
 func snapshotKeyPairs(varRoot *os.Root, snapshotRoot *os.Root) error {
+	// Only a missing cluster certificate means not clustered, a missing key is an error.
+	_, err := varRoot.Stat(config.ClusterCertificateFilename)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("Failed to access %q for backup: %w", config.ClusterCertificateFilename, err)
+	}
+
+	clustered := err == nil
+
 	for _, pair := range keyPairs {
 		for _, name := range pair {
-			content, err := varRoot.ReadFile(name)
+			source := name
+			if clustered && clusterSources[name] != "" {
+				source = clusterSources[name]
+			}
+
+			content, err := varRoot.ReadFile(source)
 			if err != nil {
-				return fmt.Errorf("Failed to access %q for backup: %w", name, err)
+				return fmt.Errorf("Failed to access %q for backup: %w", source, err)
 			}
 
 			err = snapshotRoot.WriteFile(name, content, 0o600)
@@ -326,9 +349,28 @@ func backupEntryNames() []string {
 	return names
 }
 
+// remoteFiles are the file sets of the stores in a backup, which the other cluster members store.
+type remoteFiles struct {
+	sets []system.MemberFiles
+	repo system.MemberFilesRepo
+}
+
+// includedStores returns the stores, which are part of a backup with options.
+func includedStores(options system.BackupOptions) []string {
+	var stores []string
+	for _, entry := range backupEntries {
+		if entry.isDir && !entry.notArchived && (entry.included == nil || entry.included(options)) {
+			stores = append(stores, entry.name)
+		}
+	}
+
+	return stores
+}
+
 // writeBackup writes the backup as gzip compressed tar archive to w. The
-// database is read from snapshotRoot, everything else from varRoot.
-func writeBackup(w io.Writer, varRoot *os.Root, snapshotRoot *os.Root, options system.BackupOptions) (err error) {
+// database is read from snapshotRoot, everything else from varRoot
+// or, if stored on another cluster member, from remote.
+func writeBackup(ctx context.Context, w io.Writer, varRoot *os.Root, snapshotRoot *os.Root, options system.BackupOptions, remote remoteFiles) (err error) {
 	gzw := gzip.NewWriter(w)
 	tw := tar.NewWriter(gzw)
 
@@ -353,9 +395,33 @@ func writeBackup(w io.Writer, varRoot *os.Root, snapshotRoot *os.Root, options s
 			root = snapshotRoot
 		}
 
-		err = addToArchive(tw, root, entry.name, entry.required)
+		// A copy left behind on this member of a file set stored on another member is replaced by the stored one.
+		skip := map[string]bool{}
+		for _, set := range remote.sets {
+			if set.Store == entry.name {
+				skip[path.Join(set.Store, set.Name)] = true
+			}
+		}
+
+		err = addToArchive(tw, root, entry.name, entry.required, skip)
 		if err != nil {
 			return err
+		}
+
+		for _, set := range remote.sets {
+			if set.Store != entry.name {
+				continue
+			}
+
+			err = addMemberFiles(ctx, tw, remote.repo, set)
+			// Moved to this member meanwhile, the copy skipped above is the stored one.
+			if errors.Is(err, domain.ErrNotFound) {
+				err = addToArchive(tw, varRoot, path.Join(set.Store, set.Name), false, nil)
+			}
+
+			if err != nil {
+				return err
+			}
 		}
 	}
 
@@ -370,6 +436,63 @@ func writeBackup(w io.Writer, varRoot *os.Root, snapshotRoot *os.Root, options s
 	}
 
 	return nil
+}
+
+// addMemberFiles adds the files of set, read from the cluster member storing them, to the archive.
+func addMemberFiles(ctx context.Context, tw *tar.Writer, repo system.MemberFilesRepo, set system.MemberFiles) error {
+	rc, err := repo.Open(ctx, set)
+	// Removed or moved meanwhile, the caller looks for the files on this member.
+	if errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+
+	if err != nil {
+		return fmt.Errorf("Failed to read %q of store %q from cluster member %q: %w", set.Name, set.Store, set.MemberName, err)
+	}
+
+	defer rc.Close()
+
+	tr := tar.NewReader(rc)
+	for {
+		header, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("Failed to read %q of store %q from cluster member %q: %w", set.Name, set.Store, set.MemberName, err)
+		}
+
+		// The directories are created on extraction, writing them could duplicate the ones of this member.
+		if header.Typeflag != tar.TypeReg {
+			continue
+		}
+
+		name := path.Clean(header.Name)
+		if !filepath.IsLocal(name) {
+			//domain-errors:internal Cluster members only send the files of their stores.
+			return fmt.Errorf("Invalid file name %q in %q of store %q from cluster member %q", header.Name, set.Name, set.Store, set.MemberName)
+		}
+
+		// A new header, the format of the received one might not fit the longer name.
+		name = path.Join(set.Store, set.Name, name)
+
+		err = tw.WriteHeader(&tar.Header{
+			Typeflag: tar.TypeReg,
+			Name:     name,
+			Size:     header.Size,
+			Mode:     0o600,
+			ModTime:  header.ModTime,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = io.CopyN(tw, tr, header.Size)
+		if err != nil {
+			return fmt.Errorf("Failed to add %q to archive: %w", name, err)
+		}
+	}
 }
 
 // writeManifest writes the manifest to the archive, it has to be the first entry.
@@ -433,7 +556,8 @@ func readManifest(tr *tar.Reader) (backupManifest, error) {
 	return manifest, nil
 }
 
-func addToArchive(tw *tar.Writer, root *os.Root, name string, required bool) error {
+// addToArchive adds the entry name of root to the archive, without the paths in skip.
+func addToArchive(tw *tar.Writer, root *os.Root, name string, required bool, skip map[string]bool) error {
 	return fs.WalkDir(root.FS(), name, func(filename string, dirEntry fs.DirEntry, err error) error {
 		// Optional entries do not exist. Files and directories of the stores can be removed while the backup is streamed.
 		if errors.Is(err, fs.ErrNotExist) && !required {
@@ -442,6 +566,14 @@ func addToArchive(tw *tar.Writer, root *os.Root, name string, required bool) err
 
 		if err != nil {
 			return err
+		}
+
+		if skip[filename] {
+			if dirEntry.IsDir() {
+				return fs.SkipDir
+			}
+
+			return nil
 		}
 
 		if dirEntry.IsDir() {
@@ -616,6 +748,12 @@ func extractBackup(ctx context.Context, r io.Reader, root *os.Root, usage usageF
 var keyPairs = [][2]string{
 	{config.ServerCertificateFilename, config.ServerKeyFilename},
 	{config.ClientCertificateFilename, config.ClientKeyFilename},
+}
+
+// clusterSources are archived in place of the server key pair by a cluster member, so the restored server presents the certificate pinned by the managed servers.
+var clusterSources = map[string]string{
+	config.ServerCertificateFilename: config.ClusterCertificateFilename,
+	config.ServerKeyFilename:         config.ClusterKeyFilename,
 }
 
 // validateKeyPairs verifies the certificates and keys of the backup in root, so Operations Center can start with them.

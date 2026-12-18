@@ -17,6 +17,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/system"
+	repoMock "github.com/FuturFusion/operations-center/internal/system/repo/mock"
 	"github.com/FuturFusion/operations-center/internal/util/testing/certs"
 	"github.com/FuturFusion/operations-center/internal/util/testing/fsroot"
 )
@@ -58,7 +59,7 @@ func TestBackup_WriteAndExtract(t *testing.T) {
 	writeStateFiles(t, snapshotDir, "snapshot")
 
 	buf := &bytes.Buffer{}
-	err := writeBackup(buf, fsroot.Open(t, varDir), fsroot.Open(t, snapshotDir), system.BackupOptions{})
+	err := writeBackup(t.Context(), buf, fsroot.Open(t, varDir), fsroot.Open(t, snapshotDir), system.BackupOptions{}, remoteFiles{})
 	require.NoError(t, err)
 
 	extractDir := t.TempDir()
@@ -88,7 +89,7 @@ func TestBackup_RequiredEntryChanged(t *testing.T) {
 	writeStateFiles(t, varDir, "state")
 	require.NoError(t, os.Remove(filepath.Join(varDir, "server.crt")))
 
-	err := writeBackup(io.Discard, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{})
+	err := writeBackup(t.Context(), io.Discard, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{}, remoteFiles{})
 	require.ErrorIs(t, err, fs.ErrNotExist)
 
 	// The certificate has been renewed between reading it and reading its key.
@@ -99,7 +100,7 @@ func TestBackup_RequiredEntryChanged(t *testing.T) {
 	requireWriteFile(t, filepath.Join(varDir, "client.crt"), certPEM)
 	requireWriteFile(t, filepath.Join(varDir, "client.key"), keyPEM)
 
-	_, err = NewBackup(fsroot.Open(t, varDir)).Create(t.Context(), system.BackupOptions{}, nil)
+	_, err = NewBackup(fsroot.Open(t, varDir)).Create(t.Context(), system.BackupOptions{}, nil, nil)
 	require.ErrorIs(t, err, domain.ErrUnavailable)
 
 	entries, err := os.ReadDir(filepath.Join(varDir, backupDirName))
@@ -114,7 +115,7 @@ func TestBackup_WriteOptionalEntries(t *testing.T) {
 	writeStateFiles(t, varDir, "state")
 
 	buf := &bytes.Buffer{}
-	err := writeBackup(buf, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{Images: true})
+	err := writeBackup(t.Context(), buf, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{Images: true}, remoteFiles{})
 	require.NoError(t, err)
 
 	extractDir := t.TempDir()
@@ -123,6 +124,97 @@ func TestBackup_WriteOptionalEntries(t *testing.T) {
 
 	require.FileExists(t, filepath.Join(extractDir, "images", "i", "file"))
 	require.NoDirExists(t, filepath.Join(extractDir, "updates"))
+}
+
+func TestBackup_SnapshotClusterCertificate(t *testing.T) {
+	t.Parallel()
+
+	varDir := t.TempDir()
+	certPEM, keyPEM := certs.GenerateForDomain(t, "localhost", time.Now(), time.Now().Add(time.Hour))
+	clusterCertPEM, clusterKeyPEM := certs.GenerateForDomain(t, "cluster", time.Now(), time.Now().Add(time.Hour))
+	for name, content := range map[string]string{"server.crt": certPEM, "server.key": keyPEM, "client.crt": certPEM, "client.key": keyPEM, "cluster.crt": clusterCertPEM} {
+		requireWriteFile(t, filepath.Join(varDir, name), content)
+	}
+
+	err := snapshotKeyPairs(fsroot.Open(t, varDir), fsroot.Open(t, t.TempDir()))
+	require.Error(t, err, "Expect an error for a cluster certificate without key")
+
+	requireWriteFile(t, filepath.Join(varDir, "cluster.key"), clusterKeyPEM)
+
+	snapshotDir := t.TempDir()
+	err = snapshotKeyPairs(fsroot.Open(t, varDir), fsroot.Open(t, snapshotDir))
+	require.NoError(t, err)
+
+	// The restored server presents the certificate, which the managed servers pinned.
+	for name, want := range map[string]string{"server.crt": clusterCertPEM, "server.key": clusterKeyPEM, "client.crt": certPEM, "client.key": keyPEM} {
+		requireFileContent(t, filepath.Join(snapshotDir, name), want)
+	}
+
+	require.NoFileExists(t, filepath.Join(snapshotDir, "cluster.crt"))
+}
+
+func TestBackup_WriteMemberFiles(t *testing.T) {
+	t.Parallel()
+
+	varDir := t.TempDir()
+	writeStateFiles(t, varDir, "state")
+
+	// A long name does not fit the format of a received header.
+	long := strings.Repeat("l", 120)
+
+	// "moved" has been moved to this member meanwhile.
+	require.NoError(t, os.MkdirAll(filepath.Join(varDir, "artifacts", "moved"), 0o700))
+	requireWriteFile(t, filepath.Join(varDir, "artifacts", "moved", "file"), "local moved")
+
+	// Another member stores "a", the copy left on this member is replaced, "b/c" and a long name. "gone" has been removed meanwhile.
+	memberFiles := &repoMock.MemberFilesRepoMock{
+		OpenFunc: func(ctx context.Context, files system.MemberFiles) (io.ReadCloser, error) {
+			if files.Name == "gone" || files.Name == "moved" {
+				return nil, domain.NewErrorf(domain.ErrNotFound, "", "File not found")
+			}
+
+			buf := &bytes.Buffer{}
+			tw := tar.NewWriter(buf)
+			content := "remote " + files.Name
+
+			err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "file", Mode: 0o600, Size: int64(len(content))})
+			require.NoError(t, err)
+
+			_, err = tw.Write([]byte(content))
+			require.NoError(t, err)
+			require.NoError(t, tw.Close())
+
+			return io.NopCloser(buf), nil
+		},
+	}
+
+	remote := remoteFiles{
+		sets: []system.MemberFiles{
+			{Store: "artifacts", Name: "a", MemberName: "m2"},
+			{Store: "artifacts", Name: "b/c", MemberName: "m2"},
+			{Store: "artifacts", Name: "gone", MemberName: "m2"},
+			{Store: "artifacts", Name: "moved", MemberName: "m2"},
+			{Store: "artifacts", Name: long, MemberName: "m2"},
+		},
+		repo: memberFiles,
+	}
+
+	buf := &bytes.Buffer{}
+	err := writeBackup(t.Context(), buf, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{}, remote)
+	require.NoError(t, err)
+
+	// A duplicate entry would fail the extraction.
+	extractDir := t.TempDir()
+	err = extractBackup(t.Context(), buf, fsroot.Open(t, extractDir), usageWithAvailable(1<<30))
+	require.NoError(t, err)
+
+	require.NoDirExists(t, filepath.Join(extractDir, "artifacts", "gone"))
+
+	for name, want := range map[string]string{"a": "remote a", "b/c": "remote b/c", long: "remote " + long, "moved": "local moved"} {
+		content, err := os.ReadFile(filepath.Join(extractDir, "artifacts", filepath.FromSlash(name), "file"))
+		require.NoError(t, err)
+		require.Equal(t, want, string(content))
+	}
 }
 
 // archiveWith returns a backup archive with manifest, if not nil, and the files names.
@@ -160,7 +252,7 @@ func validArchive(t *testing.T) []byte {
 	writeStateFiles(t, varDir, "state")
 
 	buf := &bytes.Buffer{}
-	err := writeBackup(buf, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{})
+	err := writeBackup(t.Context(), buf, fsroot.Open(t, varDir), fsroot.Open(t, varDir), system.BackupOptions{}, remoteFiles{})
 	require.NoError(t, err)
 
 	return buf.Bytes()
@@ -469,7 +561,7 @@ func TestBackup_CreateExtractStage(t *testing.T) {
 	}
 
 	// Run test
-	rc, err := source.Create(t.Context(), system.BackupOptions{}, snapshotDatabase)
+	rc, err := source.Create(t.Context(), system.BackupOptions{}, snapshotDatabase, nil)
 	require.NoError(t, err)
 
 	archive, err := io.ReadAll(rc)
