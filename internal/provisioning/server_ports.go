@@ -3,6 +3,7 @@ package provisioning
 import (
 	"context"
 	"crypto/x509"
+	"io"
 
 	"github.com/google/uuid"
 
@@ -80,6 +81,17 @@ type ServerService interface {
 	DeployByName(ctx context.Context, name string, request ServerDeploymentRequest) error
 	CancelDeploymentByName(ctx context.Context, name string, skipCleanup bool) error
 	DeploymentControlLoop(ctx context.Context, serverNameFilter *string) error
+
+	GetBMCRecordings(ctx context.Context, name string) ([]api.BMCRecordingManifest, error)
+	GetBMCRecording(ctx context.Context, name string, id string) (*api.BMCRecordingManifest, error)
+	GetBMCRecordingArchive(ctx context.Context, name string, id string) (_ io.ReadCloser, size int, _ error)
+	GetAnonymizedBMCRecordingArchive(ctx context.Context, name string, id string) (_ io.ReadCloser, size int, _ error)
+	GetBMCRecordingFile(ctx context.Context, name string, id string, filename string) (_ io.ReadCloser, size int64, _ error)
+	DeleteBMCRecording(ctx context.Context, name string, id string) error
+	GetBMCRecordingsFromAllMembers(ctx context.Context, name string) (*api.BMCRecordings, error)
+	GetBMCRecordingMemberID(ctx context.Context, name string, id string) (int64, error)
+	InterruptBMCRecordings(ctx context.Context)
+	PruneBMCRecordings(ctx context.Context) error
 }
 
 type ServerRepo interface {

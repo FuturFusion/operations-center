@@ -162,6 +162,13 @@ const (
 	// ends the attempt instead of parking the control loop.
 	ServerDeploymentStepCallTimeout = 2 * time.Minute
 
+	// Time a request waits for the deployment lock of a server. A deployment step
+	// can hold the lock for minutes, so the request does not wait for its end.
+	ServerDeploymentLockTimeout = 5 * time.Second
+
+	// Interval in which such a request tries to get the lock.
+	ServerDeploymentLockRetryInterval = 50 * time.Millisecond
+
 	// Time granted to attach the installation media, which a BMC, that uploads
 	// the media instead of streaming it, only answers once it has read all of it.
 	ServerDeploymentAttachMediaCallTimeout = 20 * time.Minute
@@ -237,6 +244,22 @@ const (
 	// keeps a BMC, that turns every sub resource down, from spending the whole
 	// budget of the operation on retrying.
 	BMCRequestRetryBudget = 30 * time.Second
+
+	// Upper bound for a request or response body kept in a BMC recording.
+	BMCRecordingBodyLimit = 1 << 20
+
+	// Number of BMC recordings kept per server. Older ones are removed when a
+	// new one is opened.
+	BMCRecordingsPerServer = 5
+
+	// Time after the start of an incomplete BMC recording, after which it is removed.
+	BMCRecordingIncompleteTTL = 24 * time.Hour
+
+	// Time after the start of a complete BMC recording, after which it is removed.
+	BMCRecordingCompleteTTL = 7 * 24 * time.Hour
+
+	// Interval in which the BMC recordings are pruned.
+	BMCRecordingPruneInterval = 1 * time.Hour
 
 	// Time after the last access, after which a cached seed image is removed.
 	SeedImageCacheTTL = 2 * time.Hour
