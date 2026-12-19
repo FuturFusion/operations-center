@@ -34,3 +34,19 @@ func (e deniedError) Error() string {
 func (e deniedError) Unwrap() error {
 	return e.err
 }
+
+type probeKey struct{}
+
+// WithProbe marks ctx for a permission check, which only decides what a
+// response contains. The denial of such a check is expected, so the chain
+// authorizer does not log it as a warning.
+func WithProbe(ctx context.Context) context.Context {
+	return context.WithValue(ctx, probeKey{}, true)
+}
+
+// IsProbe reports whether ctx is marked by WithProbe.
+func IsProbe(ctx context.Context) bool {
+	probe, ok := ctx.Value(probeKey{}).(bool)
+
+	return ok && probe
+}

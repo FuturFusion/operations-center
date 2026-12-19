@@ -70,6 +70,20 @@ func TestImageSource_Validate(t *testing.T) {
 			},
 		},
 		{
+			name: "error - url contains the placeholder of a hidden value",
+			source: image.IncusImageSource{
+				Name:             "name",
+				URL:              "https://user:[REDACTED]@images.example.com", // placeholder
+				FilterExpression: "true",
+			},
+			setupImageSourcers: returnMockImageSourcers,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
 			name: "error - image source filter empty",
 			source: image.IncusImageSource{
 				Name:             "name",

@@ -896,3 +896,205 @@ func TestServerFilterFromURLValues(t *testing.T) {
 		})
 	}
 }
+
+func TestServer_Redacted(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		server api.Server
+
+		want api.Server
+	}{
+		{
+			name: "BMC password set",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+					ServerPut: api.ServerPut{
+						BMCConfig: api.BMCConfig{
+							Endpoint: "https://bmc",
+							Username: "admin",
+							Password: "secret",
+						},
+					},
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+					ServerPut: api.ServerPut{
+						BMCConfig: api.BMCConfig{
+							Endpoint: "https://bmc",
+							Username: "admin",
+							Password: api.Redacted,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "deployment",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+				Deployment: &api.ServerDeploymentStatus{
+					Request: api.ServerDeploymentPost{
+						TokenUUID: "8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f",
+						Seed:      "seed",
+					},
+					MediaURL:           "https://oc/1.0/provisioning/tokens/8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f/seeds/seed/file.iso",
+					SecureBootMediaURL: "https://oc/1.0/provisioning/secure-boot-media/enroll.iso",
+					LastError:          `POST /redfish/v1/Managers/1/VirtualMedia/1 {"Image":"https://oc/1.0/provisioning/tokens/8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f/seeds/seed/file.iso"}: failed`,
+					History: []api.ServerDeploymentStep{
+						{State: "inserting-media", Error: "token 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f rejected"},
+						{State: "started", Error: ""},
+					},
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+				Deployment: &api.ServerDeploymentStatus{
+					Request: api.ServerDeploymentPost{
+						TokenUUID: api.Redacted,
+						Seed:      "seed",
+					},
+					MediaURL:           api.Redacted,
+					SecureBootMediaURL: "https://oc/1.0/provisioning/secure-boot-media/enroll.iso",
+					LastError:          `POST /redfish/v1/Managers/1/VirtualMedia/1 {"Image":"[REDACTED]"}: failed`,
+					History: []api.ServerDeploymentStep{
+						{State: "inserting-media", Error: "token [REDACTED] rejected"},
+						{State: "started", Error: ""},
+					},
+				},
+			},
+		},
+		{
+			name: "deployment without media URL",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+				Deployment: &api.ServerDeploymentStatus{
+					Request: api.ServerDeploymentPost{
+						TokenUUID: "8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f",
+						Seed:      "seed",
+					},
+					LastError: "BMC unreachable",
+					History: []api.ServerDeploymentStep{
+						{State: "started", Error: "BMC unreachable"},
+					},
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+				Deployment: &api.ServerDeploymentStatus{
+					Request: api.ServerDeploymentPost{
+						TokenUUID: api.Redacted,
+						Seed:      "seed",
+					},
+					MediaURL:  "",
+					LastError: "BMC unreachable",
+					History: []api.ServerDeploymentStep{
+						{State: "started", Error: "BMC unreachable"},
+					},
+				},
+			},
+		},
+		{
+			name: "virtual media",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+				BMCData: api.BMCData{
+					VirtualMedia: map[string]api.BMCVirtualMedia{
+						"cd":  {Image: "https://oc/1.0/provisioning/tokens/8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f/seeds/seed/file.iso", ImageName: "file.iso"},
+						"usb": {},
+					},
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+				BMCData: api.BMCData{
+					VirtualMedia: map[string]api.BMCVirtualMedia{
+						"cd":  {Image: api.Redacted, ImageName: "file.iso"},
+						"usb": {},
+					},
+				},
+			},
+		},
+		{
+			name: "BMC password empty",
+			server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+			},
+
+			want: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := tc.server.Redacted()
+
+			// Assert
+			require.Equal(t, tc.want, got, "Only the secrets are replaced")
+		})
+	}
+}
+
+func TestServer_Redacted_keepsOriginal(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	newServer := func() api.Server {
+		return api.Server{
+			ServerPost: api.ServerPost{
+				Name: "one",
+			},
+			BMCData: api.BMCData{
+				VirtualMedia: map[string]api.BMCVirtualMedia{
+					"cd": {Image: "https://oc/1.0/provisioning/tokens/8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f/seeds/seed/file.iso"},
+				},
+			},
+			Deployment: &api.ServerDeploymentStatus{
+				Request: api.ServerDeploymentPost{
+					TokenUUID: "8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f",
+				},
+				LastError: "token 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f rejected",
+				History: []api.ServerDeploymentStep{
+					{State: "started", Error: "token 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f rejected"},
+				},
+			},
+		}
+	}
+
+	server := newServer()
+
+	// Run test
+	_ = server.Redacted()
+
+	// Assert
+	require.Equal(t, newServer(), server, "The original keeps its secrets")
+}

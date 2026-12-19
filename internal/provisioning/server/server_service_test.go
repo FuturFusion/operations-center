@@ -1072,6 +1072,173 @@ func TestServerService_GetAllWithFilter(t *testing.T) {
 	}
 }
 
+func TestServerService_GetAllWithFilter_secrets(t *testing.T) {
+	t.Parallel()
+
+	registrationToken := uuid.MustParse("8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f")
+	deploymentToken := uuid.MustParse("3f2a1b0c-4d5e-4f60-8a7b-9c8d7e6f5a4b")
+	mediaURL := "https://oc/1.0/provisioning/tokens/" + deploymentToken.String() + "/seeds/one/image"
+	server := provisioning.Server{
+		Name: "one",
+		BMCConfig: api.BMCConfig{
+			Username: "admin",
+			Password: "secret",
+		},
+		OSData: api.OSData{
+			Network: incusosapi.SystemNetwork{
+				Config: &incusosapi.SystemNetworkConfig{
+					Wireguard: []incusosapi.SystemNetworkWireguard{
+						{Name: "wg0", PrivateKey: "secret"},
+					},
+				},
+			},
+			Security: incusosapi.SystemSecurity{
+				Config: incusosapi.SystemSecurityConfig{
+					EncryptionRecoveryKeys: []string{"secret"},
+				},
+				State: incusosapi.SystemSecurityState{
+					PoolRecoveryKeys: map[string]string{"local": "secret"},
+				},
+			},
+		},
+		BMCData: api.BMCData{
+			VirtualMedia: map[string]api.BMCVirtualMedia{
+				"cd": {Image: "https://oc/secret.iso"},
+			},
+		},
+		RegistrationToken: &registrationToken,
+		StatusInternal: provisioning.ServerStatusInternal{
+			Deployment: &provisioning.ServerDeployment{
+				Request: provisioning.ServerDeploymentRequest{
+					TokenUUID: deploymentToken,
+				},
+				MediaURL:  mediaURL,
+				LastError: "BMC refused " + mediaURL,
+				History: []api.ServerDeploymentStep{
+					{State: api.ServerDeploymentStateAttachMedia, Error: "BMC refused token " + deploymentToken.String()},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name       string
+		expression string
+
+		wantServerCount int
+	}{
+		{
+			name:       "public value",
+			expression: `bmc_config.username == "admin"`,
+
+			wantServerCount: 1,
+		},
+		{
+			name:       "BMC password",
+			expression: `bmc_config.password == "secret"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "BMC password as JSON",
+			expression: `toJSON(bmc_config) contains "secret"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "recovery key",
+			expression: `os_data.security.state.pool_recovery_keys.local == "secret"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "OS data as JSON",
+			expression: `toJSON(os_data) contains "secret"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "virtual media image",
+			expression: `bmc_data.virtual_media.cd.image contains "secret"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "registration token",
+			expression: `registration_token != nil`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "public deployment error text",
+			expression: `status_internal.deployment.last_error startsWith "BMC refused"`,
+
+			wantServerCount: 1,
+		},
+		{
+			name:       "deployment token",
+			expression: `string(status_internal.deployment.request.token_uuid) == "3f2a1b0c-4d5e-4f60-8a7b-9c8d7e6f5a4b"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "deployment media URL",
+			expression: `status_internal.deployment.media_url contains "3f2a"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "deployment token in last error",
+			expression: `status_internal.deployment.last_error contains "3f2a"`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "deployment token in history error",
+			expression: `any(status_internal.deployment.history, .error contains "3f2a")`,
+
+			wantServerCount: 0,
+		},
+		{
+			name:       "deployment token in deployment as JSON",
+			expression: `toJSON(status_internal.deployment) contains "3f2a"`,
+
+			wantServerCount: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := &repoMock.ServerRepoMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Servers, error) {
+					return provisioning.Servers{server}, nil
+				},
+			}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return nil, nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, nil, nil, nil, nil, nil, updateSvc, tls.Certificate{},
+				provisioningServer.WithWarningEmitter(provisioning.NoopWarningService{}),
+			)
+
+			// Run test
+			servers, err := serverSvc.GetAllWithFilter(t.Context(), provisioning.ServerFilter{Expression: &tc.expression})
+
+			// Assert
+			require.NoError(t, err, "The filter expression is valid")
+			require.Len(t, servers, tc.wantServerCount, "A filter expression can not test a secret")
+		})
+	}
+}
+
 func TestServerService_GetAllNames(t *testing.T) {
 	t.Parallel()
 

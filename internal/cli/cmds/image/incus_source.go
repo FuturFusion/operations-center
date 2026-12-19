@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/lxc/incus/v7/shared/termios"
@@ -127,7 +128,7 @@ func (c *cmdImageSourceList) run(cmd *cobra.Command, args []string) error {
 	data := [][]string{}
 
 	for _, imageSource := range imageSource {
-		data = append(data, []string{imageSource.Name, imageSource.URL, imageSource.FilterExpression, imageSource.LastUpdated.Truncate(time.Second).String()})
+		data = append(data, []string{imageSource.Name, displaySecrets(imageSource.URL), imageSource.FilterExpression, imageSource.LastUpdated.Truncate(time.Second).String()})
 	}
 
 	sort.ColumnsSort(data, []sort.ColumnSorter{
@@ -205,7 +206,7 @@ func (c *cmdImageSourceShow) run(cmd *cobra.Command, args []string) error {
 
 	default:
 		fmt.Printf("Name: %s\n", imageSource.Name)
-		fmt.Printf("URL: %s\n", imageSource.URL)
+		fmt.Printf("URL: %s\n", displaySecrets(imageSource.URL))
 		fmt.Printf("Filter Expression: %s\n", imageSource.FilterExpression)
 		fmt.Printf("Last Updated: %s\n", imageSource.LastUpdated.Truncate(time.Second).String())
 	}
@@ -423,4 +424,9 @@ func (c *cmdImageSourceRefresh) run(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// displaySecrets replaces the placeholders of hidden secrets in value by stars.
+func displaySecrets(value string) string {
+	return strings.ReplaceAll(value, api.Redacted, "***")
 }

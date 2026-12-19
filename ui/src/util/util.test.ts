@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { bytesToHumanReadable, humanReadableToBytes } from "util/util";
+import {
+  bytesToHumanReadable,
+  displaySecret,
+  displaySecrets,
+  humanReadableToBytes,
+} from "util/util";
 
 test.each([
   { bytes: 0, decimalPlaces: undefined, want: "0 B" },
@@ -28,3 +33,21 @@ test.each(["", "KiB", "1", "1 XB", "-1 KiB"])(
     expect(() => humanReadableToBytes(input)).toThrow("Invalid format");
   },
 );
+
+test.each([
+  { value: "secret", want: "secret" },
+  { value: "[REDACTED]", want: "***" },
+  { value: "", want: "" },
+])("displaySecret($value)", ({ value, want }) => {
+  expect(displaySecret(value)).toBe(want);
+});
+
+test.each([
+  { value: "https://images.example.com", want: "https://images.example.com" },
+  {
+    value: "https://[REDACTED]@images.example.com?token=[REDACTED]",
+    want: "https://***@images.example.com?token=***",
+  },
+])("displaySecrets($value)", ({ value, want }) => {
+  expect(displaySecrets(value)).toBe(want);
+});

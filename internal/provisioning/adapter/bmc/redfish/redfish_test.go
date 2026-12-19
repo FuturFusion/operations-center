@@ -5922,7 +5922,7 @@ func TestRedfish_AttachMedia(t *testing.T) {
 
 			assertErr: func(t require.TestingT, err error, _ ...any) {
 				require.EqualError(t, err,
-					`Failed to attach media to BMC: PATCH /redfish/v1/Systems/1/VirtualMedia/1 {"Image":"http://example.com/install.iso","WriteProtected":true}: `+
+					`Failed to attach media to BMC: PATCH /redfish/v1/Systems/1/VirtualMedia/1 {"Image":"[REDACTED]","WriteProtected":true}: `+
 						`BMC returned HTTP 400: Base.0.10.PropertyUnknown: The property Inserted is not in the list of valid properties for the resource. `+
 						`Resolution: Remove the unknown property from the request body and resubmit the request.`)
 			},

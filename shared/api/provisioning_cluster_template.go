@@ -34,12 +34,16 @@ type ClusterTemplatePut struct {
 	// Operations Center is simply passing forward the settings to Hypervisor OS.
 	// For details about the configuration settings available refer to the service
 	// API definitions in https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+	// For a caller that can not change servers, the response contains
+	// `[REDACTED]` instead of the template.
 	ServiceConfigTemplate string `json:"service_config_template" yaml:"service_config_template"`
 
 	// ApplicationConfigTemplate represents a template for the application config
 	// for cluster creation.
 	// It contains the seed configuration for the application, which is
 	// applied during post clustering. This configuration is application specific.
+	// For a caller that can not change servers, the response contains
+	// `[REDACTED]` instead of the template.
 	ApplicationConfigTemplate string `json:"application_config_template" yaml:"application_config_template"`
 
 	// Variables is a map of variable names to variable definitions.
@@ -92,8 +96,30 @@ type ClusterTemplateVariable struct {
 
 	// DefaultValue is the default value applied for a cluster config variable
 	// if no value is provided for the variable.
+	// For a caller that can not change servers, the response contains
+	// `[REDACTED]` instead of the default value.
 	// Example: Incus cluster
 	DefaultValue string `json:"default" yaml:"default"`
+}
+
+// Redacted returns a copy of c with the templates and the default values of
+// the variables replaced by [Redacted]. The templates are free form, so a
+// secret can be anywhere in them.
+func (c ClusterTemplatePut) Redacted() ClusterTemplatePut {
+	c.ServiceConfigTemplate = redactString(c.ServiceConfigTemplate)
+	c.ApplicationConfigTemplate = redactString(c.ApplicationConfigTemplate)
+
+	if c.Variables != nil {
+		variables := make(ClusterTemplateVariables, len(c.Variables))
+		for name, variable := range c.Variables {
+			variable.DefaultValue = redactString(variable.DefaultValue)
+			variables[name] = variable
+		}
+
+		c.Variables = variables
+	}
+
+	return c
 }
 
 // ClusterTemplate defines a template, which can be used to form a cluster

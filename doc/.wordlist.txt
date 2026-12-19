@@ -108,4 +108,5 @@ URI
 UUID
 vlan
 VM
+WireGuard
 YAML
