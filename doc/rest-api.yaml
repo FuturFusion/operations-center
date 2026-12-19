@@ -900,7 +900,12 @@ definitions:
                 type: string
                 x-go-name: LastUpdated
             name:
-                description: Name of the channel.
+                description: |-
+                    Name of the channel. The name of a new channel must start with an ASCII
+                    letter or a digit, must only contain ASCII letters, digits, ".", "_" and
+                    "-" and must not be longer than 63 characters. The name "create" is
+                    reserved, regardless of the letter case. Existing channels might not
+                    follow these rules.
                 example: stable
                 type: string
                 x-go-name: Name
@@ -915,7 +920,12 @@ definitions:
                 type: string
                 x-go-name: Description
             name:
-                description: Name of the channel.
+                description: |-
+                    Name of the channel. The name of a new channel must start with an ASCII
+                    letter or a digit, must only contain ASCII letters, digits, ".", "_" and
+                    "-" and must not be longer than 63 characters. The name "create" is
+                    reserved, regardless of the letter case. Existing channels might not
+                    follow these rules.
                 example: stable
                 type: string
                 x-go-name: Name

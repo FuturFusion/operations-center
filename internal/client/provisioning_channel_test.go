@@ -1,6 +1,8 @@
 package client_test
 
 import (
+	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/lxc/incus-os/incus-osd/api/images"
@@ -14,7 +16,16 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
-const defaultChannelName = "stable"
+const (
+	defaultChannelName = "stable"
+
+	// legacyChannelName is not valid on create, but might exist from
+	// before the name validation.
+	legacyChannelName = "legacy/name ?#%"
+
+	// legacyDotChannelName is not changed by url.PathEscape, but by path cleaning.
+	legacyDotChannelName = ".."
+)
 
 func Test_GetChannels(t *testing.T) {
 	d := daemonSetup(t)
@@ -94,6 +105,34 @@ func Test_GetChannels(t *testing.T) {
 	}
 }
 
+func Test_GetChannelURLs(t *testing.T) {
+	d := daemonSetup(t)
+
+	// Setup
+	for _, name := range []string{legacyChannelName, ".", legacyDotChannelName} {
+		_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+			Name: name,
+		})
+		require.NoError(t, err)
+	}
+
+	// Run test
+	response, err := d.socketClient.DoRequest(t.Context(), http.MethodGet, "/provisioning/channels", nil, nil)
+	require.NoError(t, err)
+
+	// Assert
+	var channelURLs []string
+	err = json.Unmarshal(response.Metadata, &channelURLs)
+	require.NoError(t, err)
+
+	require.ElementsMatch(t, []string{
+		"/1.0/provisioning/channels/" + defaultChannelName,
+		"/1.0/provisioning/channels/legacy%2Fname%20%3F%23%25",
+		"/1.0/provisioning/channels/%2E",
+		"/1.0/provisioning/channels/%2E%2E",
+	}, channelURLs, "channel names must be escaped in the URLs")
+}
+
 func Test_GetChannel(t *testing.T) {
 	d := daemonSetup(t)
 
@@ -142,6 +181,75 @@ func Test_GetChannel(t *testing.T) {
 
 				require.Equal(t, "testing", result.Name)
 				require.Equal(t, "Testing updates channel", result.Description)
+			},
+		},
+		{
+			name:   "success - legacy channel name with special characters",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name:        legacyChannelName,
+					Description: "Legacy channel",
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyChannelName,
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T, result api.Channel) {
+				t.Helper()
+
+				require.Equal(t, legacyChannelName, result.Name)
+				require.Equal(t, "Legacy channel", result.Description)
+			},
+		},
+		{
+			name:   "success - legacy channel name dot",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name:        ".",
+					Description: "Legacy dot channel",
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: ".",
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T, result api.Channel) {
+				t.Helper()
+
+				require.Equal(t, ".", result.Name, "the dot must not be removed from the path")
+				require.Equal(t, "Legacy dot channel", result.Description)
+			},
+		},
+		{
+			name:   "success - legacy channel name dot dot",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name:        legacyDotChannelName,
+					Description: "Legacy dot dot channel",
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyDotChannelName,
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T, result api.Channel) {
+				t.Helper()
+
+				require.Equal(t, legacyDotChannelName, result.Name, "the dot dot must not be removed from the path")
+				require.Equal(t, "Legacy dot dot channel", result.Description)
 			},
 		},
 		{
@@ -250,6 +358,34 @@ func Test_CreateChannel(t *testing.T) {
 			assertFunc: noop,
 		},
 		{
+			name:       "error - validation - invalid characters in name",
+			client:     d.socketClient,
+			dbSeedFunc: noop,
+
+			channel: api.ChannelPost{
+				Name: "a/b",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, "name must start with a letter or a digit", a...)
+			},
+			assertFunc: noop,
+		},
+		{
+			name:       "error - validation - reserved name",
+			client:     d.socketClient,
+			dbSeedFunc: noop,
+
+			channel: api.ChannelPost{
+				Name: "create",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, `name "create" is reserved`, a...)
+			},
+			assertFunc: noop,
+		},
+		{
 			name:       "error - conflict",
 			client:     d.socketClient,
 			dbSeedFunc: noop,
@@ -314,6 +450,58 @@ func Test_UpdateChannel(t *testing.T) {
 				channel, err := d.socketClient.GetChannel(t.Context(), "testing")
 				require.NoError(t, err)
 				require.Equal(t, "Updated description", channel.Description)
+			},
+		},
+		{
+			name:   "success - legacy channel name with special characters",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name: legacyChannelName,
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyChannelName,
+			channel: api.ChannelPut{
+				Description: "Updated legacy description",
+			},
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				channel, err := d.socketClient.GetChannel(t.Context(), legacyChannelName)
+				require.NoError(t, err)
+				require.Equal(t, "Updated legacy description", channel.Description)
+			},
+		},
+		{
+			name:   "success - legacy channel name dot dot",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name: legacyDotChannelName,
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyDotChannelName,
+			channel: api.ChannelPut{
+				Description: "Updated legacy dot dot description",
+			},
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				channel, err := d.socketClient.GetChannel(t.Context(), legacyDotChannelName)
+				require.NoError(t, err)
+				require.Equal(t, "Updated legacy dot dot description", channel.Description)
 			},
 		},
 		{
@@ -386,6 +574,50 @@ func Test_DeleteChannel(t *testing.T) {
 				t.Helper()
 
 				_, err := d.socketClient.GetChannel(t.Context(), "testing")
+				require.ErrorIs(t, err, domain.ErrNotFound)
+			},
+		},
+		{
+			name:   "success - legacy channel name with special characters",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name: legacyChannelName,
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyChannelName,
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := d.socketClient.GetChannel(t.Context(), legacyChannelName)
+				require.ErrorIs(t, err, domain.ErrNotFound)
+			},
+		},
+		{
+			name:   "success - legacy channel name dot dot",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name: legacyDotChannelName,
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyDotChannelName,
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := d.socketClient.GetChannel(t.Context(), legacyDotChannelName)
 				require.ErrorIs(t, err, domain.ErrNotFound)
 			},
 		},
@@ -494,6 +726,24 @@ func Test_GetChannelChangelog(t *testing.T) {
 
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorContains(tt, err, "does not contain any updates")
+			},
+		},
+		{
+			name:   "error - legacy channel name dot dot without updates",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				_, err := entities.CreateChannel(t.Context(), d.db, provisioning.Channel{
+					Name: legacyDotChannelName,
+				})
+				require.NoError(t, err)
+			},
+
+			tcNameArg: legacyDotChannelName,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorContains(tt, err, `Channel ".." does not contain any updates`, "the request must reach the changelog of the channel")
 			},
 		},
 	}
