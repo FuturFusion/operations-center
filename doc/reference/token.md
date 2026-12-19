@@ -123,3 +123,17 @@ Operations Center caches the pre-seeded installation images of a token seed.
 Operations Center removes these cached images, when the token seed is renamed,
 removed or changed from public to not public, or when the token is removed.
 After such a change, the images are no longer available without authentication.
+
+## Access
+
+Anyone who can read a token can register a server with it. For this reason,
+reading tokens, their provider configuration, their seeds and their images
+requires the `can_edit` entitlement on the server. The `operator` and the
+`admin` relations grant this entitlement.
+
+Creating a token, a token seed or an installation image requires the
+`can_create` entitlement on the server. The `admin` relation grants this
+entitlement.
+
+The image of a [public token seed](#public-token-seed) can be downloaded without
+authentication.

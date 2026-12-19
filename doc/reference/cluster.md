@@ -398,3 +398,14 @@ for the list of supported applications.
   "skip_discards": true
 }
 ```
+
+## Cluster Artifacts
+
+Operations Center stores cluster artifacts for each cluster, for example the
+`terraform-configuration` artifact with the OpenTofu configuration and state of
+the cluster. The files of a cluster artifact can contain secrets.
+
+Listing the cluster artifacts and showing a cluster artifact requires the
+`can_view` entitlement on the server. Downloading a file or an archive of a
+cluster artifact requires the `can_edit` entitlement on the server. The
+`operator` and the `admin` relations grant this entitlement.

@@ -19,6 +19,7 @@ import (
 )
 
 type clusterHandler struct {
+	authorizer         *authz.Authorizer
 	service            provisioning.ClusterService
 	clusterTemplateSvc provisioning.ClusterTemplateService
 	forward            forwarder
@@ -26,6 +27,7 @@ type clusterHandler struct {
 
 func registerProvisioningClusterHandler(router Router, authorizer *authz.Authorizer, service provisioning.ClusterService, clusterTemplateSvc provisioning.ClusterTemplateService, forward forwarder) {
 	handler := &clusterHandler{
+		authorizer:         authorizer,
 		service:            service,
 		clusterTemplateSvc: clusterTemplateSvc,
 		forward:            forward,
@@ -47,7 +49,7 @@ func registerProvisioningClusterHandler(router Router, authorizer *authz.Authori
 	router.HandleFunc("PUT /{name}/certificate", response.With(handler.clusterCertificatePut, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanEdit)))
 	router.HandleFunc("GET /{clusterName}/artifacts", response.With(handler.clusterArtifactsGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
 	router.HandleFunc("GET /{clusterName}/artifacts/{artifactName}", response.With(handler.clusterArtifactGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
-	router.HandleFunc("GET /{clusterName}/artifacts/{artifactName}/{filename}", response.With(handler.clusterArtifactFileGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
+	router.HandleFunc("GET /{clusterName}/artifacts/{artifactName}/{filename}", response.With(handler.clusterArtifactFileGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanEdit)))
 }
 
 // swagger:operation GET /1.0/provisioning/clusters clusters clusters_get
@@ -1156,6 +1158,11 @@ func (c *clusterHandler) clusterArtifactGet(r *http.Request) response.Response {
 	// Parse the archive query parameter.
 	archive := r.FormValue("archive")
 	if archive != "" {
+		forbidden := checkPermission(c.authorizer, r, authz.ObjectTypeServer, authz.EntitlementCanEdit)
+		if forbidden != nil {
+			return forbidden
+		}
+
 		archiveType, ok := provisioning.ClusterArtifactArchiveTypes[archive]
 		if !ok {
 			return response.BadRequest(fmt.Errorf("Archive type %q not supported", archive))
