@@ -204,7 +204,7 @@ func (_d IncusImageSourceServiceWithSlog) GetByName(ctx context.Context, name st
 }
 
 // RefreshAll implements image.IncusImageSourceService.
-func (_d IncusImageSourceServiceWithSlog) RefreshAll(ctx context.Context) (err error) {
+func (_d IncusImageSourceServiceWithSlog) RefreshAll(ctx context.Context) (skippedSources []string, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
@@ -217,6 +217,7 @@ func (_d IncusImageSourceServiceWithSlog) RefreshAll(ctx context.Context) (err e
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
+				slog.Any("skippedSources", skippedSources),
 				slog.Any("err", err),
 			)
 		} else {

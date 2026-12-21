@@ -99,7 +99,7 @@ func (_d IncusImageSourceServiceWithMetrics) GetByName(ctx context.Context, name
 }
 
 // RefreshAll implements image.IncusImageSourceService.
-func (_d IncusImageSourceServiceWithMetrics) RefreshAll(ctx context.Context) (err error) {
+func (_d IncusImageSourceServiceWithMetrics) RefreshAll(ctx context.Context) (skippedSources []string, err error) {
 	if !metricsComponentIncusImageSourceService.Enabled() {
 		return _d.base.RefreshAll(ctx)
 	}

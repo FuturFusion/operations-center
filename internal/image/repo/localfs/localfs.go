@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/image"
@@ -89,30 +90,42 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 		return nil, content.Close, 0, err
 	}
 
-	temporaryName := name + ".partial"
+	var temporaryName string
 	var target *os.File
 	committed := false
+	closed := false
+
+	// A failed commit closes the files already. Cancel must not close them again.
+	closeFiles := func() error {
+		if closed {
+			return nil
+		}
+
+		closed = true
+
+		contentCloseErr := content.Close()
+
+		var targetCloseErr error
+		if target != nil {
+			targetCloseErr = target.Close()
+		}
+
+		return errors.Join(contentCloseErr, targetCloseErr)
+	}
 
 	cancel := func() error {
 		if committed {
 			return nil
 		}
 
-		var contentCloseErr error
-		var targetCloseErr error
+		closeErr := closeFiles()
+
 		var temporaryFileRemoveErr error
-
-		contentCloseErr = content.Close()
-
-		if target != nil {
-			targetCloseErr = target.Close()
-		}
-
-		if file.PathExistsIn(l.root, temporaryName) {
+		if temporaryName != "" && file.PathExistsIn(l.root, temporaryName) {
 			temporaryFileRemoveErr = l.root.Remove(temporaryName)
 		}
 
-		return errors.Join(contentCloseErr, targetCloseErr, temporaryFileRemoveErr)
+		return errors.Join(closeErr, temporaryFileRemoveErr)
 	}
 
 	err = l.root.MkdirAll(filepath.Dir(name), 0o700)
@@ -120,7 +133,8 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 		return nil, cancel, 0, err
 	}
 
-	target, err = l.root.OpenFile(temporaryName, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	// Parallel downloads of the same file must not write to the same temporary file.
+	target, temporaryName, err = file.CreateTempIn(l.root, filepath.Dir(name), filepath.Base(name)+".*.partial")
 	if err != nil {
 		return nil, cancel, 0, err
 	}
@@ -140,19 +154,10 @@ func (l localfs) Put(ctx context.Context, img *image.IncusImage, versionIdentifi
 			}
 		}()
 
-		var contentCloseErr error
-		var targetCloseErr error
-		var temporaryFileRenameErr error
+		closeErr := closeFiles()
+		temporaryFileRenameErr := l.root.Rename(temporaryName, name)
 
-		contentCloseErr = content.Close()
-
-		if target != nil {
-			targetCloseErr = target.Close()
-		}
-
-		temporaryFileRenameErr = l.root.Rename(temporaryName, name)
-
-		err = errors.Join(contentCloseErr, targetCloseErr, temporaryFileRenameErr)
+		err = errors.Join(closeErr, temporaryFileRenameErr)
 		if err != nil {
 			return err
 		}
@@ -184,4 +189,29 @@ func (l localfs) removeAll(img *image.IncusImage, elements ...string) error {
 	}
 
 	return l.root.RemoveAll(name)
+}
+
+// RemovePartialFiles removes the temporary files of downloads that a crash
+// interrupted. Call it only while no download runs.
+func (l localfs) RemovePartialFiles() error {
+	var errs []error
+	err := fs.WalkDir(l.root.FS(), ".", func(name string, dirEntry fs.DirEntry, err error) error {
+		if err != nil {
+			errs = append(errs, err)
+			return nil
+		}
+
+		if dirEntry.IsDir() || !strings.HasSuffix(dirEntry.Name(), ".partial") {
+			return nil
+		}
+
+		err = l.root.Remove(name)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+
+		return nil
+	})
+
+	return errors.Join(append(errs, err)...)
 }

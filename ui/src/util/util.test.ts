@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { bytesToHumanReadable, humanReadableToBytes } from "util/util";
+import {
+  bytesToHumanReadable,
+  humanReadableToBytes,
+  redactURLPassword,
+} from "util/util";
 
 test.each([
   { bytes: 0, decimalPlaces: undefined, want: "0 B" },
@@ -28,3 +32,38 @@ test.each(["", "KiB", "1", "1 XB", "-1 KiB"])(
     expect(() => humanReadableToBytes(input)).toThrow("Invalid format");
   },
 );
+
+test.each([
+  {
+    name: "user and password",
+    url: "https://user:secret@example.com/path",
+    want: "https://user:****@example.com/path",
+  },
+  {
+    name: "password with an at sign",
+    url: "https://user:se@cret@example.com/path?q=a@b",
+    want: "https://user:****@example.com/path?q=a@b",
+  },
+  {
+    name: "user without password",
+    url: "https://user@example.com/path",
+    want: "https://user@example.com/path",
+  },
+  {
+    name: "no user information",
+    url: "https://example.com/path?q=a:b@c",
+    want: "https://example.com/path?q=a:b@c",
+  },
+  {
+    name: "port without user information",
+    url: "https://example.com:8443/path",
+    want: "https://example.com:8443/path",
+  },
+  {
+    name: "empty",
+    url: "",
+    want: "",
+  },
+])("redactURLPassword: $name", ({ url, want }) => {
+  expect(redactURLPassword(url)).toBe(want);
+});

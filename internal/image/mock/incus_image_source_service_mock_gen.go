@@ -36,7 +36,7 @@ var _ image.IncusImageSourceService = &IncusImageSourceServiceMock{}
 //			GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
 //				panic("mock out the GetByName method")
 //			},
-//			RefreshAllFunc: func(ctx context.Context) error {
+//			RefreshAllFunc: func(ctx context.Context) ([]string, error) {
 //				panic("mock out the RefreshAll method")
 //			},
 //			RefreshByNameFunc: func(ctx context.Context, name string) error {
@@ -68,7 +68,7 @@ type IncusImageSourceServiceMock struct {
 	GetByNameFunc func(ctx context.Context, name string) (*image.IncusImageSource, error)
 
 	// RefreshAllFunc mocks the RefreshAll method.
-	RefreshAllFunc func(ctx context.Context) error
+	RefreshAllFunc func(ctx context.Context) ([]string, error)
 
 	// RefreshByNameFunc mocks the RefreshByName method.
 	RefreshByNameFunc func(ctx context.Context, name string) error
@@ -312,7 +312,7 @@ func (mock *IncusImageSourceServiceMock) GetByNameCalls() []struct {
 }
 
 // RefreshAll calls RefreshAllFunc.
-func (mock *IncusImageSourceServiceMock) RefreshAll(ctx context.Context) error {
+func (mock *IncusImageSourceServiceMock) RefreshAll(ctx context.Context) ([]string, error) {
 	if mock.RefreshAllFunc == nil {
 		panic("IncusImageSourceServiceMock.RefreshAllFunc: method is nil but IncusImageSourceService.RefreshAll was just called")
 	}

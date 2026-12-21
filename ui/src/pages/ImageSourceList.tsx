@@ -5,6 +5,7 @@ import { fetchImageSources } from "api/image_incus_source";
 import DataTable from "components/DataTable";
 import ImageSourceActions from "components/ImageSourceActions";
 import { formatDate } from "util/date";
+import { redactURLPassword } from "util/util";
 
 const ImageSourceList = () => {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ const ImageSourceList = () => {
     "Actions",
   ];
   const rows = sources.map((item) => {
+    const url = redactURLPassword(item.url);
     return {
       cols: [
         {
@@ -48,11 +50,22 @@ const ImageSourceList = () => {
           sortKey: item.name,
         },
         {
-          content: item.url,
-          sortKey: item.url,
+          content: (
+            <span className="data-table-truncate" title={url}>
+              {url}
+            </span>
+          ),
+          sortKey: url,
         },
         {
-          content: item.filter_expression,
+          content: (
+            <span
+              className="data-table-truncate"
+              title={item.filter_expression}
+            >
+              {item.filter_expression}
+            </span>
+          ),
           sortKey: item.filter_expression,
         },
         {
