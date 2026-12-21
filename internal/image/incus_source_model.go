@@ -3,9 +3,11 @@ package image
 import (
 	"context"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 type IncusImageSource struct {
@@ -25,6 +27,10 @@ func (s IncusImageSource) Validate(ctx context.Context, incusImageSource IncusIm
 	_, err := url.Parse(s.URL)
 	if err != nil {
 		return domain.NewValidationErrf("Invalid URL: %v", err)
+	}
+
+	if strings.Contains(s.URL, api.Redacted) {
+		return domain.NewValidationErrf("Invalid URL, it can not contain %q, which replaces a hidden value", api.Redacted)
 	}
 
 	if s.FilterExpression == "" {

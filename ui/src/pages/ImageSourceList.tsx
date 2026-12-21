@@ -5,7 +5,7 @@ import { fetchImageSources } from "api/image_incus_source";
 import DataTable from "components/DataTable";
 import ImageSourceActions from "components/ImageSourceActions";
 import { formatDate } from "util/date";
-import { redactURLPassword } from "util/util";
+import { displaySecrets, redactURLPassword } from "util/util";
 
 const ImageSourceList = () => {
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ const ImageSourceList = () => {
     "Actions",
   ];
   const rows = sources.map((item) => {
-    const url = redactURLPassword(item.url);
+    const url = displaySecrets(redactURLPassword(item.url));
     return {
       cols: [
         {

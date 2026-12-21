@@ -11,6 +11,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/FuturFusion/operations-center/internal/util/redact"
 )
 
 // bundle writes the sections of a support bundle into a zip archive.
@@ -43,7 +45,7 @@ func (b *bundle) json(ctx context.Context, name string, timeout time.Duration, f
 			return nil, err
 		}
 
-		content, err := redactJSON(v)
+		content, err := redact.JSON(v)
 		if err != nil {
 			return nil, err
 		}

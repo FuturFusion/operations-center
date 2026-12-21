@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -12,6 +13,8 @@ import (
 // swagger:model
 type ServerDeploymentPost struct {
 	// UUID of the provisioning token that owns the token seed in `seed`.
+	// In the deployment status, a caller that cannot change servers gets
+	// `[REDACTED]` instead of the token UUID.
 	// Example: 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f
 	TokenUUID string `json:"token_uuid" yaml:"token_uuid"`
 
@@ -461,6 +464,8 @@ type ServerDeploymentStatus struct {
 	DeploymentSettings ServerDeploymentSettings `json:"deployment_settings,omitzero" yaml:"deployment_settings,omitempty"`
 
 	// URL of the installation media attached to the server.
+	// For a caller that cannot change servers, the response contains
+	// `[REDACTED]` instead of the URL.
 	MediaURL string `json:"media_url" yaml:"media_url"`
 
 	// URL of the Secure Boot enrollment media attached to the server. Empty for a
@@ -479,6 +484,9 @@ type ServerDeploymentStatus struct {
 	Retries int `json:"retries" yaml:"retries"`
 
 	// Error of the last failed attempt.
+	// For a caller that cannot change servers, the response contains
+	// `[REDACTED]` instead of the token UUID and the URL of the installation
+	// media.
 	LastError string `json:"last_error" yaml:"last_error"`
 
 	// State that the deployment failed in. Empty if the deployment did not fail.
@@ -500,6 +508,43 @@ type ServerDeploymentStatus struct {
 
 	// States that the deployment has gone through.
 	History []ServerDeploymentStep `json:"history" yaml:"history"`
+}
+
+// Redacted returns a copy of s with the secrets replaced by [Redacted]. The
+// token UUID registers servers and the media URL downloads the installation
+// media with the token without authentication.
+func (s ServerDeploymentStatus) Redacted() ServerDeploymentStatus {
+	// An error message can name the media URL or the token.
+	replacer := strings.NewReplacer(
+		nonEmptyOldNew(s.MediaURL, Redacted, s.Request.TokenUUID, Redacted)...,
+	)
+
+	s.LastError = replacer.Replace(s.LastError)
+
+	s.History = slices.Clone(s.History)
+	for i := range s.History {
+		s.History[i].Error = replacer.Replace(s.History[i].Error)
+	}
+
+	s.Request.TokenUUID = redactString(s.Request.TokenUUID)
+	s.MediaURL = redactString(s.MediaURL)
+
+	return s
+}
+
+// nonEmptyOldNew returns the pairs of oldnew with an old value that is not
+// empty.
+func nonEmptyOldNew(oldnew ...string) []string {
+	result := make([]string, 0, len(oldnew))
+	for i := 0; i+1 < len(oldnew); i += 2 {
+		if oldnew[i] == "" {
+			continue
+		}
+
+		result = append(result, oldnew[i], oldnew[i+1])
+	}
+
+	return result
 }
 
 // ServerDeploymentStep is a single state an automated deployment has gone through.

@@ -495,7 +495,9 @@ definitions:
                 type: string
                 x-go-name: Endpoint
             password:
-                description: Password to authenticate with the BMC.
+                description: |-
+                    Password to authenticate with the BMC. For a caller that cannot change
+                    servers, the response contains `[REDACTED]` instead of the password.
                 type: string
                 x-go-name: Password
             username:
@@ -787,7 +789,10 @@ definitions:
                 type: string
                 x-go-name: ID
             image:
-                description: URI of the media attached to the virtual media device.
+                description: |-
+                    URI of the media attached to the virtual media device.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the URI.
                 type: string
                 x-go-name: Image
             image_name:
@@ -1560,6 +1565,8 @@ definitions:
                     Template for the application configuration of a new cluster. It contains
                     the seed configuration of the application. Operations Center applies it
                     after it creates the cluster. The content depends on the application.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ApplicationConfigTemplate
             description:
@@ -1586,6 +1593,8 @@ definitions:
                     Hypervisor OS without changes. For the available settings, see the
                     service API definitions in
                     https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ServiceConfigTemplate
             variables:
@@ -1603,6 +1612,8 @@ definitions:
                     Template for the application configuration of a new cluster. It contains
                     the seed configuration of the application. Operations Center applies it
                     after it creates the cluster. The content depends on the application.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ApplicationConfigTemplate
             description:
@@ -1623,6 +1634,8 @@ definitions:
                     Hypervisor OS without changes. For the available settings, see the
                     service API definitions in
                     https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ServiceConfigTemplate
             variables:
@@ -1637,6 +1650,8 @@ definitions:
                     Template for the application configuration of a new cluster. It contains
                     the seed configuration of the application. Operations Center applies it
                     after it creates the cluster. The content depends on the application.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ApplicationConfigTemplate
             description:
@@ -1652,6 +1667,8 @@ definitions:
                     Hypervisor OS without changes. For the available settings, see the
                     service API definitions in
                     https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the template.
                 type: string
                 x-go-name: ServiceConfigTemplate
             variables:
@@ -1669,6 +1686,8 @@ definitions:
                 description: |-
                     Default value of the variable. Operations Center uses it if no value is
                     provided for the variable.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the default value.
                 example: Incus cluster
                 type: string
                 x-go-name: DefaultValue
@@ -2128,7 +2147,11 @@ definitions:
                 type: string
                 x-go-name: Name
             url:
-                description: URL of the image source.
+                description: |-
+                    URL of the image source.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the user name, the password, the query values and
+                    the fragment of the URL.
                 example: https://images.linuxcontainers.org
                 type: string
                 x-go-name: URL
@@ -2146,7 +2169,11 @@ definitions:
                 type: string
                 x-go-name: FilterExpression
             url:
-                description: URL of the image source.
+                description: |-
+                    URL of the image source.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the user name, the password, the query values and
+                    the fragment of the URL.
                 example: https://images.linuxcontainers.org
                 type: string
                 x-go-name: URL
@@ -2282,7 +2309,11 @@ definitions:
                 type: string
                 x-go-name: Name
             url:
-                description: URL of the image source.
+                description: |-
+                    URL of the image source.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the user name, the password, the query values and
+                    the fragment of the URL.
                 example: https://images.linuxcontainers.org
                 type: string
                 x-go-name: URL
@@ -6273,7 +6304,10 @@ definitions:
                 type: boolean
                 x-go-name: SkipSecureBootCertificates
             token_uuid:
-                description: UUID of the provisioning token that owns the token seed in `seed`.
+                description: |-
+                    UUID of the provisioning token that owns the token seed in `seed`.
+                    In the deployment status, a caller that cannot change servers gets
+                    `[REDACTED]` instead of the token UUID.
                 example: 8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f
                 type: string
                 x-go-name: TokenUUID
@@ -6565,7 +6599,11 @@ definitions:
                 type: array
                 x-go-name: History
             last_error:
-                description: Error of the last failed attempt.
+                description: |-
+                    Error of the last failed attempt.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the token UUID and the URL of the installation
+                    media.
                 type: string
                 x-go-name: LastError
             media_bytes_read:
@@ -6578,7 +6616,10 @@ definitions:
                 type: integer
                 x-go-name: MediaBytesRead
             media_url:
-                description: URL of the installation media attached to the server.
+                description: |-
+                    URL of the installation media attached to the server.
+                    For a caller that cannot change servers, the response contains
+                    `[REDACTED]` instead of the URL.
                 type: string
                 x-go-name: MediaURL
             request:
@@ -14827,7 +14868,12 @@ paths:
                 - servers_system
     /1.0/provisioning/servers/{name}/system/network:
         get:
-            description: Gets the network configuration of a specific server.
+            description: |-
+                Gets the network configuration of a specific server.
+
+                For a caller that cannot change servers, the response contains
+                `[REDACTED]` instead of the WireGuard keys, the proxy passwords and the
+                Wake-on-LAN passwords.
             operationId: server_system_network_get
             parameters:
                 - description: Name of the server
@@ -14852,7 +14898,11 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Updates the network configuration of a specific server.
+            description: |-
+                Updates the network configuration of a specific server.
+
+                Operations Center rejects a request that contains `[REDACTED]` as a
+                WireGuard key, a proxy password or a Wake-on-LAN password.
             operationId: server_system_network_put
             parameters:
                 - description: Name of the server

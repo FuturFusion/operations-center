@@ -111,3 +111,14 @@ test("shows a failed and finished deployment", async () => {
   ).toBeInTheDocument();
   expect(within(dialog).queryByText("History")).not.toBeInTheDocument();
 });
+
+test("shows hidden secrets as stars", async () => {
+  const dialog = await openStatus({
+    ...deployment,
+    request: { ...deployment.request, token_uuid: "[REDACTED]" },
+    media_url: "[REDACTED]",
+  });
+
+  expect(rowValue("Token", dialog)).toBe("***");
+  expect(rowValue("Media URL", dialog)).toBe("***");
+});

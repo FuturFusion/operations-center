@@ -628,8 +628,16 @@ type BMCConfig struct {
 	// Username to authenticate with the BMC.
 	Username string `json:"username" yaml:"username"`
 
-	// Password to authenticate with the BMC.
+	// Password to authenticate with the BMC. For a caller that cannot change
+	// servers, the response contains `[REDACTED]` instead of the password.
 	Password string `json:"password" yaml:"password"`
+}
+
+// Redacted returns a copy of c with the password replaced by [Redacted].
+func (c BMCConfig) Redacted() BMCConfig {
+	c.Password = redactString(c.Password)
+
+	return c
 }
 
 func (c BMCConfig) HasBMC() bool {
@@ -783,6 +791,25 @@ type BMCData struct {
 	// are: system, manager, processor, trusted_modules, server_bios_attributes
 	// and virtual_media.
 	Unavailable map[BMCDataPart]string `json:"unavailable,omitempty" yaml:"unavailable,omitempty"`
+}
+
+// Redacted returns a copy of d with the secrets replaced by [Redacted]. The
+// image of a virtual media can be the installation media URL. This URL
+// contains the token.
+func (d BMCData) Redacted() BMCData {
+	if d.VirtualMedia == nil {
+		return d
+	}
+
+	virtualMedia := make(map[string]BMCVirtualMedia, len(d.VirtualMedia))
+	for id, media := range d.VirtualMedia {
+		media.Image = redactString(media.Image)
+		virtualMedia[id] = media
+	}
+
+	d.VirtualMedia = virtualMedia
+
+	return d
 }
 
 // serverInstructionSetArchitectures maps the instruction set, that a BMC reports
@@ -963,6 +990,20 @@ type Server struct {
 	// True if the system state of the server is trusted. Operations Center
 	// takes this value from the security data of the server in `os_data`.
 	SystemStateIsTrusted bool `json:"system_state_is_trusted" yaml:"system_state_is_trusted"`
+}
+
+// Redacted returns a copy of s with the secrets replaced by [Redacted].
+func (s Server) Redacted() Server {
+	s.BMCConfig = s.BMCConfig.Redacted()
+	s.OSData = s.OSData.Redacted()
+	s.BMCData = s.BMCData.Redacted()
+
+	if s.Deployment != nil {
+		deployment := s.Deployment.Redacted()
+		s.Deployment = &deployment
+	}
+
+	return s
 }
 
 func (s Server) State() string {

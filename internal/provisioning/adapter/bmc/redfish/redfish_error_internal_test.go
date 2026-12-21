@@ -361,12 +361,91 @@ func TestRedfishRequestError(t *testing.T) {
 		map[string]any{"Image": "http://example.com/install.iso", "Inserted": true},
 	)
 
-	require.EqualError(t, err, `PATCH /redfish/v1/Systems/1/VirtualMedia/1 {"Image":"http://example.com/install.iso","Inserted":true}: BMC returned HTTP 400: Base.0.10.PropertyUnknown [Inserted]`)
+	require.EqualError(t, err, `PATCH /redfish/v1/Systems/1/VirtualMedia/1 {"Image":"[REDACTED]","Inserted":true}: BMC returned HTTP 400: Base.0.10.PropertyUnknown [Inserted]`, "The error leaves out the image URL, which can contain a token")
 
 	// Rendering the error again keeps the request it names.
 	require.Equal(t, err, wrapRedfishError(err))
 
 	require.NoError(t, redfishRequestError(nil, nil, http.MethodPatch, "/redfish/v1/Systems/1/VirtualMedia/1", nil))
+}
+
+func TestRedfishRequestError_withoutImage(t *testing.T) {
+	t.Parallel()
+
+	const image = "https://oc/1.0/provisioning/tokens/8f6c3d1a-2b4e-4c9a-9f7d-1a2b3c4d5e6f/seeds/seed/file.iso"
+
+	tests := []struct {
+		name     string
+		response string
+		payload  any
+
+		wantErr string
+	}{
+		{
+			name:     "image in request",
+			response: `{"error":{"@Message.ExtendedInfo":[{"MessageID":"Base.1.0.PropertyUnknown","MessageArgs":["Inserted"]}]}}`,
+			payload:  map[string]any{"Image": image, "Inserted": true},
+
+			wantErr: `POST /action {"Image":"[REDACTED]","Inserted":true}: BMC returned HTTP 400: Base.1.0.PropertyUnknown [Inserted]`,
+		},
+		{
+			name:     "image in message arguments",
+			response: `{"error":{"@Message.ExtendedInfo":[{"MessageID":"Base.1.0.ActionParameterValueFormatError","MessageArgs":["` + image + `","Image"]}]}}`,
+			payload:  map[string]any{"Image": image},
+
+			wantErr: `POST /action {"Image":"[REDACTED]"}: BMC returned HTTP 400: Base.1.0.ActionParameterValueFormatError [[REDACTED], Image]`,
+		},
+		{
+			name:     "image in body not following the Redfish error format",
+			response: `cannot mount ` + image,
+			payload:  map[string]any{"Image": image},
+
+			wantErr: `POST /action {"Image":"[REDACTED]"}: BMC returned HTTP 400: cannot mount [REDACTED]`,
+		},
+		{
+			name:     "image escaped by JSON",
+			response: `{"error":{"code":"Base.1.0.GeneralError","message":"bad image"}}`,
+			payload:  map[string]any{"Image": image + "?a=1&b=2"},
+
+			wantErr: `POST /action {"Image":"[REDACTED]"}: BMC returned HTTP 400: Base.1.0.GeneralError: bad image`,
+		},
+		{
+			name:     "image removed",
+			response: `{"error":{"code":"Base.1.0.GeneralError","message":"busy"}}`,
+			payload:  map[string]any{"Image": nil, "Inserted": false},
+
+			wantErr: `POST /action {"Image":null,"Inserted":false}: BMC returned HTTP 400: Base.1.0.GeneralError: busy`,
+		},
+		{
+			name:     "no image",
+			response: `{"error":{"code":"Base.1.0.GeneralError","message":"busy"}}`,
+			payload:  map[string]any{"Boot": map[string]any{"BootSourceOverrideTarget": "Cd"}},
+
+			wantErr: `POST /action {"Boot":{"BootSourceOverrideTarget":"Cd"}}: BMC returned HTTP 400: Base.1.0.GeneralError: busy`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			err := redfishRequestError(schemas.ConstructError(400, []byte(tc.response)), nil, http.MethodPost, "/action", tc.payload)
+
+			// Assert
+			require.EqualError(t, err, tc.wantErr, "The error leaves out the image URL, which can contain a token")
+			require.True(t, isClientError(redfishStatusCode(t, err)), "The error still carries the status of the BMC")
+		})
+	}
+}
+
+func redfishStatusCode(t *testing.T, err error) int {
+	t.Helper()
+
+	var wrapped redfishError
+	require.ErrorAs(t, err, &wrapped, "The Redfish error stays reachable")
+
+	return wrapped.statusCode
 }
 
 func TestRedactAuthorization(t *testing.T) {

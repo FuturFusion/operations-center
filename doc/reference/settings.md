@@ -174,6 +174,35 @@ client certificate does not depend on OpenFGA. It is the emergency access for
 when the normal access fails. Use it to fix the OpenFGA configuration in the
 security settings.
 
+#### Secret values
+
+Some values in the responses of the REST API are secrets, for example the
+password of a BMC. Only a caller with the `can_edit` entitlement gets these
+values. With OpenFGA, the `operator` and the `admin` relations grant it. For
+every other caller, the response contains `[REDACTED]` instead of a secret
+value. In tables and detail views, the command line client and the web UI show
+`***` instead of the placeholder, also inside a URL. A configuration in JSON or
+YAML format contains the placeholder unchanged.
+
+Operations Center rejects a request that contains `[REDACTED]` in a secret value.
+This prevents Operations Center from storing the placeholder in place of the
+secret.
+
+The following secret values are hidden:
+
+* The BMC password of a server.
+* The encryption recovery keys of a server and the recovery keys of its drives
+  and storage pools.
+* The WireGuard private keys, the WireGuard pre-shared keys, the proxy passwords
+  and the Wake-on-LAN passwords in the network configuration of a server.
+* The token UUID and the URL of the installation media in the deployment status
+  of a server, and the image URL of a virtual media of its BMC. Operations
+  Center also replaces them in the error messages of the deployment status.
+* The service configuration template, the application configuration template
+  and the default values of the variables of a cluster template.
+* The user name, the password, the query values and the fragment in the URL
+  of an image source.
+
 ### ACME
 
 With the Automatic Certificate Management Environment (ACME), Operations Center

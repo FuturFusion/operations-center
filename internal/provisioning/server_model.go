@@ -55,6 +55,27 @@ type Server struct {
 	LastStatusUpdated    time.Time              `json:"last_status_updated"`
 }
 
+// WithoutSecrets returns a copy of s with the secrets replaced. A filter
+// expression runs on this copy, so it cannot test a secret.
+func (s Server) WithoutSecrets() Server {
+	s.BMCConfig = s.BMCConfig.Redacted()
+	s.OSData = s.OSData.Redacted()
+	s.BMCData = s.BMCData.Redacted()
+	s.RegistrationToken = nil
+
+	if s.StatusInternal.Deployment != nil {
+		deployment := *s.StatusInternal.Deployment
+		redacted := deployment.ToAPI().Redacted()
+		deployment.Request.TokenUUID = uuid.Nil
+		deployment.MediaURL = redacted.MediaURL
+		deployment.LastError = redacted.LastError
+		deployment.History = redacted.History
+		s.StatusInternal.Deployment = &deployment
+	}
+
+	return s
+}
+
 func (s Server) GetConnectionURL() string {
 	return s.ConnectionURL
 }
@@ -146,6 +167,10 @@ func (s Server) Validate() error {
 	_, ok := api.BMCAPITypes[s.BMCConfig.APIType]
 	if !ok {
 		return domain.NewValidationErrf("Invalid server, BMC type is invalid")
+	}
+
+	if s.BMCConfig.Password == api.Redacted {
+		return domain.NewValidationErrf("Invalid server, BMC password can not be %q, which replaces a hidden password", api.Redacted)
 	}
 
 	if s.BMCConfig.HasBMC() {

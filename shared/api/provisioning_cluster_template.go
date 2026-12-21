@@ -33,11 +33,15 @@ type ClusterTemplatePut struct {
 	// Hypervisor OS without changes. For the available settings, see the
 	// service API definitions in
 	// https://github.com/lxc/incus-os/tree/main/incus-osd/api.
+	// For a caller that cannot change servers, the response contains
+	// `[REDACTED]` instead of the template.
 	ServiceConfigTemplate string `json:"service_config_template" yaml:"service_config_template"`
 
 	// Template for the application configuration of a new cluster. It contains
 	// the seed configuration of the application. Operations Center applies it
 	// after it creates the cluster. The content depends on the application.
+	// For a caller that cannot change servers, the response contains
+	// `[REDACTED]` instead of the template.
 	ApplicationConfigTemplate string `json:"application_config_template" yaml:"application_config_template"`
 
 	// Variables of the template. The key is the name of the variable.
@@ -90,8 +94,30 @@ type ClusterTemplateVariable struct {
 
 	// Default value of the variable. Operations Center uses it if no value is
 	// provided for the variable.
+	// For a caller that cannot change servers, the response contains
+	// `[REDACTED]` instead of the default value.
 	// Example: Incus cluster
 	DefaultValue string `json:"default" yaml:"default"`
+}
+
+// Redacted returns a copy of c with the templates and the default values of
+// the variables replaced by [Redacted]. The templates are free form, so a
+// secret can be anywhere in them.
+func (c ClusterTemplatePut) Redacted() ClusterTemplatePut {
+	c.ServiceConfigTemplate = redactString(c.ServiceConfigTemplate)
+	c.ApplicationConfigTemplate = redactString(c.ApplicationConfigTemplate)
+
+	if c.Variables != nil {
+		variables := make(ClusterTemplateVariables, len(c.Variables))
+		for name, variable := range c.Variables {
+			variable.DefaultValue = redactString(variable.DefaultValue)
+			variables[name] = variable
+		}
+
+		c.Variables = variables
+	}
+
+	return c
 }
 
 // ClusterTemplate defines a template, which can be used to form a cluster

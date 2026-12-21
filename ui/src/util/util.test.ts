@@ -2,6 +2,8 @@
 import { expect, test } from "vitest";
 import {
   bytesToHumanReadable,
+  displaySecret,
+  displaySecrets,
   humanReadableToBytes,
   redactURLPassword,
 } from "util/util";
@@ -66,4 +68,22 @@ test.each([
   },
 ])("redactURLPassword: $name", ({ url, want }) => {
   expect(redactURLPassword(url)).toBe(want);
+});
+
+test.each([
+  { value: "secret", want: "secret" },
+  { value: "[REDACTED]", want: "***" },
+  { value: "", want: "" },
+])("displaySecret($value)", ({ value, want }) => {
+  expect(displaySecret(value)).toBe(want);
+});
+
+test.each([
+  { value: "https://images.example.com", want: "https://images.example.com" },
+  {
+    value: "https://[REDACTED]@images.example.com?token=[REDACTED]",
+    want: "https://***@images.example.com?token=***",
+  },
+])("displaySecrets($value)", ({ value, want }) => {
+  expect(displaySecrets(value)).toBe(want);
 });

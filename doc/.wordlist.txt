@@ -138,4 +138,5 @@ UUIDs
 vlan
 VM
 VMs
+WireGuard
 YAML

@@ -14,12 +14,14 @@ import (
 )
 
 type imageSourceHandler struct {
-	service image.IncusImageSourceService
+	authorizer *authz.Authorizer
+	service    image.IncusImageSourceService
 }
 
 func registerImageSourceHandler(router Router, authorizer *authz.Authorizer, service image.IncusImageSourceService) {
 	handler := &imageSourceHandler{
-		service: service,
+		authorizer: authorizer,
+		service:    service,
 	}
 
 	router.HandleFunc("GET /{$}", response.With(handler.imageSourcesGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
@@ -70,18 +72,25 @@ func (i *imageSourceHandler) imageSourcesGet(r *http.Request) response.Response 
 			return response.SmartError(err)
 		}
 
+		viewSecrets := canViewSecrets(i.authorizer, r)
+
 		result := make([]api.ImageSource, 0, len(imageSources))
 		for _, imageSource := range imageSources {
+			put := api.ImageSourcePut{
+				URL:              imageSource.URL,
+				FilterExpression: imageSource.FilterExpression,
+			}
+
+			if !viewSecrets {
+				put = put.Redacted()
+			}
+
 			result = append(result, api.ImageSource{
 				LastUpdated: imageSource.LastUpdated,
 
 				ImageSourcePost: api.ImageSourcePost{
-					Name: imageSource.Name,
-
-					ImageSourcePut: api.ImageSourcePut{
-						URL:              imageSource.URL,
-						FilterExpression: imageSource.FilterExpression,
-					},
+					Name:           imageSource.Name,
+					ImageSourcePut: put,
 				},
 			})
 		}
@@ -182,22 +191,27 @@ func (i *imageSourceHandler) imageSourceGet(r *http.Request) response.Response {
 		return response.SmartError(err)
 	}
 
-	return response.SyncResponseETag(
-		true,
-		api.ImageSource{
-			LastUpdated: imageSource.LastUpdated,
+	result := api.ImageSource{
+		LastUpdated: imageSource.LastUpdated,
 
-			ImageSourcePost: api.ImageSourcePost{
-				Name: imageSource.Name,
+		ImageSourcePost: api.ImageSourcePost{
+			Name: imageSource.Name,
 
-				ImageSourcePut: api.ImageSourcePut{
-					URL:              imageSource.URL,
-					FilterExpression: imageSource.FilterExpression,
-				},
+			ImageSourcePut: api.ImageSourcePut{
+				URL:              imageSource.URL,
+				FilterExpression: imageSource.FilterExpression,
 			},
 		},
-		imageSource,
-	)
+	}
+
+	// The ETag of the full source would let a caller test a guess of a secret.
+	var etag any = imageSource
+	if !canViewSecrets(i.authorizer, r) {
+		result.ImageSourcePut = result.Redacted()
+		etag = result
+	}
+
+	return response.SyncResponseETag(true, result, etag)
 }
 
 // swagger:operation PUT /1.0/images/incus/sources/{name} image_sources image_source_put
