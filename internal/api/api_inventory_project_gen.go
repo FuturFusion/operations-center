@@ -60,7 +60,7 @@ func registerInventoryProjectHandler(router Router, authorizer *authz.Authorizer
 //
 //	Get the projects
 //
-//	Returns a list of projects .
+//	Returns a list of projects.
 //
 //	---
 //	produces:

@@ -65,7 +65,7 @@ func registerInventoryNetworkLoadBalancerHandler(router Router, authorizer *auth
 //
 //	Get the network load balancers
 //
-//	Returns a list of network load balancers .
+//	Returns a list of network load balancers.
 //
 //	---
 //	produces:

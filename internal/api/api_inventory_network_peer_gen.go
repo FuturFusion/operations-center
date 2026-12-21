@@ -65,7 +65,7 @@ func registerInventoryNetworkPeerHandler(router Router, authorizer *authz.Author
 //
 //	Get the network peers
 //
-//	Returns a list of network peers .
+//	Returns a list of network peers.
 //
 //	---
 //	produces:

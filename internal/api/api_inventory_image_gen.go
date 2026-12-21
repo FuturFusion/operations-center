@@ -65,7 +65,7 @@ func registerInventoryImageHandler(router Router, authorizer *authz.Authorizer, 
 //
 //	Get the images
 //
-//	Returns a list of images .
+//	Returns a list of images.
 //
 //	---
 //	produces:

@@ -65,7 +65,7 @@ func registerInventoryNetworkForwardHandler(router Router, authorizer *authz.Aut
 //
 //	Get the network forwards
 //
-//	Returns a list of network forwards .
+//	Returns a list of network forwards.
 //
 //	---
 //	produces:

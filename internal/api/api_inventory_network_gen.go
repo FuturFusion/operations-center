@@ -65,7 +65,7 @@ func registerInventoryNetworkHandler(router Router, authorizer *authz.Authorizer
 //
 //	Get the networks
 //
-//	Returns a list of networks .
+//	Returns a list of networks.
 //
 //	---
 //	produces:

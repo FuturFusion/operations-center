@@ -71,7 +71,7 @@ func registerInventoryStorageVolumeHandler(router Router, authorizer *authz.Auth
 //
 //	Get the storage volumes
 //
-//	Returns a list of storage volumes .
+//	Returns a list of storage volumes.
 //
 //	---
 //	produces:

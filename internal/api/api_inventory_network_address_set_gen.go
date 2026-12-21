@@ -65,7 +65,7 @@ func registerInventoryNetworkAddressSetHandler(router Router, authorizer *authz.
 //
 //	Get the network address sets
 //
-//	Returns a list of network address sets .
+//	Returns a list of network address sets.
 //
 //	---
 //	produces:

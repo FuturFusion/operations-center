@@ -65,7 +65,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //
 //	Get the profiles
 //
-//	Returns a list of profiles .
+//	Returns a list of profiles.
 //
 //	---
 //	produces:

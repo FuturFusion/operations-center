@@ -10589,7 +10589,7 @@ paths:
                 - images
     /1.0/inventory/images?recursion=1:
         get:
-            description: Returns a list of images .
+            description: Returns a list of images.
             operationId: images_get_recursion
             parameters:
                 - description: Cluster name
@@ -10710,7 +10710,7 @@ paths:
                 - instances
     /1.0/inventory/instances?recursion=1:
         get:
-            description: Returns a list of instances .
+            description: Returns a list of instances.
             operationId: instances_get_recursion
             parameters:
                 - description: Cluster name
@@ -10831,7 +10831,7 @@ paths:
                 - network_acls
     /1.0/inventory/network_acls?recursion=1:
         get:
-            description: Returns a list of network ACLs .
+            description: Returns a list of network ACLs.
             operationId: network_acls_get_recursion
             parameters:
                 - description: Cluster name
@@ -10947,7 +10947,7 @@ paths:
                 - network_address_sets
     /1.0/inventory/network_address_sets?recursion=1:
         get:
-            description: Returns a list of network address sets .
+            description: Returns a list of network address sets.
             operationId: network_address_sets_get_recursion
             parameters:
                 - description: Cluster name
@@ -11063,7 +11063,7 @@ paths:
                 - network_forwards
     /1.0/inventory/network_forwards?recursion=1:
         get:
-            description: Returns a list of network forwards .
+            description: Returns a list of network forwards.
             operationId: network_forwards_get_recursion
             parameters:
                 - description: Cluster name
@@ -11174,7 +11174,7 @@ paths:
                 - network_integrations
     /1.0/inventory/network_integrations?recursion=1:
         get:
-            description: Returns a list of network integrations .
+            description: Returns a list of network integrations.
             operationId: network_integrations_get_recursion
             parameters:
                 - description: Cluster name
@@ -11285,7 +11285,7 @@ paths:
                 - network_load_balancers
     /1.0/inventory/network_load_balancers?recursion=1:
         get:
-            description: Returns a list of network load balancers .
+            description: Returns a list of network load balancers.
             operationId: network_load_balancers_get_recursion
             parameters:
                 - description: Cluster name
@@ -11401,7 +11401,7 @@ paths:
                 - network_peers
     /1.0/inventory/network_peers?recursion=1:
         get:
-            description: Returns a list of network peers .
+            description: Returns a list of network peers.
             operationId: network_peers_get_recursion
             parameters:
                 - description: Cluster name
@@ -11517,7 +11517,7 @@ paths:
                 - network_zones
     /1.0/inventory/network_zones?recursion=1:
         get:
-            description: Returns a list of network zones .
+            description: Returns a list of network zones.
             operationId: network_zones_get_recursion
             parameters:
                 - description: Cluster name
@@ -11633,7 +11633,7 @@ paths:
                 - networks
     /1.0/inventory/networks?recursion=1:
         get:
-            description: Returns a list of networks .
+            description: Returns a list of networks.
             operationId: networks_get_recursion
             parameters:
                 - description: Cluster name
@@ -11749,7 +11749,7 @@ paths:
                 - profiles
     /1.0/inventory/profiles?recursion=1:
         get:
-            description: Returns a list of profiles .
+            description: Returns a list of profiles.
             operationId: profiles_get_recursion
             parameters:
                 - description: Cluster name
@@ -11860,7 +11860,7 @@ paths:
                 - projects
     /1.0/inventory/projects?recursion=1:
         get:
-            description: Returns a list of projects .
+            description: Returns a list of projects.
             operationId: projects_get_recursion
             parameters:
                 - description: Cluster name
@@ -12070,7 +12070,7 @@ paths:
                 - storage_buckets
     /1.0/inventory/storage_buckets?recursion=1:
         get:
-            description: Returns a list of storage buckets .
+            description: Returns a list of storage buckets.
             operationId: storage_buckets_get_recursion
             parameters:
                 - description: Cluster name
@@ -12186,7 +12186,7 @@ paths:
                 - storage_pools
     /1.0/inventory/storage_pools?recursion=1:
         get:
-            description: Returns a list of storage pools .
+            description: Returns a list of storage pools.
             operationId: storage_pools_get_recursion
             parameters:
                 - description: Cluster name
@@ -12302,7 +12302,7 @@ paths:
                 - storage_volumes
     /1.0/inventory/storage_volumes?recursion=1:
         get:
-            description: Returns a list of storage volumes .
+            description: Returns a list of storage volumes.
             operationId: storage_volumes_get_recursion
             parameters:
                 - description: Cluster name

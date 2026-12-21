@@ -70,7 +70,7 @@ func registerInventoryInstanceHandler(router Router, authorizer *authz.Authorize
 //
 //	Get the instances
 //
-//	Returns a list of instances .
+//	Returns a list of instances.
 //
 //	---
 //	produces:

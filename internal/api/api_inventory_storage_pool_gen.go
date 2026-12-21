@@ -60,7 +60,7 @@ func registerInventoryStoragePoolHandler(router Router, authorizer *authz.Author
 //
 //	Get the storage pools
 //
-//	Returns a list of storage pools .
+//	Returns a list of storage pools.
 //
 //	---
 //	produces:

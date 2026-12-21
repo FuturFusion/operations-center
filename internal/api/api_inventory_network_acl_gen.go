@@ -65,7 +65,7 @@ func registerInventoryNetworkACLHandler(router Router, authorizer *authz.Authori
 //
 //	Get the network ACLs
 //
-//	Returns a list of network ACLs .
+//	Returns a list of network ACLs.
 //
 //	---
 //	produces:

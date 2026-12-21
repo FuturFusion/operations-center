@@ -60,7 +60,7 @@ func registerInventoryNetworkIntegrationHandler(router Router, authorizer *authz
 //
 //	Get the network integrations
 //
-//	Returns a list of network integrations .
+//	Returns a list of network integrations.
 //
 //	---
 //	produces:

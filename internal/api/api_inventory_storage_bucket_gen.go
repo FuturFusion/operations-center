@@ -71,7 +71,7 @@ func registerInventoryStorageBucketHandler(router Router, authorizer *authz.Auth
 //
 //	Get the storage buckets
 //
-//	Returns a list of storage buckets .
+//	Returns a list of storage buckets.
 //
 //	---
 //	produces:

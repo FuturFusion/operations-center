@@ -65,7 +65,7 @@ func registerInventoryNetworkZoneHandler(router Router, authorizer *authz.Author
 //
 //	Get the network zones
 //
-//	Returns a list of network zones .
+//	Returns a list of network zones.
 //
 //	---
 //	produces:
