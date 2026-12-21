@@ -131,8 +131,14 @@ All members apply a change of the shared settings at the same time. If an
 online member cannot apply the change, Operations Center rejects and reverts
 it. Operations Center also sends the change to members that the heartbeats
 count as offline, because a member that just started counts as offline for a
-while. If such a member cannot apply the change, it applies the shared settings
-when it starts.
+while. A member that misses a change reloads the shared settings in these
+cases:
+
+* The member starts.
+* The leader sees the member online again.
+* A new leader takes over.
+
+Each member also reloads the shared settings every minute.
 
 ## Server records of the members
 

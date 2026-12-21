@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -13,9 +14,11 @@ import (
 
 	cowsqlcluster "github.com/cowsql/go-cowsql/cluster"
 	cowstate "github.com/cowsql/go-cowsql/cluster/state"
+	cowsqltls "github.com/cowsql/go-cowsql/cluster/tls"
 	"github.com/stretchr/testify/require"
 
 	membershipapi "github.com/FuturFusion/operations-center/internal/cluster/api"
+	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/warning"
 	warningMock "github.com/FuturFusion/operations-center/internal/warning/mock"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -30,6 +33,9 @@ type leaderGateway struct {
 
 	// notLeader is how many of the next checks report that this member is not the leader.
 	notLeader atomic.Int32
+
+	// addresses are the other members a notifier reaches.
+	addresses []string
 }
 
 func (g *leaderGateway) IsLeader(context.Context) (bool, error) {
@@ -60,6 +66,24 @@ func (addressState) ClusterAddress() string {
 
 func (g *leaderGateway) State() cowstate.State {
 	return addressState{}
+}
+
+func (g *leaderGateway) NetworkCert() cowsqltls.CertInfo { return nil }
+
+func (g *leaderGateway) ServerCert() cowsqltls.CertInfo { return nil }
+
+// NewNotifier returns a notifier reaching the addresses concurrently, like the notifier of cowsql.
+func (g *leaderGateway) NewNotifier(ctx context.Context, _ cowsqltls.CertInfo, _ cowsqltls.CertInfo, _ cowsqlcluster.NotifierPolicy) (cowsqlcluster.Notifier, error) {
+	return func(hook func(ctx context.Context, address string, networkCert, serverCert cowsqltls.CertInfo) error) []error {
+		var wg sync.WaitGroup
+		for _, address := range g.addresses {
+			wg.Go(func() { _ = hook(ctx, address, nil, nil) })
+		}
+
+		wg.Wait()
+
+		return nil
+	}, nil
 }
 
 // recordingTask is a leader task reporting its starts and stops.
@@ -240,6 +264,99 @@ func TestMembership_checkLeadership(t *testing.T) {
 		_, _, ok = m.LeaderContext("task")
 		require.False(t, ok)
 		require.Empty(t, leaderTask.started)
+	})
+}
+
+// blockingConfigRepo blocks the read of the shared config until release is closed.
+type blockingConfigRepo struct {
+	ConfigRepo
+
+	release chan struct{}
+	gets    atomic.Int32
+}
+
+func (r *blockingConfigRepo) GetSharedConfig(context.Context) (*config.SharedConfig, error) {
+	r.gets.Add(1)
+	<-r.release
+
+	return nil, errReloadNotTested
+}
+
+func TestMembership_checkLeadership_resyncSharedConfig(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		// Setup
+		leaderTask := newRecordingTask("task")
+		g := &leaderGateway{addresses: []string{"192.0.2.2:8443", "192.0.2.3:8443"}}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{}, leaderTask)
+
+		var mu sync.Mutex
+		var asked []string
+		release := make(chan struct{})
+
+		blocking := &blockingConfigRepo{release: release}
+		var repo ConfigRepo = blocking
+		m.configRepo.Store(&repo)
+
+		m.reloadConfigOnMember = func(_ context.Context, address string) error {
+			mu.Lock()
+			asked = append(asked, address)
+			mu.Unlock()
+
+			<-release
+
+			return nil
+		}
+
+		// Run test
+		m.checkLeadership(ctx)
+		synctest.Wait()
+
+		gotLocalReloads := blocking.gets.Load()
+		gotStarted := len(leaderTask.started)
+
+		close(release)
+		synctest.Wait()
+
+		mu.Lock()
+		gotAsked := slices.Clone(asked)
+		mu.Unlock()
+
+		// Assert
+		require.Equal(t, int32(1), gotLocalReloads, "a new leader reloads its own shared config")
+		require.Equal(t, 1, gotStarted, "the leader tasks start while the local reload still waits")
+		require.ElementsMatch(t, g.addresses, gotAsked, "a new leader asks every other member to reload the shared config")
+		require.Empty(t, m.stopLeaderTasks(ctx), "the leader tasks stop")
+	})
+}
+
+func TestMembership_checkLeadership_lostLeadershipForgetsPendingMembers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		// Setup
+		g := &leaderGateway{}
+		g.isLeader.Store(true)
+		m := newLeaderTestMembership(ctx, cancel, g, &busyTasks{})
+
+		m.checkLeadership(ctx)
+		synctest.Wait()
+
+		m.resyncReturnedMembers([]string{localAddress, "192.0.2.2:8443"}, []string{"192.0.2.2:8443"})
+		pendingBefore := len(m.configResync.pending)
+
+		// Run test
+		g.isLeader.Store(false)
+		m.checkLeadership(ctx)
+		synctest.Wait()
+
+		// Assert
+		require.Equal(t, 1, pendingBefore, "the unavailable member is pending")
+		require.Empty(t, m.configResync.pending, "a lost leadership forgets the pending members, since the next leader asks all members")
 	})
 }
 

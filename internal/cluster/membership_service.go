@@ -118,6 +118,9 @@ type membership struct {
 	// The background tasks run on the cluster leader only.
 	backgroundTasks []LeaderTask
 
+	// configResync asks the members available again to reload the shared config.
+	configResync configResync
+
 	// taskStatus records the leader work of this member for the next leader.
 	taskStatus leaderTaskStatus
 
@@ -1388,7 +1391,10 @@ func (m *membership) checkLeadership(ctx context.Context) {
 		m.shutdownFuncs = make([]func(context.Context) error, 0, len(m.backgroundTasks))
 
 		// The handover runs beside the leadership check, so the check keeps noticing a leadership change meanwhile.
-		m.handover.Go(func() { m.handOverTasks(term) })
+		m.handover.Go(func() {
+			m.resyncSharedConfig(term)
+			m.handOverTasks(term)
+		})
 
 		return
 	}
@@ -1396,6 +1402,7 @@ func (m *membership) checkLeadership(ctx context.Context) {
 	slog.InfoContext(ctx, "Stopping background tasks, not the cluster leader anymore")
 
 	m.stopBackgroundTasks(ctx)
+	m.configResync.reset()
 }
 
 // termRunning reports whether the leader tasks have a term, which has not ended.
@@ -1757,7 +1764,7 @@ func (m *membership) PersistSharedConfig(ctx context.Context, change config.Shar
 // PublishSharedConfig lets the other cluster members reload a change stored by PersistSharedConfig.
 // The change is reverted if a reachable member fails to reload it.
 func (m *membership) PublishSharedConfig(ctx context.Context, change config.SharedChange, previous config.SharedConfig) error {
-	// Members out of reach pick up the config when they start.
+	// Members out of reach reload the stored config when they are available again.
 	notified := m.reloadSharedConfigOnMembers(ctx)
 	if notified == nil {
 		return nil
@@ -1794,7 +1801,7 @@ func (m *membership) PublishSharedConfig(ctx context.Context, change config.Shar
 
 // reloadSharedConfigOnMembers lets the other cluster members reload the shared config.
 // The members counted as offline by the heartbeats are asked as well, since a member which just started counts as
-// offline for a while. One of them failing is skipped: it applies the stored config when it starts.
+// offline for a while. One of them failing is skipped: it reloads the stored config when it is available again.
 func (m *membership) reloadSharedConfigOnMembers(ctx context.Context) error {
 	notifier, err := m.gateway.NewNotifier(ctx, m.gateway.NetworkCert(), m.gateway.ServerCert(), cowsqlcluster.NotifyTryAll)
 	if err != nil {
@@ -1809,7 +1816,7 @@ func (m *membership) reloadSharedConfigOnMembers(ctx context.Context) error {
 	errs := notifier(func(ctx context.Context, address string, _ cowsqltls.CertInfo, _ cowsqltls.CertInfo) error {
 		err := m.reloadSharedConfigOnMember(ctx, address)
 		if err != nil && offline[address] {
-			slog.WarnContext(ctx, "Cluster member counted as offline did not reload the shared config, it applies the stored config when it starts", slog.String("address", address), logger.Err(err))
+			slog.WarnContext(ctx, "Cluster member counted as offline did not reload the shared config, it reloads the stored config when it is available again", slog.String("address", address), logger.Err(err))
 			return nil
 		}
 
@@ -2431,6 +2438,16 @@ func (m *membership) onClusterHeartbeat(ctx context.Context, gateway cowsqlclust
 	}
 
 	m.lastNodeList.Store(heartbeatData)
+
+	// Only the leader passes the unavailable members.
+	if isLeader && unavailableMembers != nil {
+		members := make([]string, 0, len(heartbeatData.Members))
+		for _, member := range heartbeatData.Members {
+			members = append(members, member.Address)
+		}
+
+		m.resyncReturnedMembers(members, unavailableMembers)
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

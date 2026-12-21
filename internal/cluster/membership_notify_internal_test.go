@@ -24,6 +24,9 @@ type memberGateway struct {
 	st        *state
 	cert      cowsqltls.CertInfo
 	addresses []string
+
+	// notifierErr makes creating a notifier fail.
+	notifierErr error
 }
 
 func (g *memberGateway) State() cowstate.State { return g.st }
@@ -46,6 +49,10 @@ func (g *memberGateway) ServerCert() cowsqltls.CertInfo { return g.cert }
 func (g *memberGateway) NetworkUpdateCert(cert cowsqltls.CertInfo) { g.cert = cert }
 
 func (g *memberGateway) NewNotifier(context.Context, cowsqltls.CertInfo, cowsqltls.CertInfo, cowsqlcluster.NotifierPolicy) (cowsqlcluster.Notifier, error) {
+	if g.notifierErr != nil {
+		return nil, g.notifierErr
+	}
+
 	return func(hook func(ctx context.Context, address string, networkCert, serverCert cowsqltls.CertInfo) error) []error {
 		var errs []error
 		for _, address := range g.addresses {

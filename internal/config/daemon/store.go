@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"sync"
 	"sync/atomic"
 
@@ -22,6 +23,13 @@ const sectionChanged section = -1
 // sectionLoaded notifies only about the sections that changed by loading the
 // stored config. Loading does not change the config, so it triggers no ACME renewal.
 const sectionLoaded section = -2
+
+// sectionReapply notifies about every section, so the listeners retry a config they failed to apply.
+// ACME is only notified if it changed, since a renewal requests a new certificate.
+const sectionReapply section = -3
+
+// reloadRetries is how often the next reloads retry the listeners failing to apply a reloaded config.
+const reloadRetries = 10
 
 const (
 	sectionNetwork section = iota
@@ -51,6 +59,15 @@ type store[T any] struct {
 	notify    notifyFunc[T]
 	validate  validateFunc[T]
 	normalize normalizeFunc[T]
+
+	// reapply is set while the listeners failed to apply the last reloaded config.
+	reapply bool
+
+	// retries counts the reloads, which retried the listeners in vain since a changed section failed.
+	retries int
+
+	// failed is the reloaded config with changed sections the listeners failed to apply.
+	failed *T
 }
 
 type (
@@ -180,8 +197,55 @@ func (s *store[T]) reload(ctx context.Context, fetch func(ctx context.Context) (
 	oldCfg := s.Get()
 	s.current.Store(&cfg)
 
+	ctx = logger.DetachedContext(ctx)
+
 	// The member publishing the change reverts it, if this member fails to apply it.
-	return s.notify(logger.DetachedContext(ctx), sectionChanged, oldCfg, cfg)
+	// The new config stays committed, so a revert notifies the listeners that applied it.
+	err = s.notify(ctx, sectionChanged, oldCfg, cfg)
+
+	var retryErr error
+	if s.reapply {
+		retryErr = s.notify(ctx, sectionReapply, cfg, cfg)
+	}
+
+	s.reapply = err != nil || retryErr != nil
+
+	switch {
+	case err != nil:
+		s.failed = &cfg
+		s.retries = 0
+
+	case retryErr == nil:
+		s.failed = nil
+
+	default:
+		s.retries++
+	}
+
+	// The last retry still reports a failure of the failed config.
+	failed := s.failed
+
+	// A listener failing for good would otherwise run with every reload.
+	if s.retries >= reloadRetries {
+		slog.ErrorContext(logger.ContextWithComponent(ctx, componentConfig), "Stopped retrying the listeners failing to apply the reloaded config, a change of their config or a restart applies it again", slog.Int("retries", reloadRetries))
+
+		s.reapply = false
+		s.retries = 0
+		s.failed = nil
+	}
+
+	// A reload without a request can apply a change before the request of the publishing member arrives.
+	// Report the retry error for the same config, so the publishing member still reverts the change.
+	if err == nil && retryErr != nil && failed != nil && reflect.DeepEqual(*failed, cfg) {
+		return fmt.Errorf("Failed to apply the reloaded config again: %w", retryErr)
+	}
+
+	// Only log any other retry error. Otherwise a section that keeps failing on this member reverts every unrelated change.
+	if retryErr != nil {
+		slog.ErrorContext(logger.ContextWithComponent(ctx, componentConfig), "Failed to apply the reloaded config again", logger.Err(retryErr))
+	}
+
+	return err
 }
 
 // replace commits cfg without validation and notifies about the differences
