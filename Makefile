@@ -327,6 +327,10 @@ GO_TEST_COVER_TIMEOUT ?= 360m
 # The e2e tests build raft and cowsql if they are missing, so they run without "make deps".
 e2e-test e2e-test-cover: COWSQL_AUTO_DEPS=1
 
+# TODO: Temporary fix until 2 working releases of IncusOS are available, the ISO of 202612182214 does not boot.
+# https://github.com/lxc/incus-os/issues/1588
+e2e-test: export OPERATIONS_CENTER_E2E_TEST_SELF_UPDATE_FROM_VERSION ?= 202612151427
+
 .PHONY: e2e-test
 e2e-test: bld
 	@echo "go test flags: $(value GO_TEST_RUN) (change by running 'make e2e-test GO_TEST_RUN=TestMyTest')"
