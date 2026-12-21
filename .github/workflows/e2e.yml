@@ -94,6 +94,10 @@ jobs:
       fail-fast: false
     # Each mode may take up to 180 minutes.
     timeout-minutes: 370
+    env:
+      # TODO: Temporary fix until 2 working releases of IncusOS are available, the ISO of 202612182214 does not boot.
+      # https://github.com/lxc/incus-os/issues/1588
+      OPERATIONS_CENTER_E2E_TEST_SELF_UPDATE_FROM_VERSION: "202612151427"
     runs-on:
       - self-hosted
       - arch-amd64
