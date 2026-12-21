@@ -22,14 +22,14 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
-type grantingAuthorizer struct {
+type recordingAuthorizer struct {
 	granted []authz.Entitlement
 
 	mu     sync.Mutex
 	denied []authz.Entitlement
 }
 
-func (g *grantingAuthorizer) CheckPermission(ctx context.Context, details *authz.RequestDetails, object authz.Object, entitlement authz.Entitlement) error {
+func (g *recordingAuthorizer) CheckPermission(ctx context.Context, details *authz.RequestDetails, object authz.Object, entitlement authz.Entitlement) error {
 	if slices.Contains(g.granted, entitlement) {
 		return nil
 	}
@@ -230,7 +230,7 @@ func Test_routeEntitlementsGranted(t *testing.T) {
 			t.Parallel()
 
 			// Setup
-			granting := &grantingAuthorizer{granted: tc.granted}
+			granting := &recordingAuthorizer{granted: tc.granted}
 			var authorizer authz.Authorizer = granting
 			mocks := newServiceMocks()
 
