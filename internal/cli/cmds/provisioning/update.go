@@ -70,6 +70,20 @@ func (c *CmdUpdate) Command() *cobra.Command {
 
 	cmd.AddCommand(updateAddCmd.Command())
 
+	// Download
+	updateDownloadCmd := cmdUpdateDownload{
+		ocClient: c.OCClient,
+	}
+
+	cmd.AddCommand(updateDownloadCmd.Command())
+
+	// Export
+	updateExportCmd := cmdUpdateExport{
+		ocClient: c.OCClient,
+	}
+
+	cmd.AddCommand(updateExportCmd.Command())
+
 	// Assign Channels
 	updateAssignChannelsCmd := cmdUpdateAssignChannels{
 		ocClient: c.OCClient,
@@ -361,6 +375,9 @@ func (c *cmdUpdateAdd) Command() *cobra.Command {
   with the file update.sjson and a directory for each architecture with the
   update files. Operations Center checks the signature and the checksums, and
   assigns the update to the default update channel.
+
+  To create such an archive from another Operations Center, use
+  "operations-center provisioning update export".
 `
 	cmd.Example = `  operations-center provisioning update add update.tar`
 
@@ -392,6 +409,141 @@ func (c *cmdUpdateAdd) run(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("Failed to create update from %q: %w", filename, err)
 	}
+
+	return nil
+}
+
+// Download update.
+type cmdUpdateDownload struct {
+	ocClient *client.OperationsCenterClient
+
+	flagChannels []string
+}
+
+func (c *cmdUpdateDownload) Command() *cobra.Command {
+	cmd := &cobra.Command{}
+	cmd.Use = "download <version>"
+	cmd.Short = "Download an update with a specific version"
+	cmd.Long = `Description:
+  Download an update with a specific version
+
+  Downloads the update from the update source, even if the update source no
+  longer lists the version. The command returns after the download is done.
+
+  The update filter filter_expression does not apply to this download. The
+  file filter file_filter_expression still applies.
+
+  Without --channel, Operations Center assigns the update to the channel in
+  the updates_default_channel update setting. A refresh keeps only the newest
+  updates of each channel and the updates that a server uses. Assign an older
+  version to a separate channel to keep it.
+`
+	cmd.Example = `  operations-center provisioning update download 202610272234 --channel legacy`
+
+	cmd.Flags().StringSliceVar(&c.flagChannels, "channel", []string{}, "Update channel of the update. Can be repeated")
+
+	cmd.PreRunE = c.validateArgsAndFlags
+	cmd.RunE = c.run
+
+	return cmd
+}
+
+func (c *cmdUpdateDownload) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
+	// Quick checks.
+	exit, err := validate.Args(cmd, args, 1, 1)
+	if exit {
+		return err
+	}
+
+	return nil
+}
+
+func (c *cmdUpdateDownload) run(cmd *cobra.Command, args []string) error {
+	version := args[0]
+
+	err := c.ocClient.DownloadUpdate(cmd.Context(), api.UpdateDownloadPost{
+		Version:  version,
+		Channels: c.flagChannels,
+	})
+	if err != nil {
+		return fmt.Errorf("Failed to download update %q: %w", version, err)
+	}
+
+	return nil
+}
+
+// Export update.
+type cmdUpdateExport struct {
+	ocClient *client.OperationsCenterClient
+}
+
+func (c *cmdUpdateExport) Command() *cobra.Command {
+	cmd := &cobra.Command{}
+	cmd.Use = "export <uuid> <archive-file>"
+	cmd.Short = "Export an update"
+	cmd.Long = `Description:
+  Export an update
+
+  Writes the update to a tar file. The archive contains the file update.sjson
+  and the update files. Use "operations-center provisioning update add" to
+  upload the archive to another Operations Center. Both Operations Center
+  instances need the same signature_verification_root_ca update setting.
+`
+	cmd.Example = `  operations-center provisioning update export <uuid> update.tar`
+
+	cmd.PreRunE = c.validateArgsAndFlags
+	cmd.RunE = c.run
+
+	return cmd
+}
+
+func (c *cmdUpdateExport) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
+	// Quick checks.
+	exit, err := validate.Args(cmd, args, 2, 2)
+	if exit {
+		return err
+	}
+
+	return nil
+}
+
+func (c *cmdUpdateExport) run(cmd *cobra.Command, args []string) (err error) {
+	id := args[0]
+	targetFilename := args[1]
+
+	archive, err := c.ocClient.GetUpdateArchive(cmd.Context(), id)
+	if err != nil {
+		return fmt.Errorf("Failed to export update %q: %w", id, err)
+	}
+
+	defer archive.Close()
+
+	targetFile, err := os.OpenFile(targetFilename, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		closeErr := targetFile.Close()
+		var removeErr error
+		if err != nil {
+			removeErr = os.Remove(targetFilename)
+		}
+
+		err = errors.Join(err, closeErr, removeErr)
+	}()
+
+	quiet, _ := cmd.Flags().GetBool("quiet")
+	format := fmt.Sprintf("Exporting update %s: %%s", id)
+
+	progress, writer := render.ProgressWriter(targetFile, format, quiet)
+
+	size, err := iox.SafeCopy(writer, archive)
+	if err != nil {
+		return fmt.Errorf("Failed to export update %q: %w", id, err)
+	}
+
+	progress.Done(fmt.Sprintf("Successfully written %s to %q ", units.GetByteSizeString(size, 2), targetFilename))
 
 	return nil
 }

@@ -27,6 +27,31 @@ Operations Center keeps the 3 newest updates for each
 [update channel](channel.md) and component. It also keeps each update that a
 server still uses. It removes older updates during the refresh.
 
+### Download a specific version
+
+A refresh downloads only the newest updates. To download an older version,
+name the version:
+
+```shell
+operations-center provisioning update download 202610272234 --channel legacy
+```
+
+The update source keeps only a limited number of versions. If it no longer
+provides the version, [export the update](#export-an-update) from another
+Operations Center.
+
+The update filter `filter_expression` does not apply to this download. The
+file filter `file_filter_expression` still applies. For example, it selects
+the architectures.
+
+Operations Center assigns the update to each channel in `--channel`. Repeat
+the flag for each channel. The channels must exist, see
+[update channels](channel.md). Without `--channel`, Operations Center assigns
+the update to the channel in the `updates_default_channel` update setting.
+
+A refresh keeps only the newest updates of each channel and the updates that a
+server uses. Assign an older version to a separate channel to keep it.
+
 ## Update status
 
 | Status    | Meaning                                          |
@@ -63,6 +88,31 @@ file. It adds ` (local)` to the origin of the update and assigns the
 update to the channel in the `updates_default_channel` update setting. The
 update filters do not apply to an uploaded update.
 
+## Export an update
+
+Export an update to copy it to another Operations Center. Use this if the
+update source no longer provides the update. For example, deploy the same
+version as in another environment.
+
+Run `export` against the Operations Center that has the update. Run `add`
+against the Operations Center that needs the update:
+
+```shell
+operations-center provisioning update export <uuid> update.tar
+operations-center provisioning update add update.tar
+```
+
+The export creates an [update archive](#prepare-an-update-archive). It
+contains the file `update.sjson` and the update files. Both Operations Center
+instances need the same `signature_verification_root_ca`
+[update setting](settings.md#update-settings), because `add` checks the
+signature of `update.sjson`.
+
+Operations Center stores `update.sjson` when it downloads an update from the
+update source. Older Operations Center versions did not store this file. A
+refresh downloads the missing file if the update source still provides the
+update. Otherwise, the export fails.
+
 ## Manage updates
 
 * `operations-center provisioning update list` lists the updates.
@@ -74,6 +124,11 @@ update filters do not apply to an uploaded update.
   update leaves all channels that you do not name.
 * `operations-center provisioning update cleanup` removes the updates that
   are not protected, see [clean up updates](#clean-up-updates).
+* `operations-center provisioning update download <version>` downloads an
+  update with a specific version, see
+  [download a specific version](#download-a-specific-version).
+* `operations-center provisioning update export <uuid> <archive-file>` writes
+  an update to an update archive, see [export an update](#export-an-update).
 
 ## Clean up updates
 
