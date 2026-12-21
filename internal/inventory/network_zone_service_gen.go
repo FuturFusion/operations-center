@@ -186,7 +186,7 @@ func (s networkZoneService) ResyncByUUID(ctx context.Context, id uuid.UUID) erro
 		}
 
 		networkZone.ProjectName = firstNonEmpty(retrievedNetworkZone.Project, networkZone.ProjectName, "default")
-		networkZone.Object = IncusNetworkZoneWrapper{retrievedNetworkZone}
+		networkZone.Object = IncusNetworkZoneWrapper{networkZoneWithoutSecrets(retrievedNetworkZone)}
 		networkZone.LastUpdated = s.now()
 		networkZone.DeriveUUID()
 
@@ -267,7 +267,7 @@ func (s networkZoneService) handleCreateEvent(ctx context.Context, clusterName s
 		Cluster:     clusterName,
 		ProjectName: firstNonEmpty(retrievedNetworkZone.Project, event.Source.ProjectName, "default"),
 		Name:        retrievedNetworkZone.Name,
-		Object:      IncusNetworkZoneWrapper{retrievedNetworkZone},
+		Object:      IncusNetworkZoneWrapper{networkZoneWithoutSecrets(retrievedNetworkZone)},
 		LastUpdated: s.now(),
 	}
 
@@ -412,7 +412,7 @@ func (s networkZoneService) SyncCluster(ctx context.Context, name string) error 
 				Cluster:     name,
 				ProjectName: retrievedNetworkZone.Project,
 				Name:        retrievedNetworkZone.Name,
-				Object:      IncusNetworkZoneWrapper{retrievedNetworkZone},
+				Object:      IncusNetworkZoneWrapper{networkZoneWithoutSecrets(retrievedNetworkZone)},
 				LastUpdated: s.now(),
 			}
 

@@ -11,6 +11,7 @@ backticks
 balancer
 Balancer
 balancers
+BGP
 bitness
 BMC
 BMCs
@@ -127,6 +128,8 @@ ThinkSystem
 TLS
 toolchain
 TPM
+TrueNAS
+TSIG
 TTL
 UEFI
 UI

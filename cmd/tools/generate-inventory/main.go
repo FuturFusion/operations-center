@@ -206,6 +206,8 @@ type entityArgs struct {
 	ColumnPipelines        []ColumnPipeline
 	HasSyncFilter          bool
 	HasParentFilter        bool
+	DropsSecrets           bool
+	HidesSecrets           bool
 }
 
 func main() {
@@ -303,6 +305,8 @@ func main() {
 			ColumnPipelines:        entity.ColumnPipelines,
 			HasSyncFilter:          entity.HasSyncFilter,
 			HasParentFilter:        entity.HasParentFilter,
+			DropsSecrets:           entity.DropsSecrets,
+			HidesSecrets:           entity.HidesSecrets,
 		}
 
 		allEntities[name] = args

@@ -186,7 +186,7 @@ func (s networkService) ResyncByUUID(ctx context.Context, id uuid.UUID) error {
 		}
 
 		network.ProjectName = firstNonEmpty(retrievedNetwork.Project, network.ProjectName, "default")
-		network.Object = IncusNetworkWrapper{retrievedNetwork}
+		network.Object = IncusNetworkWrapper{networkWithoutSecrets(retrievedNetwork)}
 		network.LastUpdated = s.now()
 		network.DeriveUUID()
 
@@ -267,7 +267,7 @@ func (s networkService) handleCreateEvent(ctx context.Context, clusterName strin
 		Cluster:     clusterName,
 		ProjectName: firstNonEmpty(retrievedNetwork.Project, event.Source.ProjectName, "default"),
 		Name:        retrievedNetwork.Name,
-		Object:      IncusNetworkWrapper{retrievedNetwork},
+		Object:      IncusNetworkWrapper{networkWithoutSecrets(retrievedNetwork)},
 		LastUpdated: s.now(),
 	}
 
@@ -412,7 +412,7 @@ func (s networkService) SyncCluster(ctx context.Context, name string) error {
 				Cluster:     name,
 				ProjectName: retrievedNetwork.Project,
 				Name:        retrievedNetwork.Name,
-				Object:      IncusNetworkWrapper{retrievedNetwork},
+				Object:      IncusNetworkWrapper{networkWithoutSecrets(retrievedNetwork)},
 				LastUpdated: s.now(),
 			}
 

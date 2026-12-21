@@ -178,7 +178,7 @@ func (s networkIntegrationService) ResyncByUUID(ctx context.Context, id uuid.UUI
 			return err
 		}
 
-		networkIntegration.Object = IncusNetworkIntegrationWrapper{retrievedNetworkIntegration}
+		networkIntegration.Object = IncusNetworkIntegrationWrapper{networkIntegrationWithoutSecrets(retrievedNetworkIntegration)}
 		networkIntegration.LastUpdated = s.now()
 		networkIntegration.DeriveUUID()
 
@@ -251,7 +251,7 @@ func (s networkIntegrationService) handleCreateEvent(ctx context.Context, cluste
 	networkIntegration := NetworkIntegration{
 		Cluster:     clusterName,
 		Name:        retrievedNetworkIntegration.Name,
-		Object:      IncusNetworkIntegrationWrapper{retrievedNetworkIntegration},
+		Object:      IncusNetworkIntegrationWrapper{networkIntegrationWithoutSecrets(retrievedNetworkIntegration)},
 		LastUpdated: s.now(),
 	}
 
@@ -393,7 +393,7 @@ func (s networkIntegrationService) SyncCluster(ctx context.Context, name string)
 			networkIntegration := NetworkIntegration{
 				Cluster:     name,
 				Name:        retrievedNetworkIntegration.Name,
-				Object:      IncusNetworkIntegrationWrapper{retrievedNetworkIntegration},
+				Object:      IncusNetworkIntegrationWrapper{networkIntegrationWithoutSecrets(retrievedNetworkIntegration)},
 				LastUpdated: s.now(),
 			}
 
