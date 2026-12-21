@@ -193,3 +193,22 @@ Center removes the cached images when the token seed is renamed, removed or
 changed from public to not public. It also removes them when the token is
 removed. After such a change, the images are no longer available without
 authentication.
+
+## Access
+
+Anyone who can read a token can register a server with it. A token seed can
+contain secrets, for example a private key. For this reason, these requests
+require the `can_edit` entitlement on the OpenFGA object
+`server:operations-center`:
+
+* Read tokens, their provider configuration and their token seeds.
+* Build and download installation images.
+
+The `operator` and the `admin` relations grant this entitlement.
+
+Creating a token or a token seed requires the `can_create` entitlement. The
+`admin` relation grants this entitlement. See
+[relations and entitlements](authentication.md#relations-and-entitlements).
+
+Anyone can download the installation images of a
+[public token seed](#public-token-seed) without authentication.
