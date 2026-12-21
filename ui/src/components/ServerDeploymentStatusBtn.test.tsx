@@ -79,14 +79,14 @@ test("shows the deployment status", async () => {
   expect(rowValue("Media read", dialog)).toBe("1.50 KiB");
   expect(rowValue("BIOS profiles", dialog)).toBe("default, hpe");
   expect(
-    within(dialog).getByText(/inserting-media \(retried 2x\): BMC timeout/),
+    within(dialog).getByText(/inserting-media \(2 retries\): BMC timeout/),
   ).toBeInTheDocument();
 
   // Empty and unset values are left out.
   expect(within(dialog).queryByText("Failed in")).not.toBeInTheDocument();
   expect(within(dialog).queryByText("Finished at")).not.toBeInTheDocument();
   expect(
-    within(dialog).queryByText("Secure boot media URL"),
+    within(dialog).queryByText("Secure Boot media URL"),
   ).not.toBeInTheDocument();
   expect(
     within(dialog).queryByText("BIOS deferred attributes"),
@@ -105,7 +105,7 @@ test("shows a failed and finished deployment", async () => {
 
   expect(rowValue("Failed in", dialog)).toBe("inserting-media");
   expect(rowValue("Finished at", dialog)).toBe("2026-11-18 10:00:00");
-  expect(rowValue("Secure boot media URL", dialog)).toBe("https://oc/sb.iso");
+  expect(rowValue("Secure Boot media URL", dialog)).toBe("https://oc/sb.iso");
   expect(
     within(dialog).getByText("BIOS deferred attributes"),
   ).toBeInTheDocument();

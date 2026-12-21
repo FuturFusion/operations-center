@@ -8,11 +8,11 @@ import (
 //
 // swagger:model
 type ClusterArtifact struct {
-	// Cluster the artifact belongs to.
+	// Name of the cluster that the cluster artifact belongs to.
 	// Example: cluster01
 	Cluster string `json:"cluster" yaml:"cluster"`
 
-	// Name of the artifact
+	// Name of the cluster artifact.
 	// Example: terraform-configuration
 	Name string `json:"name" yaml:"name"`
 
@@ -20,18 +20,17 @@ type ClusterArtifact struct {
 	// Example: Terraform configuration.
 	Description string `json:"description" yaml:"description"`
 
-	// Properties contains properties of the artifact as key/value pairs.
+	// Properties of the cluster artifact as key/value pairs.
 	// Example (in YAML notation for readability):
 	//   properties:
 	//     arch: x86_64
 	//     os: linux
 	Properties ConfigMap `json:"properties" yaml:"properties"`
 
-	// Files contains the list of files, that form the given artifact.
+	// Files that form the cluster artifact.
 	Files []ClusterArtifactFile `json:"files" yaml:"files"`
 
-	// LastUpdated is the time, when this information has been updated for the
-	// last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }
@@ -44,12 +43,12 @@ type ClusterArtifactFile struct {
 	// Example: somefile.txt
 	Name string `json:"name" yaml:"name"`
 
-	// MimeType of the artifact file, used when the file content is returned
-	// to set the correct Content-Type header.
+	// MIME type of the file. Operations Center sets the `Content-Type` header to
+	// this value when it returns the content of the file.
 	// Example: text/plain
 	MimeType string `json:"mime_type" yaml:"mime_type"`
 
-	// Size of the File in bytes.
+	// Size of the file in bytes.
 	// Example: 54300000
 	Size int64 `json:"size" yaml:"size"`
 }

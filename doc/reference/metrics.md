@@ -37,13 +37,14 @@ this. Endpoints that need no authentication stay reachable.
 
 `GET /1.0` returns `tls` in the `auth` field for a metrics only certificate. The
 field shows how the client is authenticated. It does not show what the client is
-allowed to do. The UI and the command line client therefore treat a metrics only
-certificate as logged in, but every request except the metrics fails with a 403
+allowed to do. The web UI and the CLI therefore treat a metrics only certificate
+as logged in, but every request except the metrics fails with a 403
 error. Use a metrics only certificate only to collect metrics.
 
 The endpoint is enabled by default. Set `metrics_enabled` to `false` in the
-[system settings](settings.md) to disable it. A request to a disabled endpoint
-returns an error.
+[system settings](settings.md#system-settings) to disable it. A request to a
+disabled endpoint fails with status 400 and the reason
+`operation_not_permitted`.
 
 ## Collect the metrics
 
@@ -86,14 +87,19 @@ see them.
 ## Components
 
 Components group the metrics. The `metrics_components` setting lists the
-enabled components. A disabled component exposes no metrics.
-See [system settings](settings.md) for details.
+enabled components. A disabled component exposes no metrics. See
+[metrics components](settings.md#metrics-components) for the complete list.
 
-| Component     | Metrics                                                               | Enabled by default |
-| :---          | :---                                                                  | :---               |
-| `runtime`     | Go runtime, process, build information and the metrics handler        | yes                |
-| `api`         | Count, server errors, aborted responses and duration of HTTP requests | yes                |
-| `daemon.task` | Errors, duration, last success and interval of the background tasks   | yes                |
+| Component            | Metrics                                                               | Enabled by default |
+| :---                 | :---                                                                  | :---               |
+| `runtime`            | Go runtime, process, build information and the metrics handler        | yes                |
+| `api`                | Count, server errors, aborted responses and duration of HTTP requests | yes                |
+| `daemon.task`        | Errors, duration, last success and interval of the background tasks   | yes                |
+| all other components | Count, errors and duration of the method calls of the component       | no                 |
+
+All other components are services, repositories and adapters, for example
+`provisioning.server_service` or `inventory.image_server_client`. Enable a top
+level name, for example `provisioning`, to enable all components below it.
 
 The defaults apply to new installations. Operations Center saves the list of
 enabled components in its configuration file. An upgrade keeps the saved list.
@@ -127,37 +133,63 @@ The labels have the following values:
 | `route`  | Path pattern of the matched route, for example `/1.0/provisioning/servers/{name}`. The value is `unmatched` for a request that matches no route |
 | `code`   | HTTP status code of the response                                                                                                                |
 
-The metrics cover the HTTP requests that reach the handlers of Operations Center. This includes requests to the web UI and to the metrics endpoint.
-The metrics do not cover requests that the HTTP server rejects before a handler runs, for example a malformed request.
+### Covered requests
 
-A request matches no route if the path is unknown. A request also matches no route if the route does not support the method of the request.
-A redirect, for example to the clean form of the path, has the route of its target.
-If the target matches no route, the redirect has the route `unmatched`.
+The metrics cover the HTTP requests that reach the handlers of Operations
+Center. This includes requests to the web UI and to the metrics endpoint. The
+metrics do not cover requests that the HTTP server rejects before a handler
+runs, for example a malformed request.
 
-A server error is a response with a status code of 500 or higher.
-If a handler aborts before it starts the response, the metrics record the code 500 and a server error. The client receives no response.
-A response that aborts after it starts keeps its status code. The abort counts as an aborted response. The abort itself is not a server error.
-A handler aborts the response if it cannot write it, for example because the client closed the connection.
-The proxy to IncusOS records the code 499 if the client cancels the request before IncusOS answers.
-Other API handlers record the code 499 if the canceled request causes the server error. If an error does not keep its cause, it still counts as a server error.
-A handler can also crash, for example because of a bug. A crash always counts as a server error, also after the response started.
-Some handlers ignore a failed read or write, for example the download of an image. Then the request keeps its status code. It does not count as an aborted response.
-An aborted response does not always mean that the client closed the connection. A handler also aborts the response if it cannot read the data, for example from IncusOS or from a file.
+A request has the route `unmatched` in these cases:
 
-A handler can hijack the connection to switch the protocol. A hijacked connection has the code 101.
-The duration ends with the hijack. It does not include the time of the session after the switch.
+* The path is unknown.
+* The route does not support the method of the request.
+
+A redirect, for example to the clean form of the path, has the route of its
+target. If the target matches no route, the redirect has the route `unmatched`.
+
+### Server errors and aborted responses
+
+A server error is a response with a status code of 500 or higher. The
+following rules apply:
+
+* If a handler aborts before it starts the response, the metrics record the
+  code 500 and a server error. The client receives no response.
+* If a response aborts after it starts, it keeps its status code. The abort
+  counts as an aborted response, not as a server error.
+* A handler aborts the response if it cannot write it, for example because the
+  client closed the connection. A handler also aborts the response if it cannot
+  read the data, for example from Hypervisor OS or from a file. So an aborted
+  response does not always mean that the client closed the connection.
+* Some handlers ignore a failed read or write, for example the download of an
+  image. Then the request keeps its status code. It does not count as an
+  aborted response.
+* A crash of a handler, for example because of a bug, always counts as a server
+  error. This also applies after the response started.
+
+If the client cancels a request, the code depends on the handler:
+
+* The proxy to Hypervisor OS records the code 499 if the client cancels the
+  request before Hypervisor OS answers.
+* Other handlers record the code 499 if the canceled request causes the server
+  error. If an error does not keep its cause, it still counts as a server
+  error.
+
+A handler can hijack the connection to switch the protocol. A hijacked
+connection has the code 101. The duration ends with the hijack. It does not
+include the time of the session after the switch.
 
 The histogram uses the buckets 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 and 10 seconds.
 
 ## Metrics of the `daemon.task` component
 
 Operations Center runs background tasks at a fixed interval, for example the
-refresh of the updates or the polling of the servers. These metrics record
-scheduled background task runs. Each background task has its own component
-`daemon.task.<name>`. See [Metrics components](settings.md#metrics-components)
-for the complete list.
-The component is enabled by default. Remove `daemon.task` from
-`metrics_components` to disable the metrics of all background tasks.
+refresh of the updates or the polling of the servers. These metrics record the
+scheduled runs of the background tasks. Each background task has its own
+component `daemon.task.<name>`. See
+[metrics components](settings.md#metrics-components) for the complete list.
+The component is enabled by default. To disable the metrics of all background
+tasks, remove `daemon.task` from `metrics_components`.
 
 | Metric                                                  | Type      | Labels              | Description                          |
 | :---                                                    | :---      | :---                | :---                                 |
@@ -177,28 +209,53 @@ A run fails if the task returns an error. Use `retryable="false"` for alerts.
 A high rate of `retryable="true"` shows operations that often fail on the first
 attempt.
 
-A run that ends because Operations Center stops is not recorded. A run that ends
-because the member loses the cluster leadership is not recorded either.
+Operations Center does not record a run that ends because Operations Center
+stops. It also does not record a run that ends because the member loses the
+cluster leadership.
 
-There is no counter for the number of runs. The interval of the task defines
-the rate. `operations_center_task_duration_seconds_count` counts the recorded
-runs. Use it as the base for an error ratio.
+There is no counter for the number of runs, because the interval of the task
+defines the rate. `operations_center_task_duration_seconds_count` counts the
+recorded runs. Use it as the base for an error ratio.
 
 The histogram uses the buckets 0.1, 0.5, 1, 5, 10, 60, 300 and 600 seconds.
 Some tasks run for several minutes. The default Prometheus buckets end at 10
 seconds, so these buckets go further. A run longer than 600 seconds counts only
 in the `+Inf` bucket.
 
-On IncusOS, the first recorded `refresh_updates` run includes a 30-second
-startup delay. The first recorded `refresh_image_sources` run includes a
-10-minute startup delay.
+On Hypervisor OS, the first recorded `refresh_updates` run includes a startup
+delay of 30 seconds. The first recorded `refresh_image_sources` run includes a
+startup delay of 10 minutes.
 
-### Cluster
+### Background tasks in a cluster
 
-On a cluster, only the leader runs the background tasks. The errors and the
-duration of a member keep their values after the member loses the leadership.
+In an Operations Center cluster, only the leader runs the background tasks. The
+errors and the duration of a member keep their values after the member loses
+the leadership.
 
 The gauges `operations_center_task_last_success_timestamp_seconds` and
 `operations_center_task_interval_seconds` exist only on the member that runs the
 task. When a member starts a task, it sets the last success to the current
-time. So the example alert below also detects a task that never succeeds.
+time. So an alert on the age of the last success also detects a task that
+never succeeds.
+
+## Metrics of the other components
+
+The services, repositories and adapters share the following metrics. The
+`component` label tells them apart.
+
+| Metric                                              | Type      | Labels                             | Description                                   |
+| :---                                                | :---      | :---                               | :---                                          |
+| `operations_center_component_calls_total`           | counter   | `component`, `method`              | Number of method calls                        |
+| `operations_center_component_call_errors_total`     | counter   | `component`, `method`, `retryable` | Number of method calls that returned an error |
+| `operations_center_component_call_duration_seconds` | histogram | `component`, `method`              | Duration of the method calls in seconds       |
+
+The labels have the following values:
+
+| Label       | Value                                                                      |
+| :---        | :---                                                                       |
+| `component` | Name of the component, for example `provisioning.server_service`           |
+| `method`    | Name of the method, for example `GetAll`                                   |
+| `retryable` | `true` if the error is temporary and the call can be retried, else `false` |
+
+If you disable a component, Operations Center removes its series. The histogram
+uses the same buckets as the `api` component.

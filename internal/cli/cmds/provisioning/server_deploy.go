@@ -53,54 +53,55 @@ type cmdServerDeploy struct {
 
 func (c *cmdServerDeploy) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "deploy <name> <token-uuid> <seed>"
-	cmd.Short = "Deploy IncusOS on a server"
+	cmd.Use = "deploy <name> <token-uuid> <token-seed-name>"
+	cmd.Short = "Install Hypervisor OS on a server"
 	cmd.Long = `Description:
-  Deploy IncusOS on a pre-registered server.
+  Install Hypervisor OS on a server
 
-  Operations Center configures the BIOS of the server from the BIOS profiles
-  matching it, enrolls the secure boot certificates of IncusOS, attaches the
-  installation media generated from the given token seed and boots it, and
-  watches the server until it has registered itself.
+  Installs Hypervisor OS on a pre-registered server through its BMC. Operations
+  Center runs these steps:
 
-  Not every BMC allows the UEFI key databases to be modified through its Redfish
-  API. Use --secure-boot-enrollment-media for such a server: Operations Center
-  then clears its key databases through the BMC, which puts it into the secure
-  boot setup mode, and boots a generated enrollment media, that enrolls the
-  certificates of IncusOS. Alternatively the secure boot certificates can also
-  be enrolled manually. Use --skip-secure-boot-certificates in this case or if
-  the server does not support secure boot at all.
+  1. It configures the BIOS from the matching BIOS profiles.
+  2. It enrolls the Secure Boot certificates of Hypervisor OS.
+  3. It attaches the installation media of the token seed and boots it.
+  4. It waits until the server has registered itself.
 
-  The referenced token seed must be public, since the BMC fetches the image
-  without authentication, and it should set "force_reboot", so the server
-  reboots on its own when the first stage of the installation is done. Use
-  --force to accept a token seed without it, in which case the deployment
-  relies on the read progress of the installation media alone.
+  The token seed must be public, because the BMC downloads the image without
+  authentication. The token seed must also set "force_reboot", so the server
+  reboots on its own after the first stage of the installation. Use --force to
+  accept a token seed without it. Then the deployment relies on the read
+  progress of the installation media.
 
-  The BIOS attributes are resolved from the BIOS profiles matching the server.
-  Use "server bios-profile" to see what would be applied.
+  Some BMCs do not allow changes to the UEFI key databases through Redfish. For
+  such a server, use --secure-boot-enrollment-media. Operations Center then
+  clears the key databases and boots an enrollment media that enrolls the
+  certificates. If you enroll the certificates manually, or if the server has
+  no Secure Boot, use --skip-secure-boot-certificates.
 
-  Use --bios-profiles to resolve the BIOS configuration, which is the BIOS
-  attributes, the secure boot allow lists and the deployment settings, from the
-  BIOS profiles of a file instead. The file holds BIOS profiles in the format of the ones shipped with
-  Operations Center, they are matched against the server and accumulated by
-  priority the same way. Certificates, that such a profile keeps in a secure
-  boot database and that Operations Center does not know, have to be provided
-  with --secure-boot-certificate for the enrollment media to enroll them.
+  To see the BIOS configuration for a server, run
+  "operations-center provisioning server bios-profile". Use --bios-profiles to
+  use the BIOS profiles of a file instead of the shipped ones. Give unknown
+  certificates that such a profile keeps with --secure-boot-certificate.
 
-  Use "server deploy-status" to follow the progress and "server deploy-cancel"
-  to stop a deployment.
+  Follow the deployment with:
+
+    operations-center provisioning server deploy-status <name>
+
+  Stop it with:
+
+    operations-center provisioning server deploy-cancel <name>
 `
+	cmd.Example = `  operations-center provisioning server deploy server1 <token-uuid> bmc-seed --wait`
 
-	cmd.Flags().StringVar(&c.flagVirtualMediaID, "virtual-media-id", "", `Virtual media device to attach the installation media to, e.g. "system:1". Defaults to the first device of the server taking the requested image type, preferring the ones offered by the system`)
-	cmd.Flags().StringVar(&c.flagType, "type", "iso", "type of image (iso|raw)")
-	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "", "CPU architecture for the images (x86_64|aarch64), taken from the BMC of the server, when not given")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel, the most recent update should be taken from to generate the image")
-	cmd.Flags().BoolVar(&c.flagForce, "force", false, `Accept a token seed, that does not set "force_reboot"`)
-	cmd.Flags().BoolVar(&c.flagSkipSecureBootCertificates, "skip-secure-boot-certificates", false, "Skip the enrollment of the secure boot certificates of IncusOS, they are expected to have been enrolled manually")
-	cmd.Flags().BoolVar(&c.flagSecureBootEnrollmentMedia, "secure-boot-enrollment-media", false, "Enroll the secure boot certificates of IncusOS by booting a generated enrollment media instead of through the Redfish API")
-	cmd.Flags().StringArrayVar(&c.flagBIOSProfiles, "bios-profiles", nil, "YAML file with the BIOS profiles to resolve the BIOS configuration from instead of the ones shipped with Operations Center (can be given multiple times)")
-	cmd.Flags().StringArrayVar(&c.flagSecureBootCertificates, "secure-boot-certificate", nil, "PEM file with an additional secure boot certificate kept by the provided BIOS profiles, requires --bios-profiles and --secure-boot-enrollment-media (can be given multiple times)")
+	cmd.Flags().StringVar(&c.flagVirtualMediaID, "virtual-media-id", "", `Virtual media device for the installation media, for example system:1. The default is the first matching device, devices of the system first`)
+	cmd.Flags().StringVar(&c.flagType, "type", "iso", "Type of the image (iso|raw)")
+	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "", "CPU architecture of the image (x86_64|aarch64). The default is the architecture that the BMC reports")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image")
+	cmd.Flags().BoolVar(&c.flagForce, "force", false, `Accept a token seed that does not set "force_reboot"`)
+	cmd.Flags().BoolVar(&c.flagSkipSecureBootCertificates, "skip-secure-boot-certificates", false, "Do not enroll the Secure Boot certificates")
+	cmd.Flags().BoolVar(&c.flagSecureBootEnrollmentMedia, "secure-boot-enrollment-media", false, "Enroll the Secure Boot certificates with an enrollment media instead of through Redfish")
+	cmd.Flags().StringArrayVar(&c.flagBIOSProfiles, "bios-profiles", nil, "YAML file with BIOS profiles to use instead of the shipped ones. Can be repeated")
+	cmd.Flags().StringArrayVar(&c.flagSecureBootCertificates, "secure-boot-certificate", nil, "PEM file with a Secure Boot certificate that the BIOS profiles keep. Needs --bios-profiles and --secure-boot-enrollment-media. Can be repeated")
 	cmd.Flags().BoolVar(&c.flagWait, "wait", false, "Wait for the deployment to complete")
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -324,8 +325,8 @@ func deploymentResultError(name string, deployment api.ServerDeploymentStatus) e
 	case api.ServerDeploymentStateFailed:
 		return fmt.Errorf("Deployment of server %q failed in state %q: %s", name, deployment.FailedState, deployment.LastError)
 
-	case api.ServerDeploymentStateCancelled:
-		return fmt.Errorf("Deployment of server %q has been cancelled", name)
+	case api.ServerDeploymentStateCanceled:
+		return fmt.Errorf("Deployment of server %q has been canceled", name)
 	}
 
 	return nil
@@ -390,13 +391,12 @@ func (c *cmdServerDeployStatus) Command() *cobra.Command {
 	cmd.Use = "deploy-status <name>"
 	cmd.Short = "Show the status of the deployment of a server"
 	cmd.Long = `Description:
-  Show the status of the deployment of a server, including the state it is
-  currently in, the BIOS profiles applied to it and the states it has gone
-  through.
+  Show the status of the deployment of a server
 
-  Use --wait to follow a running deployment until it is done. Combined
-  with --format, nothing is reported while waiting and the status is shown once
-  the deployment has finished.
+  Shows the current state, the applied BIOS profiles and the previous states.
+
+  Use --wait to follow a running deployment until it is done. With --format,
+  the command shows the status only at the end.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -567,11 +567,11 @@ func (c *cmdServerDeployCancel) Command() *cobra.Command {
 	cmd.Use = "deploy-cancel <name>"
 	cmd.Short = "Cancel the deployment of a server"
 	cmd.Long = `Description:
-  Cancel the deployment of a server.
+  Cancel the deployment of a server
 
-  The installation media is ejected and the server is powered off. In contrast,
-  a deployment, that failed on its own, is left untouched, so the server can be
-  inspected through the BMC.
+  Ejects the installation media and powers the server off. A deployment that
+  failed on its own is not changed, so you can inspect the server through the
+  BMC.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

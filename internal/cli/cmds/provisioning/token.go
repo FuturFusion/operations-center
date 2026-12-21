@@ -35,11 +35,12 @@ type CmdToken struct {
 func (c *CmdToken) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "token"
-	cmd.Short = "Interact with tokens"
+	cmd.Short = "Manage provisioning tokens"
 	cmd.Long = `Description:
-  Interact with tokens
+  Manage provisioning tokens
 
-  Configure tokens for use by operations center.
+  A new server uses a provisioning token to register with Operations Center.
+  Install the server from an image that contains the token.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -111,17 +112,19 @@ type cmdTokenAdd struct {
 func (c *cmdTokenAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "add"
-	cmd.Short = "Add a new token"
+	cmd.Short = "Add a provisioning token"
 	cmd.Long = `Description:
-  Add a new token
+  Add a provisioning token
 
-  Adds a new token to the operations center.
+  Creates a token. Get its UUID with
+  "operations-center provisioning token list".
 `
+	cmd.Example = `  operations-center provisioning token add --uses 3 --lifetime 168h --description "Rack 4"`
 
-	cmd.Flags().IntVar(&c.uses, "uses", 1, "Allowed count of uses for the token")
-	cmd.Flags().DurationVar(&c.validDuration, "lifetime", 24*30*time.Hour, "Lifetime of the token as duration")
+	cmd.Flags().IntVar(&c.uses, "uses", 1, "Number of servers that can register with the token")
+	cmd.Flags().DurationVar(&c.validDuration, "lifetime", 24*30*time.Hour, "Time until the token expires")
 	cmd.Flags().StringVar(&c.description, "description", "", "Description of the token")
-	cmd.Flags().StringVar(&c.channel, "channel", "", "Update channel, servers provisioned using this token should be assigned to")
+	cmd.Flags().StringVar(&c.channel, "channel", "", "Update channel of the servers that register with the token")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -174,8 +177,10 @@ func (c *cmdTokenEdit) Command() *cobra.Command {
   Edit a token
 
   Edits the remaining uses, the expiry, the description and the channel of a
-  token. In contrast to "token add", the expiry is given as an absolute point
-  in time, not as a lifetime.
+  token. In contrast to "operations-center provisioning token add", the expiry
+  is given as an absolute point in time, not as a lifetime.
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -187,7 +192,7 @@ func (c *cmdTokenEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing token configurations.
 func (c *cmdTokenEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
@@ -246,12 +251,12 @@ type cmdTokenList struct {
 func (c *cmdTokenList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available tokens"
+	cmd.Short = "List the provisioning tokens"
 	cmd.Long = `Description:
-  List the available tokens
+  List the provisioning tokens
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -305,7 +310,7 @@ func (c *cmdTokenRemove) Command() *cobra.Command {
 	cmd.Long = `Description:
   Remove a token
 
-  Removes a token from the operations center.
+  Removes a token and its token seeds. Servers can no longer register with it.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -345,9 +350,9 @@ type cmdTokenShow struct {
 func (c *cmdTokenShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a token"
+	cmd.Short = "Show a token"
 	cmd.Long = `Description:
-  Show information about a token.
+  Show a token
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -420,15 +425,23 @@ type cmdTokenGetImage struct {
 
 func (c *cmdTokenGetImage) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "get-image <uuid> <target-file> [pre-seed.yaml]"
-	cmd.Short = "Get a pre-seeded ISO or raw image for a token"
+	cmd.Use = "get-image <uuid> <target-file> [<seed.yaml>]"
+	cmd.Short = "Download an installation image for a token"
 	cmd.Long = `Description:
-  Get a pre-seeded ISO or raw image for a token.
-`
+  Download an installation image for a token
 
-	cmd.Flags().StringVar(&c.flagImageType, "type", "iso", "type of image (iso|raw)")
-	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture for the image (x86_64|aarch64)")
-	cmd.Flags().StringSliceVar(&c.flagApplications, "application", []string{}, "Applications to be seeded in the image, e.g. incus-lts-7.0, migration-manager, non-primary applications")
+  Downloads an installation image of Hypervisor OS that contains the token.
+  The image uses the newest update of the channel of the token.
+
+  The optional seed file configures the installation, the network and the
+  applications. It has the format of the Hypervisor OS installation seed.
+`
+	cmd.Example = `  operations-center provisioning token get-image <uuid> hypervisor-os.iso seed.yaml
+  operations-center provisioning token get-image <uuid> hypervisor-os.img --type raw --application incus-lts-7.0`
+
+	cmd.Flags().StringVar(&c.flagImageType, "type", "iso", "Type of the image (iso|raw)")
+	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture of the image (x86_64|aarch64)")
+	cmd.Flags().StringSliceVar(&c.flagApplications, "application", []string{}, "Application to install. Can be repeated. Exactly one primary application is required, for example incus-lts-7.0 or migration-manager")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -465,7 +478,7 @@ func (c *cmdTokenGetImage) validateArgsAndFlags(cmd *cobra.Command, args []strin
 			continue
 		}
 
-		// The server checks, which primary applications are deployable.
+		// The server checks which primary applications are deployable.
 		_, ok := images.UpdateFileComponents[images.UpdateFileComponent(application)]
 		if !ok {
 			return fmt.Errorf(`Invalid value for flag "--application": %q`, application)

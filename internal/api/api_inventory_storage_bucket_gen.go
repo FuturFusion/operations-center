@@ -56,7 +56,7 @@ func registerInventoryStorageBucketHandler(router Router, authorizer *authz.Auth
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -71,7 +71,7 @@ func registerInventoryStorageBucketHandler(router Router, authorizer *authz.Auth
 //
 //	Get the storage buckets
 //
-//	Returns a list of storage buckets (structs).
+//	Returns a list of storage buckets.
 //
 //	---
 //	produces:
@@ -94,7 +94,7 @@ func registerInventoryStorageBucketHandler(router Router, authorizer *authz.Auth
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -206,7 +206,8 @@ func (i *storageBucketHandler) storageBucketGet(r *http.Request) response.Respon
 //
 //	Resync the storage bucket
 //
-//	Resync a specific storage bucket.
+//	Reads the storage bucket from Incus again and updates the inventory object.
+//	If the storage bucket no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

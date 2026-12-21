@@ -7,11 +7,14 @@ import (
 	"strconv"
 )
 
-// ConfigMap type is used to hold incus config. In contrast to plain
-// map[string]string it provides unmarshal methods for JSON and YAML, which
-// gracefully handle numbers and bools.
+// The model name is set explicitly, because the type name collides with
+// ConfigMap of github.com/lxc/incus/v7/shared/api.
+
+// ConfigMap is a map of string keys to string values. As values, it also
+// accepts numbers, booleans and null. It converts them to strings. Null
+// becomes an empty string.
 //
-// swagger:model
+// swagger:model OperationsCenterConfigMap
 // swagger:type object
 //
 // Example:

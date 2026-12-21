@@ -50,6 +50,7 @@ doc/.sphinx/themes/
 doc/.sphinx/venv/
 doc/.sphinx/warnings.txt
 doc/.sphinx/.wordlist.dic
+doc/.sphinx/rest-api.txt
 doc/.sphinx/_static/swagger-ui
 doc/.sphinx/_static/download
 doc/__pycache__

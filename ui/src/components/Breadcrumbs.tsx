@@ -14,22 +14,28 @@ const breadcrumbPathMap: Record<string, string> = {
 };
 
 const customLabels: Record<string, string> = {
-  "/ui/images-view": "Images",
+  "/ui/images-view": "Image server",
   "/ui/images-view/images": "Images",
-  "/ui/images-view/sources": "Sources",
+  "/ui/images-view/sources": "Image sources",
   "/ui/provisioning/clusters-view": "Clusters",
   "/ui/provisioning/clusters-view/clusters": "Clusters",
   "/ui/provisioning/clusters-view/templates": "Cluster templates",
   "/ui/provisioning/servers-view": "Servers",
   "/ui/provisioning/servers-view/servers": "Servers",
   "/ui/provisioning/servers-view/tokens": "Tokens",
-  "/ui/provisioning/updates-view": "Images",
-  "/ui/provisioning/updates-view/images": "Images",
+  "/ui/provisioning/updates-view": "Updates",
+  "/ui/provisioning/updates-view/images": "Updates",
   "/ui/provisioning/updates-view/channels": "Channels",
-  "/ui/oc-cluster": "OC cluster",
-  "/ui/oc-cluster/members": "OC cluster",
-  "/ui/oc-cluster/tokens": "OC cluster",
-  "/ui/oc-cluster/configuration": "OC cluster",
+  "/ui/oc-cluster": "Operations Center cluster",
+  "/ui/oc-cluster/members": "Operations Center cluster",
+  "/ui/oc-cluster/tokens": "Operations Center cluster",
+  "/ui/oc-cluster/configuration": "Operations Center cluster",
+};
+
+// Tabs whose URL key differs from their title.
+const tabLabels: Record<string, string> = {
+  "/ui/provisioning/clusters/create/manual": "From configuration",
+  "/ui/provisioning/clusters/create/template": "From template",
 };
 
 const Breadcrumbs = () => {
@@ -42,11 +48,15 @@ const Breadcrumbs = () => {
 
   const formatBreadcrumb = (str: string) => {
     if (str === "os") {
-      return "OS";
+      return "Operations Center host";
     }
 
     if (str === "bmc") {
       return "BMC";
+    }
+
+    if (str === "pre-register") {
+      return "Pre-register";
     }
 
     return (str.charAt(0).toUpperCase() + str.slice(1)).replace("-", " ");
@@ -78,14 +88,15 @@ const Breadcrumbs = () => {
           const matchedItems = match.path.split("/").filter((x) => x);
           const lastMatched = matchedItems[matchedItems.length - 1];
           const routeName =
-            (lastMatched.startsWith(":") &&
+            tabLabels[to] ??
+            ((lastMatched.startsWith(":") &&
               lastMatched != ":activeTab" &&
               lastMatched != ":subTab") ||
             (lastMatched === ":subTab" &&
               (to.includes("/ui/os/applications") ||
                 to.includes("/ui/os/services")))
               ? pathnames[index]
-              : formatBreadcrumb(pathnames[index]);
+              : formatBreadcrumb(pathnames[index]));
 
           return (
             <span>

@@ -1,52 +1,53 @@
 # Operations Center
 
-Operations Center is your central overview of your Incus deployment.
+Operations Center manages a fleet of Hypervisor OS servers and the Incus
+clusters that run on them. It has these main roles:
 
-It fulfills four main roles:
+* It is the registration point for all Hypervisor OS servers.
+* It deploys Hypervisor OS on new servers, from an installation image or
+  automatically through the BMC (baseboard management controller) of the
+  server.
+* It creates Incus clusters from registered servers.
+* It tracks updates and rolls them out to all servers.
+* It collects an inventory of the Incus resources of all clusters, for example
+  instances, networks and storage volumes.
+* It serves Incus images to the clusters.
 
-* Acts as the registration point for all servers running the IncusOS
-* Handles update tracking and rollout across the entire cloud
-* Provisions new Incus clusters
-* Keeps track of resources across all clusters
+Operations Center runs as a service on Hypervisor OS. It provides a REST API.
+You use it with the `operations-center` command line interface (CLI) or with
+the web UI. For high availability, you can run Operations Center as an
+Operations Center cluster with two or more members.
 
-Most cloud users will interact with the Operations Center to track their own
-cloud usage and see what workloads they have on what cluster.
+Hypervisor OS is the commercial variant of
+[IncusOS](https://linuxcontainers.org/incus-os/docs/main/). For open source
+use of Operations Center, you can use IncusOS wherever the documentation says
+Hypervisor OS.
 
-Operations Center runs as a service, exposing a REST API with both a
-multi-platform command line tool as well as a web interface as clients.
+## Documentation
 
-Through that, the user can create deployment tokens and pre-seeded IncusOS
-images (ISO and raw) for easy bootstrapping of new IncusOS servers, which then
-can be clustered together. Operations Center then takes care of providing
-updates to the IncusOS servers in the clusters it manages.
-Furthermore, Operations Center provides an inventory view of all resources
-across all clusters.
+The documentation is at
+[`https://docs.futurfusion.io/operations-center/main/`](https://docs.futurfusion.io/operations-center/main/).
 
-# Documentation
-
-Some more detailed information about various aspects of Operations Center can be
-found at [`https://docs.futurfusion.io/operations-center`](https://docs.futurfusion.io/operations-center).
-
-# Bug reports
+## Bug reports
 
 You can file bug reports and feature requests at:
 [`https://github.com/futurfusion/operations-center/issues/new`](https://github.com/futurfusion/operations-center/issues/new)
 
-# Development
+## Development
 
 This repository includes all the sources used to build Operations Center.
 
-Beside the regular CI pipeline, which is executed for every pull request, a
-daily end-to-end test is also run, exercising the most involved API endpoints
-(e.g. full cluster creation) and running tests that would be impractical (too
-slow) to run for every pull running tests.
+The CI (continuous integration) pipeline runs for every pull request. In
+addition, an end-to-end test runs every day. It tests the most complex API
+endpoints, for example the full creation of a cluster. It also runs tests that
+are too slow to run for every pull request.
 
 [![Daily API tests](https://github.com/futurfusion/operations-center/actions/workflows/daily.yml/badge.svg)](https://github.com/futurfusion/operations-center/actions/workflows/daily.yml)
 
-# Contributing
+## Contributing
 
 This repository is released under the terms of the Apache 2.0 license.
 
-Fixes and new features are greatly appreciated. Make sure to read our
-[contributing guidelines](https://docs.futurfusion.io/operations-center/main/contributing)
-first!
+Fixes and new features are welcome. Read the
+[contributing guidelines](https://docs.futurfusion.io/operations-center/main/contributing/)
+first.

@@ -28,9 +28,9 @@ type CmdProfile struct {
 func (c *CmdProfile) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "profile"
-	cmd.Short = "Interact with profiles"
+	cmd.Short = "Query the profiles in the inventory"
 	cmd.Long = `Description:
-  Interact with profiles
+  Query the profiles in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -103,17 +103,21 @@ var profileShowColumnPipelines = map[string]string{
 func (c *cmdProfileList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available profiles"
+	cmd.Short = "List the profiles"
 	cmd.Long = `Description:
-  List the available profiles
+  List the profiles
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "project name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "Show only the resources of this project")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", profileDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", profileDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -218,13 +222,13 @@ type cmdProfileShow struct {
 func (c *cmdProfileShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a profile"
+	cmd.Short = "Show an inventory profile"
 	cmd.Long = `Description:
-  Show information about a profile.
+  Show an inventory profile
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -324,11 +328,12 @@ type cmdProfileResync struct {
 func (c *cmdProfileResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a profile"
+	cmd.Short = "Resync an inventory profile"
 	cmd.Long = `Description:
-  Resync a profile
+  Resync an inventory profile
 
-  Resyncs the state of a profile from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

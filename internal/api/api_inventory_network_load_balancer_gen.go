@@ -50,7 +50,7 @@ func registerInventoryNetworkLoadBalancerHandler(router Router, authorizer *auth
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryNetworkLoadBalancerHandler(router Router, authorizer *auth
 //
 //	Get the network load balancers
 //
-//	Returns a list of network load balancers (structs).
+//	Returns a list of network load balancers.
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryNetworkLoadBalancerHandler(router Router, authorizer *auth
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -192,7 +192,8 @@ func (i *networkLoadBalancerHandler) networkLoadBalancerGet(r *http.Request) res
 //
 //	Resync the network load balancer
 //
-//	Resync a specific network load balancer.
+//	Reads the network load balancer from Incus again and updates the inventory object.
+//	If the network load balancer no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

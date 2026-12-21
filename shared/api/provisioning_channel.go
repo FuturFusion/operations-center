@@ -34,7 +34,7 @@ type ChannelPost struct {
 type Channel struct {
 	ChannelPost `yaml:",inline"`
 
-	// LastUpdated is the time, when this information has been updated for the last time in RFC3339 format.
+	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
 	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }

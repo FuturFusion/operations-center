@@ -96,22 +96,22 @@ const ServerDeploymentStatusBtn: FC<Props> = ({ server }) => {
           {formatDateTime(deployment.finished_at) != "" &&
             detailRow("Finished at", formatDateTime(deployment.finished_at))}
           {detailRow("Token", deployment.request.token_uuid)}
-          {detailRow("Seed", deployment.request.seed)}
+          {detailRow("Token seed", deployment.request.seed)}
           {detailRow("Virtual media", deployment.request.virtual_media_id)}
           {detailRow("Force reboot", String(deployment.force_reboot))}
           {detailRow(
-            "Skip secure boot certificates",
+            "Skip Secure Boot certificates",
             String(deployment.request.skip_secure_boot_certificates),
           )}
           {detailRow(
-            "Secure boot enrollment media",
+            "Secure Boot enrollment media",
             String(deployment.request.secure_boot_enrollment_media),
           )}
           {deployment.media_url != "" &&
             detailRow("Media URL", deployment.media_url)}
           {deployment.secure_boot_media_url != "" &&
             detailRow(
-              "Secure boot media URL",
+              "Secure Boot media URL",
               deployment.secure_boot_media_url,
             )}
           {deployment.media_bytes_read >= 0 &&
@@ -148,7 +148,7 @@ const ServerDeploymentStatusBtn: FC<Props> = ({ server }) => {
               (deployment.history ?? []).map((step) => (
                 <div key={`${step.state}-${step.entered_at}`}>
                   {formatDateTime(step.entered_at)} {step.state}
-                  {step.retries > 0 && ` (retried ${step.retries}x)`}
+                  {step.retries > 0 && ` (${step.retries} retries)`}
                   {step.error != "" && `: ${step.error}`}
                 </div>
               )),

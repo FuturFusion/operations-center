@@ -1,25 +1,59 @@
-# Channel
+# Update channel
 
-Channels represent a logical grouping of [updates](update.md), which define
-which updates should be made available to which [servers](server.md)
-(IncusOS instance). Every update is part of at least one channel but it is
-possible for an update to be part of multiple channels.
+An update channel is a group of [updates](update.md). It controls which
+updates are available to which Hypervisor OS [servers](server.md). An update
+can belong to several channels.
 
-Channels in Operations Center are distinct from the upstream channels defined by
-the update metadata, which are used to group updates on the source side.
+Update channels in Operations Center are not the same as the upstream channels
+of the update source. The upstream channels group the updates at the source.
+The [update filter](update.md#update-filter) can use them.
 
-Each managed server as well as each [cluster](cluster.md) is assigned to a
-single channel. Operations Center will enforce configuration of the respective
-channel on the managed servers, such that they only consider updates from the
-configured channel.
+## Channel fields
 
-Every update is assigned to the default channel upon retrieval by Operations
-Center. It is possible to change the assignment of an update to different
-channels.
+* `name`: the name of the channel.
+* `description`: a free text description.
 
-Every server or cluster is assigned to a default channel upon registration or
-creation in Operations Center. This assignment can be changed later on as well.
+## Assignments
 
-It is possible to change the default channel for updates and servers/clusters in
-the Operations Center [updates system settings](settings.md#update-settings).
-This will only affect new updates and servers/clusters, but not existing ones.
+Each server and each [cluster](cluster.md) follows exactly one channel.
+Operations Center configures the channel on the servers. A server then
+considers only the updates of its channel.
+
+* **Updates**: Operations Center assigns each new update to the channel in the
+  `updates_default_channel` [update setting](settings.md#update-settings).
+  `operations-center provisioning update assign-channels` changes the channels
+  of an update.
+* **Servers**: A server gets the channel of the [token](token.md) that it
+  registers with. A server registration scriptlet can change the channel.
+  `operations-center provisioning server edit` changes it later.
+* **Tokens and clusters**: A new token or cluster gets the channel in the
+  `server_default_channel` update setting, unless you name another channel.
+* **Operations Center**: The members of the Operations Center cluster follow
+  the `server_default_channel` update setting.
+
+A change of the default channels in the update settings affects only new
+updates, servers, tokens and clusters. The members of the Operations Center
+cluster take the new channel at their next start.
+
+All servers of a cluster follow the channel of the cluster. To create a cluster
+or add a server to it, the server must follow the channel of the cluster. If
+you change the channel of a cluster, Operations Center changes the channel of
+all its servers.
+
+## Remove a channel
+
+```shell
+operations-center provisioning channel remove <name>
+```
+
+Operations Center does not remove a channel in these cases:
+
+* The channel is the `updates_default_channel` or the `server_default_channel`.
+* An update, a server, a cluster or a token uses the channel.
+
+## Manage channels
+
+The commands `add`, `edit`, `remove`, `show`, `list` and `changelog` of
+`operations-center provisioning channel` manage the channels.
+`operations-center provisioning channel changelog <name>` shows the changes
+from one update to the next for all updates in the channel.

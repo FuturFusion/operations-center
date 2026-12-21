@@ -58,8 +58,8 @@ const SystemClusterForm: FC<Props> = ({ cluster, onSubmit }) => {
               disabled={formik.isSubmitting}
             />
             <Form.Text muted>
-              A member, which missed its heartbeats for this long, counts as
-              offline.
+              A member counts as offline if it sends no heartbeat for this time.
+              The members send a heartbeat at half of this time.
             </Form.Text>
             <Form.Control.Feedback type="invalid">
               {formik.errors.offline_threshold_seconds}

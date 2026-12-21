@@ -28,9 +28,9 @@ type CmdInstance struct {
 func (c *CmdInstance) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "instance"
-	cmd.Short = "Interact with instances"
+	cmd.Short = "Query the instances in the inventory"
 	cmd.Long = `Description:
-  Interact with instances
+  Query the instances in the inventory
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -107,18 +107,22 @@ var instanceShowColumnPipelines = map[string]string{
 func (c *cmdInstanceList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available instances"
+	cmd.Short = "List the instances"
 	cmd.Long = `Description:
-  List the available instances
+  List the instances
+
+  The filter is an expression that returns true for each resource to list. It
+  can use the fields of the resource, for example name, cluster and object.
+  The filters reference of the documentation lists all fields.
 `
 
-	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "cluster name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterServer, "server", "", "server name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "project name to filter for")
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
+	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the resources of this cluster")
+	cmd.Flags().StringVar(&c.flagFilterServer, "server", "", "Show only the resources of this server")
+	cmd.Flags().StringVar(&c.flagFilterProject, "project", "", "Show only the resources of this project")
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
 
-	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", instanceDefaultColumns, `Comma separated list of columns to print with the respective value in Go Template format`)
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagColumns, "columns", "c", instanceDefaultColumns, `Comma-separated columns as Go templates. Not used for json and yaml`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -227,13 +231,13 @@ type cmdInstanceShow struct {
 func (c *cmdInstanceShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <uuid>"
-	cmd.Short = "Show information about a instance"
+	cmd.Short = "Show an inventory instance"
 	cmd.Long = `Description:
-  Show information about a instance.
+  Show an inventory instance
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "show inventory object")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowObject, "object", false, "Add the full Incus object to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -333,11 +337,12 @@ type cmdInstanceResync struct {
 func (c *cmdInstanceResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <uuid>"
-	cmd.Short = "Resync a instance"
+	cmd.Short = "Resync an inventory instance"
 	cmd.Long = `Description:
-  Resync a instance
+  Resync an inventory instance
 
-  Resyncs the state of a instance from the respective cluster into the inventory.
+  Reads the current state of the resource from its cluster and updates the
+  inventory.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

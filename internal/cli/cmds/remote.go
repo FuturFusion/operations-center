@@ -33,9 +33,13 @@ type CmdRemote struct {
 func (c *CmdRemote) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "remote"
-	cmd.Short = "Manage the list of remote operations centers"
+	cmd.Short = "Manage the remotes of the client"
 	cmd.Long = `Description:
-  Manage the list of remote operations centers
+  Manage the remotes of the client
+
+  A remote is an Operations Center that the client connects to. The client
+  sends each command to the default remote. The name "local" stands for the
+  local Unix socket.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -104,16 +108,27 @@ type cmdRemoteAdd struct {
 
 func (c *cmdRemoteAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "add <name> <URL>"
-	cmd.Short = "Add a new remote"
+	cmd.Use = "add <name> <url>"
+	cmd.Short = "Add a remote"
 	cmd.Long = `Description:
-  Add a new remote
+  Add a remote
 
-  Adds a new remote operations center.
+  Adds an Operations Center as a remote. The URL must start with https://. The
+  name "local" is reserved for the local Unix socket.
+
+  The command shows the fingerprint of the server certificate and asks you to
+  trust it. Compare it with the fingerprint of Operations Center.
+
+  With --auth-type tls, the client authenticates with its client certificate.
+  Operations Center must trust this certificate before you add the remote. With
+  --auth-type oidc, the client logs in with OpenID Connect (OIDC). The command
+  opens a web browser for the login.
 `
+	cmd.Example = `  operations-center remote add oc1 https://192.0.2.100:8443
+  operations-center remote add oc1 https://oc.example.com:8443 --auth-type oidc`
 
-	cmd.Flags().StringVar(&c.flagAuthType, "auth-type", "tls", "Server authentication type (tls or oidc)")
-	cmd.Flags().BoolVar(&c.flagAcceptCertificate, "accept-certificate", false, "Accept remote certificate")
+	cmd.Flags().StringVar(&c.flagAuthType, "auth-type", "tls", "Authentication method of the client (tls|oidc)")
+	cmd.Flags().BoolVar(&c.flagAcceptCertificate, "accept-certificate", false, "Trust the server certificate without asking")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -289,12 +304,14 @@ type cmdRemoteList struct {
 func (c *cmdRemoteList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available remotes"
+	cmd.Short = "List the remotes"
 	cmd.Long = `Description:
-  List the available remotes
+  List the remotes
+
+  The list always contains the remote "local" for the local Unix socket.
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -373,7 +390,8 @@ func (c *cmdRemoteRemove) Command() *cobra.Command {
 	cmd.Long = `Description:
   Remove a remote
 
-  Removes a remote operations center.
+  Removes a remote from the configuration of the client. Operations Center is
+  not changed.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -447,11 +465,12 @@ type cmdRemoteSwitch struct {
 func (c *cmdRemoteSwitch) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "switch <name>"
-	cmd.Short = "Switch remote"
+	cmd.Short = "Switch the default remote"
 	cmd.Long = `Description:
-  Switch remote
+  Switch the default remote
 
-  Switches the default remote operations center that is interacted with.
+  Sets the remote that the client sends all commands to. Use "local" to switch
+  back to the local Unix socket.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

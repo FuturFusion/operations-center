@@ -61,7 +61,7 @@ const UpdateChannelBtn: FC<Props> = ({ update }) => {
     <>
       <MdViewList
         size={25}
-        title="Channels update"
+        title="Assign channels"
         style={actionStyle}
         onClick={() => {
           setChannels(update.channels ?? []);
@@ -72,7 +72,7 @@ const UpdateChannelBtn: FC<Props> = ({ update }) => {
         show={showModal}
         scrollable
         handleClose={() => setShowModal(false)}
-        title="Channels update"
+        title="Assign channels"
         footer={
           <>
             <LoadingButton
@@ -85,6 +85,10 @@ const UpdateChannelBtn: FC<Props> = ({ update }) => {
           </>
         }
       >
+        <p>
+          Operations Center offers the update to the servers and clusters of the
+          selected channels.
+        </p>
         <ChannelMultiSelect
           value={channels}
           onChange={onChange}

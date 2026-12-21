@@ -9,7 +9,7 @@ import { apiError, Handler, mockFetch, ok } from "test/fetch";
 import { expectToast, renderWithProviders } from "test/render";
 import { Server } from "types/server";
 
-// The confirmation buttons share their behaviour, only the action differs.
+// The confirmation buttons share their behavior, only the action differs.
 const buttons: {
   name: string;
   Button: FC<{ server: Server }>;

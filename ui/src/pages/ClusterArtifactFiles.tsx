@@ -46,7 +46,7 @@ const ClusterArtifactFiles = () => {
     );
   }
 
-  const headers = ["Name", "Mime type", "Size"];
+  const headers = ["Name", "MIME type", "Size"];
   const rows =
     (artifact?.files ?? []).map((item) => {
       return {

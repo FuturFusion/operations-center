@@ -11,9 +11,9 @@ const SecureBootActions: FC = () => (
   <OSAction
     label="Update keys"
     mode="confirm"
-    confirmMessage="Update the secure boot keys?"
+    confirmMessage="Update the Secure Boot keys?"
     run={() => runOSAction("debug/secureboot", "update")}
-    successMessage="Secure boot keys update triggered"
+    successMessage="Secure Boot keys update triggered"
   />
 );
 
@@ -35,7 +35,7 @@ const subTabs = [
       <OSConfigSection
         endpoint="debug/secureboot/event-log"
         queryKey="os-secureboot-event-log"
-        label="Secure boot event log"
+        label="Secure Boot event log"
         readOnly
         actions={<SecureBootActions />}
       />

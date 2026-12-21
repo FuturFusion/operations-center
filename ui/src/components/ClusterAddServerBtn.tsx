@@ -116,29 +116,32 @@ const ClusterAddServerBtn: FC<Props> = ({ cluster, recommended }) => {
             <Form.Group className="mb-3" controlId="skipPostJoin">
               <Form.Check
                 type="checkbox"
-                label="Skip the post join operations"
+                label="Skip the post-join operations"
                 name="skipPostJoin"
                 checked={skipPostJoin}
                 disabled={opInProgress}
                 onChange={(e) => setSkipPostJoin(e.target.checked)}
               />
               <Form.Text>
-                The post-join operations will not be done, this includes
-                creation of local storage volumes for backups, images and logs.
+                Operations Center does not apply the post-join configuration,
+                for example the local storage volumes for backups, images and
+                logs.
               </Form.Text>
             </Form.Group>
             <Form.Group className="mb-3" controlId="copyServicesConfig">
               <Form.Check
                 type="checkbox"
-                label="Copy the services config from an existing cluster member"
+                label="Copy the service configuration from an existing cluster member"
                 name="copyServicesConfig"
                 checked={copyServicesConfig}
                 disabled={opInProgress}
                 onChange={(e) => setCopyServicesConfig(e.target.checked)}
               />
               <Form.Text>
-                The config of lvm, iscsi, multipath, nvme, ceph, linstor and ovn
-                will be copied to the servers before they join the cluster.
+                Operations Center copies the configuration of the LVM, iSCSI,
+                multipath, NVMe, Ceph, LINSTOR and OVN services to the servers
+                before they join the cluster. It adapts the addresses that
+                depend on the member.
               </Form.Text>
             </Form.Group>
           </div>

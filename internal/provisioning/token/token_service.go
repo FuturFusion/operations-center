@@ -42,7 +42,7 @@ var _ provisioning.TokenService = &tokenService{}
 
 type Option func(s *tokenService)
 
-// WithDeployableApplications sets the primary applications, that the token
+// WithDeployableApplications sets the primary applications that the token
 // service accepts for images and token seeds. The first one is the default.
 func WithDeployableApplications(applications []string) Option {
 	return func(s *tokenService) {

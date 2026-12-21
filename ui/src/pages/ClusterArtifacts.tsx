@@ -41,7 +41,7 @@ const ClusterArtifacts = () => {
     return <div>Error while loading artifacts: {error.message}</div>;
   }
 
-  const headers = ["Name", "Description", "Last updated", ""];
+  const headers = ["Name", "Description", "Last updated", "Actions"];
 
   const rows = artifacts.map((item) => {
     return {

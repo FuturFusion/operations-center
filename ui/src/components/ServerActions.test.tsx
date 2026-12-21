@@ -40,7 +40,7 @@ const actionTitles = [
   "Evacuate server",
   "Update server",
   "Power off server",
-  "Deploy IncusOS",
+  "Deploy Hypervisor OS",
   "Cancel deployment",
 ];
 
@@ -79,7 +79,7 @@ test.each([
       server_status: "unregistered",
       bmc_config: { api_type: "redfish-v1-generic" } as Server["bmc_config"],
     }),
-    shown: ["Reboot server", "Power off server", "Deploy IncusOS"],
+    shown: ["Reboot server", "Power off server", "Deploy Hypervisor OS"],
   },
   {
     name: "a deploying server",

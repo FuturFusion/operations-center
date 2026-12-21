@@ -51,7 +51,7 @@ func registerImageSourceHandler(router Router, authorizer *authz.Authorizer, ser
 //
 //	Get the list of image sources
 //
-//	Returns a list of image sources (structs).
+//	Returns a list of image sources.
 //
 //	---
 //	produces:

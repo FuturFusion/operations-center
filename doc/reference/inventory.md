@@ -1,40 +1,103 @@
 # Inventory
 
-The goal of the inventory is to allow users to quickly find an object and then
-access the correct Incus cluster to interact with it. It will also make it easy
-to generate reports across the entire deployed Incus estate.
+The inventory lists the Incus objects of all clusters that Operations Center
+manages. Use it to find an object and the cluster that has it. You can also use
+it to create reports across all clusters.
 
-The global inventory keeps track of servers, clusters as well as as the majority
-of the Incus objects available in the clusters managed by Operations Center.
+The inventory is read only. To change an object, connect to its cluster.
 
-Specifically, the following Incus objects are tracked:
+## Inventory objects
 
-* Image
-* Instance
-* Network
-* Network ACL
-* Network Address Set
-* Network Forward
-* Network Integration
-* Network Load Balancer
-* Network Peer
-* Network Zone
-* Profile
-* Project
-* Query
-* Storage Bucket
-* Storage Pool
-* Storage Volume
+The inventory has these kinds of Incus objects. The CLI command is
+`operations-center inventory <command>`. A `-` means that `inventory query`
+does not support the kind.
 
-For each object, the identity defining keys are tracked (e.g. `name`, `cluster`,
-`server`, `project` and parent object).
-Furthermore, the inventory contains the current state of these objects.
+| Object                | CLI command             | Kind in `inventory query` |
+| ---                   | ---                     | ---                       |
+| Image                 | `image`                 | `image`                   |
+| Instance              | `instance`              | `instance`                |
+| Network               | `network`               | `network`                 |
+| Network ACL           | `network-acl`           | `network_acl`             |
+| Network address set   | `network-address-set`   | -                         |
+| Network forward       | `network-forward`       | `network_forward`         |
+| Network integration   | `network-integration`   | `network_integration`     |
+| Network load balancer | `network-load-balancer` | `network_load_balancer`   |
+| Network peer          | `network-peer`          | `network_peer`            |
+| Network zone          | `network-zone`          | `network_zone`            |
+| Profile               | `profile`               | `profile`                 |
+| Project               | `project`               | `project`                 |
+| Storage bucket        | `storage-bucket`        | `storage_bucket`          |
+| Storage pool          | `storage-pool`          | `storage_pool`            |
+| Storage volume        | `storage-volume`        | `storage_volume`          |
 
-The inventory is updated both by processing life cycle events and periodic
-full scans (in order to compensate for potential drift).
+Hypervisor OS servers and clusters are not inventory objects. Operations Center
+manages them in the [server](server.md) and the [cluster](cluster.md) commands.
 
-## Querying the Inventory
+For each object, the inventory stores the fields that identify it, for example
+`name`, `cluster`, `server`, `project` and the parent object. It also stores
+the current state of the object from Incus in the field `object`.
 
-When querying the inventory, [expr-lang filters](filters.md#filtering-results-from-inventory)
-maybe used for more sophisticated selection of results, in particular for
-filtering based on object properties.
+## Inventory updates
+
+Operations Center updates the inventory in two ways:
+
+* It processes the lifecycle events of the clusters right away.
+* It scans all clusters every 6 hours. The scan corrects differences that the
+  events missed.
+
+To scan a cluster now, run:
+
+```shell
+operations-center provisioning cluster resync <name>
+```
+
+To scan a single object, use the `resync` command of its kind, for example
+`operations-center inventory network resync <uuid>`.
+
+## List inventory objects
+
+Each kind has the commands `list`, `show` and `resync`. For example:
+
+```shell
+operations-center inventory network list --cluster <cluster> --project <project>
+```
+
+The `list` command takes these flags:
+
+* `--cluster`: only objects of this cluster.
+* `--project`: only objects of this project.
+* `--server`: only objects on this server. Only the kinds that belong to a
+  server have this flag.
+* `--filter`: a [filter expression](filters.md#inventory-filters).
+* `--columns`, `-c`: the columns of the output as Go templates, separated by
+  commas.
+* `--format`, `-f`: the output format, for example `table`, `json` or `yaml`.
+
+## Search across kinds
+
+`operations-center inventory query` searches all kinds at once. It groups the
+results by cluster:
+
+```shell
+operations-center inventory query --cluster <cluster> --kind instance --kind network
+```
+
+The command takes these flags:
+
+* `--kind`: only objects of this kind. See the table in
+  [inventory objects](#inventory-objects).
+* `--cluster`, `--server`, `--project`, `--parent`: only objects with this
+  cluster, server, project or parent object.
+* `--server-include-empty`, `--project-include-empty`,
+  `--parent-include-empty`: also include objects without a server, project or
+  parent object.
+* `--filter`: a [filter expression](filters.md#inventory-query-filters).
+* `--template`: the output format as a Go template. The value is a file path
+  or the name of a built-in template with the prefix `:`. The built-in
+  templates are `:resource_tree` (default) and `:cluster_names`.
+* `--no-filter`: run the query without a filter.
+
+You can repeat each of the flags `--kind`, `--cluster`, `--server`,
+`--project` and `--parent`. A query without a filter can cause a high load and
+a large response. For this reason, the command requires at least one filter
+or `--no-filter`.

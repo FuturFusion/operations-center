@@ -64,7 +64,7 @@ test.each([
     name: "empty option",
     deployable: ["incus-lts-7.0"],
     option: "",
-    want: "",
+    want: "Select an application",
   },
   {
     name: "deployable option",

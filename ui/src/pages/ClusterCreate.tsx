@@ -30,7 +30,7 @@ const ClusterCreate = () => {
   const tabs = [
     {
       key: "manual",
-      title: "Manually",
+      title: "From configuration",
       content: <ClusterCreateForm mode="manual" onSubmit={onSubmit} />,
     },
     {

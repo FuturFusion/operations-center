@@ -89,7 +89,7 @@ test("updates only the OS without a reboot", async () => {
   );
   await user.click(
     within(dialog).getByLabelText(
-      "Perform a rolling reboot following the installation of the update",
+      "Reboot the servers one at a time after the update",
     ),
   );
 

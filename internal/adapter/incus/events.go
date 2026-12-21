@@ -53,7 +53,7 @@ func (c Client) SubscribeLifecycleEvents(ctx context.Context, endpoint provision
 
 	go func() {
 		select {
-		// Disconnect, if we are done and the context is cancelled.
+		// Disconnect, if we are done and the context is canceled.
 		case <-ctx.Done():
 			// ignore the error, unlikely to happen und there is not really anything we can do about it.
 			_ = listener.RemoveHandler(target)

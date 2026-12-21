@@ -47,11 +47,12 @@ const SystemCertConfiguration = () => {
     <>
       <SystemCertOverview certificate={certificate} />
       <div className="form-container">
-        <h6>
-          By default Operations Center uses an automatically generated
-          self-signed TLS certificate. To replace it with a valid certificate,
-          please provide a replacement PEM-encoded X509 certificate and key.
-        </h6>
+        <p>
+          By default, Operations Center uses a self-signed TLS certificate that
+          it creates itself. To replace it, enter a PEM encoded X509 certificate
+          and its key. If ACME is active, Operations Center replaces the
+          certificate automatically.
+        </p>
       </div>
       <SystemCertForm onSubmit={onSubmit} />
     </>

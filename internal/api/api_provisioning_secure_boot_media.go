@@ -31,11 +31,11 @@ func registerSecureBootMediaHandler(router Router, media provisioning.SecureBoot
 //
 //	The media is addressed by its content alone, so the endpoint requires no
 //	authentication. A media, that has not been generated, is reported as
-//	"404 Not Found". Any cluster member serves the media, which is stored by
+//	`404 Not Found`. Any cluster member serves the media, which is stored by
 //	the member that generated it.
 //
 //	The filename is the ID of the media with the extension of its image type,
-//	e.g. ".iso" or ".raw".
+//	e.g. `.iso` or `.raw`.
 //
 //	The media is served with a Content-Length header and support for byte
 //	ranges, so a BMC whose transfer got interrupted can resume it. HEAD is
@@ -49,13 +49,13 @@ func registerSecureBootMediaHandler(router Router, media provisioning.SecureBoot
 //	    name: filename
 //	    description: |-
 //	      ID of the generated media with the extension of its image type, e.g.
-//	      "a1B2c3D4e5F6.iso".
+//	      `a1B2c3D4e5F6.iso`.
 //	    type: string
 //	    required: true
 //	  - in: header
 //	    name: Range
 //	    description: |-
-//	      Byte range of the media to return, e.g. "bytes=1048576-".
+//	      Byte range of the media to return, e.g. `bytes=1048576-`.
 //	    type: string
 //	    required: false
 //	responses:

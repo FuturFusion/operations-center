@@ -27,7 +27,7 @@ test("creates a template", async () => {
   await user.paste("lvm:\n  enabled: @ENABLED@");
   await user.click(screen.getByLabelText("Application configuration template"));
   await user.paste("incus: {}");
-  await user.type(screen.getByPlaceholderText("New variable"), "ENABLED");
+  await user.type(screen.getByPlaceholderText("Variable name"), "ENABLED");
   await user.type(screen.getByPlaceholderText("Description"), "Enable LVM");
   await user.type(screen.getByPlaceholderText("Default value"), "true");
   await user.click(screen.getByTitle("Add"));

@@ -18,11 +18,11 @@ test("adds a variable", async () => {
   expect(add).toBeDisabled();
 
   // An existing name can not be added again.
-  await user.type(screen.getByPlaceholderText("New variable"), "region");
+  await user.type(screen.getByPlaceholderText("Variable name"), "region");
   expect(add).toBeDisabled();
 
-  await user.clear(screen.getByPlaceholderText("New variable"));
-  await user.type(screen.getByPlaceholderText("New variable"), "size");
+  await user.clear(screen.getByPlaceholderText("Variable name"));
+  await user.type(screen.getByPlaceholderText("Variable name"), "size");
   await user.type(screen.getByPlaceholderText("Description"), "Disk size");
   await user.type(screen.getByPlaceholderText("Default value"), "10GiB");
   await user.click(add);
@@ -31,7 +31,7 @@ test("adds a variable", async () => {
     ...value,
     size: { description: "Disk size", default: "10GiB" },
   });
-  expect(screen.getByPlaceholderText("New variable")).toHaveValue("");
+  expect(screen.getByPlaceholderText("Variable name")).toHaveValue("");
 });
 
 test("edits a variable", () => {

@@ -73,7 +73,7 @@ const ServerDeployCancelBtn: FC<Props> = ({ server }) => {
           <Form.Group className="mb-3" controlId="skip_cleanup">
             <Form.Check
               type="checkbox"
-              label="Skip the clean up"
+              label="Skip the cleanup"
               checked={skipCleanup}
               onChange={(e) => setSkipCleanup(e.target.checked)}
               disabled={opInProgress}

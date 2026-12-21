@@ -11,24 +11,39 @@ import (
 	incusapi "github.com/lxc/incus/v7/shared/api"
 )
 
-// StorageVolume defines a storage volume in the inventory.
-//
 // The model name is set explicitly, because the type name collides with
 // StorageVolumeFull from github.com/lxc/incus/v7/shared/api, which is embedded as
 // Object below. Without it, go-swagger derives both names from the package
 // paths, which makes them change whenever an unrelated colliding type is added.
+
+// StorageVolume is the inventory object of an Incus storage volume.
 //
 // swagger:model InventoryStorageVolume
 type StorageVolume struct {
-	UUID            uuid.UUID                  `json:"uuid" yaml:"uuid"`
-	Cluster         string                     `json:"cluster" yaml:"cluster"`
-	Server          string                     `json:"server" yaml:"server"`
-	ProjectName     string                     `json:"project_name" yaml:"project_name"`
-	StoragePoolName string                     `json:"parent_name" yaml:"parent_name"`
-	Name            string                     `json:"name" yaml:"name"`
-	Type            string                     `json:"type" yaml:"type"`
-	Object          incusapi.StorageVolumeFull `json:"object" yaml:"object"`
-	LastUpdated     time.Time                  `json:"last_updated" yaml:"last_updated"`
+	// UUID of the inventory object.
+	UUID uuid.UUID `json:"uuid" yaml:"uuid"`
+
+	// Name of the cluster that the inventory object belongs to.
+	Cluster string `json:"cluster" yaml:"cluster"`
+
+	// Name of the server, if the resource is local to a server.
+	Server string `json:"server" yaml:"server"`
+
+	// Name of the Incus project.
+	ProjectName string `json:"project_name" yaml:"project_name"`
+
+	// Name of the parent storage pool.
+	StoragePoolName string `json:"parent_name" yaml:"parent_name"`
+
+	// Name of the resource.
+	Name string `json:"name" yaml:"name"`
+	Type string `json:"type" yaml:"type"`
+
+	// The resource as Incus returns it.
+	Object incusapi.StorageVolumeFull `json:"object" yaml:"object"`
+
+	// Time of the last update of the inventory object.
+	LastUpdated time.Time `json:"last_updated" yaml:"last_updated"`
 }
 
 // StorageVolumeFilter holds the query parameters to filter the list of storage volumes.

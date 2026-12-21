@@ -1,26 +1,40 @@
 # Operations Center
 
-Operations Center is your central overview of your Incus deployment.
+Operations Center manages a fleet of Hypervisor OS servers and the Incus
+clusters that run on them. It has these main roles:
 
-It fulfills four main roles:
+* It is the registration point for all Hypervisor OS servers.
+* It deploys Hypervisor OS on new servers, from an installation image or
+  automatically through the BMC (baseboard management controller) of the
+  server.
+* It creates Incus clusters from registered servers.
+* It tracks updates and rolls them out to all servers.
+* It collects an inventory of the Incus resources of all clusters, for example
+  instances, networks and storage volumes.
+* It serves Incus images to the clusters.
 
-* Acts as the registration point for all servers running the IncusOS
-* Handles update tracking and rollout across the entire cloud
-* Provisions new Incus clusters
-* Keeps track of resources across all clusters
+Administrators use the inventory to find out where a workload runs and which
+resources a cluster uses.
 
-Most cloud users will interact with the Operations Center to track their own
-cloud usage and see what workloads they have on what cluster.
+Operations Center runs as a service on Hypervisor OS. It provides a REST API.
+You use it with the `operations-center` command line interface (CLI) or with
+the web UI. You can run two or more Operations Center instances as an
+Operations Center cluster for high availability.
 
-Operations Center runs as a service, exposing a REST API with both a
-multi-platform command line tool as well as a web interface as clients.
+```{note}
+Hypervisor OS is the commercial variant of IncusOS. For open source use of
+Operations Center, you can use
+[IncusOS](https://linuxcontainers.org/incus-os/docs/main/) wherever this
+documentation says Hypervisor OS. See the [glossary](reference/glossary.md).
+```
 
-Through that, the user can create deployment tokens and pre-seeded IncusOS
-images (ISO and raw) for easy bootstrapping of new IncusOS servers, which then
-can be clustered together. Operations Center then takes care of providing
-updates to the IncusOS servers in the clusters it manages.
-Furthermore, Operations Center provides an inventory view of all resources
-across all clusters.
+## Where to start
+
+* Check the [requirements](getting-started/requirements.md) and learn how to
+  [access Operations Center](getting-started/access.md).
+* Follow the [tutorials](tutorials.md) to deploy servers and create a cluster.
+* Look up the details of each resource in the [reference](reference.md).
+* Look up terms in the [glossary](reference/glossary.md).
 
 ```{toctree}
 :hidden:

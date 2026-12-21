@@ -27,10 +27,12 @@ func registerSupportBundleHandler(router Router, authorizer *authz.Authorizer, s
 //
 //	Create a support bundle
 //
-//	Create and return a zip archive with diagnostic data of a cluster, a
-//	project, an instance or a server. The data is collected live, a part,
-//	which can not be collected, is replaced by an error file in the archive.
-//	Secrets in the configuration are redacted, logs are included as is.
+//	Creates a zip archive with diagnostic data of a cluster, a project, an
+//	instance or a server and returns it. Operations Center collects the data
+//	live. If it cannot collect a part of the data, the archive contains an
+//	error file instead. Operations Center replaces the secrets in the
+//	configuration with `[REDACTED]`. It does not change the logs. The
+//	collection stops after 10 minutes.
 //
 //	---
 //	consumes:

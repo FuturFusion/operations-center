@@ -8,7 +8,7 @@ import (
 
 // swagger:operation GET / server api_get
 //
-//	Get the supported API endpoints
+//	Get the supported API versions
 //
 //	Returns a list of supported API versions (URLs).
 //

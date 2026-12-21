@@ -53,7 +53,7 @@ const TokenSeedOverview = () => {
         "migration-manager" && (
         <div className="row">
           <div className="col-2 detail-table-header">
-            Migration manager seed data
+            Migration Manager seed
           </div>
           <div className="col-10 detail-table-cell">
             <pre>
@@ -68,7 +68,7 @@ const TokenSeedOverview = () => {
         "operations-center" && (
         <div className="row">
           <div className="col-2 detail-table-header">
-            Operations center seed data
+            Operations Center seed
           </div>
           <div className="col-10 detail-table-cell">
             <pre>
@@ -80,7 +80,7 @@ const TokenSeedOverview = () => {
         </div>
       )}
       <div className="row">
-        <div className="col-2 detail-table-header">Install</div>
+        <div className="col-2 detail-table-header">Install seed</div>
         <div className="col-10 detail-table-cell">
           <pre>
             {seed?.seeds.install
@@ -90,7 +90,7 @@ const TokenSeedOverview = () => {
         </div>
       </div>
       <div className="row">
-        <div className="col-2 detail-table-header">Network</div>
+        <div className="col-2 detail-table-header">Network seed</div>
         <div className="col-10 detail-table-cell">
           <pre>
             {seed?.seeds.network

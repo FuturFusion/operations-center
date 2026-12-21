@@ -35,7 +35,7 @@ func TestClientServer_SubscribeLifecycleEvents(t *testing.T) {
 		return context.WithCancel(ctx)
 	}
 
-	cancelledContext := func(ctx context.Context) (context.Context, func()) {
+	canceledContext := func(ctx context.Context) (context.Context, func()) {
 		ctx, cancel := context.WithCancel(ctx)
 		cancel() // cancel the context already now.
 		return ctx, cancel
@@ -221,8 +221,8 @@ func TestClientServer_SubscribeLifecycleEvents(t *testing.T) {
 			assertLog: log.Empty,
 		},
 		{
-			name:              "handle event - cancelled context",
-			getCtx:            cancelledContext,
+			name:              "handle event - canceled context",
+			getCtx:            canceledContext,
 			blockEventChannel: true,
 			handler: func(ready, done chan struct{}) func(w http.ResponseWriter, r *http.Request) {
 				return func(w http.ResponseWriter, r *http.Request) {
@@ -350,7 +350,7 @@ func TestClientServer_SubscribeLifecycleEvents(t *testing.T) {
 			case errChanErr = <-errChan:
 			case <-ctx.Done():
 			case <-t.Context().Done():
-				t.Fatal("Test context cancelled before test ended")
+				t.Fatal("Test context canceled before test ended")
 
 			case <-tick.C:
 				t.Error("Test timeout reached before test ended")

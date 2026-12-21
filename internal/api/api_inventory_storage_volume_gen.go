@@ -56,7 +56,7 @@ func registerInventoryStorageVolumeHandler(router Router, authorizer *authz.Auth
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -71,7 +71,7 @@ func registerInventoryStorageVolumeHandler(router Router, authorizer *authz.Auth
 //
 //	Get the storage volumes
 //
-//	Returns a list of storage volumes (structs).
+//	Returns a list of storage volumes.
 //
 //	---
 //	produces:
@@ -94,7 +94,7 @@ func registerInventoryStorageVolumeHandler(router Router, authorizer *authz.Auth
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -208,7 +208,8 @@ func (i *storageVolumeHandler) storageVolumeGet(r *http.Request) response.Respon
 //
 //	Resync the storage volume
 //
-//	Resync a specific storage volume.
+//	Reads the storage volume from Incus again and updates the inventory object.
+//	If the storage volume no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

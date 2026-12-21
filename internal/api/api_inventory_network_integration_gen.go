@@ -45,7 +45,7 @@ func registerInventoryNetworkIntegrationHandler(router Router, authorizer *authz
 //	    x-example: cluster
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -60,7 +60,7 @@ func registerInventoryNetworkIntegrationHandler(router Router, authorizer *authz
 //
 //	Get the network integrations
 //
-//	Returns a list of network integrations (structs).
+//	Returns a list of network integrations.
 //
 //	---
 //	produces:
@@ -73,7 +73,7 @@ func registerInventoryNetworkIntegrationHandler(router Router, authorizer *authz
 //	    x-example: cluster
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -177,7 +177,8 @@ func (i *networkIntegrationHandler) networkIntegrationGet(r *http.Request) respo
 //
 //	Resync the network integration
 //
-//	Resync a specific network integration.
+//	Reads the network integration from Incus again and updates the inventory object.
+//	If the network integration no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

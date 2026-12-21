@@ -46,6 +46,10 @@ const ImportUpdatesBtn: FC = () => {
         title="Import updates"
         footer={<></>}
       >
+        <p>
+          Upload an update archive: a tar file with one update. Use this to
+          provide updates without internet access.
+        </p>
         <FileUploader onUpload={onImport} />
       </ModalWindow>
     </>

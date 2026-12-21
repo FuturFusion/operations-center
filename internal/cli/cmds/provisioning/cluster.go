@@ -30,11 +30,12 @@ type CmdCluster struct {
 func (c *CmdCluster) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "cluster"
-	cmd.Short = "Interact with clusters"
+	cmd.Short = "Manage Incus clusters"
 	cmd.Long = `Description:
-  Interact with clusters
+  Manage Incus clusters
 
-  Configure clusters for use by operations center.
+  Manages the Incus clusters that Operations Center creates from its servers.
+  To manage the Operations Center cluster, use "operations-center cluster".
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -174,25 +175,38 @@ type cmdClusterAdd struct {
 func (c *cmdClusterAdd) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "add <name> <connection-url>"
-	cmd.Short = "Add a new cluster"
+	cmd.Short = "Create a cluster"
 	cmd.Long = `Description:
-  Add a new cluster
+  Create a cluster
 
-  Adds a new cluster to the operations center.
+  Creates an Incus cluster from servers with the status ready.
+  <connection-url> is the URL that users use to reach the cluster, for example
+  the address of a load balancer.
+
+  Give the configuration either as files with --services-config and
+  --application-seed-config, or as a cluster template with --cluster-template
+  and --cluster-template-variables.
 `
+	cmd.Example = `  operations-center provisioning cluster add cluster1 https://192.0.2.50:8443 \
+    -s server1 -s server2 -s server3 \
+    --services-config services.yaml --application-seed-config application.yaml
+
+  operations-center provisioning cluster add cluster1 https://192.0.2.50:8443 \
+    -s server1,server2,server3 \
+    --cluster-template my-template --cluster-template-variables variables.yaml`
 
 	const flagServerNames = "server-names"
-	cmd.Flags().StringSliceVarP(&c.flagServerNames, flagServerNames, "s", nil, "Server names of the cluster members")
+	cmd.Flags().StringSliceVarP(&c.flagServerNames, flagServerNames, "s", nil, "Servers of the cluster. Can be repeated")
 	_ = cmd.MarkFlagRequired(flagServerNames)
 
-	cmd.Flags().StringVarP(&c.flagServerType, "server-type", "t", "incus", "Type of servers, that should be clustered, supported values are (incus, migration-manager, operations-center)")
-	cmd.Flags().StringVarP(&c.flagServicesConfigFile, "services-config", "c", "", "Services config applied on the cluster nodes during pre clustering")
-	cmd.Flags().StringVarP(&c.flagApplicationConfigFile, "application-seed-config", "a", "", "Application seed configuration applied on the cluster during post clustering")
-	cmd.Flags().StringVar(&c.flagClusterTemplate, "cluster-template", "", "Name of the cluster template to be applied. Mutual exclusive with --services-config and --application-seed-config")
-	cmd.Flags().StringVar(&c.flagClusterTemplateVariablesFile, "cluster-template-variables", "", "Name of the variables.yaml file containing the values to be applied in the cluster template. Required, if --cluster-template is provided")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Name of the channel, the cluster follows for updates")
+	cmd.Flags().StringVarP(&c.flagServerType, "server-type", "t", "incus", "Type of the servers (incus|migration-manager|operations-center)")
+	cmd.Flags().StringVarP(&c.flagServicesConfigFile, "services-config", "c", "", "YAML file with the service configuration, applied to the servers before the cluster is created")
+	cmd.Flags().StringVarP(&c.flagApplicationConfigFile, "application-seed-config", "a", "", "YAML file with the application configuration, applied to the cluster after it is created")
+	cmd.Flags().StringVar(&c.flagClusterTemplate, "cluster-template", "", "Cluster template to use. Cannot be combined with --services-config and --application-seed-config")
+	cmd.Flags().StringVar(&c.flagClusterTemplateVariablesFile, "cluster-template-variables", "", "YAML file with the values of the template variables. Required with --cluster-template")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Update channel of the cluster")
 	cmd.Flags().StringVar(&c.flagDescription, "description", "", "Description of the cluster")
-	cmd.Flags().StringVar(&c.flagPropertiesFile, "properties", "", "Filename of the file containing the properties of the cluster")
+	cmd.Flags().StringVar(&c.flagPropertiesFile, "properties", "", "YAML file with the properties of the cluster")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -330,13 +344,13 @@ type cmdClusterList struct {
 func (c *cmdClusterList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "list"
-	cmd.Short = "List available clusters"
+	cmd.Short = "List the clusters"
 	cmd.Long = `Description:
-  List the available clusters
+  List the clusters
 `
 
-	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "filter expression to apply")
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVar(&c.flagFilterExpression, "filter", "", "Filter expression")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -407,14 +421,14 @@ func (c *cmdClusterRemove) Command() *cobra.Command {
 	cmd.Long = `Description:
   Remove a cluster
 
-  Removes a cluster from the operations center. This operation supports the
-  following modes, controlled through the --force flag:
+  Removes a cluster from Operations Center. The cluster itself is not changed.
 
-  - normal: cluster record is only removed from operations center if it is in state pending or unknown and there are no servers referencing the cluster.
-  - force: cluster and server records including all associated inventory information is removed from operations center, does not do any change to the cluster it self.
+  Without --force, the cluster must have the status pending or unknown and no
+  servers. With --force, the cluster, its servers and their inventory are
+  removed from Operations Center.
 `
 
-	cmd.Flags().BoolVarP(&c.flagForce, "force", "f", false, "if this flag is provided, a forceful delete is performed")
+	cmd.Flags().BoolVarP(&c.flagForce, "force", "f", false, "Skip the status and server checks. Also remove the servers and the inventory of the cluster")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -436,7 +450,7 @@ func (c *cmdClusterRemove) run(cmd *cobra.Command, args []string) error {
 	name := args[0]
 
 	if c.flagForce {
-		cmd.Println(`WARNING: removal of a cluster with delete mode "force" does not do any change to the actual cluster, but the cluster and the server records including all accosiated inventory information is removed from operations center.`)
+		cmd.Println(`WARNING: removal of a cluster with delete mode "force" does not do any change to the actual cluster, but the cluster and the server records including all associated inventory information are removed from Operations Center.`)
 	}
 
 	err := c.ocClient.DeleteCluster(cmd.Context(), name, c.flagForce)
@@ -454,19 +468,19 @@ type cmdClusterFactoryReset struct {
 
 func (c *cmdClusterFactoryReset) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "factory-reset <name> [<token> [<token-seed-name>]]"
+	cmd.Use = "factory-reset <name> [<token-uuid> [<token-seed-name>]]"
 	cmd.Short = "Factory reset a cluster"
 	cmd.Long = `Description:
   Factory reset a cluster
 
-  Factory resets a cluster from the operations center.
-  Cluster and server records including all associated inventory information is
-  removed from operations center. Additionally a factory reset is performed on
-  every server, that is part of the cluster.
+  Performs a factory reset on every server of the cluster. This deletes all
+  data on the servers. The cluster, its servers and their inventory are
+  removed from Operations Center.
 
-  For the factory reset an optional token and the name of a token seed can
-  be provided. If they are not provided, Operations Center will generate a
-  token and use default seed values.
+  <token-uuid> is the UUID of a provisioning token. <token-seed-name> is the
+  name of a token seed of this token. The servers use them to register again.
+  Without them, Operations Center creates a token and uses the default seed
+  values.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -526,7 +540,10 @@ func (c *cmdClusterEdit) Command() *cobra.Command {
 	cmd.Long = `Description:
   Edit a cluster
 
-  Edits a cluster's connection URL.
+  Edits the connection URL, the channel, the description, the properties and
+  the configuration of a cluster.
+
+  ` + editor.HelpText + `
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -538,7 +555,7 @@ func (c *cmdClusterEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing cluster configurations.
 func (c *cmdClusterEdit) helpTemplate() string {
 	return `### This is a YAML representation of the configuration.
-### Any line starting with a '# will be ignored.
+### Any line starting with a '#' is ignored.
 ###
 ### A sample configuration looks like:
 ###
@@ -599,7 +616,7 @@ func (c *cmdClusterRename) Command() *cobra.Command {
 	cmd.Long = `Description:
   Rename a cluster
 
-  Renames a cluster to a new name.
+  Renames a cluster in Operations Center. The Incus cluster is not changed.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -645,13 +662,13 @@ type cmdClusterShow struct {
 func (c *cmdClusterShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show <name>"
-	cmd.Short = "Show information about a cluster"
+	cmd.Short = "Show a cluster"
 	cmd.Long = `Description:
-  Show information about a cluster.
+  Show a cluster
 `
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
-	cmd.Flags().BoolVar(&c.flagShowProperties, "properties", false, "show cluster properties")
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml). Without this flag, a text summary is shown`)
+	cmd.Flags().BoolVar(&c.flagShowProperties, "properties", false, "Add the properties to the text summary")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -755,15 +772,21 @@ func (c *cmdClusterAddServers) Command() *cobra.Command {
 	cmd.Use = "add-servers <name>"
 	cmd.Short = "Add servers to an existing cluster"
 	cmd.Long = `Description:
-  Add servers to an existing cluster.
+  Add servers to an existing cluster
+
+  The servers must have the status ready. By default, the service
+  configuration of an existing member is copied to the added servers. After
+  the join, Operations Center creates the local storage volumes for backups,
+  images and logs on the added servers.
 `
+	cmd.Example = `  operations-center provisioning cluster add-servers cluster1 -s server4 -s server5`
 
 	const flagServerNames = "server-names"
-	cmd.Flags().StringSliceVarP(&c.flagServerNames, flagServerNames, "s", nil, "Server names of the cluster members to be added")
+	cmd.Flags().StringSliceVarP(&c.flagServerNames, flagServerNames, "s", nil, "Servers to add. Can be repeated")
 	_ = cmd.MarkFlagRequired(flagServerNames)
 
-	cmd.Flags().BoolVar(&c.flagSkipPostJoinOperations, "skip-post-join", false, "if this flag is provided, the post join configuration operations are skipped for the newly joined servers")
-	cmd.Flags().BoolVar(&c.flagCopyServicesConfig, "copy-services-config", true, "copy the services config from an existing cluster member to the servers to be added, use --copy-services-config=false to disable")
+	cmd.Flags().BoolVar(&c.flagSkipPostJoinOperations, "skip-post-join", false, "Do not create the local storage volumes on the added servers")
+	cmd.Flags().BoolVar(&c.flagCopyServicesConfig, "copy-services-config", true, "Copy the service configuration of an existing member to the added servers")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -805,13 +828,22 @@ func (c *cmdClusterRemoveServer) Command() *cobra.Command {
 	cmd.Use = "remove-servers <name>"
 	cmd.Short = "Remove servers from a cluster"
 	cmd.Long = `Description:
-  Remove servers from a cluster.
+  Remove servers from a cluster
+
+  The servers must be evacuated and reachable. They must not have local
+  instances or custom storage volumes. Operations Center removes the
+  storage volumes it created on each server, performs a factory reset and
+  removes the server from the cluster.
+
+  Use --force for a server that is lost. Its local instances and custom
+  storage volumes are lost. The server is not factory reset and stays in
+  Operations Center.
 `
 
 	const flagServerNames = "server-names"
-	cmd.Flags().StringSliceVarP(&c.flagServerNames, flagServerNames, "s", nil, "Server names of the cluster members to be removed")
+	cmd.Flags().StringSliceVarP(&c.flagServerNames, flagServerNames, "s", nil, "Servers to remove. Can be repeated")
 	_ = cmd.MarkFlagRequired(flagServerNames)
-	cmd.Flags().BoolVarP(&c.flagForce, "force", "f", false, "if this flag is provided, the servers are removed even if they are unreachable or not evacuated")
+	cmd.Flags().BoolVarP(&c.flagForce, "force", "f", false, "Skip the checks that the servers are reachable, evacuated and have no local instances or custom storage volumes. Do not factory reset them")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -852,9 +884,11 @@ type cmdClusterResync struct {
 func (c *cmdClusterResync) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "resync <name>"
-	cmd.Short = "Resync inventory for a cluster"
+	cmd.Short = "Resync the inventory of a cluster"
 	cmd.Long = `Description:
-  Resync inventory for a cluster.
+  Resync the inventory of a cluster
+
+  Reads all inventory resources of the cluster again.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -892,10 +926,15 @@ type cmdClusterUpdateCertificate struct {
 func (c *cmdClusterUpdateCertificate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "update-certificate <name> <cert.crt> <cert.key>"
-	cmd.Short = "Update cluster certificate"
+	cmd.Short = "Replace the certificate of a cluster"
 	cmd.Long = `Description:
-  Update the certificate and key for a cluster.
+  Replace the certificate of a cluster
+
+  Sets a new TLS certificate and key on the Incus cluster. <cert.crt> and
+  <cert.key> are PEM files. Operations Center trusts this certificate for the
+  connections to the cluster.
 `
+	cmd.Example = `  operations-center provisioning cluster update-certificate cluster1 cluster1.crt cluster1.key`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -951,11 +990,23 @@ type cmdClusterBulkUpdate struct {
 
 func (c *cmdClusterBulkUpdate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "bulk-update <name> <bulk-request.json>"
-	cmd.Short = "Bulk update cluster"
+	cmd.Use = "bulk-update <name> [<bulk-request.json>]"
+	cmd.Short = "Change all servers of a cluster at once"
 	cmd.Long = `Description:
-  Bulk update for a cluster. Provide the request through a file or through stdin.
+  Change all servers of a cluster at once
+
+  The request is a JSON object with an action and its arguments. Without a
+  file, the request is read from the standard input.
+
+  The actions are add_network_interface_vlan_tags,
+  remove_network_interface_vlan_tags, update_system_logging,
+  update_system_kernel, add_application, add_iscsi_storage_target,
+  remove_iscsi_storage_target, add_multipath_storage_target,
+  remove_multipath_storage_target, add_nvme_storage_target and
+  remove_nvme_storage_target.
 `
+	cmd.Example = `  echo '{"action": "add_application", "arguments": {"name": "debug"}}' | \
+    operations-center provisioning cluster bulk-update cluster1`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -1018,22 +1069,23 @@ type cmdClusterUpdate struct {
 func (c *cmdClusterUpdate) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "update <name>"
-	cmd.Short = "Launch cluster wide update for all servers"
+	cmd.Short = "Update all servers of a cluster"
 	cmd.Long = `Description:
-  Perform a cluster wide update of all servers.
+  Update all servers of a cluster
 
   Without "--os" and "--application", the OS and all the installed applications
   are updated. "--application" can be combined neither with "--os" nor with
   "--reboot". Servers, which do not have the application installed, are skipped.
 
   A cluster can only run a single cluster wide operation at a time, either an
-  update or a reboot. Use "cluster cancel-operation" to cancel the ongoing
-  operation.
+  update or a reboot. Cancel it with:
+
+    operations-center provisioning cluster cancel-operation <name>
 `
 
-	cmd.Flags().BoolVar(&c.flagReboot, "reboot", false, "perform rolling reboot after applying the update")
-	cmd.Flags().BoolVar(&c.flagUpdateOS, "os", false, "trigger update of the OS only and leave the installed applications untouched")
-	cmd.Flags().StringSliceVar(&c.flagApplications, "application", nil, "trigger update for the given application only, can be provided multiple times")
+	cmd.Flags().BoolVar(&c.flagReboot, "reboot", false, "Reboot the servers one after the other after the update")
+	cmd.Flags().BoolVar(&c.flagUpdateOS, "os", false, "Update only the OS, not the applications")
+	cmd.Flags().StringSliceVar(&c.flagApplications, "application", nil, "Update only this application. Can be repeated")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -1086,16 +1138,17 @@ type cmdClusterReboot struct {
 func (c *cmdClusterReboot) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "reboot <name>"
-	cmd.Short = "Launch cluster wide reboot for all servers"
+	cmd.Short = "Reboot all servers of a cluster"
 	cmd.Long = `Description:
-  Perform a cluster wide reboot of all servers.
+  Reboot all servers of a cluster
 
   Every server of the cluster is evacuated, rebooted and restored again, one
   server at a time.
 
   A cluster can only run a single cluster wide operation at a time, either an
-  update or a reboot. Use "cluster cancel-operation" to cancel the ongoing
-  operation.
+  update or a reboot. Cancel it with:
+
+    operations-center provisioning cluster cancel-operation <name>
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -1133,10 +1186,12 @@ type cmdClusterCancelOperation struct {
 func (c *cmdClusterCancelOperation) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "cancel-operation <name>"
-	cmd.Short = "Cancel the ongoing cluster wide operation"
+	cmd.Short = "Cancel the running update or reboot of a cluster"
 	cmd.Long = `Description:
-  Cancel the cluster wide operation, which is currently ongoing on the cluster,
-  either an update or a reboot.
+  Cancel the running update or reboot of a cluster
+
+  Also cancel an operation that failed with the state error, before you start
+  a new one.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags

@@ -24,11 +24,13 @@ type CmdNetwork struct {
 func (c *CmdNetwork) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "network"
-	cmd.Short = "Interact with network config"
+	cmd.Short = "Show and change the network configuration"
 	cmd.Long = `Description:
-  Interact with network config
+  Show and change the network configuration
 
-  Configure network config for operations center.
+  The network configuration holds the address that servers use to connect to
+  Operations Center, the listen address of the REST API and the address for
+  the communication between the members of the Operations Center cluster.
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -62,9 +64,11 @@ type cmdNetworkShow struct {
 func (c *cmdNetworkShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "show"
-	cmd.Short = "Show network config"
+	cmd.Short = "Show the network configuration"
 	cmd.Long = `Description:
-  Show network config.
+  Show the network configuration
+
+  The output is YAML, unless --format is set.
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "", `Format (json|yaml)`)
@@ -119,10 +123,14 @@ type cmdNetworkEdit struct {
 func (c *cmdNetworkEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "edit"
-	cmd.Short = "Edit network configuration"
+	cmd.Short = "Edit the network configuration"
 	cmd.Long = `Description:
-  Edit network configuration
+  Edit the network configuration
+
+  ` + editor.HelpText + `
 `
+	cmd.Example = `  operations-center system network show > network.yaml
+  operations-center system network edit < network.yaml`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -133,7 +141,7 @@ func (c *cmdNetworkEdit) Command() *cobra.Command {
 // helpTemplate returns a sample YAML configuration and guidelines for editing instance configurations.
 func (c *cmdNetworkEdit) helpTemplate() string {
 	return `### This is a YAML representation of the network configuration.
-### Any line starting with a '# will be ignored.`
+### Any line starting with a '#' is ignored.`
 }
 
 func (c *cmdNetworkEdit) validateArgsAndFlags(cmd *cobra.Command, args []string) error {

@@ -25,9 +25,12 @@ type CmdAdmin struct {
 func (c *CmdAdmin) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "admin"
-	cmd.Short = "Manage IncusOS"
+	cmd.Short = "Run administrative and debug commands"
 	cmd.Long = `Description:
-  Manage IncusOS
+  Run administrative and debug commands
+
+  Use "os" to manage the Hypervisor OS that runs this Operations Center. Use
+  "sql" and "debug" for troubleshooting.
 `
 
 	// os
@@ -75,7 +78,16 @@ func (c *cmdAdminOS) Command() *cobra.Command {
 		},
 	}
 
-	return cli.NewCommand(args)
+	cmd := cli.NewCommand(args)
+	cmd.Short = "Manage the Hypervisor OS of Operations Center"
+	cmd.Long = `Description:
+  Manage the Hypervisor OS of Operations Center
+
+  Manages the Hypervisor OS of the Operations Center member that the client
+  connects to. This works only if Operations Center runs on Hypervisor OS.
+`
+
+	return cmd
 }
 
 type cmdAdminSQL struct {
@@ -87,28 +99,25 @@ type cmdAdminSQL struct {
 func (c *cmdAdminSQL) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "sql <query>"
-	cmd.Short = "Execute a SQL query against the local database"
+	cmd.Short = "Run an SQL query against the database"
 	cmd.Long = `Description:
-  Execute a SQL query against the local database
+  Run an SQL query against the database
 
-  If <query> is the special value "-", then the query is read from
-  standard input.
+  Use this command for debugging and disaster recovery. The developers can give
+  you SQL statements to fix inconsistent data.
 
-  If <query> is the special value ".dump", the command returns a SQL text
-  dump of the given database.
+  Some values of <query> are special:
 
-  If <query> is the special value ".schema", the command returns the SQL
-  text schema of the given database.
-
-  If <query> is the special value ".tables", the command returns the SQL
-  text tables of the given database.
-
-  This internal command is mostly useful for debugging and disaster
-  recovery. The development team will occasionally provide hotfixes to users as a
-  set of database queries to fix some data inconsistency.
+  -        Read the query from the standard input.
+  .dump    Print the schema and the data of the database as SQL statements.
+  .schema  Print the schema of the database as SQL statements.
+  .tables  Print the names of the tables.
 `
+	cmd.Example = `  operations-center admin sql .tables
+  operations-center admin sql "SELECT name, status FROM servers"
+  operations-center admin sql - < fix.sql`
 
-	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", `Format (csv|json|table|yaml|compact), use suffix ",noheader" to disable headers and ",header" to enable if demanded, e.g. csv,header`)
+	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -227,6 +236,9 @@ func (c *cmdAdminDebug) Command() *cobra.Command {
 	cmd.Short = "Debug Operations Center"
 	cmd.Long = `Description:
   Debug Operations Center
+
+  Downloads debug data. Enable the pprof endpoints first with the
+  "pprof_enabled" setting of "operations-center system settings".
 `
 
 	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
@@ -258,24 +270,28 @@ func (c *cmdAdminDebugPprof) Command() *cobra.Command {
 	cmd.Long = `Description:
   Download a pprof profile
 
-  Supported profiles are allocs, block, cmdline, goroutine, heap, mutex,
-  profile (CPU), threadcreate and trace. The pprof endpoints need to be enabled
-  with the "pprof_enabled" system setting.
+  The profiles are allocs, block, cmdline, goroutine, heap, mutex, profile
+  (CPU), threadcreate and trace. Enable the pprof endpoints first with the
+  "pprof_enabled" setting.
 
-  For the profile and trace profiles, --seconds sets the capture duration, for
-  the other profiles it returns the delta over the given duration.
+  For profile and trace, --seconds sets the capture duration. For the other
+  profiles, --seconds returns the difference over this duration.
 
-  The profile is written to <profile>.pprof by default, a --debug level above
-  0 returns a text representation, which is written to stdout by default. The
-  profile and trace captures are only available in the binary format.
+  By default, the profile is written to <profile>.pprof. The cmdline profile
+  is written to the standard output. With --debug above 0, the profile is text
+  and is written to the standard output. Profile and trace are only available
+  in the binary format.
 
-  The downloaded profile can be analyzed with "go tool pprof <file>" or, for a
-  trace, "go tool trace <file>".
+  Analyze the profile with "go tool pprof <file>". Analyze a trace with
+  "go tool trace <file>".
 `
+	cmd.Example = `  operations-center admin debug pprof heap
+  operations-center admin debug pprof profile --seconds 30 -o cpu.pprof
+  operations-center admin debug pprof goroutine --debug 2`
 
-	cmd.Flags().IntVar(&c.flagSeconds, "seconds", 0, "Duration in seconds for profile, trace and delta profiles")
-	cmd.Flags().IntVar(&c.flagDebug, "debug", 0, "Text output level, 0 for the binary format")
-	cmd.Flags().StringVarP(&c.flagOutput, "output", "o", "", `Output file, "-" for stdout`)
+	cmd.Flags().IntVar(&c.flagSeconds, "seconds", 0, "Capture duration in seconds")
+	cmd.Flags().IntVar(&c.flagDebug, "debug", 0, "Text output level of the profile, 0 for the binary format. Overrides the global --debug flag")
+	cmd.Flags().StringVarP(&c.flagOutput, "output", "o", "", `Output file, "-" for the standard output`)
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

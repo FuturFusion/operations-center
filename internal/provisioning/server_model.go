@@ -336,7 +336,7 @@ type ServerSystemLogging = api.ServerSystemLogging
 type ServerSystemSecurity = api.ServerSystemSecurity
 
 // ErrSelfUpdateNotification is used as cause when the context is
-// cancelled while waiting for the update of the network config
+// canceled while waiting for the update of the network config
 // to complete.
 var ErrSelfUpdateNotification = errors.New("self update notification")
 

@@ -44,7 +44,7 @@ const ClusterBulkActionModal: FC<Props> = ({ cluster, show, handleClose }) => {
       )
         .then((response) => {
           if (response.error_code == 0) {
-            notify.success(`Bulk action completed on cluster ${cluster.name}`);
+            notify.success(`Bulk update completed on cluster ${cluster.name}`);
             resetForm();
             handleClose();
             return;
@@ -61,7 +61,7 @@ const ClusterBulkActionModal: FC<Props> = ({ cluster, show, handleClose }) => {
     <ModalWindow
       show={show}
       handleClose={handleClose}
-      title="Bulk action"
+      title="Bulk update"
       footer={
         <>
           <Button variant="success" onClick={formik.submitForm}>

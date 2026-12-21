@@ -12,6 +12,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 )
 
+// UpdateStatus is the status of an update in Operations Center.
 type UpdateStatus string
 
 const (
@@ -75,11 +76,11 @@ func (s *UpdateStatus) Scan(value any) error {
 	}
 }
 
-// UpdatePut defines the updateable part of an update.
+// UpdatePut defines the updatable part of an update.
 //
 // swagger:model
 type UpdatePut struct {
-	// Channels holds the name of the channels the update is assigned to.
+	// Names of the update channels that the update is assigned to.
 	// Example: ["stable"]
 	Channels []string `json:"channels" yaml:"channels"`
 }
@@ -93,33 +94,34 @@ type Update struct {
 	// UUID of the update.
 	UUID uuid.UUID `json:"uuid" yaml:"uuid"`
 
-	// Version of the Update as opaque string.
+	// Version of the update as an opaque string.
 	// Example: 202501311418
 	Version string `json:"version" yaml:"version"`
 
-	// PublishedAt is the date, when the Update has been published in RFC3339 format.
+	// Date when the update was published, in RFC3339 format.
 	// Example: 2025-02-12T09:59:00Z
 	PublishedAt time.Time `json:"published_at" yaml:"published_at"`
 
-	// Severity of the Update. Allowed values: none, low, medium, high, critical
+	// Severity of the update.
+	// Enum: none,low,medium,high,critical
 	// Example: none
 	Severity images.UpdateSeverity `json:"severity" yaml:"severity"`
 
-	// Origin of the Update.
+	// Origin of the update.
 	// Example: linuxcontainers.org
 	Origin string `json:"origin" yaml:"origin"`
 
-	// // URL of the File.
-	// // Example: releases/download/202501311418/
+	// Path of the update files, relative to the URL of the update source.
+	// Example: releases/download/202501311418/
 	URL string `json:"url" yaml:"url"`
 
-	// UpstreamChannels holds the name of the channels from upstream (source)
-	// the update is part of.
+	// Names of the upstream channels of the update source that the update is
+	// part of.
 	// Example: ["stable"]
 	UpstreamChannels []string `json:"upstream_channels" yaml:"upstream_channels"`
 
-	// Status contains the status the update is currently in.
-	// Possible values for status are: pending, ready
+	// Status of the update.
+	// Enum: unknown,pending,ready
 	// Example: ready
 	Status UpdateStatus `json:"update_status" yaml:"update_status"`
 }
@@ -128,27 +130,31 @@ type Update struct {
 //
 // swagger:model
 type UpdateFile struct {
-	// Filename of the File.
+	// Filename of the file.
 	// Example: IncusOS_202501311418.efi.gz
 	Filename string `json:"filename" yaml:"filename"`
 
-	// Size of the File in bytes.
+	// Size of the file in bytes.
 	// Example: 54300000
 	Size int `json:"size" yaml:"size"`
 
-	// Sha256 checksum of the file in hex encoding (64 ascii characters in the alphabet [0-9A-Fa-f])
+	// SHA256 checksum of the file in hex encoding (64 ASCII characters in the alphabet [0-9A-Fa-f]).
 	// Example: 11465a836ce54a8f293ac9234aa51050094cfbb8906c1a10ab9487dd92088643
 	Sha256 string `json:"sha256"`
 
-	// Component the file provides. One of: os, incus, debug
+	// Component that the file provides.
+	// Enum: os,debug,gpu-support,incus,incus-ceph,incus-linstor,migration-manager,openfga,operations-center
 	// Example: os
 	Component images.UpdateFileComponent `json:"component" yaml:"component"`
 
-	// Type of the file. One of: image-raw, image-iso, image-manifest, update-efi, update-usr, update-usr-verity, update-usr-verity-signature
+	// Type of the file.
+	// Enum: image-raw,image-iso,image-manifest,changelog,update-efi,update-usr,update-usr-verity,update-usr-verity-signature,update-secureboot,application
 	// Example: image-raw
 	Type images.UpdateFileType `json:"type" yaml:"type"`
 
-	// Architecture of the file. E.g. x86_64, aarch64
+	// Architecture of the file. Empty means that the file applies to all
+	// architectures.
+	// Enum: ["","x86_64","aarch64"]
 	// Example: x86_64
 	Architecture images.UpdateFileArchitecture `json:"architecture" yaml:"architecture"`
 }

@@ -1,42 +1,111 @@
 # Cluster
 
-Clusters represent a group of Incus servers running on top of IncusOS, that
-allow to spread workloads across multiple servers.
+A cluster is a group of Hypervisor OS servers that run Incus together. This
+group is also called an Incus cluster. Operations Center creates clusters from
+registered [servers](server.md). It then keeps track of the
+[inventory](inventory.md) of each cluster and updates its servers.
 
-Operations Center allows to provision clusters from registered [servers](server.md).
+## Create a cluster
 
-Provisioning of a cluster can be done through two slightly different approaches:
+Operations Center creates a cluster in one of two ways:
 
-* [One off clustering](#one-off-clustering)
-* [Template based clustering](#template-based-clustering)
+* [From configuration files](#create-a-cluster-from-configuration-files): you
+  provide the [service configuration](#service-configuration) and the
+  [application configuration](#application-configuration).
+* [From a cluster template](#create-a-cluster-from-a-template): you provide a
+  [cluster template](cluster-template.md) and the values of its variables.
 
-In both cases, the administrator needs to provide the
-[service configuration](#service-configuration) and the
-[application configuration](#application-configuration).
+### Prerequisites
 
-Once one or many servers are clustered, Operations Center will automatically
-keep track of their [inventory](inventory.md).
+Each server for the new cluster must meet these conditions:
 
-## Service Configuration
+* The server has the status `ready`.
+* The server is not a member of another cluster.
+* The server has the server type of the cluster and runs the `incus` or the
+  `incus-lts-7.0` application. All servers run the same application in the
+  same version.
+* The server follows the same [update channel](channel.md) as the cluster.
+* The server has no pending update, needs no reboot and is not in maintenance.
 
-IncusOS system services are optional system-wide features, typically used to
-integrate with an external system like storage or networking. The complete
-list of services can be found in the
-[IncusOS services documentation](https://linuxcontainers.org/incus-os/docs/main/reference/services/).
+All servers must also have the same configuration:
 
-During clustering, service configuration is applied on each server.
-The clustering process accepts a single configuration file (YAML or JSON)
-containing the configuration for all services, where each
-[service name](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/services/services_get)
-is a top-level key with the respective configuration underneath it.
+* The same operating system version, and the same applications in the same
+  versions. The applications `debug` and `gpu-support` are not compared.
+* The same names and virtual LAN (VLAN) tags of the network interfaces and
+  bonds.
+* The same names and types of the storage pools, and the same storage scrub
+  schedule. The devices of a storage pool can differ.
 
-Example with LVM and nvme service:
+### Create a cluster from configuration files
+
+```shell
+operations-center provisioning cluster add <name> <connection-url> --server-names <server> --services-config <file> --application-seed-config <file>
+```
+
+The command takes these arguments and flags:
+
+* `<name>`: the name of the cluster.
+* `<connection-url>`: the URL that clients use to reach the cluster, for
+  example the address of a load balancer. Operations Center shows this URL to
+  users. It does not use it to connect to the cluster.
+* `--server-names`, `-s`: a server for the cluster. Repeat the flag for each
+  server.
+* `--services-config`, `-c`: the [service configuration](#service-configuration)
+  file.
+* `--application-seed-config`, `-a`: the
+  [application configuration](#application-configuration) file.
+* `--server-type`, `-t`: the server type of the cluster. The default is
+  `incus`.
+* `--channel`: the [update channel](channel.md) of the cluster. The default is
+  the `server_default_channel` [update setting](settings.md#update-settings).
+* `--description`: a free text description.
+* `--properties`: a YAML file with key value pairs, for example `env: lab`.
+
+While Operations Center creates the cluster, the cluster has the status
+`pending`. After the creation, the status is `ready`.
+
+### Create a cluster from a template
+
+```shell
+operations-center provisioning cluster add <name> <connection-url> --server-names <server> --cluster-template <template> --cluster-template-variables <file>
+```
+
+`--cluster-template` names the [cluster template](cluster-template.md). It
+replaces the flags `--services-config` and `--application-seed-config`.
+`--cluster-template-variables` is required with `--cluster-template`. It names
+a YAML file with the values of the variables:
+
+```yaml
+---
+SOME_VARIABLE: "the value"
+A_BOOLEAN_VARIABLE: true
+A_NUMERIC_VARIABLE: 42
+```
+
+Operations Center converts the values `true`, `false` and numbers to text
+before it puts them into the template.
+
+## Service configuration
+
+Hypervisor OS system services are optional features for the whole server.
+They usually connect the server to an external system, for example storage or
+networking. The
+[Hypervisor OS services documentation](https://docs.futurfusion.io/hypervisor-os/main/reference/services/)
+lists all services.
+
+Operations Center applies the service configuration on each server during the
+clustering. The service configuration is one file (YAML or JSON) for all
+services. Each
+[service name](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/services/services_get)
+is a top-level key with the configuration of the service below it.
+
+Example with the Logical Volume Manager (LVM) and the NVMe service:
 
 ```yaml
 ---
 lvm:
   enabled: true
-  # System ID is automatically determined by Operations Center during clustering.
+  # Operations Center determines the system ID during clustering.
   # system_id: 0
 nvme:
   enabled: true
@@ -46,101 +115,49 @@ nvme:
       port: 8009
 ```
 
-### Member Dependent Addresses
+### Server dependent addresses
 
 The `tunnel_address` of the `ovn` service and the `listen_address` of the
 `linstor` service are different for each server.
 
-If such an address is set to a concrete IP address, this address needs to be
-assigned to one of the servers of the cluster. For the other servers, Operations
-Center takes the address from the network interface with the same role and of
-the same IP family. The port of the `listen_address` is kept as it is.
+If such an address is a concrete IP address, it must belong to one of the
+servers of the cluster. For the other servers, Operations Center takes the
+address from the network interface with the same role and the same IP family.
+The port of the `listen_address` stays the same.
 
-Empty and wildcard addresses (e.g. `[::]:3366`) are applied as they are on each
-server. If the `tunnel_address` is empty, IncusOS uses the address of the
-network interface with the `cluster` role on each server. This is the
-recommended setting.
+Operations Center applies empty and wildcard addresses, for example
+`[::]:3366`, as they are on each server. If the `tunnel_address` is empty,
+Hypervisor OS uses the address of the network interface with the `cluster`
+role on each server. This is the recommended setting.
 
-### Copying the Service Configuration when Adding Servers
+## Application configuration
 
-When servers are added to an existing cluster, the service configuration of the
-added servers is required to be consistent with the one of the existing cluster
-members.
-
-The storage pools of all servers are required to have the same names and types.
-The devices of a storage pool can differ between servers.
-
-By default, Operations Center copies the service configuration from an existing
-cluster member to the added servers. This applies to the CLI and to the UI. To
-skip the copy, set the `--copy-services-config` flag to `false`:
-
-```bash
-operations-center cluster add-servers my-cluster --server-names new-server --copy-services-config=false
-```
-
-Without the copy, you must configure the services on the added servers
-manually. The configuration must be consistent with the existing cluster
-members.
-
-One exception is the LVM service. If the existing cluster members use LVM and
-an added server does not, Operations Center enables LVM on the added server. It
-uses the LVM settings of an existing cluster member.
-
-The configuration of the `lvm`, `iscsi`, `multipath`, `nvme`, `ceph`, `linstor`
-and `ovn` services is copied. The LVM `system_id` is never copied. If the LVM
-service needs to be enabled on an added server, the value is determined by
-Operations Center for each added server individually, otherwise the `system_id`
-of the added server is kept as is.
-
-When servers are added, Operations Center checks that the LVM settings
-`io_timeout`, `watchdog_timeout` and `skip_discards` are the same on all cluster
-members. A timeout of `0` is equal to the default timeout of `sanlock`: `10` for
-`io_timeout` and `60` for `watchdog_timeout`. To align `skip_discards` on the
-existing cluster members, use the cluster bulk action `update_lvm_config`.
-Change `io_timeout` and `watchdog_timeout` directly on the servers.
-
-The `listen_address` of the `linstor` service and the `tunnel_address` of the
-`ovn` service are member dependent, if they are set to a concrete IP address.
-For those, the address of the added server is used, which is taken from the
-network interface with the same role and of the same IP family as the address of
-the cluster member the configuration is copied from. Empty and wildcard
-addresses (e.g. `[::]:3366`) are copied as they are. If the `tunnel_address` is
-empty, IncusOS uses the address of the network interface with the `cluster` role
-of the added server.
-
-The configuration is copied before the servers join the cluster. If one of the
-steps up to the join fails, Operations Center tries to restore the previous
-service configuration of the added servers. Failures during the restore are
-logged.
-
-## Application Configuration
-
-The application configuration provided during clustering follows the same format
-as the preseed configuration used by Incus for
-[non-interactive configuration](https://linuxcontainers.org/incus/docs/main/howto/initialize/#initialize-preseed)
-(see [InitLocalPreseed](https://github.com/lxc/incus/blob/main/shared/api/init.go)
-struct definition for full details).
+The application configuration that you provide during clustering uses the
+same format as the preseed configuration that Incus uses for
+[non-interactive configuration](https://linuxcontainers.org/incus/docs/main/howto/initialize/#initialize-preseed).
+The [InitLocalPreseed](https://github.com/lxc/incus/blob/main/shared/api/init.go)
+definition lists all details.
 
 Operations Center uses OpenTofu to apply the application configuration. It uses
 the names of the resources as OpenTofu resource labels. For this reason, it
 accepts fewer names than Incus:
 
-- Names must not be empty. They can contain only letters, digits, underscores
+* Names must not be empty. They can contain only letters, digits, underscores
   and dashes.
-- Names of projects, storage pools, cluster groups and certificates must start
+* Names of projects, storage pools, cluster groups and certificates must start
   with a letter or an underscore.
-- Names of networks, storage volumes and profiles must also start with a letter
+* Names of networks, storage volumes and profiles must also start with a letter
   or an underscore. If the resource sets a `project`, the name can also start
   with a digit.
-- Members of a cluster group can have any server name that is not empty.
-  Operations Center replaces special characters in a member name with
-  underscores. The resource label of a member is `<group>_<member>`. These
-  labels must be unique across all cluster groups. For example, the member
-  `b.c` in the cluster group `a` and the member `c` in the cluster group `a_b`
-  are not allowed together. Also, two members of the same cluster group must
-  differ in more than special characters,
-  for example `node1.example` and `node1_example` are not allowed together.
-- Every profile device must have a `type`.
+* The servers of a cluster group can have any server name that is not empty.
+  Operations Center replaces special characters in a server name with
+  underscores. The resource label of a server is `<group>_<server>`. These
+  labels must be unique across all cluster groups. For example, the server
+  `b.c` in the cluster group `a` and the server `c` in the cluster group `a_b`
+  are not allowed together. Also, two servers of the same cluster group must
+  differ in more than special characters. For example, `server1.example` and
+  `server1_example` are not allowed together.
+* Every profile device must have a `type`.
 
 Operations Center rejects an application configuration that breaks one of these
 rules.
@@ -163,102 +180,337 @@ certificates:
 
 If `certificates` is empty, Operations Center adds the certificates from the
 `trusted_tls_client_certificates` [security setting](settings.md#security-settings)
-to the cluster, so whoever has access to Operations Center also has access to
-the cluster. Providing at least one certificate disables this.
+to the cluster. In this way, every client that Operations Center trusts can
+also access the cluster. If you provide at least one certificate, Operations
+Center does not add these certificates.
 
-Certificates, which the cluster does already trust, e.g. because they have been
-applied with the seed config of the servers, are not added a second time. They
-are imported into the state of the generated Terraform configuration instead, so
-they are managed the same way as the ones added by it.
+Operations Center does not add a certificate a second time if the cluster
+already trusts it, for example from the seed file of the servers. Instead, it
+imports such a certificate into the state of the generated OpenTofu
+configuration. Operations Center then manages it like the other certificates.
 
-## One Off Clustering
+## Add servers to a cluster
 
-One off clustering takes a service configuration file, an application
-configuration file and the list of to be clustered servers as arguments.
+Add servers to an existing cluster:
 
-## Template Based Clustering
-
-Template based clustering uses a [cluster-template](cluster-template.md),
-a file containing key-value pairs for the defined variables in the
-cluster-template and the list of to be clustered servers as arguments.
-
-The file containing the variables has the following format (YAML):
-
-```yaml
----
-SOME_VARIABLE: "the value"
-A_BOOLEAN_VARIABLE: true
-A_NUMERIC_VARIABLE: 42
+```shell
+operations-center provisioning cluster add-servers <name> --server-names <server>
 ```
 
-## Removing Servers from a Cluster
+The added servers must meet the [prerequisites](#prerequisites). Their
+service configuration must be consistent with the existing servers of the
+cluster.
+The storage pools of all servers must have the same names and types. The
+devices of a storage pool can differ between servers. With `--skip-post-join`,
+Operations Center does not apply the post join configuration to the added
+servers.
 
-Servers are removed from a cluster with:
+### Copy the service configuration
 
+By default, Operations Center copies the service configuration from an existing
+server of the cluster to the added servers. This applies to the CLI and to the
+web UI. To skip the copy, set the `--copy-services-config` flag to `false`:
+
+```shell
+operations-center provisioning cluster add-servers my-cluster --server-names new-server --copy-services-config=false
 ```
-operations-center provisioning cluster remove-servers <cluster> --server-names <server>
+
+Without the copy, you must configure the services on the added servers
+manually. The configuration must be consistent with the existing servers of
+the cluster. The LVM service is an exception: if the existing servers use LVM
+and an added server does not, Operations Center enables LVM on the added
+server. It uses the LVM settings of an existing server of the cluster.
+
+Operations Center copies the configuration of the `lvm`, `iscsi`, `multipath`,
+`nvme` and `ovn` services. It copies the `ceph` and `linstor` services only if
+the existing server and the added server both run the `incus-ceph` or
+the `incus-linstor` application. It never copies the LVM
+`system_id`. If the copy enables the LVM service on an added server, Operations
+Center determines a new `system_id` for that server. Otherwise, the added
+server keeps its `system_id`.
+
+Operations Center checks that the LVM settings `io_timeout`,
+`watchdog_timeout` and `skip_discards` are the same on all servers of the
+cluster. The timeouts are in seconds. A timeout of `0` is the default timeout
+of `sanlock`: 10 seconds for `io_timeout` and 60 seconds for
+`watchdog_timeout`. To align `skip_discards` on the existing servers, use the
+bulk update `update_lvm_config`. Change `io_timeout` and `watchdog_timeout` on
+each server.
+
+The `listen_address` of the `linstor` service and the `tunnel_address` of the
+`ovn` service are [server dependent](#server-dependent-addresses) if they are
+set to a concrete IP address. For these addresses, Operations Center uses an
+address of the added server. It takes the address from the network interface
+with the same role and the same IP family as on the source server.
+Operations Center copies empty and wildcard addresses, for example
+`[::]:3366`, as they are. If the `tunnel_address` is empty, Hypervisor OS uses
+the address of the network interface with the `cluster` role of the added
+server.
+
+Operations Center copies the configuration before the servers join the
+cluster. If a step before the join fails, Operations Center tries to restore
+the previous service configuration of the added servers. It logs failures of
+the restore.
+
+## Remove servers from a cluster
+
+Remove servers from a cluster:
+
+```shell
+operations-center provisioning cluster remove-servers <name> --server-names <server>
 ```
 
-A regular removal expects the server to be evacuated and reachable. Operations
-Center removes the storage volumes it has created on the server, performs a
-factory reset on it and then removes it from the cluster. The server record is
-removed from Operations Center as part of the factory reset.
+For a regular removal, the server must be evacuated and reachable. The server
+must not have local instances or custom storage volumes. Operations Center
+removes the storage volumes it has created on the server, performs a factory
+reset on it and then removes it from the cluster. The factory reset also
+removes the server record from Operations Center.
 
-### Removing a Lost Cluster Member
+### Remove a lost server
 
-A server, which has been lost and is not expected to come back online, can not
-be evacuated and can not be factory reset, so the regular removal does not
-apply to it. Such a server is removed with the `--force` flag:
+A lost server does not come back online. Operations Center cannot evacuate it
+or factory reset it, so the regular removal does not work. Remove such a server
+with the `--force` flag:
 
-```
-operations-center provisioning cluster remove-servers <cluster> --server-names <server> --force
+```shell
+operations-center provisioning cluster remove-servers <name> --server-names <server> --force
 ```
 
 With `--force`, Operations Center:
 
-* does not require the server to be evacuated,
-* reports, but does not refuse, the local instances, the custom storage volumes
-  and the images, which are only present on the server and are therefore lost,
-* attempts the clean up of the storage volumes it has created on the server, but
-  continues, if the server does not respond,
-* does not perform a factory reset on the server,
-* removes the server from the cluster, the equivalent of
-  `incus cluster remove --force`. A server, which has already been removed from
-  the Incus cluster, is accepted as well.
+* does not require the server to be evacuated.
+* reports the local instances, custom storage volumes and images that exist
+  only on the server. These are lost. Operations Center does not refuse the
+  removal because of them.
+* tries to clean up the storage volumes that it created on the server. It
+  continues if the server does not respond.
+* does not perform a factory reset on the server.
+* removes the server from the cluster, like `incus cluster remove --force`.
+  It also accepts a server that is already removed from the Incus cluster.
 
-The server record is **kept** in Operations Center, no longer being part of the
-cluster. This preserves the data, which has been provided for the server, such
-as the BMC configuration, the description and the properties, so it remains
-available for the server, which replaces the lost one. Once the data is no
-longer needed, the record is removed with:
+Operations Center **keeps** the server record, but the server is no longer part
+of the cluster. The record keeps the data of the server, for example the
+baseboard management controller (BMC) configuration, the description and the
+properties. This data is then available for the replacement server. When you no
+longer need the data, remove the record:
 
-```
+```shell
 operations-center provisioning server remove <server>
 ```
 
-At least one reachable member has to remain in the cluster to perform the
-removal, so the last member of a cluster can not be removed this way. Use
-`operations-center provisioning cluster remove <cluster> --force` to remove a
-cluster, which is gone entirely.
+At least one reachable server must remain in the cluster. For this reason, you
+cannot remove the last server of a cluster this way. To remove a cluster that
+is gone entirely, use
+`operations-center provisioning cluster remove <name> --force`. See
+[remove a cluster](#remove-a-cluster).
 
-## Cluster Bulk Operations
+## Manage clusters
 
-Operations Center allows to perform bulk operations on clusters, which are then
-applied to all members of the cluster. Operations Center supports the following
-bulk operations:
+| Command                                           | Description                                                                                                             |
+| :---                                              | :---                                                                                                                    |
+| `list`                                            | List the clusters. `--filter` selects clusters, see [filters](filters.md)                                               |
+| `show <name>`                                     | Show a cluster, with its certificate and its update status                                                              |
+| `edit <name>`                                     | Change the connection URL, the channel, the description, the properties and the [configuration](#cluster-configuration) |
+| `rename <name> <new-name>`                        | Rename the cluster                                                                                                      |
+| `resync <name>`                                   | Update the [inventory](inventory.md) of the cluster now                                                                 |
+| `update <name>`                                   | Update the servers, see [update a cluster](update.md#update-a-cluster)                                                  |
+| `reboot <name>`                                   | Reboot the servers one after the other, see [reboot a cluster](#reboot-a-cluster)                                       |
+| `cancel-operation <name>`                         | Cancel a running update or reboot                                                                                       |
+| `update-certificate <name> <cert.crt> <cert.key>` | Replace the cluster certificate, see [cluster certificate](#cluster-certificate)                                        |
+| `artifact <subcommand>`                           | Read the [cluster artifacts](#cluster-artifacts)                                                                        |
 
-* Adding or removing a vlan tags from network interfaces
-* Adding or removing a storage target for iSCSI/NVME/multipath services
-* Updating the LVM service configuration
-* Deploying of secondary application
-* Updating of system settings:
-   * Kernel
-   * Logging
+All commands start with `operations-center provisioning cluster`.
 
-In order to execute a bulk operation, the action and its arguments need to be
-provided.
+The `connection_url` of a cluster is the URL that users use to reach the
+cluster. Operations Center itself connects to the servers of the cluster.
 
-### Cluster Bulk Operations Payload Reference
+## Cluster status
+
+| Status    | Meaning                                              |
+| ---       | ---                                                  |
+| `unknown` | Operations Center does not know the status.          |
+| `pending` | Operations Center is creating the cluster.           |
+| `ready`   | The cluster exists and Operations Center manages it. |
+
+## Cluster configuration
+
+The `config` field of a cluster controls how Operations Center restarts the
+servers of the cluster one after the other, for example during an update. Edit
+it with `operations-center provisioning cluster edit <name>`.
+
+```yaml
+config:
+  rolling_restart:
+    post_restore_delay: 15m
+    restore_mode: ""
+```
+
+* `post_restore_delay`: the time to wait after the restore of a server, before
+  Operations Center evacuates the next server. This gives the cluster time to
+  move the instances back. The value is a duration, for example `15m`. If it
+  is empty, Operations Center waits 1 minute.
+* `restore_mode`: `""` (default) moves the evacuated instances back to the
+  restored server. `skip` leaves the instances where they are.
+
+## Update channel of a cluster
+
+All servers of a cluster follow the [update channel](channel.md) of the
+cluster. If you change the channel of a cluster, Operations Center changes the
+channel of all its servers too.
+
+## Update status
+
+The `update_status` field of a cluster lists the servers that need an update,
+need a reboot or are in maintenance. While a cluster-wide operation runs,
+`update_status.in_progress_status.in_progress` has one of these values:
+
+| Value                          | Meaning                                                                        |
+| ---                            | ---                                                                            |
+| `""`                           | No operation runs.                                                             |
+| `applying updates`             | Operations Center applies updates to the servers.                              |
+| `applying updates with reboot` | Operations Center applies updates and reboots the servers one after the other. |
+| `restarting servers`           | Operations Center restarts the servers one after the other.                    |
+| `rolling reboot`               | Operations Center reboots the servers one after the other.                     |
+| `error`                        | The operation failed. The field `error` describes the reason.                  |
+
+`update_status.in_progress_status.status_description` shows the progress,
+for example `[3/20] Evacuating server server01`.
+
+An operation in the state `error` still counts as running. Cancel it with
+`operations-center provisioning cluster cancel-operation <name>` before you
+start a new update or reboot. While an operation runs, you cannot evacuate or
+restore a single server of the cluster.
+
+## Reboot a cluster
+
+To reboot all servers of a cluster one after the other, run:
+
+```shell
+operations-center provisioning cluster reboot <name>
+```
+
+The reboot also runs if no update is pending. All servers must be `ready`, and
+no other operation may run. For each server, Operations Center runs these
+steps:
+
+1. It evacuates the server.
+1. It reboots the server.
+1. It restores the server.
+1. It waits for the `post_restore_delay` of the
+   [cluster configuration](#cluster-configuration).
+
+Operations Center tries each step up to 3 times. The evacuation and the
+restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
+operation fails with the state `error`.
+
+## Cluster certificate
+
+Each Incus cluster has a Transport Layer Security (TLS) certificate. Operations
+Center stores this certificate and trusts only this certificate for the
+connections to the servers of the cluster. `show` displays the certificate and
+its fingerprint.
+
+To replace the certificate of an Incus cluster, run:
+
+```shell
+operations-center provisioning cluster update-certificate <name> <cert.crt> <cert.key>
+```
+
+Operations Center checks that the key matches the certificate. It then sets the
+new certificate on the Incus cluster and stores it.
+
+If the cluster gets a certificate from a trusted certificate authority (CA), for
+example through the Automatic Certificate Management Environment (ACME)
+protocol, Operations Center notices that the stored certificate no longer
+matches. It then removes the stored certificate and checks the certificate of
+the cluster against the trusted CAs. The host name in the `connection_url` must
+then match the certificate.
+
+## Cluster artifacts
+
+A cluster artifact is a set of files that Operations Center creates for a
+cluster. Operations Center creates the artifact `terraform-configuration` when
+it creates a cluster. It contains the OpenTofu configuration that Operations
+Center used to configure the cluster. Use it to manage the cluster with
+OpenTofu or Terraform. Operations Center does not update the artifact after the
+creation of the cluster.
+
+```shell
+operations-center provisioning cluster artifact list <cluster-name>
+operations-center provisioning cluster artifact show <cluster-name> <artifact>
+operations-center provisioning cluster artifact archive <cluster-name> <artifact> <target-file>
+operations-center provisioning cluster artifact file <cluster-name> <artifact> <filename> <target-file>
+```
+
+`archive` downloads all files of the artifact as a ZIP file. `file` downloads
+one file. Neither command overwrites an existing target file. See the
+[cluster tutorial](../tutorials/deploy-incusos-cluster.md) for an example.
+
+The files can contain sensitive data, for example certificates. Store them in
+a safe place. One member of an
+[Operations Center cluster](high-availability.md) stores the files of an
+artifact. When you remove the cluster, Operations Center removes its
+artifacts.
+
+## Remove a cluster
+
+There are three ways to remove a cluster. The REST API selects them with the
+`mode` query parameter:
+
+| Mode            | CLI command                                             | Effect                                                                                                              |
+| ---             | ---                                                     | ---                                                                                                                 |
+| `normal`        | `operations-center provisioning cluster remove`         | Removes the cluster from Operations Center. The cluster must have the status `pending` or `unknown` and no servers. |
+| `force`         | `operations-center provisioning cluster remove --force` | Removes the cluster, its servers and its inventory from Operations Center. It does not change the cluster itself.   |
+| `factory-reset` | `operations-center provisioning cluster factory-reset`  | Does the same as `force`. It also performs a factory reset on each server of the cluster.                           |
+
+```{warning}
+A factory reset deletes all data on the servers.
+```
+
+The `factory-reset` command takes an optional [token](token.md) and an
+optional token seed:
+
+```shell
+operations-center provisioning cluster factory-reset <name> [<token-uuid> [<token-seed-name>]]
+```
+
+The servers use the token and the token seed to register again after the
+factory reset.
+
+## Bulk updates
+
+A bulk update changes all servers of a cluster at once. Operations Center
+supports these bulk updates:
+
+* Add or remove VLAN tags on a network interface.
+* Add or remove a storage target of the Internet Small Computer Systems
+  Interface (iSCSI), NVMe or multipath service.
+* Update the configuration of the LVM service.
+* Add a non-primary application.
+* Update the system settings for the kernel or the logging.
+
+A bulk update request has an `action` and the `arguments` of the action:
+
+```json
+{
+  "action": "add_network_interface_vlan_tags",
+  "arguments": {
+    "interface_name": "eth0",
+    "vlan_tags": [100, 200]
+  }
+}
+```
+
+Run a bulk update:
+
+```shell
+operations-center provisioning cluster bulk-update <name> [<bulk-request.json>]
+```
+
+Without `<bulk-request.json>`, the command reads the request from the standard
+input.
+
+### Arguments of the bulk updates
 
 `add_network_interface_vlan_tags`:
 
@@ -292,7 +544,7 @@ provided.
 }
 ```
 
-see [Update System Logging](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system/system_put_logging)
+See [Update System Logging](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system/system_put_logging)
 for the full list of accepted parameters.
 
 `update_system_kernel`:
@@ -321,7 +573,7 @@ for the full list of accepted parameters.
 }
 ```
 
-see [Update System Kernel](https://linuxcontainers.org/incus-os/docs/main/reference/api/#/system/system_put_kernel)
+See [Update System Kernel](https://docs.futurfusion.io/hypervisor-os/main/reference/api/#/system/system_put_kernel)
 for the full list of accepted parameters.
 
 `add_application`:
@@ -332,7 +584,7 @@ for the full list of accepted parameters.
 }
 ```
 
-see [Non-primary applications](https://linuxcontainers.org/incus-os/docs/main/reference/applications/non-primary/)
+See [Non-primary applications](https://docs.futurfusion.io/hypervisor-os/main/reference/applications/non-primary/)
 for the list of supported applications.
 
 `add_iscsi_storage_target`:
@@ -391,6 +643,8 @@ for the list of supported applications.
 }
 ```
 
+The NVMe targets also accept the optional fields `host_address` and `nqn`.
+
 `update_lvm_config`:
 
 ```json
@@ -398,3 +652,6 @@ for the list of supported applications.
   "skip_discards": true
 }
 ```
+
+`skip_discards` is required. The bulk update changes only the LVM settings
+that Hypervisor OS applies without a restart of the LVM service.

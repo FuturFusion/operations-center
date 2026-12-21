@@ -31,7 +31,7 @@ const openModal = async (deployHandler: Handler = ok()) => {
   });
   const view = renderWithProviders(<ServerDeployBtn server={server} />);
 
-  await view.user.click(screen.getByTitle("Deploy IncusOS"));
+  await view.user.click(screen.getByTitle("Deploy Hypervisor OS"));
   const dialog = await screen.findByRole("dialog");
 
   return { ...view, api, dialog };
@@ -44,12 +44,12 @@ const selectSeed = async ({
   await user.selectOptions(
     within(dialog).getByLabelText("Token"),
     await within(dialog).findByRole("option", {
-      name: "token-1 - Lab (3 uses left)",
+      name: "token-1: Lab (3 remaining uses)",
     }),
   );
   await user.selectOptions(
     within(dialog).getByLabelText("Token seed"),
-    await within(dialog).findByRole("option", { name: "public-seed - Auto" }),
+    await within(dialog).findByRole("option", { name: "public-seed: Auto" }),
   );
 };
 
@@ -57,7 +57,7 @@ test("lists the tokens, public seeds and virtual media", async () => {
   const { user, dialog } = await openModal();
 
   expect(
-    within(dialog).getByText('Deploy IncusOS on "server01"'),
+    within(dialog).getByText('Deploy Hypervisor OS on "server01"'),
   ).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Token seed")).toBeDisabled();
   expect(
@@ -70,7 +70,7 @@ test("lists the tokens, public seeds and virtual media", async () => {
   await user.selectOptions(
     within(dialog).getByLabelText("Token"),
     await within(dialog).findByRole("option", {
-      name: "token-1 - Lab (3 uses left)",
+      name: "token-1: Lab (3 remaining uses)",
     }),
   );
 
@@ -104,19 +104,19 @@ test("deploys with the selected options", async () => {
   );
   await user.click(
     within(dialog).getByLabelText(
-      "Skip the enrollment of the secure boot certificates",
+      "Skip the enrollment of the Secure Boot certificates",
     ),
   );
   await user.click(
     within(dialog).getByLabelText(
-      'Accept a token seed, that does not set "force_reboot"',
+      "Accept a token seed without automatic reboot",
     ),
   );
 
   // Enrollment media and skipping the certificates exclude each other.
   expect(
     within(dialog).getByLabelText(
-      "Enroll the secure boot certificates from an enrollment media",
+      "Enroll the Secure Boot certificates from an enrollment media",
     ),
   ).toBeDisabled();
 
@@ -166,7 +166,7 @@ test("resets the selection when closed", async () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  await view.user.click(screen.getByTitle("Deploy IncusOS"));
+  await view.user.click(screen.getByTitle("Deploy Hypervisor OS"));
 
   expect(
     within(await screen.findByRole("dialog")).getByLabelText("Token"),

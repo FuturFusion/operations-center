@@ -597,7 +597,7 @@ func (o *Verifier) getAccessTokenVerifierCached(ctx context.Context) (*op.Access
 }
 
 // retryGetAccessTokenVerifier retries to initialize the access token verifier
-// until it succeeds or ctx is cancelled, e.g. if the OIDC issuer was not
+// until it succeeds or ctx is canceled, e.g. if the OIDC issuer was not
 // reachable when the verifier was created.
 func (o *Verifier) retryGetAccessTokenVerifier(ctx context.Context) {
 	ticker := time.NewTicker(o.retryInterval)

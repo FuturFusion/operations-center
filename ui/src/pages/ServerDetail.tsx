@@ -100,7 +100,7 @@ const ServerDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Server?"
+        title="Delete server?"
         footer={
           <>
             <Button variant="danger" onClick={handleDelete}>
@@ -112,7 +112,9 @@ const ServerDetail = () => {
         <p>
           Are you sure you want to delete the server "{name}"?
           <br />
-          This action cannot be undone.
+          Operations Center removes the server record. It does not change the
+          server itself. A member of a cluster cannot be deleted. This action
+          cannot be undone.
         </p>
       </ModalWindow>
     </div>

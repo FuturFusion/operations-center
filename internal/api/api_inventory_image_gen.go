@@ -50,7 +50,7 @@ func registerInventoryImageHandler(router Router, authorizer *authz.Authorizer, 
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryImageHandler(router Router, authorizer *authz.Authorizer, 
 //
 //	Get the images
 //
-//	Returns a list of images (structs).
+//	Returns a list of images.
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryImageHandler(router Router, authorizer *authz.Authorizer, 
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -190,7 +190,8 @@ func (i *imageHandler) imageGet(r *http.Request) response.Response {
 //
 //	Resync the image
 //
-//	Resync a specific image.
+//	Reads the image from Incus again and updates the inventory object.
+//	If the image no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

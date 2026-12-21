@@ -1431,11 +1431,11 @@ var (
 	deploymentStatesCancel = []api.ServerDeploymentState{
 		api.ServerDeploymentStateCancel,
 		api.ServerDeploymentStateWaitCancel,
-		api.ServerDeploymentStateCancelled,
+		api.ServerDeploymentStateCanceled,
 	}
 
 	deploymentStatesCancelSkipCleanup = []api.ServerDeploymentState{
-		api.ServerDeploymentStateCancelled,
+		api.ServerDeploymentStateCanceled,
 	}
 )
 

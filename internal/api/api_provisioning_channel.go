@@ -53,7 +53,7 @@ func registerChannelsHandler(router Router, authorizer *authz.Authorizer, servic
 //
 //	Get the channels
 //
-//	Returns a list of channels for updates (structs).
+//	Returns a list of channels for updates.
 //
 //	---
 //	produces:
@@ -103,7 +103,7 @@ func (u *channelsHandler) channelsGet(r *http.Request) response.Response {
 
 // swagger:operation POST /1.0/provisioning/channels channels channels_post
 //
-//	Add an channel
+//	Add a channel
 //
 //	Creates a new channel for updates.
 //
@@ -322,7 +322,7 @@ func (u *channelsHandler) channelDelete(r *http.Request) response.Response {
 //	  - in: query
 //	    name: architecture
 //	    description: |-
-//	      Architecture the changelog should be generated for. Defaults to "x86_64".
+//	      Architecture the changelog should be generated for. Defaults to `x86_64`.
 //	    type: string
 //	    x-example: aarch64
 //	produces:

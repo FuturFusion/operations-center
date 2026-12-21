@@ -36,7 +36,7 @@ func registerImageIncusHandler(router Router, simplestreamsRouter Router, author
 	// public simplestreams routes, available without authentication
 	simplestreamsRouter.HandleFunc("GET /streams/v1/index.json", response.With(handler.simplestreamsPublicIndexGet))
 	simplestreamsRouter.HandleFunc("GET /streams/v1/images.json", response.With(handler.simplestreamsPublicImagesGet))
-	// Allow download of incus image files without authentication
+	// Allow download of Incus image files without authentication
 	simplestreamsRouter.HandleFunc("GET /1.0/images/incus/{name}/{version}/{filename}", response.With(handler.incusImageVersionFileGet))
 
 	router.HandleFunc("GET /{$}", response.With(handler.incusImagesGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
@@ -50,18 +50,17 @@ func registerImageIncusHandler(router Router, simplestreamsRouter Router, author
 
 // swagger:operation GET /incus-images/streams/v1/index.json simplestreams simplestreams_index_get
 //
-//	Get incus images simplestreams index
+//	Get Incus images simplestreams index
 //
-//	Returns the list of publicly available incus images in simplestreams v1
-//
-// format, served at streams/v1/index.json.
+//	Returns the list of publicly available Incus images in the simplestreams v1
+//	format, served at streams/v1/index.json.
 //
 //	---
 //	produces:
 //	  - application/json
 //	responses:
 //	  "200":
-//	    description: Simplestreams API for incus images index
+//	    description: Simplestreams API for Incus images index
 //	    schema:
 //	      $ref: "#/definitions/SimplestreamsStream"
 //	  "500":
@@ -100,9 +99,9 @@ func (i *imageIncusHandler) simplestreamsPublicIndexGet(r *http.Request) respons
 
 // swagger:operation GET /incus-images/streams/v1/images.json simplestreams simplestreams_images_get
 //
-//	Get incus images simplestreams images
+//	Get Incus images simplestreams images
 //
-//	Returns the details for the publicly available incus images in simplestreams
+//	Returns the details for the publicly available Incus images in simplestreams
 //	v1 format, served at streams/v1/images.json.
 //
 //	---
@@ -110,7 +109,7 @@ func (i *imageIncusHandler) simplestreamsPublicIndexGet(r *http.Request) respons
 //	  - application/json
 //	responses:
 //	  "200":
-//	    description: Simplestreams API for incus images details
+//	    description: Simplestreams API for Incus images details
 //	    schema:
 //	      $ref: "#/definitions/SimplestreamsProducts"
 //	  "500":
@@ -158,9 +157,9 @@ func (i *imageIncusHandler) simplestreamsPublicImagesGet(r *http.Request) respon
 
 // swagger:operation GET /1.0/images/incus incus_images incus_images_get
 //
-//	Get the list of incus images
+//	Get the list of Incus images
 //
-//	Returns a list of incus images (URLs).
+//	Returns a list of Incus images (URLs).
 //
 //	---
 //	produces:
@@ -175,9 +174,9 @@ func (i *imageIncusHandler) simplestreamsPublicImagesGet(r *http.Request) respon
 
 // swagger:operation GET /1.0/images/incus?recursion=1 incus_images incus_images_get_recursion
 //
-//	Get the list of incus images
+//	Get the list of Incus images
 //
-//	Returns a list of incus images (structs).
+//	Returns a list of Incus images.
 //
 //	---
 //	produces:
@@ -232,9 +231,9 @@ func (i *imageIncusHandler) incusImagesGet(r *http.Request) response.Response {
 
 // swagger:operation GET /1.0/images/incus/{name} incus_images incus_image_get
 //
-//	Get the incus image
+//	Get the Incus image
 //
-//	Gets a specific incus image.
+//	Gets a specific Incus image.
 //
 //	---
 //	produces:
@@ -242,7 +241,7 @@ func (i *imageIncusHandler) incusImagesGet(r *http.Request) response.Response {
 //	parameters:
 //	  - in: path
 //	    name: name
-//	    description: Name of the incus image
+//	    description: Name of the Incus image
 //	    type: string
 //	    required: true
 //	responses:
@@ -284,9 +283,9 @@ func (i *imageIncusHandler) incusImageGet(r *http.Request) response.Response {
 
 // swagger:operation PUT /1.0/images/incus/{name} incus_images incus_image_put
 //
-//	Update the incus image
+//	Update the Incus image
 //
-//	Updates the incus image.
+//	Updates the Incus image.
 //
 //	---
 //	consumes:
@@ -296,7 +295,7 @@ func (i *imageIncusHandler) incusImageGet(r *http.Request) response.Response {
 //	parameters:
 //	  - in: path
 //	    name: name
-//	    description: Name of the incus image
+//	    description: Name of the Incus image
 //	    type: string
 //	    required: true
 //	  - in: body
@@ -359,9 +358,9 @@ func (i *imageIncusHandler) incusImagePut(r *http.Request) response.Response {
 
 // swagger:operation DELETE /1.0/images/incus/{name} incus_images incus_image_delete
 //
-//	Delete the incus image
+//	Delete the Incus image
 //
-//	Removes the incus image.
+//	Removes the Incus image.
 //
 //	---
 //	produces:
@@ -369,7 +368,7 @@ func (i *imageIncusHandler) incusImagePut(r *http.Request) response.Response {
 //	parameters:
 //	  - in: path
 //	    name: name
-//	    description: Name of the incus image
+//	    description: Name of the Incus image
 //	    type: string
 //	    required: true
 //	responses:
@@ -401,9 +400,9 @@ func (i *imageIncusHandler) incusImageDelete(r *http.Request) response.Response 
 
 // swagger:operation POST /1.0/images/incus incus_images incus_images_post
 //
-//	Add an incus image version
+//	Add an Incus image version
 //
-//	Add a new incus image version. Also creates the incus image, if it does not
+//	Add a new Incus image version. Also creates the Incus image, if it does not
 //	exist.
 //
 //	---
@@ -430,7 +429,7 @@ func (i *imageIncusHandler) incusImageDelete(r *http.Request) response.Response 
 //	    description: >
 //	      A single request may carry multiple files. Except for request_json,
 //	      the form field names are irrelevant, the CLI prefixes them with
-//	      "file", followed by an incrementing number, e.g. file00, file01. The
+//	      `file`, followed by an incrementing number, e.g. `file00`, `file01`. The
 //	      type of every image file is detected from its content, the file name
 //	      is ignored.
 //	    type: file
@@ -485,9 +484,9 @@ func (i *imageIncusHandler) incusImageVersionPost(r *http.Request) response.Resp
 
 // swagger:operation DELETE /1.0/images/incus/{name}/{version} incus_images incus_image_version_delete
 //
-//	Delete the incus image version
+//	Delete the Incus image version
 //
-//	Removes the incus image version.
+//	Removes the Incus image version.
 //
 //	---
 //	produces:
@@ -495,7 +494,7 @@ func (i *imageIncusHandler) incusImageVersionPost(r *http.Request) response.Resp
 //	parameters:
 //	  - in: path
 //	    name: name
-//	    description: Name of the incus image
+//	    description: Name of the Incus image
 //	    type: string
 //	    required: true
 //	  - in: path
@@ -533,9 +532,9 @@ func (i *imageIncusHandler) incusImageVersionDelete(r *http.Request) response.Re
 
 // swagger:operation GET /1.0/images/incus/{name}/{version}/{filename} incus_images incus_image_version_file_get
 //
-//	Get a specific file from an incus image version
+//	Get a specific file from an Incus image version
 //
-//	Gets a specific file from an incus image version.
+//	Gets a specific file from an Incus image version.
 //
 //	---
 //	produces:
@@ -543,7 +542,7 @@ func (i *imageIncusHandler) incusImageVersionDelete(r *http.Request) response.Re
 //	parameters:
 //	  - in: path
 //	    name: name
-//	    description: Name of the incus image
+//	    description: Name of the Incus image
 //	    type: string
 //	    required: true
 //	  - in: path

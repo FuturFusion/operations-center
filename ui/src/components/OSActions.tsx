@@ -33,7 +33,7 @@ const OSActions: FC = () => {
       label="Suspend"
       mode="confirm"
       icon={<MdOutlinePauseCircleOutline size={25} />}
-      confirmMessage="Are you sure you want to suspend the system?"
+      confirmMessage="Are you sure you want to suspend the Operations Center host?"
       run={() => runOSAction("system", "suspend")}
       successMessage="System suspended"
     />,
@@ -43,11 +43,11 @@ const OSActions: FC = () => {
   const maintenanceItems = [
     <OSAction
       key="backup"
-      label="Backup"
+      label="Back up"
       mode="download"
       icon={<MdOutlineBackup size={25} />}
       filename="incus-os-backup"
-      confirmMessage="Download a backup of the system?"
+      confirmMessage="Download a backup of the Operations Center host?"
       run={() => runOSActionDownload("system", "backup", {})}
       successMessage="System backup downloaded"
     />,
@@ -66,7 +66,7 @@ const OSActions: FC = () => {
       label="Factory reset"
       mode="confirm"
       icon={<MdOutlineSettingsBackupRestore size={25} />}
-      confirmMessage="This will factory-reset the system. Are you sure?"
+      confirmMessage="Factory reset the Operations Center host?"
       run={() => runOSAction("system", "factory-reset", {})}
       successMessage="Factory reset triggered"
     />,

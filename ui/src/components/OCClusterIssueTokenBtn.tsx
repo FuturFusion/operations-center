@@ -48,7 +48,7 @@ const OCClusterIssueTokenBtn: FC = () => {
   return (
     <>
       <Button variant="success" onClick={() => setShowModal(true)}>
-        Issue token
+        Issue join token
       </Button>
       <ModalWindow
         show={showModal}
@@ -66,7 +66,7 @@ const OCClusterIssueTokenBtn: FC = () => {
         }
       >
         <Form.Group className="mb-3" controlId="serverName">
-          <Form.Label>Server name</Form.Label>
+          <Form.Label>Member name</Form.Label>
           <Form.Control
             type="text"
             value={serverName}
@@ -76,7 +76,7 @@ const OCClusterIssueTokenBtn: FC = () => {
           <Form.Text>Name of the new member in the cluster.</Form.Text>
         </Form.Group>
         <Form.Group className="mb-3" controlId="expiry">
-          <Form.Label>Expiry</Form.Label>
+          <Form.Label>Valid for</Form.Label>
           <Form.Control
             type="text"
             value={expiry}
@@ -84,7 +84,7 @@ const OCClusterIssueTokenBtn: FC = () => {
             onChange={(e) => setExpiry(e.target.value)}
           />
           <Form.Text>
-            How long the token is valid, e.g. 30m, 3h or 24h.
+            How long the token is valid, for example 30m, 3h or 24h.
           </Form.Text>
         </Form.Group>
       </ModalWindow>

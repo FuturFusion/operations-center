@@ -50,7 +50,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -65,7 +65,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //
 //	Get the profiles
 //
-//	Returns a list of profiles (structs).
+//	Returns a list of profiles.
 //
 //	---
 //	produces:
@@ -83,7 +83,7 @@ func registerInventoryProfileHandler(router Router, authorizer *authz.Authorizer
 //	    x-example: default
 //	  - in: query
 //	    name: filter
-//	    description: Filter expression
+//	    description: Filter expression in the expr language. See the filters reference in the documentation.
 //	    type: string
 //	    x-example: name == "value"
 //	responses:
@@ -190,7 +190,8 @@ func (i *profileHandler) profileGet(r *http.Request) response.Response {
 //
 //	Resync the profile
 //
-//	Resync a specific profile.
+//	Reads the profile from Incus again and updates the inventory object.
+//	If the profile no longer exists, Operations Center removes the inventory object.
 //
 //	---
 //	produces:

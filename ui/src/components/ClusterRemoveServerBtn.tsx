@@ -80,6 +80,13 @@ const ClusterRemoveServerBtn: FC<Props> = ({ cluster, recommended }) => {
         }
       >
         <div>
+          <p>
+            The servers must be evacuated and reachable. Operations Center
+            removes the storage volumes that it created on the servers. Then it
+            performs a factory reset of the servers and removes them from the
+            cluster. The factory reset also removes the server records from
+            Operations Center.
+          </p>
           <div className="my-3">
             <Form.Group className="mb-4" controlId="serverNames">
               <Form.Label>Servers</Form.Label>
@@ -100,10 +107,10 @@ const ClusterRemoveServerBtn: FC<Props> = ({ cluster, recommended }) => {
                 onChange={(e) => setForce(e.target.checked)}
               />
               <Form.Text>
-                The local instances and custom storage volumes of the removed
-                servers will be lost and the servers will not be factory reset.
-                The server records will be kept, no longer being part of the
-                cluster.
+                Use this for a server that does not come back online. The local
+                instances and custom storage volumes of the servers are lost.
+                Operations Center does not perform a factory reset and keeps the
+                server records.
               </Form.Text>
             </Form.Group>
           </div>

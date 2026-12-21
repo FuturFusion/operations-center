@@ -68,8 +68,8 @@ test("shows the overview of the cluster", async () => {
   expect(rowValue("Properties")?.trim()).toBe("env:prod");
   expect(rowValue("Connection URL")).toBe("https://c1:8443");
   expect(rowValue("Channel")).toBe("stable");
-  expect(rowValue("Restore mode")).toBe("Only bring back the server");
-  expect(rowValue("Post restore delay")).toBe("5m");
+  expect(rowValue("Restore mode")).toBe("Leave the instances where they are");
+  expect(rowValue("Post-restore delay")).toBe("5m");
   expect(rowValue("Fingerprint")).toBe("abcdef123456");
   expect(rowValue("Last updated")).toBe("2026-11-18 09:05");
 });
@@ -136,8 +136,8 @@ test("updates the configuration", async () => {
 
   await user.clear(description);
   await user.type(description, "Edge cluster");
-  await user.clear(screen.getByLabelText("Post restore delay"));
-  await user.type(screen.getByLabelText("Post restore delay"), "1m");
+  await user.clear(screen.getByLabelText("Post-restore delay"));
+  await user.type(screen.getByLabelText("Post-restore delay"), "1m");
   // The label of the channel select is not associated with it.
   const testing = await screen.findByRole("option", { name: "testing" });
   await user.selectOptions(testing.closest("select")!, "testing");

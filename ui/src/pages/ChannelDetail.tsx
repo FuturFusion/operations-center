@@ -91,7 +91,7 @@ const ChannelDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Channel?"
+        title="Delete channel?"
         footer={
           <>
             <Button variant="danger" onClick={handleDelete}>

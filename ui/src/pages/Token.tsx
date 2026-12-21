@@ -29,7 +29,7 @@ const Token = () => {
   const headers = [
     "Token",
     "Description",
-    "Expiry",
+    "Expires at",
     "Remaining uses",
     "Actions",
   ];

@@ -149,6 +149,11 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
         <Form noValidate>
           <Form.Group className="mb-3" controlId="name">
             <Form.Label>Name</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Starts with a letter or a digit and contains only letters, digits,{" "}
+              <code>.</code>, <code>_</code> and <code>-</code>. At most 63
+              characters. The name is part of the download URL.
+            </Form.Text>
             <div className="d-flex align-items-center gap-2">
               <Form.Control
                 type="text"
@@ -193,6 +198,11 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
           </Form.Group>
           <Form.Group className="mb-3" controlId="public">
             <Form.Label>Public</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Anyone with the URL can download the installation images of a
+              public token seed without authentication. A deployment through the
+              BMC needs a public token seed.
+            </Form.Text>
             <Form.Select
               name="public"
               value={formik.values.public ? "true" : "false"}
@@ -243,7 +253,10 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
           )}
           {formik.values.seeds.application === "migration-manager" && (
             <Form.Group className="mb-4" controlId="migration-manager">
-              <Form.Label>Migration manager seed data</Form.Label>
+              <Form.Label>Migration Manager seed</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Seed of the Migration Manager application in YAML.
+              </Form.Text>
               <Form.Control
                 type="text"
                 as="textarea"
@@ -258,7 +271,10 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
           )}
           {formik.values.seeds.application === "operations-center" && (
             <Form.Group className="mb-4" controlId="operations-center">
-              <Form.Label>Operations center seed data</Form.Label>
+              <Form.Label>Operations Center seed</Form.Label>
+              <Form.Text muted className="d-block mb-1">
+                Seed of the Operations Center application in YAML.
+              </Form.Text>
               <Form.Control
                 type="text"
                 as="textarea"
@@ -272,7 +288,11 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
             </Form.Group>
           )}
           <Form.Group className="mb-4" controlId="Install">
-            <Form.Label>Install</Form.Label>
+            <Form.Label>Install seed</Form.Label>
+            <Form.Text muted className="d-block mb-1">
+              Install seed in YAML, for example the selection of the target
+              drive.
+            </Form.Text>
             <Form.Control
               type="text"
               as="textarea"
@@ -285,7 +305,7 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
             />
           </Form.Group>
           <Form.Group className="mb-4" controlId="network">
-            <Form.Label>Network</Form.Label>
+            <Form.Label>Network seed</Form.Label>
             <Form.Control
               type="text"
               as="textarea"
@@ -297,16 +317,17 @@ const TokenSeedForm: FC<Props> = ({ seed, onSubmit, onRename }) => {
               className="editor"
             />
             <Form.Text muted>
-              Provide the network configuration in the flat format of the
-              network seed. Do not nest it in a config block, which is only used
-              for the network configuration of an already installed server. See{" "}
+              Network seed in YAML. Use the flat format of the network seed. Do
+              not nest it in a <code>config</code> block. The{" "}
+              <code>config</code> block is only for the network configuration of
+              an installed server. See the{" "}
               <a
-                href="https://linuxcontainers.org/incus-os/docs/main/reference/seed/"
+                href="https://docs.futurfusion.io/hypervisor-os/main/reference/seed/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="data-table-link"
               >
-                IncusOS Installation Seed
+                Hypervisor OS installation seed
               </a>
               .
             </Form.Text>

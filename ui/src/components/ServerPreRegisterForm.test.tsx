@@ -22,7 +22,7 @@ const renderForm = () => {
 test("requires a name", async () => {
   const { user, handleSubmit } = renderForm();
 
-  await user.click(screen.getByRole("button", { name: "Pre register" }));
+  await user.click(screen.getByRole("button", { name: "Pre-register" }));
 
   expect(await screen.findByText("Name is required")).toBeInTheDocument();
   expect(handleSubmit).not.toHaveBeenCalled();
@@ -33,7 +33,7 @@ test("submits the entered values", async () => {
 
   await user.type(screen.getByLabelText("Name"), "server01");
   await user.type(
-    screen.getByLabelText("Connection URL"),
+    screen.getByLabelText("Public connection URL"),
     "https://server01:8443",
   );
   await user.selectOptions(
@@ -41,7 +41,7 @@ test("submits the entered values", async () => {
     await screen.findByRole("option", { name: "testing" }),
   );
   await user.type(screen.getByLabelText("Username"), "admin");
-  await user.click(screen.getByRole("button", { name: "Pre register" }));
+  await user.click(screen.getByRole("button", { name: "Pre-register" }));
 
   await waitFor(() => {
     expect(handleSubmit).toHaveBeenCalledOnce();
@@ -63,7 +63,7 @@ test("submits the entered values", async () => {
 test("disables recording the certificate, if one is given", async () => {
   const { user } = renderForm();
   const autoPin = screen.getByLabelText(
-    "Automatically record current certificate",
+    "Trust the certificate of the first connection",
   );
 
   expect(autoPin).toBeEnabled();

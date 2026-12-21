@@ -270,7 +270,7 @@ update-gomod:
 
 .PHONY: update-api
 update-api:
-	$(GO) tool swagger generate spec -o doc/rest-api.yaml -w ./internal/api -m -c github.com/FuturFusion/operations-center
+	$(GO) tool swagger generate spec -o doc/rest-api.yaml -w ./internal/api -m -c github.com/FuturFusion/operations-center --allow-desc-with-ref
 
 .PHONY: doc-setup
 doc-setup:
@@ -301,6 +301,7 @@ doc-spellcheck: doc doc-spellcheck-incremental
 
 .PHONY: doc-spellcheck-incremental
 doc-spellcheck-incremental:
+	. $(SPHINXENV) ; python3 doc/.sphinx/rest_api_text.py doc/rest-api.yaml doc/.sphinx/rest-api.txt
 	. $(SPHINXENV) ; python3 -m pyspelling -c doc/.sphinx/spellingcheck.yaml
 
 .PHONY: doc-linkcheck

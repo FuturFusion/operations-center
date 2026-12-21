@@ -80,7 +80,7 @@ describe.each([
   },
   {
     action: "Cancel cluster operation",
-    button: "Cancel",
+    button: "Cancel operation",
     inProgress: "rolling reboot",
     route: "POST /1.0/provisioning/clusters/c1/:cancel-operation",
     confirmation:
@@ -150,7 +150,7 @@ test("downloads the terraform data", async () => {
     "GET /1.0/provisioning/clusters/c1/artifacts/terraform-configuration";
   const { user, api } = renderActions(cluster(), { [route]: ok() });
 
-  await user.click(screen.getByTitle("Download terraform data"));
+  await user.click(screen.getByTitle("Download Terraform data"));
 
   await waitFor(() => {
     expect(downloads).toEqual(["c1-terraform-configuration.zip"]);
@@ -167,7 +167,7 @@ test("reports a failed terraform data download", async () => {
       apiError(404, "Artifact not found"),
   });
 
-  await user.click(screen.getByTitle("Download terraform data"));
+  await user.click(screen.getByTitle("Download Terraform data"));
 
   await expectToast(
     "Error during terraform data downloading: Error: Artifact not found",
@@ -176,20 +176,20 @@ test("reports a failed terraform data download", async () => {
   expect(downloads).toEqual([]);
 });
 
-test("updates the certificate", async () => {
+test("replaces the certificate", async () => {
   const route = "PUT /1.0/provisioning/clusters/c1/certificate";
   const { user, api } = renderActions(cluster(), { [route]: ok() });
 
-  await user.click(screen.getByTitle("Update certificate"));
+  await user.click(screen.getByTitle("Replace cluster certificate"));
   const dialog = screen.getByRole("dialog");
   await user.type(within(dialog).getByLabelText("Cluster certificate"), "CERT");
   await user.type(
     within(dialog).getByLabelText("Cluster certificate key"),
     "KEY",
   );
-  await user.click(within(dialog).getByRole("button", { name: "Update" }));
+  await user.click(within(dialog).getByRole("button", { name: "Replace" }));
 
-  await expectToast("Cluster c1 certificate updated", "success");
+  await expectToast("Cluster c1 certificate replaced", "success");
   expect(JSON.parse(api.calls(route)[0].body ?? "")).toEqual({
     cluster_certificate: "CERT",
     cluster_certificate_key: "KEY",
@@ -199,7 +199,7 @@ test("updates the certificate", async () => {
   });
 });
 
-test("reports a failed certificate update", async () => {
+test("reports a failed certificate replacement", async () => {
   const { user } = renderActions(cluster(), {
     "PUT /1.0/provisioning/clusters/c1/certificate": apiError(
       400,
@@ -207,19 +207,19 @@ test("reports a failed certificate update", async () => {
     ),
   });
 
-  await user.click(screen.getByTitle("Update certificate"));
-  await user.click(screen.getByRole("button", { name: "Update" }));
+  await user.click(screen.getByTitle("Replace cluster certificate"));
+  await user.click(screen.getByRole("button", { name: "Replace" }));
 
   await expectToast("Invalid certificate", "error");
 });
 
-describe("bulk action", () => {
+describe("bulk update", () => {
   const route = "POST /1.0/provisioning/clusters/c1/:bulk-update";
 
   const runBulkAction = async (handler: Handler, args: string) => {
     const view = renderActions(cluster(), { [route]: handler });
 
-    await view.user.click(screen.getByTitle("Run a bulk action"));
+    await view.user.click(screen.getByTitle("Run a bulk update"));
     const dialog = screen.getByRole("dialog");
     await view.user.selectOptions(
       within(dialog).getByLabelText("Action"),
@@ -238,7 +238,7 @@ describe("bulk action", () => {
       "target: iqn.2026-11.example:disk\nport: 3260",
     );
 
-    await expectToast("Bulk action completed on cluster c1", "success");
+    await expectToast("Bulk update completed on cluster c1", "success");
     expect(JSON.parse(api.calls(route)[0].body ?? "")).toEqual({
       action: "add_iscsi_storage_target",
       arguments: { target: "iqn.2026-11.example:disk", port: 3260 },

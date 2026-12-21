@@ -65,7 +65,7 @@ const TokenDetail = () => {
     },
     {
       key: "seeds",
-      title: "Seeds",
+      title: "Token seeds",
       content: <TokenSeeds />,
     },
   ];
@@ -93,7 +93,7 @@ const TokenDetail = () => {
       <ModalWindow
         show={showDeleteModal}
         handleClose={() => setShowDeleteModal(false)}
-        title="Delete Token?"
+        title="Delete token?"
         footer={
           <>
             <Button variant="danger" onClick={handleDelete}>

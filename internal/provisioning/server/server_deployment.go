@@ -192,8 +192,8 @@ type deploymentStateDefinition struct {
 	// callTimeoutSetting picks the deployment setting overriding callTimeout, the common call timeout if unset.
 	callTimeoutSetting deploymentSettingFunc
 
-	// cancelPhase marks the states, that clean a cancelled deployment up, and
-	// which a cancellation therefore does not preempt.
+	// cancelPhase marks the states that clean up a canceled deployment. A
+	// cancellation does not preempt them.
 	cancelPhase bool
 
 	// prepare records, that the action of the state is about to run, and is
@@ -863,7 +863,7 @@ var deploymentStates = map[api.ServerDeploymentState]deploymentStateDefinition{
 	api.ServerDeploymentStateCancel: {
 		label:       "cancel",
 		kind:        deploymentStateKindAction,
-		detail:      api.ServerStatusDetailDeployingCancelling,
+		detail:      api.ServerStatusDetailDeployingCanceling,
 		action:      (*serverService).runDeploymentCancel,
 		next:        api.ServerDeploymentStateWaitCancel,
 		retries:     config.ServerDeploymentStepRetries,
@@ -872,9 +872,9 @@ var deploymentStates = map[api.ServerDeploymentState]deploymentStateDefinition{
 	api.ServerDeploymentStateWaitCancel: {
 		label:          "wait for power off",
 		kind:           deploymentStateKindWait,
-		detail:         api.ServerStatusDetailDeployingCancelling,
+		detail:         api.ServerStatusDetailDeployingCanceling,
 		wait:           deploymentBMCWait(deploymentCancelSettled),
-		next:           api.ServerDeploymentStateCancelled,
+		next:           api.ServerDeploymentStateCanceled,
 		fallback:       api.ServerDeploymentStateCancel,
 		timeout:        config.ServerDeploymentStepTimeout,
 		timeoutSetting: deploymentSettingStepTimeout,
@@ -896,11 +896,11 @@ var deploymentStates = map[api.ServerDeploymentState]deploymentStateDefinition{
 		status: api.ServerStatusUnregistered,
 		detail: api.ServerStatusDetailUnregisteredDeploymentFailed,
 	},
-	api.ServerDeploymentStateCancelled: {
+	api.ServerDeploymentStateCanceled: {
 		label:  "canceled",
 		kind:   deploymentStateKindTerminal,
 		status: api.ServerStatusUnregistered,
-		detail: api.ServerStatusDetailUnregisteredDeploymentCancelled,
+		detail: api.ServerStatusDetailUnregisteredDeploymentCanceled,
 	},
 }
 
@@ -1250,7 +1250,7 @@ func (s *serverService) lookupDeploymentRun(name string) *deploymentRun {
 }
 
 // deploymentStepContext bounds a single attempt of a step and publishes its
-// cancellation, so a cancelled deployment does not have to wait the attempt out.
+// cancellation, so a canceled deployment does not have to wait the attempt out.
 // The caller holds the run of the server, so it can not vanish meanwhile.
 func (s *serverService) deploymentStepContext(ctx context.Context, name string, timeout time.Duration) (context.Context, context.CancelFunc) {
 	run := s.lookupDeploymentRun(name)
@@ -1594,7 +1594,7 @@ func (s *serverService) checkSecureBootEnrollmentMediaSupported(ctx context.Cont
 }
 
 // CancelDeploymentByName asks a running deployment to stop. In contrast to a
-// failed deployment, a cancelled one is cleaned up: the installation media is
+// failed deployment, a canceled one is cleaned up: the installation media is
 // ejected and the server is powered off. With skipCleanup, the deployment is
 // stopped right away and the server is left untouched instead.
 func (s *serverService) CancelDeploymentByName(ctx context.Context, name string, skipCleanup bool) error {
@@ -1602,7 +1602,7 @@ func (s *serverService) CancelDeploymentByName(ctx context.Context, name string,
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server name cannot be empty")
 	}
 
-	var cancelledServer provisioning.Server
+	var canceledServer provisioning.Server
 
 	err := transaction.Do(ctx, func(ctx context.Context) error {
 		server, err := s.repo.GetByName(ctx, name)
@@ -1628,7 +1628,7 @@ func (s *serverService) CancelDeploymentByName(ctx context.Context, name string,
 			return err
 		}
 
-		cancelledServer = *server
+		canceledServer = *server
 
 		return nil
 	})
@@ -1643,7 +1643,7 @@ func (s *serverService) CancelDeploymentByName(ctx context.Context, name string,
 		run.cancel()
 	}
 
-	cancelledServer.SignalLifecycleEvent(s.signalLifecycleEventDelay)
+	canceledServer.SignalLifecycleEvent(s.signalLifecycleEventDelay)
 
 	return nil
 }
@@ -1780,15 +1780,15 @@ func (s *serverService) deploymentStep(ctx context.Context, name string) (bool, 
 	definition, ok := deploymentStates[deployment.State]
 	definition = definition.withSettings(deployment.Settings)
 
-	// Cancellation preempts everything but the clean up it triggers itself. A
-	// cancellation, that skips the clean up, has nothing to trigger and ends the
+	// Cancellation preempts everything but the cleanup it triggers itself. A
+	// cancellation that skips the cleanup has nothing to trigger and ends the
 	// deployment right here.
 	if deployment.CancelRequested && !definition.cancelPhase {
-		log.InfoContext(ctx, "Deployment cancelled", slog.Bool("skip_cleanup", deployment.CancelSkipCleanup))
+		log.InfoContext(ctx, "Deployment canceled", slog.Bool("skip_cleanup", deployment.CancelSkipCleanup))
 
 		next := api.ServerDeploymentStateCancel
 		if deployment.CancelSkipCleanup {
-			next = api.ServerDeploymentStateCancelled
+			next = api.ServerDeploymentStateCanceled
 		}
 
 		return true, s.advanceDeployment(ctx, name, next, nil)
@@ -2514,7 +2514,7 @@ var deploymentPowerIsOff = deploymentBMCCondition{
 	},
 }
 
-// deploymentCancelSettled tells, whether the clean up of a cancelled deployment
+// deploymentCancelSettled tells whether the cleanup of a canceled deployment
 // has come through.
 var deploymentCancelSettled = deploymentBMCCondition{
 	requires: []api.BMCDataPart{api.BMCDataPartSystem, api.BMCDataPartVirtualMedia},
