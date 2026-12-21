@@ -139,7 +139,7 @@ func Test_routeEntitlements(t *testing.T) {
 			t.Parallel()
 
 			// Setup
-			viewer := &grantingAuthorizer{granted: []authz.Entitlement{authz.EntitlementCanView}}
+			viewer := &recordingAuthorizer{granted: []authz.Entitlement{authz.EntitlementCanView}}
 			var authorizer authz.Authorizer = viewer
 
 			authenticator := authn.New([]authn.Auther{dummyAuthenticator{}})
