@@ -33,7 +33,7 @@ const Channel = () => {
         {
           content: (
             <Link
-              to={`/ui/provisioning/channels/${item.name}`}
+              to={`/ui/provisioning/channels/${encodeURIComponent(item.name)}`}
               className="data-table-link"
             >
               {item.name}

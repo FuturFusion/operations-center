@@ -19,7 +19,11 @@ type ChannelPut struct {
 type ChannelPost struct {
 	ChannelPut `yaml:",inline"`
 
-	// Name of the channel.
+	// Name of the channel. The name of a new channel must start with an ASCII
+	// letter or a digit, must only contain ASCII letters, digits, ".", "_" and
+	// "-" and must not be longer than 63 characters. The name "create" is
+	// reserved, regardless of the letter case. Existing channels might not
+	// follow these rules.
 	// Example: stable
 	Name string `json:"name" yaml:"name"`
 }
