@@ -24,6 +24,7 @@ image:
       enabled-in-show: true
 
 instance:
+  hides-secrets: true
   project-source: direct
   object-type: InstanceFull
   server-id-by-location: true
@@ -146,6 +147,7 @@ network_zone:
       enabled-in-show: true
 
 profile:
+  hides-secrets: true
   project-source: direct
   incus-get-all-method: GetProfilesAllProjects
   incus-get-method: GetProfile

@@ -16,6 +16,12 @@ import (
 
 // {{ .Name | pascalcase }} is the inventory object of an Incus {{ .Name | words }}.
 //
+{{- if .HidesSecrets }}
+// For a caller that cannot change servers, the response contains
+// `[REDACTED]` instead of the secret values in the configuration and the
+// devices of the object.
+//
+{{- end }}
 // swagger:model Inventory{{ .Name | pascalcase }}
 type {{ .Name | pascalcase }} struct {
 	// UUID of the inventory object.

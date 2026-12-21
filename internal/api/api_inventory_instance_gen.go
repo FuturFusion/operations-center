@@ -15,12 +15,14 @@ import (
 )
 
 type instanceHandler struct {
-	service inventory.InstanceService
+	authorizer *authz.Authorizer
+	service    inventory.InstanceService
 }
 
 func registerInventoryInstanceHandler(router Router, authorizer *authz.Authorizer, service inventory.InstanceService) {
 	handler := &instanceHandler{
-		service: service,
+		authorizer: authorizer,
+		service:    service,
 	}
 
 	router.HandleFunc("GET /{$}", response.With(handler.instancesGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
@@ -120,8 +122,14 @@ func (i *instanceHandler) instancesGet(r *http.Request) response.Response {
 			return response.SmartError(err)
 		}
 
+		viewSecrets := canViewSecrets(i.authorizer, r)
+
 		result := make([]api.Instance, 0, len(instances))
 		for _, instance := range instances {
+			if !viewSecrets {
+				instance = instance.WithoutSecrets()
+			}
+
 			result = append(result, api.Instance{
 				UUID:        instance.UUID,
 				Cluster:     instance.Cluster,
@@ -183,6 +191,10 @@ func (i *instanceHandler) instanceGet(r *http.Request) response.Response {
 	instance, err := i.service.GetByUUID(r.Context(), id)
 	if err != nil {
 		return response.SmartError(err)
+	}
+
+	if !canViewSecrets(i.authorizer, r) {
+		instance = instance.WithoutSecrets()
 	}
 
 	return response.SyncResponse(

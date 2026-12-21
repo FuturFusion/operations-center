@@ -10,12 +10,14 @@ import (
 )
 
 type queryHandler struct {
-	service inventory.InventoryAggregateService
+	authorizer *authz.Authorizer
+	service    inventory.InventoryAggregateService
 }
 
 func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, service inventory.InventoryAggregateService) {
 	handler := &queryHandler{
-		service: service,
+		authorizer: authorizer,
+		service:    service,
 	}
 
 	router.HandleFunc("GET /{$}", response.With(handler.querysGet, assertPermission(authorizer, authz.ObjectTypeServer, authz.EntitlementCanView)))
@@ -28,6 +30,10 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	Returns the resources of all kinds from the inventory, grouped by cluster.
 //	The parent is the network of a network forward, load balancer or peer, and
 //	the storage pool of a storage bucket or volume.
+//
+//	For a caller that cannot change servers, the response contains
+//	`[REDACTED]` instead of the secret values in the configuration and the
+//	devices of instances and profiles.
 //
 //	---
 //	produces:
@@ -110,6 +116,10 @@ func (i *queryHandler) querysGet(r *http.Request) response.Response {
 	inventoryAggregates, err := i.service.GetAllWithFilter(r.Context(), filter)
 	if err != nil {
 		return response.SmartError(err)
+	}
+
+	if !canViewSecrets(i.authorizer, r) {
+		inventoryAggregates = inventoryAggregates.WithoutSecrets()
 	}
 
 	result := mapInventoryAggregateToAPITypes(inventoryAggregates)

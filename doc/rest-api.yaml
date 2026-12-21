@@ -3160,6 +3160,10 @@ definitions:
         x-go-name: Image
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     InventoryInstance:
+        description: |-
+            For a caller that cannot change servers, the response contains
+            `[REDACTED]` instead of the secret values in the configuration and the
+            devices of the object.
         properties:
             cluster:
                 description: Name of the cluster that the inventory object belongs to.
@@ -3451,6 +3455,10 @@ definitions:
         x-go-name: NetworkZone
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     InventoryProfile:
+        description: |-
+            For a caller that cannot change servers, the response contains
+            `[REDACTED]` instead of the secret values in the configuration and the
+            devices of the object.
         properties:
             cluster:
                 description: Name of the cluster that the inventory object belongs to.
@@ -11942,6 +11950,10 @@ paths:
                 Returns the resources of all kinds from the inventory, grouped by cluster.
                 The parent is the network of a network forward, load balancer or peer, and
                 the storage pool of a storage bucket or volume.
+
+                For a caller that cannot change servers, the response contains
+                `[REDACTED]` instead of the secret values in the configuration and the
+                devices of instances and profiles.
             operationId: query_get
             parameters:
                 - collectionFormat: multi

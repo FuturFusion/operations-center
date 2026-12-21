@@ -18,6 +18,10 @@ import (
 
 // Profile is the inventory object of an Incus profile.
 //
+// For a caller that cannot change servers, the response contains
+// `[REDACTED]` instead of the secret values in the configuration and the
+// devices of the object.
+//
 // swagger:model InventoryProfile
 type Profile struct {
 	// UUID of the inventory object.
