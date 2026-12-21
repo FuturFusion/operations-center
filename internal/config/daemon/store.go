@@ -28,6 +28,9 @@ const sectionLoaded section = -2
 // ACME is only notified if it changed, since a renewal requests a new certificate.
 const sectionReapply section = -3
 
+// reloadRetries is how often the next reloads retry the listeners failing to apply a reloaded config.
+const reloadRetries = 10
+
 const (
 	sectionNetwork section = iota
 	sectionSecurity
@@ -59,6 +62,9 @@ type store[T any] struct {
 
 	// reapply is set while the listeners failed to apply the last reloaded config.
 	reapply bool
+
+	// retries counts the reloads, which retried the listeners in vain since a changed section failed.
+	retries int
 
 	// failed is the reloaded config with changed sections the listeners failed to apply.
 	failed *T
@@ -204,15 +210,33 @@ func (s *store[T]) reload(ctx context.Context, fetch func(ctx context.Context) (
 
 	s.reapply = err != nil || retryErr != nil
 
-	if err != nil {
+	switch {
+	case err != nil:
 		s.failed = &cfg
-	} else if retryErr == nil {
+		s.retries = 0
+
+	case retryErr == nil:
+		s.failed = nil
+
+	default:
+		s.retries++
+	}
+
+	// The last retry still reports a failure of the failed config.
+	failed := s.failed
+
+	// A listener failing for good would otherwise run with every reload.
+	if s.retries >= reloadRetries {
+		slog.ErrorContext(logger.ContextWithComponent(ctx, componentConfig), "Stopped retrying the listeners failing to apply the reloaded config, a change of their config or a restart applies it again", slog.Int("retries", reloadRetries))
+
+		s.reapply = false
+		s.retries = 0
 		s.failed = nil
 	}
 
 	// A reload without a request can apply a change before the request of the publishing member arrives.
 	// Report the retry error for the same config, so the publishing member still reverts the change.
-	if err == nil && retryErr != nil && s.failed != nil && reflect.DeepEqual(*s.failed, cfg) {
+	if err == nil && retryErr != nil && failed != nil && reflect.DeepEqual(*failed, cfg) {
 		return fmt.Errorf("Failed to apply the reloaded config again: %w", retryErr)
 	}
 

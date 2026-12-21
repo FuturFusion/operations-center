@@ -301,7 +301,10 @@ configuration in these cases:
 If a listener fails during a reload, the next reload notifies the listeners of
 all sections again. It notifies the ACME listener only if the ACME section
 changed. If the listener of an unchanged section fails, the member only logs
-the failure. The failure does not revert the change.
+the failure. The failure does not revert the change. If a listener still
+fails after 10 reloads (`reloadRetries`), the reloads stop notifying the
+sections that did not change. A change of the failing section or a restart of
+the member applies the configuration again.
 
 ### Add a shared configuration option
 

@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -307,4 +308,109 @@ func Test_store_reload_failedAgain(t *testing.T) {
 	require.NoError(t, errFine, "the reload of another config succeeds")
 	require.NoError(t, errFineAgain, "the reload after a successful retry succeeds")
 	require.Equal(t, []section{sectionChanged, sectionChanged, sectionReapply, sectionChanged, sectionReapply, sectionChanged}, notified, "the reload of the failed config retries every section until a retry succeeds")
+}
+
+func Test_store_reload_retryLimit(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	var notified []section
+
+	s := newStore(nil,
+		func(_ context.Context, _ section, _ string, newCfg string) (string, publishFunc, error) {
+			return newCfg, nil, nil
+		},
+		func(_ context.Context, update section, _ string, newCfg string) error {
+			notified = append(notified, update)
+			if newCfg == "broken" || update == sectionReapply {
+				return errors.New("listener failed")
+			}
+
+			return nil
+		},
+		func(cfg string) (string, error) { return cfg, nil },
+		func(context.Context, localConfig, string, string, enver) error { return nil },
+		"initial",
+	)
+
+	fetch := func(cfg string) func(context.Context) (string, error) {
+		return func(context.Context) (string, error) { return cfg, nil }
+	}
+
+	// Run test
+	errBroken := s.reload(t.Context(), fetch("broken"))
+
+	errsRetry := make([]error, 0, reloadRetries)
+	for range reloadRetries {
+		errsRetry = append(errsRetry, s.reload(t.Context(), fetch("other")))
+	}
+
+	notifiedRetries := notified
+	notified = nil
+
+	errAfter := s.reload(t.Context(), fetch("other"))
+	errBrokenAgain := s.reload(t.Context(), fetch("broken"))
+	errRetryAgain := s.reload(t.Context(), fetch("other"))
+
+	// Assert
+	require.ErrorContains(t, errBroken, "listener failed", "a failure of a changed section is reported")
+	require.Equal(t, make([]error, reloadRetries), errsRetry, "a failed retry is not reported")
+	require.Equal(t, append([]section{sectionChanged}, slices.Repeat([]section{sectionChanged, sectionReapply}, reloadRetries)...), notifiedRetries, "the reloads retry the failed listeners up to the limit")
+	require.NoError(t, errAfter, "the reload after the limit succeeds")
+	require.ErrorContains(t, errBrokenAgain, "listener failed", "a new failure of a changed section is reported")
+	require.NoError(t, errRetryAgain, "a failed retry after a new failure is not reported")
+	require.Equal(t, []section{sectionChanged, sectionChanged, sectionChanged, sectionReapply}, notified, "the reloads stop retrying after the limit, until a changed section fails again")
+}
+
+func Test_store_reload_retryLimitFailedConfig(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	var notified []section
+
+	s := newStore(nil,
+		func(_ context.Context, _ section, _ string, newCfg string) (string, publishFunc, error) {
+			return newCfg, nil, nil
+		},
+		func(_ context.Context, update section, oldCfg string, newCfg string) error {
+			notified = append(notified, update)
+			if newCfg == "broken" && (update == sectionReapply || oldCfg != newCfg) {
+				return errors.New("listener failed")
+			}
+
+			return nil
+		},
+		func(cfg string) (string, error) { return cfg, nil },
+		func(context.Context, localConfig, string, string, enver) error { return nil },
+		"initial",
+	)
+
+	fetch := func(cfg string) func(context.Context) (string, error) {
+		return func(context.Context) (string, error) { return cfg, nil }
+	}
+
+	// Run test
+	errBroken := s.reload(t.Context(), fetch("broken"))
+
+	errsRetry := make([]error, 0, reloadRetries)
+	for range reloadRetries {
+		errsRetry = append(errsRetry, s.reload(t.Context(), fetch("broken")))
+	}
+
+	notifiedRetries := notified
+	notified = nil
+
+	errAfter := s.reload(t.Context(), fetch("broken"))
+
+	// Assert
+	require.ErrorContains(t, errBroken, "listener failed", "a failure of a changed section is reported")
+	require.Len(t, errsRetry, reloadRetries, "every retry returns")
+
+	for i, err := range errsRetry {
+		require.ErrorContains(t, err, "listener failed", "failed retry %d of the config that failed before is reported, including the last one", i+1)
+	}
+
+	require.Equal(t, append([]section{sectionChanged}, slices.Repeat([]section{sectionChanged, sectionReapply}, reloadRetries)...), notifiedRetries, "the reloads retry the failed listeners up to the limit")
+	require.NoError(t, errAfter, "the reload after the limit does not retry, so it reports no failure")
+	require.Equal(t, []section{sectionChanged}, notified, "the reload after the limit only notifies the changed sections")
 }
