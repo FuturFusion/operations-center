@@ -306,6 +306,11 @@ fails after 10 reloads (`reloadRetries`), the reloads stop notifying the
 sections that did not change. A change of the failing section or a restart of
 the member applies the configuration again.
 
+The leader asks a member that is online again to reload until it reaches the
+member. If the request reaches the member but fails, the leader does not ask
+again. The member then applies the configuration with its reload every minute.
+This reload retries failing listeners only up to the `reloadRetries` limit.
+
 ### Add a shared configuration option
 
 1. Decide if the option is shared or local. An option must be shared if all

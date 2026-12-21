@@ -37,7 +37,8 @@ func (r *configResync) reset() {
 
 // resyncReturnedMembers asks each member, which is available again after a heartbeat round, to reload the shared config.
 // members holds the addresses of all cluster members, unavailable the ones the heartbeat round did not reach.
-// A member failing to reload stays pending, so the next heartbeat round asks it again.
+// A member never reached stays pending, so the next heartbeat round asks it again.
+// A member reached but failing the request is not asked again, its periodic reload catches up.
 func (m *membership) resyncReturnedMembers(members []string, unavailable []string) {
 	r := &m.configResync
 
@@ -98,13 +99,18 @@ func (m *membership) resyncReturnedMembers(members []string, unavailable []strin
 
 			delete(inFlight, address)
 
-			if err != nil {
-				slog.WarnContext(ctx, "Cluster member available again did not reload the shared config", slog.String("address", address), logger.Err(err))
+			if err != nil && neverReached(err) {
+				slog.WarnContext(ctx, "Cluster member available again was not reached to reload the shared config", slog.String("address", address), logger.Err(err))
 				return
 			}
 
 			// A reset meanwhile replaced the pending members.
 			delete(pending, address)
+
+			if err != nil {
+				slog.WarnContext(ctx, "Request to let a cluster member available again reload the shared config failed, its periodic reload catches up", slog.String("address", address), logger.Err(err))
+				return
+			}
 
 			slog.DebugContext(ctx, "Cluster member available again reloaded the shared config", slog.String("address", address))
 		})

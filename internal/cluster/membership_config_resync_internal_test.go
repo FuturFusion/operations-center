@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"errors"
+	"net"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -91,9 +92,11 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 	type round struct {
 		members     []string
 		unavailable []string
-		failing     []string
+		failing     map[string]error
 		before      func(m *membership)
 	}
+
+	neverReachedErr := &net.OpError{Op: "dial", Err: errors.New("connection refused")}
 
 	noop := func(*membership) {}
 	reset := func(m *membership) { m.configResync.reset() }
@@ -115,8 +118,8 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 			name: "member available all along",
 			term: running,
 			rounds: []round{
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
 			},
 
 			wantAsked: [][]string{{}, {}},
@@ -125,32 +128,43 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 			name: "member available again",
 			term: running,
 			rounds: []round{
-				{members: all, unavailable: []string{member3}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{member3}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
+				{members: all, unavailable: []string{member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
 			},
 
 			wantAsked: [][]string{{}, {}, {member3}, {}},
 		},
 		{
-			name: "member failing to reload is asked again",
+			name: "member never reached is asked again",
 			term: running,
 			rounds: []round{
-				{members: all, unavailable: []string{member2, member3}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{member3}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
+				{members: all, unavailable: []string{member2, member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{member3: neverReachedErr}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
 			},
 
 			wantAsked: [][]string{{}, {member2, member3}, {member3}, {}},
 		},
 		{
+			name: "member failing to reload is not asked again",
+			term: running,
+			rounds: []round{
+				{members: all, unavailable: []string{member2, member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{member3: errors.New("listener failed")}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{member3: errors.New("listener failed")}, before: noop},
+			},
+
+			wantAsked: [][]string{{}, {member2, member3}, {}},
+		},
+		{
 			name: "removed member is not asked",
 			term: running,
 			rounds: []round{
-				{members: all, unavailable: []string{member3}, failing: []string{}, before: noop},
-				{members: []string{member1, member2}, unavailable: []string{}, failing: []string{}, before: noop},
+				{members: all, unavailable: []string{member3}, failing: map[string]error{}, before: noop},
+				{members: []string{member1, member2}, unavailable: []string{}, failing: map[string]error{}, before: noop},
 			},
 
 			wantAsked: [][]string{{}, {}},
@@ -159,8 +173,8 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 			name: "lost leadership forgets the members",
 			term: running,
 			rounds: []round{
-				{members: all, unavailable: []string{member3}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: reset},
+				{members: all, unavailable: []string{member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: reset},
 			},
 
 			wantAsked: [][]string{{}, {}},
@@ -169,8 +183,8 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 			name: "member is not asked without a running term",
 			term: func(*testing.T) context.Context { return nil },
 			rounds: []round{
-				{members: all, unavailable: []string{member3}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
+				{members: all, unavailable: []string{member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
 			},
 
 			wantAsked: [][]string{{}, {}},
@@ -186,8 +200,8 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 				return ctx
 			},
 			rounds: []round{
-				{members: all, unavailable: []string{member3}, failing: []string{}, before: noop},
-				{members: all, unavailable: []string{}, failing: []string{}, before: noop},
+				{members: all, unavailable: []string{member3}, failing: map[string]error{}, before: noop},
+				{members: all, unavailable: []string{}, failing: map[string]error{}, before: noop},
 			},
 
 			wantAsked: [][]string{{}, {}},
@@ -201,7 +215,7 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 			// Setup
 			var mu sync.Mutex
 			var asked []string
-			var failing []string
+			var failing map[string]error
 
 			m := &membership{
 				reloadConfigOnMember: func(_ context.Context, address string) error {
@@ -209,13 +223,8 @@ func TestMembership_resyncReturnedMembers(t *testing.T) {
 					defer mu.Unlock()
 
 					asked = append(asked, address)
-					for _, f := range failing {
-						if f == address {
-							return errors.New("connection refused")
-						}
-					}
 
-					return nil
+					return failing[address]
 				},
 			}
 
