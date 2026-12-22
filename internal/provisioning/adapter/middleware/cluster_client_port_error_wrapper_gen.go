@@ -30,6 +30,16 @@ func NewClusterClientPortWithErrorWrapper(base provisioning.ClusterClientPort, w
 	return this
 }
 
+// CheckClusterMemberReachable implements provisioning.ClusterClientPort.
+func (_d ClusterClientPortWithErrorWrapper) CheckClusterMemberReachable(ctx context.Context, endpoint provisioning.Endpoint, memberName string) (err error) {
+	defer func() {
+		if err != nil {
+			err = _d._wrapErrFunc(err)
+		}
+	}()
+	return _d._base.CheckClusterMemberReachable(ctx, endpoint, memberName)
+}
+
 // EnableCluster implements provisioning.ClusterClientPort.
 func (_d ClusterClientPortWithErrorWrapper) EnableCluster(ctx context.Context, server provisioning.Server) (clusterCertificate string, err error) {
 	defer func() {

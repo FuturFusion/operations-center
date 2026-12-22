@@ -26,6 +26,9 @@ var _ provisioning.ClusterClientPort = &ClusterClientPortMock{}
 //
 //		// make and configure a mocked provisioning.ClusterClientPort
 //		mockedClusterClientPort := &ClusterClientPortMock{
+//			CheckClusterMemberReachableFunc: func(ctx context.Context, endpoint provisioning.Endpoint, memberName string) error {
+//				panic("mock out the CheckClusterMemberReachable method")
+//			},
 //			EnableClusterFunc: func(ctx context.Context, server provisioning.Server) (string, error) {
 //				panic("mock out the EnableCluster method")
 //			},
@@ -111,6 +114,9 @@ var _ provisioning.ClusterClientPort = &ClusterClientPortMock{}
 //
 //	}
 type ClusterClientPortMock struct {
+	// CheckClusterMemberReachableFunc mocks the CheckClusterMemberReachable method.
+	CheckClusterMemberReachableFunc func(ctx context.Context, endpoint provisioning.Endpoint, memberName string) error
+
 	// EnableClusterFunc mocks the EnableCluster method.
 	EnableClusterFunc func(ctx context.Context, server provisioning.Server) (string, error)
 
@@ -191,6 +197,15 @@ type ClusterClientPortMock struct {
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// CheckClusterMemberReachable holds details about calls to the CheckClusterMemberReachable method.
+		CheckClusterMemberReachable []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Endpoint is the endpoint argument value.
+			Endpoint provisioning.Endpoint
+			// MemberName is the memberName argument value.
+			MemberName string
+		}
 		// EnableCluster holds details about calls to the EnableCluster method.
 		EnableCluster []struct {
 			// Ctx is the ctx argument value.
@@ -402,32 +417,73 @@ type ClusterClientPortMock struct {
 			UpdateConfig provisioning.ServerSystemUpdate
 		}
 	}
-	lockEnableCluster             sync.RWMutex
-	lockGetClusterJoinToken       sync.RWMutex
-	lockGetClusterMemberStatuses  sync.RWMutex
-	lockGetClusterNodeNames       sync.RWMutex
-	lockGetNetworkConfig          sync.RWMutex
-	lockGetNodeSpecificConfigKeys sync.RWMutex
-	lockGetOSData                 sync.RWMutex
-	lockGetOSServiceCeph          sync.RWMutex
-	lockGetOSServiceISCSI         sync.RWMutex
-	lockGetOSServiceLVM           sync.RWMutex
-	lockGetOSServiceLinstor       sync.RWMutex
-	lockGetOSServiceMultipath     sync.RWMutex
-	lockGetOSServiceNVME          sync.RWMutex
-	lockGetOSServiceOVN           sync.RWMutex
-	lockGetRemoteCertificate      sync.RWMutex
-	lockGetStorageConfig          sync.RWMutex
-	lockIncusClient               sync.RWMutex
-	lockJoinCluster               sync.RWMutex
-	lockPing                      sync.RWMutex
-	lockSetServerConfig           sync.RWMutex
-	lockSubscribeLifecycleEvents  sync.RWMutex
-	lockSystemFactoryReset        sync.RWMutex
-	lockUpdateClusterCertificate  sync.RWMutex
-	lockUpdateNetworkConfig       sync.RWMutex
-	lockUpdateOSService           sync.RWMutex
-	lockUpdateUpdateConfig        sync.RWMutex
+	lockCheckClusterMemberReachable sync.RWMutex
+	lockEnableCluster               sync.RWMutex
+	lockGetClusterJoinToken         sync.RWMutex
+	lockGetClusterMemberStatuses    sync.RWMutex
+	lockGetClusterNodeNames         sync.RWMutex
+	lockGetNetworkConfig            sync.RWMutex
+	lockGetNodeSpecificConfigKeys   sync.RWMutex
+	lockGetOSData                   sync.RWMutex
+	lockGetOSServiceCeph            sync.RWMutex
+	lockGetOSServiceISCSI           sync.RWMutex
+	lockGetOSServiceLVM             sync.RWMutex
+	lockGetOSServiceLinstor         sync.RWMutex
+	lockGetOSServiceMultipath       sync.RWMutex
+	lockGetOSServiceNVME            sync.RWMutex
+	lockGetOSServiceOVN             sync.RWMutex
+	lockGetRemoteCertificate        sync.RWMutex
+	lockGetStorageConfig            sync.RWMutex
+	lockIncusClient                 sync.RWMutex
+	lockJoinCluster                 sync.RWMutex
+	lockPing                        sync.RWMutex
+	lockSetServerConfig             sync.RWMutex
+	lockSubscribeLifecycleEvents    sync.RWMutex
+	lockSystemFactoryReset          sync.RWMutex
+	lockUpdateClusterCertificate    sync.RWMutex
+	lockUpdateNetworkConfig         sync.RWMutex
+	lockUpdateOSService             sync.RWMutex
+	lockUpdateUpdateConfig          sync.RWMutex
+}
+
+// CheckClusterMemberReachable calls CheckClusterMemberReachableFunc.
+func (mock *ClusterClientPortMock) CheckClusterMemberReachable(ctx context.Context, endpoint provisioning.Endpoint, memberName string) error {
+	if mock.CheckClusterMemberReachableFunc == nil {
+		panic("ClusterClientPortMock.CheckClusterMemberReachableFunc: method is nil but ClusterClientPort.CheckClusterMemberReachable was just called")
+	}
+	callInfo := struct {
+		Ctx        context.Context
+		Endpoint   provisioning.Endpoint
+		MemberName string
+	}{
+		Ctx:        ctx,
+		Endpoint:   endpoint,
+		MemberName: memberName,
+	}
+	mock.lockCheckClusterMemberReachable.Lock()
+	mock.calls.CheckClusterMemberReachable = append(mock.calls.CheckClusterMemberReachable, callInfo)
+	mock.lockCheckClusterMemberReachable.Unlock()
+	return mock.CheckClusterMemberReachableFunc(ctx, endpoint, memberName)
+}
+
+// CheckClusterMemberReachableCalls gets all the calls that were made to CheckClusterMemberReachable.
+// Check the length with:
+//
+//	len(mockedClusterClientPort.CheckClusterMemberReachableCalls())
+func (mock *ClusterClientPortMock) CheckClusterMemberReachableCalls() []struct {
+	Ctx        context.Context
+	Endpoint   provisioning.Endpoint
+	MemberName string
+} {
+	var calls []struct {
+		Ctx        context.Context
+		Endpoint   provisioning.Endpoint
+		MemberName string
+	}
+	mock.lockCheckClusterMemberReachable.RLock()
+	calls = mock.calls.CheckClusterMemberReachable
+	mock.lockCheckClusterMemberReachable.RUnlock()
+	return calls
 }
 
 // EnableCluster calls EnableClusterFunc.

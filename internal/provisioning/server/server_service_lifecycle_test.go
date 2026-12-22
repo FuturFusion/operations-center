@@ -483,6 +483,11 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						Cluster: new("cluster"),
 						Status:  api.ServerStatusReady,
 						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
 						VersionData: api.ServerVersionData{
 							Applications: []api.ApplicationVersionData{
 								{
@@ -503,6 +508,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantWarningRemoveStaleCalls:  1,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       stepTriggeredAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
 		},
 		{
 			name:     "success - force",
@@ -534,6 +545,30 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantWarningRemoveStaleCalls:  1,
+		},
+		{
+			name:             "error - cluster update - no active run",
+			argClusterUpdate: true,
+			repoGetByName: []queue.Item[*provisioning.Server]{
+				{
+					Value: &provisioning.Server{
+						Name:    "one",
+						Cluster: new("cluster"),
+						Status:  api.ServerStatusReady,
+						Type:    api.ServerTypeIncus,
+					},
+				},
+			},
+			doCallback: func(context.Context, func(context.Context, error)) {},
+
+			assertErr:                    errassert.TerminalErrorContains(`Server "one" does not take part in a cluster operation`),
+			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          0,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
+			wantLastUpdatedInMaintenance: api.NotInMaintenance,
+			wantEmittedWarningTypes:      nil,
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate:  nil,
 		},
 		{
 			name:             "success - cluster update - operation in flight",
@@ -907,6 +942,11 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						Cluster: new("cluster"),
 						Status:  api.ServerStatusReady,
 						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
 						VersionData: api.ServerVersionData{
 							Applications: []api.ApplicationVersionData{
 								{
@@ -929,6 +969,11 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						Status:       api.ServerStatusReady,
 						StatusDetail: api.ServerStatusDetailReadyEvacuating,
 						Type:         api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
 						VersionData: api.ServerVersionData{
 							Applications: []api.ApplicationVersionData{
 								{
@@ -951,6 +996,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: stepTriggeredAt,
+			},
 		},
 		{
 			name:             "error - cluster update - callback error - GetByName",
@@ -962,6 +1010,11 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						Cluster: new("cluster"),
 						Status:  api.ServerStatusReady,
 						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
 						VersionData: api.ServerVersionData{
 							Applications: []api.ApplicationVersionData{
 								{
@@ -991,6 +1044,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyEvacuating,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuating,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       stepTriggeredAt,
+				Step:            provisioning.ServerUpdateStepEvacuate,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
 		},
 		{
 			name:             "error - cluster update - callback error - repo.Update",
@@ -1002,6 +1061,11 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						Cluster: new("cluster"),
 						Status:  api.ServerStatusReady,
 						Type:    api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
 						VersionData: api.ServerVersionData{
 							Applications: []api.ApplicationVersionData{
 								{
@@ -1024,6 +1088,11 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						Status:       api.ServerStatusReady,
 						StatusDetail: api.ServerStatusDetailReadyEvacuating,
 						Type:         api.ServerTypeIncus,
+						StatusInternal: provisioning.ServerStatusInternal{
+							Update: &provisioning.ServerUpdate{
+								StartedAt: stepTriggeredAt,
+							},
+						},
 						VersionData: api.ServerVersionData{
 							Applications: []api.ApplicationVersionData{
 								{
@@ -1050,6 +1119,9 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.NotInMaintenance,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt: stepTriggeredAt,
+			},
 		},
 		{
 			name: "error - repo.GetByName",
@@ -2095,6 +2167,11 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				Cluster: new("cluster"),
 				Status:  api.ServerStatusReady,
 				Type:    api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt: stepTriggeredAt,
+					},
+				},
 				VersionData: api.ServerVersionData{
 					Applications: []api.ApplicationVersionData{
 						{
@@ -2109,10 +2186,17 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 
 			assertErr:                    require.NoError,
 			assertLog:                    log.Noop,
-			wantRepoUpdateCalls:          1,
+			wantRepoUpdateCalls:          2,
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
 			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
 			wantWarningRemoveStaleCalls:  1,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:          stepTriggeredAt,
+				Step:               provisioning.ServerUpdateStepRestore,
+				StepTriggeredAt:    stepTriggeredAt,
+				Retries:            1,
+				RestoreSucceededAt: stepTriggeredAt,
+			},
 		},
 		{
 			name:     "success - force",
@@ -2268,6 +2352,11 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				Cluster: new("cluster"),
 				Status:  api.ServerStatusReady,
 				Type:    api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt: stepTriggeredAt,
+					},
+				},
 				VersionData: api.ServerVersionData{
 					Applications: []api.ApplicationVersionData{
 						{
@@ -2287,6 +2376,15 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
 			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
 			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:    stepTriggeredAt,
+				Step:         provisioning.ServerUpdateStepRestore,
+				Retries:      1,
+				FirstError:   "boom!",
+				LastError:    "boom!",
+				FailedAt:     stepTriggeredAt,
+				RestoreError: "boom!",
+			},
 		},
 		{
 			name:             "error - repo.GetByName",
@@ -2412,32 +2510,25 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
 		},
 		{
-			name:             "success - cluster update - callback reports already restoring - no active run",
+			name:             "error - cluster update - no active run",
 			argClusterUpdate: true,
 			repoGetByName: provisioning.Server{
 				Name:    "one",
 				Cluster: new("cluster"),
 				Status:  api.ServerStatusReady,
 				Type:    api.ServerTypeIncus,
-				VersionData: api.ServerVersionData{
-					Applications: []api.ApplicationVersionData{
-						{
-							Name:          "incus",
-							InMaintenance: api.InMaintenanceEvacuated,
-						},
-					},
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{},
 				},
 			},
-			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
-				f(ctx, fmt.Errorf("operation failed: %w", provisioning.ErrAlreadyRestoring))
-			},
+			doCallback: func(context.Context, func(context.Context, error)) {},
 
-			assertErr:                    require.NoError,
-			assertLog:                    log.Contains("An earlier attempt of the step is still running on the server server=one step=restore"),
-			wantRepoUpdateCalls:          1,
-			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
-			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
-			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			assertErr:                    errassert.TerminalErrorContains(`Server "one" does not take part in a cluster operation`),
+			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          0,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
+			wantLastUpdatedInMaintenance: api.NotInMaintenance,
+			wantEmittedWarningTypes:      nil,
 			wantWarningRemoveStaleCalls:  0,
 			wantLastUpdatedServerUpdate:  nil,
 		},

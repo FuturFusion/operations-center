@@ -395,13 +395,20 @@ steps:
 
 1. It evacuates the server.
 1. It reboots the server.
+1. It waits until the rebooted server sees all other servers of the cluster
+   online or evacuated, and all servers in service can reach the rebooted server.
 1. It restores the server.
 1. It waits for the `post_restore_delay` of the
    [cluster configuration](#cluster-configuration).
 
-Operations Center tries each step up to 3 times. The evacuation and the
-restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
-operation fails with the state `error`.
+Operations Center tries the evacuation and the restore up to 3 times each. Each
+try can take up to 1 hour. If the server does not come back from the reboot
+within 15 minutes, or if all tries fail, the operation fails with the state
+`error`.
+
+While the servers do not see each other after the reboot, Operations Center
+reports a warning and checks again later. If the servers still do not see each
+other 15 minutes after the reboot, the operation fails with the state `error`.
 
 A server can be `pending` or `offline` for a short time, for example if you
 change its network or reboot it yourself. Operations Center then reports a

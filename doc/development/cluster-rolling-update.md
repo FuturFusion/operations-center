@@ -137,12 +137,35 @@ The control loop fails the run for a server that has such a record and is back
 in service. For a server that is still evacuated, the control loop retries the
 restore instead. The record and the event arrive in either order.
 
+Before it triggers the restore, the control loop asks the rebooted server for
+the status of the Incus cluster members. Right after the reboot, the view of
+the rebooted server can be stale, and the migrations back to it then fail. The
+status `Evacuated` is accepted for the rebooted server and for every Incus
+cluster member that was evacuated at the last poll. It does not matter who
+evacuated it.
+
+The status `Evacuated` hides that the other Incus cluster members can still
+consider the rebooted server offline. Incus then fails the migrations with
+`Cluster member is offline` or `Target cluster member is unavailable`. So the
+control loop also asks every Incus cluster member in service to forward a
+request to the rebooted server. This request fails for the same reasons. The
+control loop does not ask evacuated Incus cluster members, because the user can
+have shut them down.
+
+While one of these checks fails, the control loop retries the trigger on the
+next run without spending an attempt. A check that still fails beyond the limit
+ends the run. The limit is measured from the last status change of the server,
+or from the start of the run, if this is later. If a restore stalls, the control
+loop triggers it again without these checks. The limit has usually passed by
+then, so a single offline Incus cluster member would end the run.
+
 ### Where the state machine is defined
 
 `rollingUpdateStates` in `internal/provisioning/cluster/cluster_update_states.go`
 holds what the control loop knows about every update state a server can be
 observed in: whether the state triggers a step, waits for one, settles, is
-already done or cannot be driven at all; which step that is; how long the state
+already done or cannot be driven at all; which step that is; whether the trigger
+waits until the server sees all Incus cluster members online; how long the state
 is granted and how many attempts it gets; whether a stalled wait falls back to
 issuing the step again; how a server sitting in the state is treated while the
 run works on another one; and how a server that the run leaves evacuated is
@@ -215,15 +238,17 @@ evacuation of the next.
 
 The defaults live in `internal/config/daemon/consts.go`:
 
-| Step or setting                                | Time       | Attempts |
-|------------------------------------------------|------------|----------|
-| Apply the update                               | 1 hour     | 3        |
-| Evacuate                                       | 1 hour     | 3        |
-| Reboot                                         | 15 minutes | 3        |
-| Restore                                        | 1 hour     | 3        |
-| Backoff after a failed attempt                 | 30 seconds | -        |
-| Server leaves a state the run did not cause    | 15 minutes | -        |
-| Delay after the restore (`post_restore_delay`) | 1 minute   | -        |
+| Step or setting                                  | Time       | Attempts |
+|--------------------------------------------------|------------|----------|
+| Apply the update                                 | 1 hour     | 3        |
+| Evacuate                                         | 1 hour     | 3        |
+| Reboot                                           | 15 minutes | 3        |
+| Restore                                          | 1 hour     | 3        |
+| Backoff after a failed attempt                   | 30 seconds | -        |
+| Incus cluster members online before the restore  | 15 minutes | -        |
+| Single request of this check                     | 30 seconds | -        |
+| Server leaves a state the run did not cause      | 15 minutes | -        |
+| Delay after the restore (`post_restore_delay`)   | 1 minute   | -        |
 
 ## On-demand rolling reboot
 

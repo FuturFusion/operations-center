@@ -185,7 +185,7 @@ func TestClusterService_ClusterUpdateControlLoopSingleNodeCluster(t *testing.T) 
 		)
 
 		clusterSvc := provisioningCluster.New(
-			clusterDB, nil, nil, serverSvc, nil, nil, nil, nil,
+			clusterDB, nil, membersOnlineClusterClient("one"), serverSvc, nil, nil, nil, nil,
 			provisioningCluster.WithPendingUpdateRecheckInterval(controlLoopInterval),
 			provisioningCluster.WithWarningEmitter(provisioning.LogWarningService{}),
 		)
@@ -468,7 +468,7 @@ func TestClusterService_ClusterUpdateControlLoopMultiNodeCluster(t *testing.T) {
 		)
 
 		clusterSvc := provisioningCluster.New(
-			clusterDB, nil, nil, serverSvc, nil, nil, nil, nil,
+			clusterDB, nil, membersOnlineClusterClient("serverA", "serverB", "serverC"), serverSvc, nil, nil, nil, nil,
 			provisioningCluster.WithPendingUpdateRecheckInterval(controlLoopInterval),
 		)
 

@@ -1625,7 +1625,7 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 		}
 
 		if clusterUpdate {
-			err = s.claimRollingUpdateStep(server, provisioning.ServerUpdateStepEvacuate)
+			err = s.claimClusterUpdateStep(server, provisioning.ServerUpdateStepEvacuate)
 			if err != nil {
 				return err
 			}
@@ -1866,7 +1866,7 @@ func (s *serverService) RestoreSystemByName(ctx context.Context, name string, cl
 		}
 
 		if clusterUpdate {
-			err = s.claimRollingUpdateStep(server, provisioning.ServerUpdateStepRestore)
+			err = s.claimClusterUpdateStep(server, provisioning.ServerUpdateStepRestore)
 			if err != nil {
 				return err
 			}

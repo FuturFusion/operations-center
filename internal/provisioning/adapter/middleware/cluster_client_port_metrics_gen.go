@@ -33,6 +33,20 @@ func NewClusterClientPortWithMetrics(base provisioning.ClusterClientPort) Cluste
 	}
 }
 
+// CheckClusterMemberReachable implements provisioning.ClusterClientPort.
+func (_d ClusterClientPortWithMetrics) CheckClusterMemberReachable(ctx context.Context, endpoint provisioning.Endpoint, memberName string) (err error) {
+	if !metricsComponentClusterClientPort.Enabled() {
+		return _d.base.CheckClusterMemberReachable(ctx, endpoint, memberName)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentClusterClientPort, "CheckClusterMemberReachable", _since, err)
+	}()
+
+	return _d.base.CheckClusterMemberReachable(ctx, endpoint, memberName)
+}
+
 // EnableCluster implements provisioning.ClusterClientPort.
 func (_d ClusterClientPortWithMetrics) EnableCluster(ctx context.Context, server provisioning.Server) (clusterCertificate string, err error) {
 	if !metricsComponentClusterClientPort.Enabled() {

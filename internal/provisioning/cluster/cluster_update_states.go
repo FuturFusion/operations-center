@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -103,6 +104,11 @@ type rollingUpdateStateDefinition struct {
 	// the run instead.
 	retrigger bool
 
+	// awaitMembersOnline holds the trigger back, until the server sees all
+	// cluster members online and they can reach the server. The wait, that falls
+	// back to the trigger, does not check this.
+	awaitMembersOnline bool
+
 	keptEvacuated rollingUpdateKeptEvacuated
 	outOfOrder    rollingUpdateOutOfOrder
 }
@@ -157,11 +163,14 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 	},
 
 	api.ServerUpdateStateInMaintenanceRestorePending: {
-		kind:          rollingUpdateStateKindTrigger,
-		step:          provisioning.ServerUpdateStepRestore,
-		retries:       config.ClusterRollingUpdateStepRetries,
-		keptEvacuated: rollingUpdateKeptEvacuatedDone,
-		outOfOrder:    rollingUpdateOutOfOrderBlocks,
+		// Right after the reboot, the server and the other members can have a stale
+		// view of each other, and the migrations back to the server can fail.
+		kind:               rollingUpdateStateKindTrigger,
+		step:               provisioning.ServerUpdateStepRestore,
+		retries:            config.ClusterRollingUpdateStepRetries,
+		awaitMembersOnline: true,
+		keptEvacuated:      rollingUpdateKeptEvacuatedDone,
+		outOfOrder:         rollingUpdateOutOfOrderBlocks,
 	},
 
 	api.ServerUpdateStateInMaintenanceRestoring: {
@@ -227,6 +236,31 @@ func (s *clusterService) rollingUpdateStepTrigger(cluster provisioning.Cluster, 
 	return nil
 }
 
+// rollingUpdateAfterMembersOnline runs the trigger, once the server sees all
+// cluster members online and they can reach the server. Otherwise, it fails the
+// run after config.ClusterRollingUpdateMembersOnlineTimeout.
+func (s *clusterService) rollingUpdateAfterMembersOnline(cluster provisioning.Cluster, servers provisioning.Servers, server provisioning.Server, trigger func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		err := s.checkRestoreMembersOnline(ctx, servers, server)
+		if err != nil {
+			return err
+		}
+
+		// The checks can take long enough for the user to cancel the run.
+		currentCluster, err := s.repo.GetByName(ctx, cluster.Name)
+		if err != nil {
+			return fmt.Errorf("Failed to get cluster %q after checking its members: %w", cluster.Name, err)
+		}
+
+		if !isSameRollingUpdateRun(cluster, *currentCluster) {
+			slog.InfoContext(ctx, "Cluster rolling update was canceled or changed during the member checks, skipping", slog.String("cluster", cluster.Name), slog.String("server", server.Name))
+			return nil
+		}
+
+		return trigger(ctx)
+	}
+}
+
 // rollingUpdateWaitsSince returns the time, from which a wait for the state of
 // the server is measured. A server, that did not change since an earlier run,
 // is granted the full time again.
@@ -260,6 +294,70 @@ func (s *clusterService) rollingUpdateHold(server provisioning.Server, state api
 
 		return domain.NewRetryableErr(fmt.Errorf("The rolling update waits for server %q, status %q", server.Name, status))
 	}
+}
+
+func (s *clusterService) checkRestoreMembersOnline(ctx context.Context, servers provisioning.Servers, server provisioning.Server) error {
+	evacuatedMembers := []string{server.Name}
+	var membersInService provisioning.Servers
+	for _, member := range servers {
+		if ptr.From(member.VersionData.InMaintenance) == api.InMaintenanceEvacuated {
+			evacuatedMembers = append(evacuatedMembers, member.Name)
+			continue
+		}
+
+		if member.Name != server.Name {
+			membersInService = append(membersInService, member)
+		}
+	}
+
+	err := s.checkRestoredServerMembersOnline(ctx, server, len(servers), evacuatedMembers)
+	if err == nil {
+		err = s.checkServerReachable(ctx, membersInService, server)
+	}
+
+	if err == nil {
+		return nil
+	}
+
+	timeout := config.ClusterRollingUpdateMembersOnlineTimeout
+	if s.now().Sub(rollingUpdateWaitsSince(server)) > timeout {
+		return domain.NewErrorf(domain.ErrTerminal, "", "Server %q is not ready for the restore after %s: %s", server.Name, timeout, domain.UserMessage(err)).
+			WithHintf("Check that all cluster members are online and can reach server %q, cancel the operation and start it again.", server.Name).
+			WithDetail("server", server.Name).
+			WithDetail("step", string(provisioning.ServerUpdateStepRestore)).
+			WithDetail("timeout", timeout.String()).
+			WithCause(err)
+	}
+
+	return domain.NewRetryableErr(fmt.Errorf("Server %q is not ready for the restore yet: %w", server.Name, err))
+}
+
+func (s *clusterService) checkRestoredServerMembersOnline(ctx context.Context, server provisioning.Server, wantMembers int, evacuatedMembers []string) error {
+	ctx, cancel := context.WithTimeout(ctx, config.ClusterRollingUpdateMembersOnlineRequestTimeout)
+	defer cancel()
+
+	return s.checkClusterMembersOnline(ctx, server, wantMembers, evacuatedMembers)
+}
+
+func (s *clusterService) checkMemberReachable(ctx context.Context, member provisioning.Server, serverName string) error {
+	ctx, cancel := context.WithTimeout(ctx, config.ClusterRollingUpdateMembersOnlineRequestTimeout)
+	defer cancel()
+
+	return s.client.CheckClusterMemberReachable(ctx, member, serverName)
+}
+
+// checkServerReachable checks, that the given members can reach the server.
+// Incus reports an evacuated server as "Evacuated", even if the other members
+// still consider it offline. The migrations back to the server then fail.
+func (s *clusterService) checkServerReachable(ctx context.Context, members provisioning.Servers, server provisioning.Server) error {
+	for _, member := range members {
+		err := s.checkMemberReachable(ctx, member, server.Name)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // rollingUpdateRequest returns the update request for what the run covers, empty if the server needs none of it.

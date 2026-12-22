@@ -58,6 +58,19 @@ func (s *serverService) claimRollingUpdateStep(server *provisioning.Server, step
 	return nil
 }
 
+// claimClusterUpdateStep takes the claim on a step, which only a cluster wide run
+// triggers. It refuses the step, if the run was canceled in the meantime.
+func (s *serverService) claimClusterUpdateStep(server *provisioning.Server, step provisioning.ServerUpdateStep) error {
+	if !server.StatusInternal.Update.IsActive() {
+		return domain.NewErrorf(domain.ErrTerminal, "", "Server %q does not take part in a cluster operation", server.Name).
+			WithHintf("Cancel the operation and start it again.").
+			WithDetail("server", server.Name).
+			WithDetail("step", string(step))
+	}
+
+	return s.claimRollingUpdateStep(server, step)
+}
+
 // stepCallback returns the callback for the outcome of a step, which runs on
 // the server in the background. For a manually triggered step, it is the only
 // thing that rewinds the transient state of the server.

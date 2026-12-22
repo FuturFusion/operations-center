@@ -389,6 +389,46 @@ func TestClient_Endpoint(t *testing.T) {
 			},
 		},
 		{
+			name: "CheckClusterMemberReachable",
+			clientCall: func(ctx context.Context, client incus.Client, endpoint provisioning.Server) (any, error) {
+				return nil, client.CheckClusterMemberReachable(ctx, endpoint, "two")
+			},
+			testCases: []methodTestCase{
+				{
+					name: "success",
+					response: []queue.Item[response]{
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{ "metadata": {} }`),
+							},
+						},
+					},
+
+					assertErr:    require.NoError,
+					assertResult: noResult,
+					wantPaths:    []string{"GET /1.0?target=two"},
+				},
+				{
+					name: "error - member offline",
+					response: []queue.Item[response]{
+						{
+							Value: response{
+								statusCode:   http.StatusServiceUnavailable,
+								responseBody: []byte(`{ "type": "error", "error": "Cluster member \"two\" is offline", "error_code": 503 }`),
+							},
+						},
+					},
+
+					assertErr: func(tt require.TestingT, err error, a ...any) {
+						require.ErrorContains(tt, err, `Cluster member "two" is offline`, a...)
+					},
+					assertResult: noResult,
+					wantPaths:    []string{"GET /1.0?target=two"},
+				},
+			},
+		},
+		{
 			name: "GetClusterJoinToken",
 			clientCall: func(ctx context.Context, client incus.Client, endpoint provisioning.Server) (any, error) {
 				return client.GetClusterJoinToken(ctx, endpoint, "server1")
