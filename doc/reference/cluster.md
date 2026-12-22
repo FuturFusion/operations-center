@@ -408,6 +408,11 @@ change its network or reboot it yourself. Operations Center then reports a
 warning and waits for the server. If the server is not back after 15 minutes, the
 operation fails with the state `error`.
 
+Incus can put a server back in service, even if it fails to move some
+instances back to it. In this case, the operation fails with the state `error`
+right away. Check that all instances are back on the server. Then cancel the
+operation and start it again.
+
 ## Cluster certificate
 
 Each Incus cluster has a Transport Layer Security (TLS) certificate. Operations

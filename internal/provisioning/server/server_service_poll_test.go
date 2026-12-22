@@ -2073,6 +2073,22 @@ func TestServerService_PollServer_backFromOffline(t *testing.T) {
 			wantServerUpdateIs: "the restore is released, once it is done",
 		},
 		{
+			name:         "unresponsive after the restore is released, outcome pending",
+			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:          runStartedAt,
+				RestoreTriggeredAt: stepTriggeredAt,
+			},
+			versionData: incusInMaintenance(api.NotInMaintenance),
+
+			wantStatusDetail: api.ServerStatusDetailReadyRestoring,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:          runStartedAt,
+				RestoreTriggeredAt: stepTriggeredAt,
+			},
+			wantServerUpdateIs: "the run still waits for the outcome of the restore",
+		},
+		{
 			name:         "unresponsive after the evacuation timed out",
 			statusDetail: api.ServerStatusDetailOfflineUnresponsive,
 			serverUpdate: &provisioning.ServerUpdate{

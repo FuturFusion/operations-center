@@ -75,7 +75,7 @@ const (
 
 	// WarningTypeServerLifecycleOperationFailed indicates a warning where a
 	// lifecycle operation on a server, for example an evacuation or a restore,
-	// failed after it has been triggered.
+	// failed after it has been triggered, or its result is unknown.
 	WarningTypeServerLifecycleOperationFailed WarningType = "Server lifecycle operation failed"
 
 	// WarningTypeServerCertificateSyncFailed indicates a warning where Operations

@@ -113,6 +113,9 @@ func serverNeedsUpdateInScope(inProgressStatus api.ClusterUpdateInProgressStatus
 // different endpoints, which do not flip together. A server stops reporting a
 // pending reboot as soon as its reboot has been triggered, which is what lets
 // it advance to the restore step afterwards.
+//
+// A server, whose restore still settles, is not up to date. A missed poll drops
+// the status detail, which otherwise keeps it in the post restore state.
 func serverUpdateStateForRollingUpdate(inProgressStatus api.ClusterUpdateInProgressStatus, server provisioning.Server) api.ServerUpdateState {
 	switch inProgressStatus.InProgress {
 	case api.ClusterUpdateInProgressApplyUpdate, api.ClusterUpdateInProgressApplyUpdateWithReboot:
@@ -124,6 +127,13 @@ func serverUpdateStateForRollingUpdate(inProgressStatus api.ClusterUpdateInProgr
 		if server.StatusInternal.Update.RebootOwed() {
 			server.VersionData.NeedsReboot = new(true)
 		}
+
+		state := server.UpdateState()
+		if state == api.ServerUpdateStateUpToDate && server.StatusInternal.Update.RestoreSettling() {
+			return api.ServerUpdateStateInMaintenancePostRestore
+		}
+
+		return state
 	}
 
 	return server.UpdateState()

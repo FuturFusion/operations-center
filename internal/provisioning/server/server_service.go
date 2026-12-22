@@ -1937,8 +1937,11 @@ func (s *serverService) PostRestoreSystemDoneByName(ctx context.Context, name st
 			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is not of type %q", name, api.ServerTypeIncus)
 		}
 
-		server.StatusDetail = api.ServerStatusDetailNone
-		server.LastStatusUpdated = s.now()
+		// A server, that missed a poll, stays unresponsive until it answers again.
+		if provisioning.ServerUpdateStepRestore.OwnsStatusDetail(server.StatusDetail) {
+			server.StatusDetail = api.ServerStatusDetailNone
+			server.LastStatusUpdated = s.now()
+		}
 
 		for i := range server.VersionData.Applications {
 			if domain.IsApplicationNameIncusKind(server.VersionData.Applications[i].Name) {
@@ -1948,6 +1951,7 @@ func (s *serverService) PostRestoreSystemDoneByName(ctx context.Context, name st
 		}
 
 		server.StatusInternal.Update.Release(provisioning.ServerUpdateStepRestore)
+		server.StatusInternal.Update.SettleRestore()
 
 		err = s.repo.Update(ctx, *server)
 		if err != nil {
@@ -2389,19 +2393,50 @@ func (s *serverService) handleMaintenanceUpdate(ctx context.Context, server *pro
 		return nil
 	}
 
+	name := server.Name
+
 	// If restoring is happening outside of a rolling cluster update, skip post restore phase.
+	skipPostRestore := false
 	if server.Cluster != nil {
 		cluster, err := s.clusterSvc.GetByName(ctx, *server.Cluster)
 		if err != nil {
-			return fmt.Errorf("Failed to get cluster for server %q: %w", server.Name, err)
+			return fmt.Errorf("Failed to get cluster for server %q: %w", name, err)
 		}
 
-		if !cluster.IsUpdateInProgress() {
+		skipPostRestore = !cluster.IsUpdateInProgress()
+	}
+
+	// The callback of the step reports its outcome at almost the same time. Read
+	// the server again in the transaction, so the outcome is not overwritten.
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		var err error
+
+		server, err = s.GetByName(ctx, name)
+		if err != nil {
+			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
+		}
+
+		if skipPostRestore {
 			server.StatusDetail = api.ServerStatusDetailNone
 			server.LastStatusUpdated = s.now()
 		}
+
+		s.applyMaintenanceState(server, inMaintenance)
+
+		return s.repo.Update(ctx, *server)
+	})
+	if err != nil {
+		return fmt.Errorf("Failed to update servers in maintenance state: %w", err)
 	}
 
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
+
+	return nil
+}
+
+// applyMaintenanceState records the maintenance state, which Incus has reported
+// for the server.
+func (s *serverService) applyMaintenanceState(server *provisioning.Server, inMaintenance api.InMaintenanceState) {
 	if inMaintenance == api.InMaintenanceEvacuated {
 		server.StatusDetail = api.ServerStatusDetailNone
 		server.LastStatusUpdated = s.now()
@@ -2423,15 +2458,6 @@ func (s *serverService) handleMaintenanceUpdate(ctx context.Context, server *pro
 			break
 		}
 	}
-
-	err := s.repo.Update(ctx, *server)
-	if err != nil {
-		return fmt.Errorf("Failed to update servers in maintenance state: %w", err)
-	}
-
-	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
-
-	return nil
 }
 
 func (s *serverService) GetChangelogByName(ctx context.Context, name string) (api.UpdateChangelog, error) {

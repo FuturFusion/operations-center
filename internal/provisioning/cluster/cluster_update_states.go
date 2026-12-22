@@ -305,18 +305,63 @@ func rollingRestartPostRestoreDelay(cluster provisioning.Cluster, defaultDelay t
 	return postRestoreDelay
 }
 
+// removeOutdatedRestoreWarning removes the warning about a pending outcome, if
+// the restore has succeeded since the control loop has read the server. The
+// success may have removed the warnings before this one was emitted.
+func (s *clusterService) removeOutdatedRestoreWarning(ctx context.Context, serverName string) error {
+	server, err := s.serverSvc.GetByName(ctx, serverName)
+	if err != nil {
+		return fmt.Errorf("Failed to get server %q to check the outcome of its restore: %w", serverName, err)
+	}
+
+	if server.StatusInternal.Update != nil && !server.StatusInternal.Update.RestoreSucceededAt.IsZero() {
+		s.warning.RemoveStale(ctx, provisioning.ServerLifecycleOperationWarningScope(serverName), nil)
+	}
+
+	return nil
+}
+
 // rollingUpdateSettle ends the settle period after the restore of a server, or
 // parks the run until the delay has passed. Nothing has been triggered on the
 // server, so there is no step to account the period against and no attempt to
 // spend on it.
+//
+// Incus can put the cluster member back into service, even if it fails to move
+// instances back. So the run first waits for the outcome of the restore, at most
+// until the restore timeout. A warning tells the user about the wait, and that
+// the run continues without an outcome.
 func (s *clusterService) rollingUpdateSettle(cluster provisioning.Cluster, server provisioning.Server) func(context.Context) error {
+	if server.StatusInternal.Update.RestoreOutcomePending(s.now()) {
+		return func(ctx context.Context) error {
+			waitsUntil := server.StatusInternal.Update.RestoreTriggeredAt.Add(provisioning.ServerUpdateStepRestore.Timeout())
+			s.warnRestoreOutcomef(ctx, server, "The result of the restore of server %q is not known yet. The cluster operation waits for it until %s.", server.Name, waitsUntil.UTC().Format(time.RFC3339))
+
+			return s.removeOutdatedRestoreWarning(ctx, server.Name)
+		}
+	}
+
 	// The default is taken from the state, this is the settle of, so there is no
 	// way to drive the settle with a delay, the table does not declare.
 	defaultDelay := rollingUpdateStates[api.ServerUpdateStateInMaintenancePostRestore].settleDelay
 
-	if server.LastStatusUpdated.Add(rollingRestartPostRestoreDelay(cluster, defaultDelay)).Before(s.now()) {
+	// Without a reported success, the delay starts at the last status change.
+	settlesSince := server.LastStatusUpdated
+	if server.StatusInternal.Update != nil && !server.StatusInternal.Update.RestoreSucceededAt.IsZero() {
+		settlesSince = server.StatusInternal.Update.RestoreSucceededAt
+	}
+
+	if settlesSince.Add(rollingRestartPostRestoreDelay(cluster, defaultDelay)).Before(s.now()) {
 		return func(ctx context.Context) error {
-			return s.serverSvc.PostRestoreSystemDoneByName(ctx, server.Name)
+			err := s.serverSvc.PostRestoreSystemDoneByName(ctx, server.Name)
+			if err != nil {
+				return err
+			}
+
+			if server.StatusInternal.Update.RestoreOutcomeOpen() {
+				s.warnRestoreOutcomef(ctx, server, "The result of the restore of server %q is unknown. The cluster operation continues. Check that all instances are back on the server.", server.Name)
+			}
+
+			return nil
 		}
 	}
 

@@ -647,6 +647,9 @@ type ExprServerUpdate struct {
 	LastError              string                     `json:"last_error,omitempty" expr:"last_error"`
 	FailedAt               time.Time                  `json:"failed_at,omitzero" expr:"failed_at"`
 	AlreadyRunningAccepted bool                       `json:"already_running_accepted,omitempty" expr:"already_running_accepted"`
+	RestoreError           string                     `json:"restore_error,omitempty" expr:"restore_error"`
+	RestoreTriggeredAt     time.Time                  `json:"restore_triggered_at,omitzero" expr:"restore_triggered_at"`
+	RestoreSucceededAt     time.Time                  `json:"restore_succeeded_at,omitzero" expr:"restore_succeeded_at"`
 	StartedAt              time.Time                  `json:"started_at,omitzero" expr:"started_at"`
 	Triggered              *ExprServerTriggeredUpdate `json:"triggered,omitempty" expr:"triggered"`
 }
@@ -1409,6 +1412,9 @@ func ToExprServerUpdate(s ServerUpdate) ExprServerUpdate {
 		LastError:              s.LastError,
 		FailedAt:               s.FailedAt,
 		AlreadyRunningAccepted: s.AlreadyRunningAccepted,
+		RestoreError:           s.RestoreError,
+		RestoreTriggeredAt:     s.RestoreTriggeredAt,
+		RestoreSucceededAt:     s.RestoreSucceededAt,
 		StartedAt:              s.StartedAt,
 		Triggered:              toPtr(ToExprServerTriggeredUpdate(fromPtr(s.Triggered))),
 	}

@@ -3801,6 +3801,7 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.ErrorContains(t, res.(error), "operation failed", "callback receives the outcome of the operation")
+						require.NotErrorIs(t, res.(error), provisioning.ErrOperationOutcomeUnknown, "Incus has reported the outcome")
 					},
 				},
 				{
@@ -4176,6 +4177,42 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.ErrorContains(t, res.(error), "operation failed", "callback receives the outcome of the operation")
+						require.NotErrorIs(t, res.(error), provisioning.ErrOperationOutcomeUnknown, "Incus has reported the outcome")
+					},
+				},
+				{
+					name: "error - connection to the operation lost",
+					response: []queue.Item[response]{
+						// GET /1.0/events
+						{
+							Value: response{
+								statusCode:   http.StatusForbidden,
+								responseBody: []byte(`{"type": "error", "error_code": 403, "error": "websocket forbidden"}`), // Prevent the websocket listener.
+							},
+						},
+						// POST /1.0/cluster/members/server01/state
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{}}`),
+							},
+						},
+						// GET /1.0/operations//wait?timeout=
+						{
+							Value: response{
+								statusCode:   http.StatusServiceUnavailable,
+								responseBody: []byte(`{"type": "error", "error_code": 503, "error": "Daemon is starting up"}`),
+							},
+						},
+					},
+
+					assertErr: require.NoError,
+					wantPaths: []string{"GET /1.0/events", "POST /1.0/cluster/members/server01/state", "GET /1.0/operations//wait?timeout="},
+					assertResult: func(t *testing.T, res any) {
+						t.Helper()
+
+						require.ErrorIs(t, res.(error), provisioning.ErrOperationOutcomeUnknown, "a lost connection is not an outcome of the operation")
+						require.ErrorContains(t, res.(error), "Daemon is starting up", "the cause is kept")
 					},
 				},
 				{

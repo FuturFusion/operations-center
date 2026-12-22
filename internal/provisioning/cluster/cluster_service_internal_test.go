@@ -19,6 +19,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
+	"github.com/FuturFusion/operations-center/internal/warning"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -1632,6 +1633,210 @@ func TestClusterService_waitBootstrapServerJoined(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			require.Empty(t, tc.getClusterNodeNames, "expect all the responses of GetClusterNodeNames to be consumed")
+		})
+	}
+}
+
+func Test_clusterService_rollingUpdateSettle(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	restoreTimeout := provisioning.ServerUpdateStepRestore.Timeout()
+
+	tests := []struct {
+		name              string
+		lastStatusUpdated time.Time
+		serverUpdate      *provisioning.ServerUpdate
+		storedUpdate      *provisioning.ServerUpdate
+		getByNameErr      error
+		postRestoreErr    error
+
+		assertErr            require.ErrorAssertionFunc
+		wantPostRestoreCalls int
+		wantWarnings         []string
+		wantRemoveStaleCalls int
+	}{
+		{
+			name:              "no record, delay not passed",
+			lastStatusUpdated: now.Add(-time.Minute),
+			serverUpdate:      nil,
+			storedUpdate:      nil,
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 0,
+			wantWarnings:         nil,
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "no record, delay passed",
+			lastStatusUpdated: now.Add(-time.Minute - time.Second),
+			serverUpdate:      nil,
+			storedUpdate:      nil,
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 1,
+			wantWarnings:         nil,
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "outcome pending at the restore timeout",
+			lastStatusUpdated: now.Add(-restoreTimeout),
+			serverUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now.Add(-restoreTimeout)},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now.Add(-restoreTimeout)},
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 0,
+			wantWarnings:         []string{`The result of the restore of server "one" is not known yet. The cluster operation waits for it until 2026-12-22T10:00:00Z.`},
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "outcome pending, success recorded before the warning",
+			lastStatusUpdated: now,
+			serverUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreSucceededAt: now},
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 0,
+			wantWarnings:         []string{`The result of the restore of server "one" is not known yet. The cluster operation waits for it until 2026-12-22T11:00:00Z.`},
+			wantRemoveStaleCalls: 1,
+		},
+		{
+			name:              "outcome pending, failure recorded before the warning",
+			lastStatusUpdated: now,
+			serverUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreError: "boom!"},
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 0,
+			wantWarnings:         []string{`The result of the restore of server "one" is not known yet. The cluster operation waits for it until 2026-12-22T11:00:00Z.`},
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "error - outcome pending, serverSvc.GetByName",
+			lastStatusUpdated: now,
+			serverUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now},
+			storedUpdate:      nil,
+			getByNameErr:      boom.Error,
+			postRestoreErr:    nil,
+
+			assertErr:            boom.ErrorIs,
+			wantPostRestoreCalls: 0,
+			wantWarnings:         []string{`The result of the restore of server "one" is not known yet. The cluster operation waits for it until 2026-12-22T11:00:00Z.`},
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "no outcome within the restore timeout",
+			lastStatusUpdated: now.Add(-restoreTimeout - time.Second),
+			serverUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now.Add(-restoreTimeout - time.Second)},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now.Add(-restoreTimeout - time.Second)},
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 1,
+			wantWarnings:         []string{`The result of the restore of server "one" is unknown. The cluster operation continues. Check that all instances are back on the server.`},
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "error - no outcome within the restore timeout, run does not continue",
+			lastStatusUpdated: now.Add(-restoreTimeout - time.Second),
+			serverUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now.Add(-restoreTimeout - time.Second)},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreTriggeredAt: now.Add(-restoreTimeout - time.Second)},
+			getByNameErr:      nil,
+			postRestoreErr:    boom.Error,
+
+			assertErr:            boom.ErrorIs,
+			wantPostRestoreCalls: 1,
+			wantWarnings:         nil,
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "success, delay not passed",
+			lastStatusUpdated: now.Add(-time.Hour),
+			serverUpdate:      &provisioning.ServerUpdate{RestoreSucceededAt: now.Add(-time.Minute)},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreSucceededAt: now.Add(-time.Minute)},
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 0,
+			wantWarnings:         nil,
+			wantRemoveStaleCalls: 0,
+		},
+		{
+			name:              "success, delay passed",
+			lastStatusUpdated: now.Add(-time.Hour),
+			serverUpdate:      &provisioning.ServerUpdate{RestoreSucceededAt: now.Add(-time.Minute - time.Second)},
+			storedUpdate:      &provisioning.ServerUpdate{RestoreSucceededAt: now.Add(-time.Minute - time.Second)},
+			getByNameErr:      nil,
+			postRestoreErr:    nil,
+
+			assertErr:            require.NoError,
+			wantPostRestoreCalls: 1,
+			wantWarnings:         nil,
+			wantRemoveStaleCalls: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			serverSvc := &serviceMock.ServerServiceMock{
+				PostRestoreSystemDoneByNameFunc: func(ctx context.Context, name string) error {
+					return tc.postRestoreErr
+				},
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &provisioning.Server{
+						Name:           name,
+						StatusInternal: provisioning.ServerStatusInternal{Update: tc.storedUpdate},
+					}, tc.getByNameErr
+				},
+			}
+
+			var gotWarnings []string
+			warningSvc := &adapterMock.WarningServicePortMock{
+				EmitFunc: func(ctx context.Context, w warning.Warning) {
+					gotScope := api.WarningScope{Scope: w.Scope, EntityType: w.EntityType, Entity: w.Entity}
+					require.Equal(t, provisioning.ServerLifecycleOperationWarningScope("one"), gotScope, "scope of the emitted warning")
+					gotWarnings = append(gotWarnings, w.Messages...)
+				},
+				RemoveStaleFunc: func(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
+					require.Equal(t, provisioning.ServerLifecycleOperationWarningScope("one"), scope, "scope of the removed warnings")
+				},
+			}
+
+			s := &clusterService{
+				serverSvc: serverSvc,
+				warning:   warningSvc,
+				now:       func() time.Time { return now },
+			}
+
+			server := provisioning.Server{
+				Name:              "one",
+				LastStatusUpdated: tc.lastStatusUpdated,
+				StatusInternal:    provisioning.ServerStatusInternal{Update: tc.serverUpdate},
+			}
+
+			// Run test
+			err := s.rollingUpdateSettle(provisioning.Cluster{}, server)(t.Context())
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Len(t, serverSvc.PostRestoreSystemDoneByNameCalls(), tc.wantPostRestoreCalls, "calls to end the post restore delay")
+			require.Equal(t, tc.wantWarnings, gotWarnings, "emitted warnings")
+			require.Len(t, warningSvc.RemoveStaleCalls(), tc.wantRemoveStaleCalls, "a warning emitted after the restore has succeeded is removed again")
 		})
 	}
 }

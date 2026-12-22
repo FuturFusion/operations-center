@@ -98,10 +98,44 @@ Two rules make the state machine restart safe:
 
 Both rules rely on one fact: the outcome that Incus reports for an evacuation
 or a restore is only an **optimization**. It arrives on a goroutine waiting on
-the Incus operation, which dies with the process and never returns if the
-connection to the operation is lost. It turns a fast failure into an immediate
+the Incus operation, which dies with the process. If the connection to the
+operation is lost, it only reports that the outcome is unknown. It turns a fast failure into an immediate
 retry instead of one that waits for the step timeout, and nothing more: it
 never decides the fate of the run and never touches the cluster.
+
+A failed restore is the one exception. Incus can put the Incus cluster member
+back into service and send `cluster-member-restored`, even if it fails to move
+instances back. The Incus branches `main` and `stable-7.0` do this. Incus 7.7.0
+puts the Incus cluster member back into the evacuated state instead. If the
+server is back in service, it looks up to date, and only the outcome of the
+operation tells the difference. So the run waits for this outcome:
+
+* `RestoreTriggeredAt` records the trigger of the restore. Until the outcome
+  arrives, or the restore timeout has passed, the server does not leave the
+  delay after the restore.
+* `RestoreSucceededAt` records the time when a successful outcome arrives. The
+  delay after the restore starts at this time. The delay also applies if the
+  server misses a poll before or after the successful outcome.
+* `RestoreError` records the first restore attempt that Incus has reported as
+  failed. Unlike the other fields of the step, it survives the release of the
+  step and the next attempt. Only a successful restore and the end of the run
+  drop it.
+
+Some failed attempts are not an outcome, because the restore can still succeed:
+a failed trigger, a lost connection to the operation, a wait that times out, and
+an earlier restore that is still running. They do not set `RestoreError`.
+If the server is back in service, the run waits until the restore timeout has
+passed. It then continues, unless an earlier attempt has set `RestoreError`. A
+restart of the daemon during the restore also loses the outcome. The control
+loop emits a warning on the server while it waits, and another one if it
+continues without an outcome.
+
+The run also ignores an outcome that it does not wait for. For example, the
+restore of a canceled run can end during the next run.
+
+The control loop fails the run for a server that has such a record and is back
+in service. For a server that is still evacuated, the control loop retries the
+restore instead. The record and the event arrive in either order.
 
 ### Where the state machine is defined
 

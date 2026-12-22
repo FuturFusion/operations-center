@@ -512,12 +512,24 @@ func classifyAlreadyInStateErr(err error, sentinel error) error {
 	return err
 }
 
+// waitOperation returns the outcome of the operation. It returns
+// provisioning.ErrOperationOutcomeUnknown, if the connection to the operation is
+// lost or the timeout has passed before Incus has reported a final state.
 func waitOperation(ctx context.Context, op incus.Operation, timeout time.Duration) error {
-	// On timeout, the operation is canceled, so a stuck operation is reported as failed.
+	// The timeout only ends the wait. The operation keeps running on the server.
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	return op.WaitContext(ctx)
+	err := op.WaitContext(ctx)
+	if err == nil {
+		return nil
+	}
+
+	if !errors.Is(err, context.DeadlineExceeded) && op.Get().StatusCode.IsFinal() {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", provisioning.ErrOperationOutcomeUnknown, err)
 }
 
 func (c Client) TriggerSystemAction(ctx context.Context, server provisioning.Server, resource string, action string, body any) error {

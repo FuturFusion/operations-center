@@ -3578,6 +3578,33 @@ func (s *clusterService) awaitRollingUpdateStep(server provisioning.Server, step
 	}
 }
 
+// rollingUpdateRestoreFailure fails the run, if the restore of the server has
+// failed, but Incus has put the cluster member back into service anyway. The
+// server then looks up to date, while instances can be missing on it.
+func rollingUpdateRestoreFailure(now time.Time, server provisioning.Server) error {
+	serverUpdate := server.StatusInternal.Update
+	if serverUpdate.RestoreOutcomePending(now) {
+		return nil
+	}
+
+	restoreErr := serverUpdate.RestoreFailure()
+	if restoreErr == "" || server.VersionData.InMaintenance == nil || *server.VersionData.InMaintenance != api.NotInMaintenance {
+		return nil
+	}
+
+	return domain.NewErrorf(domain.ErrTerminal, "", "Server %q is back in service, but a restore attempt failed. Instances can be missing: %s", server.Name, restoreErr).
+		WithHintf("Check that all instances are back on server %q, cancel the operation and start it again.", server.Name).
+		WithDetail("server", server.Name).
+		WithDetail("step", string(provisioning.ServerUpdateStepRestore)).
+		WithDetail("error", restoreErr)
+}
+
+// warnRestoreOutcomef emits a warning in the scope of the restore, so the next
+// successful evacuation or restore of the server removes it.
+func (s *clusterService) warnRestoreOutcomef(ctx context.Context, server provisioning.Server, format string, a ...any) {
+	s.warning.Emit(ctx, warning.NewWarning(api.WarningTypeServerLifecycleOperationFailed, provisioning.ServerLifecycleOperationWarningScope(server.Name), fmt.Sprintf(format, a...)))
+}
+
 func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, cluster provisioning.Cluster, servers provisioning.Servers) error {
 	log := slog.With(slog.String("cluster", cluster.Name))
 
@@ -3615,6 +3642,11 @@ nextServer:
 			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling reboot is blocked, server %q is updating while a cluster wide reboot cycle is ongoing", server.Name).
 				WithHintf("Wait for the update of server %q to finish, cancel the operation and start it again.", server.Name).
 				WithDetail("server", server.Name)
+		}
+
+		err = rollingUpdateRestoreFailure(s.now(), server)
+		if err != nil {
+			return err
 		}
 
 		definition := rollingUpdateStates[serverUpdateState]

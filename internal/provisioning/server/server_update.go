@@ -64,18 +64,21 @@ func (s *serverService) claimRollingUpdateStep(server *provisioning.Server, step
 func (s *serverService) stepCallback(name string, step provisioning.ServerUpdateStep, clusterUpdate bool, previousInMaintenance api.InMaintenanceState) func(ctx context.Context, err error) {
 	// Evacuate and restore share the scope, so a later success of either one
 	// clears the warning.
-	scope := api.WarningScope{
-		Scope:      "lifecycle_operation",
-		EntityType: "server",
-		Entity:     name,
-	}
+	scope := provisioning.ServerLifecycleOperationWarningScope(name)
 
 	return func(ctx context.Context, stepErr error) {
 		// The error comes from the operation directly. It did not pass the error
 		// wrapper middleware of the client.
 		stepErr = domain.RetryableWrapper()(stepErr)
 		if stepErr == nil {
+			// Record the success first. Otherwise, the control loop can still emit a
+			// warning about the pending outcome after the removal.
+			if clusterUpdate && step == provisioning.ServerUpdateStepRestore {
+				s.recordRestoreSuccess(ctx, name)
+			}
+
 			s.warning.RemoveStale(ctx, scope, nil)
+
 			return
 		}
 
@@ -112,6 +115,12 @@ func isStepAlreadyRunning(step provisioning.ServerUpdateStep, err error) bool {
 	default:
 		return false
 	}
+}
+
+// isRestoreOutcome reports whether the error tells that the restore has failed.
+// Otherwise a restore can still be running and succeed.
+func isRestoreOutcome(err error) bool {
+	return !errors.Is(err, provisioning.ErrOperationOutcomeUnknown) && !errors.Is(err, provisioning.ErrAlreadyRestoring)
 }
 
 // acceptStepAlreadyRunning keeps the step of a rolling update in flight, because
@@ -168,6 +177,10 @@ func (s *serverService) recordStepFailure(ctx context.Context, name string, step
 
 		if clusterUpdate {
 			server.StatusInternal.Update.Fail(s.now(), step, stepErr)
+
+			if step == provisioning.ServerUpdateStepRestore && isRestoreOutcome(stepErr) {
+				server.StatusInternal.Update.FailRestore(stepErr)
+			}
 		}
 
 		if step.OwnsStatusDetail(server.StatusDetail) {
@@ -181,6 +194,34 @@ func (s *serverService) recordStepFailure(ctx context.Context, name string, step
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "Failed to record the failure of a step", slog.String("server", name), slog.String("step", string(step)), logger.Err(err))
+		return
+	}
+
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
+}
+
+// recordRestoreSuccess ends the wait of the control loop for the outcome of the
+// restore. The post restore delay starts now.
+func (s *serverService) recordRestoreSuccess(ctx context.Context, name string) {
+	var server *provisioning.Server
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		var err error
+
+		server, err = s.repo.GetByName(ctx, name)
+		if err != nil {
+			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
+		}
+
+		if !server.StatusInternal.Update.RestoreOutcomeOpen() {
+			return nil
+		}
+
+		server.StatusInternal.Update.SucceedRestore(s.now())
+
+		return s.repo.Update(ctx, *server)
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "Failed to record the success of the restore", slog.String("server", name), logger.Err(err))
 		return
 	}
 
