@@ -98,7 +98,7 @@ enabled components. A disabled component exposes no metrics. See
 | all other components | Count, errors and duration of the method calls of the component       | no                 |
 
 All other components are services, repositories and adapters, for example
-`provisioning.server_service` or `inventory.image_server_client`. Enable a top
+`provisioning.server_service` or `inventory.server_client`. Enable a top
 level name, for example `provisioning`, to enable all components below it.
 
 The defaults apply to new installations. Operations Center saves the list of
