@@ -208,6 +208,9 @@ type Daemon struct {
 	shuttingDown atomic.Bool
 }
 
+// The file mover detects PendingFileTargetRepo at runtime. The decorators only implement it if UpdateRepo has its methods.
+var _ memberfiles.PendingFileTargetRepo = provisioning.UpdateRepo(nil)
+
 // dbtxWrapper is the global database of the services. It is registered once the database is open, while requests already check for it.
 type dbtxWrapper struct {
 	current atomic.Pointer[transaction.DBTX]
@@ -419,7 +422,13 @@ func (d *Daemon) Start(ctx context.Context) error {
 	dbWithTransaction := &dbtxWrapper{}
 
 	// Setup Services
-	incusImageSvc, err := d.setupIncusImageService(ctx, dbWithTransaction)
+	incusImageRepo := imageRepoMiddleware.NewImageIncusRepoWithSlog(
+		imageRepoMiddleware.NewImageIncusRepoWithMetrics(
+			imageSqlite.NewIncusImage(dbWithTransaction),
+		),
+	)
+
+	incusImageSvc, err := d.setupIncusImageService(ctx, incusImageRepo)
 	if err != nil {
 		return err
 	}
@@ -446,7 +455,13 @@ func (d *Daemon) Start(ctx context.Context) error {
 		),
 	)
 
-	updateSvc, err := d.setupUpdatesService(dbWithTransaction)
+	updateRepo := provisioningRepoMiddleware.NewUpdateRepoWithSlog(
+		provisioningRepoMiddleware.NewUpdateRepoWithMetrics(
+			provisioningSqlite.NewUpdate(dbWithTransaction),
+		),
+	)
+
+	updateSvc, err := d.setupUpdatesService(updateRepo)
 	if err != nil {
 		return err
 	}
@@ -497,10 +512,16 @@ func (d *Daemon) Start(ctx context.Context) error {
 		return err
 	}
 
-	clusterArtifactRepo := provisioningClusterArtifactRepo.New(
+	clusterArtifacts := provisioningClusterArtifactRepo.New(
 		dbWithTransaction,
 		artifactsRoot,
 		memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc }),
+	)
+
+	clusterArtifactRepo := provisioningRepoMiddleware.NewClusterArtifactRepoWithSlog(
+		provisioningRepoMiddleware.NewClusterArtifactRepoWithMetrics(
+			clusterArtifacts,
+		),
 	)
 
 	clusterSvc, err := d.setupClusterService(dbWithTransaction, client, serverSvc, tokenSvc, inventoryInventoryAggregateSvc, warningLogEmitter, clusterArtifactRepo)
@@ -519,8 +540,8 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// The mover, the removal checks and the backup reach the membership service once it is set up.
 	fileMover := memberfiles.NewMover(
 		func() memberfiles.Cluster { return d.membershipSvc },
-		provisioningSqlite.NewUpdate(dbWithTransaction),
-		imageSqlite.NewIncusImage(dbWithTransaction),
+		updateRepo,
+		incusImageRepo,
 		clusterArtifactRepo,
 	)
 
@@ -638,7 +659,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 		slog.ErrorContext(ctx, "Failed to load security config", logger.Err(err))
 	}
 
-	err = clusterArtifactRepo.MigrateNameLayout(ctx)
+	err = clusterArtifacts.MigrateNameLayout(ctx)
 	if err != nil {
 		return fmt.Errorf("Failed to migrate cluster artifacts: %w", err)
 	}
@@ -646,7 +667,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// File records deleted on other members while this one was offline should be removed.
 	// After a restore, only once it is complete, since a roll back needs the files known to the previous database.
 	pruneLocalFiles := func() {
-		err := d.pruneLocalFiles(ctx, updateSvc, incusImageSvc, clusterArtifactRepo.Prune)
+		err := d.pruneLocalFiles(ctx, updateSvc, incusImageSvc, clusterArtifacts.Prune)
 		if err != nil {
 			slog.WarnContext(ctx, "Failed to prune stale local files", logger.Err(err))
 		}
@@ -1156,7 +1177,7 @@ func (d *Daemon) securityConfigReload(ctx context.Context, cfg apisystem.Securit
 	return errors.Join(errs...)
 }
 
-func (d *Daemon) setupIncusImageService(ctx context.Context, db dbdriver.DBTX) (image.ImageIncusService, error) {
+func (d *Daemon) setupIncusImageService(ctx context.Context, imageRepo image.ImageIncusRepo) (image.ImageIncusService, error) {
 	imagesRoot, err := d.openSubRoot(d.varRoot, "images")
 	if err != nil {
 		return nil, err
@@ -1173,11 +1194,7 @@ func (d *Daemon) setupIncusImageService(ctx context.Context, db dbdriver.DBTX) (
 	imageIncusSvc := imageServiceMiddleware.NewImageIncusServiceWithSlog(
 		imageServiceMiddleware.NewImageIncusServiceWithMetrics(
 			image.NewIncusImage(
-				imageRepoMiddleware.NewImageIncusRepoWithSlog(
-					imageRepoMiddleware.NewImageIncusRepoWithMetrics(
-						imageSqlite.NewIncusImage(db),
-					),
-				),
+				imageRepo,
 				imageRepoMiddleware.NewImageIncusFileRepoWithSlog(
 					imageRepoMiddleware.NewImageIncusFileRepoWithMetrics(
 						imageFilesRepo,
@@ -1240,7 +1257,7 @@ func (d *Daemon) setupWarningService(db dbdriver.DBTX) warning.WarningService {
 	return warningSvc
 }
 
-func (d *Daemon) setupUpdatesService(db dbdriver.DBTX) (provisioning.UpdateService, error) {
+func (d *Daemon) setupUpdatesService(updateRepo provisioning.UpdateRepo) (provisioning.UpdateService, error) {
 	updatesRoot, err := d.openSubRoot(d.varRoot, "updates")
 	if err != nil {
 		return nil, err
@@ -1286,11 +1303,7 @@ func (d *Daemon) setupUpdatesService(db dbdriver.DBTX) (provisioning.UpdateServi
 	}, listenerKey)
 
 	updateSvcBase := provisioningUpdate.New(
-		provisioningRepoMiddleware.NewUpdateRepoWithSlog(
-			provisioningRepoMiddleware.NewUpdateRepoWithMetrics(
-				provisioningSqlite.NewUpdate(db),
-			),
-		),
+		updateRepo,
 		provisioningRepoMiddleware.NewUpdateFilesRepoWithSlog(
 			provisioningRepoMiddleware.NewUpdateFilesRepoWithMetrics(
 				repoUpdateFiles,
@@ -1581,11 +1594,7 @@ func (d *Daemon) setupClusterService(
 						provisioningSqlite.NewCluster(db),
 					),
 				),
-				provisioningRepoMiddleware.NewClusterArtifactRepoWithSlog(
-					provisioningRepoMiddleware.NewClusterArtifactRepoWithMetrics(
-						clusterArtifactRepo,
-					),
-				),
+				clusterArtifactRepo,
 				provisioningAdapterMiddleware.NewClusterClientPortWithSlog(
 					provisioningAdapterMiddleware.NewClusterClientPortWithMetrics(
 						provisioningAdapterMiddleware.NewClusterClientPortWithErrorWrapper(
