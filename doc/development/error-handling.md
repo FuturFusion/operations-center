@@ -149,11 +149,12 @@ client from the reason. Prose is never duplicated there.
   logs one record per failed request, the background tasks, the authentication
   middleware and the goroutines, which have no caller left to report to.
 * Errors are logged with `logger.Err`, so they always use the `err` key.
-* The decorators generated for the services, repositories and ports only trace
-  returned errors at debug level. Raise the level of the component to see them,
-  see `settings.log_levels`.
-* At trace level, the decorators log all arguments and return values. These
-  can contain secrets, e.g. keys, tokens or passwords. See `settings.log_levels`.
+* The logging decorators generated for the services, repositories and ports only
+  trace returned errors at debug level. Raise the level of the component to see
+  them, see `settings.log_levels`.
+* At trace level, the logging decorators log all arguments and return values.
+  These can contain secrets, e.g. keys, tokens or passwords. See
+  `settings.log_levels`.
 
 A record of a failed request carries the message reported to the user
 (`response`), the reason, the details and the complete chain (`err`):
