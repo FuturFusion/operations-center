@@ -2,10 +2,12 @@ package cluster
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -33,6 +35,10 @@ const (
 	// rollingUpdateStateKindSettle waits for a delay to pass, which no step is
 	// accounted against.
 	rollingUpdateStateKindSettle
+
+	// rollingUpdateStateKindHold waits for the server to leave a state, which the
+	// run did not cause.
+	rollingUpdateStateKindHold
 )
 
 // rollingUpdateOutOfOrder tells the control loop, how a server in a given update
@@ -47,6 +53,10 @@ const (
 	// rollingUpdateOutOfOrderBlocks is a state, only the server, the run is
 	// working on, may be in.
 	rollingUpdateOutOfOrderBlocks
+
+	// rollingUpdateOutOfOrderHolds is a state, the server leaves on its own. The
+	// run waits for this, before it continues with any server.
+	rollingUpdateOutOfOrderHolds
 )
 
 // rollingUpdateKeptEvacuated tells the control loop, how a server, which the run
@@ -101,8 +111,9 @@ type rollingUpdateStateDefinition struct {
 // rolling restart or rolling reboot.
 //
 // api.ServerUpdateStateUndefined and api.ServerUpdateStateUpdating are
-// deliberately absent: neither is a state of this machine, both end the run
-// wherever they are observed.
+// deliberately absent: neither is a state of this machine. An update ends the run
+// wherever it is observed. An undefined state holds the run and ends it, if the
+// server does not leave the state in time.
 var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition{
 	api.ServerUpdateStateUpToDate: {
 		kind: rollingUpdateStateKindDone,
@@ -142,7 +153,7 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 		kind:       rollingUpdateStateKindWait,
 		step:       provisioning.ServerUpdateStepReboot,
 		timeout:    config.ClusterRollingUpdateRebootTimeout,
-		outOfOrder: rollingUpdateOutOfOrderBlocks,
+		outOfOrder: rollingUpdateOutOfOrderHolds,
 	},
 
 	api.ServerUpdateStateInMaintenanceRestorePending: {
@@ -176,9 +187,10 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 		outOfOrder: rollingUpdateOutOfOrderBlocks,
 	},
 
+	// The run only reboots evacuated servers, so this reboot is not its own.
 	api.ServerUpdateStateRebooting: {
-		kind:       rollingUpdateStateKindUnsupported,
-		outOfOrder: rollingUpdateOutOfOrderBlocks,
+		kind:       rollingUpdateStateKindHold,
+		outOfOrder: rollingUpdateOutOfOrderHolds,
 	},
 }
 
@@ -213,6 +225,41 @@ func (s *clusterService) rollingUpdateStepTrigger(cluster provisioning.Cluster, 
 	}
 
 	return nil
+}
+
+// rollingUpdateWaitsSince returns the time, from which a wait for the state of
+// the server is measured. A server, that did not change since an earlier run,
+// is granted the full time again.
+func rollingUpdateWaitsSince(server provisioning.Server) time.Time {
+	if server.StatusInternal.Update != nil && server.StatusInternal.Update.StartedAt.After(server.LastStatusUpdated) {
+		return server.StatusInternal.Update.StartedAt
+	}
+
+	return server.LastStatusUpdated
+}
+
+// rollingUpdateHold holds the run, until the server has left a state, which the
+// run did not cause. It fails the run after
+// config.ClusterRollingUpdateServerStateTimeout.
+func (s *clusterService) rollingUpdateHold(server provisioning.Server, state api.ServerUpdateState) func(context.Context) error {
+	return func(ctx context.Context) error {
+		status := server.Status.String()
+		if server.StatusDetail != api.ServerStatusDetailNone {
+			status += ", " + server.StatusDetail.String()
+		}
+
+		timeout := config.ClusterRollingUpdateServerStateTimeout
+		if s.now().Sub(rollingUpdateWaitsSince(server)) > timeout {
+			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update cannot continue, server %q did not become ready within %s, status %q", server.Name, timeout, status).
+				WithHintf("Check the state of server %q, cancel the operation and start it again.", server.Name).
+				WithDetail("server", server.Name).
+				WithDetail("connection_url", server.ConnectionURL).
+				WithDetail("state", state.String()).
+				WithDetail("timeout", timeout.String())
+		}
+
+		return domain.NewRetryableErr(fmt.Errorf("The rolling update waits for server %q, status %q", server.Name, status))
+	}
 }
 
 // rollingUpdateRequest returns the update request for what the run covers, empty if the server needs none of it.

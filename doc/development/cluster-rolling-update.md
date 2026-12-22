@@ -120,9 +120,14 @@ than the table, so the time an update is granted is only found with the step.
 
 Two things stay outside the table, because they are not properties of a state:
 `api.ServerUpdateStateUndefined` and `api.ServerUpdateStateUpdating`, neither of
-which belongs to the machine and both of which end the run wherever they are
-observed; and the `post_restore_delay` a cluster may configure for itself, which
+which belongs to the machine; and the `post_restore_delay` a cluster may configure for itself, which
 overrides the delay the table declares.
+
+An update that is observed during the restart phase ends the run. An undefined
+state holds the run, because a server is `pending` for a moment after a network
+change. A reboot that the run did not trigger holds the run as well. While the
+run holds, it triggers nothing and emits a warning. If the server does not leave
+the state in time, the run ends.
 
 A state that is missing from the table gets the zero value. The zero value ends
 the run and names the state.
@@ -183,6 +188,7 @@ The defaults live in `internal/config/daemon/consts.go`:
 | Reboot                                         | 15 minutes | 3        |
 | Restore                                        | 1 hour     | 3        |
 | Backoff after a failed attempt                 | 30 seconds | -        |
+| Server leaves a state the run did not cause    | 15 minutes | -        |
 | Delay after the restore (`post_restore_delay`) | 1 minute   | -        |
 
 ## On-demand rolling reboot

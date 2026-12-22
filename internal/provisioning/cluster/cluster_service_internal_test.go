@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"crypto/x509"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	incusapi "github.com/lxc/incus/v7/shared/api"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	adapterMock "github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
 	serviceMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
@@ -1402,8 +1404,7 @@ func Test_rollingUpdateStates(t *testing.T) {
 		})
 	}
 
-	// Neither state is driven by the machine, both end the run wherever they are
-	// observed.
+	// Neither state is driven by the machine.
 	require.NotContains(t, rollingUpdateStates, api.ServerUpdateStateUndefined)
 	require.NotContains(t, rollingUpdateStates, api.ServerUpdateStateUpdating)
 }
@@ -1468,6 +1469,56 @@ func Test_memberConfigForServer(t *testing.T) {
 		{Entity: "storage-pool", Name: "local", Key: "source", Value: "local/incus"},
 		{Entity: "network", Name: "meshbr0", Key: "tunnel.mesh.interface", Value: "eth1"},
 	}, got)
+}
+
+func Test_rollingUpdateFailureText(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+
+		want string
+	}{
+		{
+			name: "plain error",
+			err:  boom.Error,
+
+			want: "boom!",
+		},
+		{
+			name: "domain error without hint",
+			err:  domain.NewErrorf(domain.ErrTerminal, "", "Server %q failed", "one"),
+
+			want: `Server "one" failed`,
+		},
+		{
+			name: "wrapped domain error with hint",
+			err: fmt.Errorf("Failed to trigger next action: %w",
+				domain.NewErrorf(domain.ErrTerminal, "", "Server %q failed", "one").WithHintf("Check server %q.", "one").WithCause(boom.Error),
+			),
+
+			want: `Server "one" failed. Check server "one".`,
+		},
+		{
+			name: "message ends with a period and a newline",
+			err:  domain.NewErrorf(domain.ErrTerminal, "", "Server %q failed.\n", "one").WithHintf("Check server %q.", "one"),
+
+			want: `Server "one" failed. Check server "one".`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := rollingUpdateFailureText(tc.err)
+
+			// Assert
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
 
 func TestClusterService_waitBootstrapServerJoined(t *testing.T) {

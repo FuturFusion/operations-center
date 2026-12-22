@@ -403,6 +403,11 @@ Operations Center tries each step up to 3 times. The evacuation and the
 restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
 operation fails with the state `error`.
 
+A server can be `pending` or `offline` for a short time, for example if you
+change its network or reboot it yourself. Operations Center then reports a
+warning and waits for the server. If the server is not back after 15 minutes, the
+operation fails with the state `error`.
+
 ## Cluster certificate
 
 Each Incus cluster has a Transport Layer Security (TLS) certificate. Operations

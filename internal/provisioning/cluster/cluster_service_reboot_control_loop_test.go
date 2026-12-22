@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,6 +13,7 @@ import (
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	"github.com/stretchr/testify/require"
 
+	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	adapterMock "github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
@@ -376,6 +378,91 @@ func TestClusterService_LaunchClusterRebootRejectsSecondRun(t *testing.T) {
 	})
 }
 
+func TestClusterService_ClusterRollingRebootControlLoopCanceledDuringPoll(t *testing.T) {
+	tests := []struct {
+		name         string
+		statusDetail api.ServerStatusDetail
+
+		wantEvacuateCalls int
+		wantRebootCalls   int
+	}{
+		{
+			name:         "server evacuating",
+			statusDetail: api.ServerStatusDetailReadyEvacuating,
+
+			wantEvacuateCalls: 1,
+			wantRebootCalls:   0,
+		},
+		{
+			name:         "server rebooting",
+			statusDetail: api.ServerStatusDetailOfflineRebooting,
+
+			wantEvacuateCalls: 1,
+			wantRebootCalls:   1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				servers := []provisioning.Server{clusterMemberServer(t, "one"), clusterMemberServer(t, "two")}
+				world := rebootOnlyWorld(servers...)
+				serverClient := rebootOnlyServerClient(world)
+
+				env := setupControlLoopEnv(t, ctx, servers...)
+				clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				require.Eventually(t, func() bool {
+					server, err := serverSvc.GetByName(ctx, "one")
+					require.NoError(t, err)
+
+					if server.StatusDetail == tc.statusDetail {
+						return true
+					}
+
+					world.release(ctx)
+					err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+					require.NoError(t, err)
+
+					return false
+				}, time.Minute, time.Millisecond, "server reaches the state")
+
+				ping := serverClient.PingFunc
+				cancelRun := sync.OnceValue(func() error {
+					return clusterSvc.AbortClusterOperation(ctx, "clusterA")
+				})
+				serverClient.PingFunc = func(ctx context.Context, endpoint provisioning.Endpoint) error {
+					require.NoError(t, cancelRun())
+
+					return ping(ctx, endpoint)
+				}
+
+				// Run test
+				err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+
+				// Assert
+				require.NoError(t, err)
+
+				cluster, err := clusterSvc.GetByName(ctx, "clusterA")
+				require.NoError(t, err)
+				require.Equal(t, api.ClusterUpdateInProgressInactive, cluster.UpdateStatus.InProgressStatus.InProgress, "the run stays canceled")
+				require.Empty(t, cluster.UpdateStatus.InProgressStatus.Error)
+				require.Len(t, serverClient.EvacuateCalls(), tc.wantEvacuateCalls, "no step is triggered after the cancel")
+				require.Len(t, serverClient.RebootCalls(), tc.wantRebootCalls, "no step is triggered after the cancel")
+
+				world.drop()
+			})
+		})
+	}
+}
+
 func TestClusterService_ClusterRollingRebootControlLoopFailingRestore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
@@ -569,4 +656,208 @@ func TestClusterService_ClusterRollingRebootControlLoopTransientRestoreFailure(t
 			`[7/7] post restore server "one"`,
 		}, clusterUpdateStatesFromLog(t, logBuf.String()))
 	})
+}
+
+// driveRebootToEnd runs the control loop until the rolling reboot has ended and
+// returns the error, it ended with. The first restore, that has been triggered,
+// is handed to completeRestore instead of being completed.
+func driveRebootToEnd(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, world *serverWorld, completeRestore func(ctx context.Context)) string {
+	t.Helper()
+
+	for range 300 {
+		c, err := clusterSvc.GetByName(ctx, "clusterA")
+		require.NoError(t, err)
+
+		switch c.UpdateStatus.InProgressStatus.InProgress {
+		case api.ClusterUpdateInProgressError:
+			return c.UpdateStatus.InProgressStatus.Error
+
+		case api.ClusterUpdateInProgressInactive:
+			return ""
+		}
+
+		description := ptr.From(c.UpdateStatus.InProgressStatus.StatusDescription)
+		pending := world.pendingCount()
+
+		err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+		if !domain.IsRetryableError(err) && !errors.Is(err, domain.ErrTerminal) {
+			require.NoError(t, err)
+		}
+
+		if pending > 0 {
+			if completeRestore != nil && strings.Contains(description, "restoring") {
+				completeRestore(ctx)
+				completeRestore = nil
+			} else {
+				world.release(ctx)
+			}
+		}
+
+		time.Sleep(controlLoopInterval)
+	}
+
+	c, err := clusterSvc.GetByName(ctx, "clusterA")
+	require.NoError(t, err)
+
+	require.Fail(t, "rolling reboot did not end", "last state: %q", ptr.From(c.UpdateStatus.InProgressStatus.StatusDescription))
+
+	return ""
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopRelaunchedDuringPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+		world := rebootOnlyWorld(server)
+		serverClient := rebootOnlyServerClient(world)
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, _ := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		ping := serverClient.PingFunc
+		serverClient.PingFunc = func(ctx context.Context, endpoint provisioning.Endpoint) error {
+			// The launch polls the server as well.
+			serverClient.PingFunc = ping
+
+			err := clusterSvc.AbortClusterOperation(ctx, "clusterA")
+			require.NoError(t, err)
+
+			env.clock.advance(time.Second)
+
+			err = clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+			require.NoError(t, err)
+
+			return ping(ctx, endpoint)
+		}
+
+		// Run test
+		err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+
+		// Assert
+		require.NoError(t, err)
+		require.Empty(t, serverClient.EvacuateCalls(), "the canceled run does not act for the new run")
+
+		runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+		require.Empty(t, runErr, "the new run completes")
+		require.Len(t, serverClient.EvacuateCalls(), 1)
+	})
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopHoldsForServer(t *testing.T) {
+	tests := []struct {
+		name         string
+		server       string
+		status       api.ServerStatus
+		statusDetail api.ServerStatusDetail
+		advance      time.Duration
+
+		assertRunErr      require.ValueAssertionFunc
+		wantEvacuateCalls int
+	}{
+		{
+			name:         "next server pending",
+			server:       "one",
+			status:       api.ServerStatusPending,
+			statusDetail: api.ServerStatusDetailPendingReconfiguring,
+			advance:      0,
+
+			assertRunErr:      require.Empty,
+			wantEvacuateCalls: 2,
+		},
+		{
+			name:         "waiting server pending",
+			server:       "two",
+			status:       api.ServerStatusPending,
+			statusDetail: api.ServerStatusDetailPendingReconfiguring,
+			advance:      0,
+
+			assertRunErr:      require.Empty,
+			wantEvacuateCalls: 2,
+		},
+		{
+			name:         "next server rebooted by the user",
+			server:       "one",
+			status:       api.ServerStatusOffline,
+			statusDetail: api.ServerStatusDetailOfflineRebooting,
+			advance:      0,
+
+			assertRunErr:      require.Empty,
+			wantEvacuateCalls: 2,
+		},
+		{
+			name:         "waiting server rebooted by the user",
+			server:       "two",
+			status:       api.ServerStatusOffline,
+			statusDetail: api.ServerStatusDetailOfflineRebooting,
+			advance:      0,
+
+			assertRunErr:      require.Empty,
+			wantEvacuateCalls: 2,
+		},
+		{
+			name:         "waiting server pending beyond the limit",
+			server:       "two",
+			status:       api.ServerStatusPending,
+			statusDetail: api.ServerStatusDetailPendingReconfiguring,
+			advance:      config.ClusterRollingUpdateServerStateTimeout + time.Minute,
+
+			assertRunErr: func(tt require.TestingT, runErr any, msgAndArgs ...any) {
+				require.Contains(tt, runErr, `server "two" did not become ready within 15m0s, status "pending, re-configuring"`, msgAndArgs...)
+			},
+			wantEvacuateCalls: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				servers := []provisioning.Server{clusterMemberServer(t, "one"), clusterMemberServer(t, "two")}
+				world := rebootOnlyWorld(servers...)
+				serverClient := rebootOnlyServerClient(world)
+
+				env := setupControlLoopEnv(t, ctx, servers...)
+				clusterSvc, _ := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				server, err := env.serverDB.GetByName(ctx, tc.server)
+				require.NoError(t, err)
+
+				server.Status = tc.status
+				server.StatusDetail = tc.statusDetail
+				server.LastStatusUpdated = env.clock.Now()
+				err = env.serverDB.Update(ctx, *server)
+				require.NoError(t, err)
+
+				world.set(tc.server, versionDataRebootOnlyRestored, true)
+
+				// Run test
+				holdErr := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+				evacuateCallsOnHold := len(serverClient.EvacuateCalls())
+
+				env.clock.advance(tc.advance)
+				_ = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+				world.set(tc.server, versionDataRebootOnlyRestored, false)
+
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+				// Assert
+				require.NoError(t, holdErr, "the run waits for the server")
+				require.Zero(t, evacuateCallsOnHold, "no server is evacuated during the wait")
+				tc.assertRunErr(t, runErr, "the run only fails beyond the limit")
+				require.Len(t, serverClient.EvacuateCalls(), tc.wantEvacuateCalls)
+			})
+		})
+	}
 }

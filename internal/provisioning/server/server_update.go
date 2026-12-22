@@ -33,7 +33,7 @@ func (s *serverService) claimRollingUpdateStep(server *provisioning.Server, step
 	if serverUpdate.Step == step {
 		if serverUpdate.Retries >= retries {
 			return domain.NewErrorf(domain.ErrTerminal, "", "Failed to %s server %q in %d attempts: %s", step, server.Name, retries, serverUpdate.FailureReason()).
-				WithHintf("Resolve the reported problem on server %q and start the update again.", server.Name).
+				WithHintf("Resolve the reported problem on server %q, cancel the operation and start it again.", server.Name).
 				WithDetail("server", server.Name).
 				WithDetail("step", string(step)).
 				WithDetail("first_error", serverUpdate.FirstError).

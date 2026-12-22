@@ -210,6 +210,11 @@ const (
 	// is not spent on a condition, which has not had the time to clear.
 	ClusterRollingUpdateStepRetryBackoff = 30 * time.Second
 
+	// Time granted to a server to leave a state that the run did not cause, for
+	// example after a network change or a reboot by the user. Until then, the run
+	// waits.
+	ClusterRollingUpdateServerStateTimeout = 15 * time.Minute
+
 	// Time waited between the restore of a server and the evacuation of the next
 	// one, if the cluster does not configure a delay of its own.
 	ClusterRollingUpdatePostRestoreDelay = 1 * time.Minute

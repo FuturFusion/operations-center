@@ -566,7 +566,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 	tests := []struct {
 		name                           string
 		repoGetAll                     []queue.Item[provisioning.Clusters]
-		repoGetByNameErr               error
+		repoGetByNameErrs              queue.Errs
 		repoUpdateErr                  error
 		serverSvcPollServersErr        error
 		serverSvcGetAllWithFilter      []queue.Item[provisioning.Servers]
@@ -792,6 +792,42 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			},
 		},
 		{
+			name: "error - repo.GetByName after the poll",
+			repoGetAll: []queue.Item[provisioning.Clusters]{
+				{
+					Value: provisioning.Clusters{
+						{
+							Name: "one",
+							UpdateStatus: api.ClusterUpdateStatus{
+								InProgressStatus: api.ClusterUpdateInProgressStatus{
+									InProgress: api.ClusterUpdateInProgressApplyUpdate,
+								},
+							},
+						},
+					},
+				},
+			},
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// cluster GetAllWithFilter
+				{},
+				// GetAllWithFilter
+				{
+					Value: provisioning.Servers{
+						{
+							Name:   "server",
+							Status: api.ServerStatusReady,
+						},
+					},
+				},
+			},
+			repoGetByNameErrs: queue.Errs{
+				boom.Error,
+			},
+
+			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertErr: boom.ErrorIs,
+		},
+		{
 			name: "error - executeRollingRestartNextStep - server in undefined state",
 			repoGetAll: []queue.Item[provisioning.Clusters]{
 				{
@@ -822,10 +858,10 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
-				require.ErrorContains(tt, err, `The rolling update cannot continue, server "server" is in a state it does not recognize`)
+				require.ErrorContains(tt, err, `The rolling update cannot continue, server "server" did not become ready within 15m0s, status "unknown"`)
 			},
 		},
 
@@ -897,7 +933,10 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 					},
 				},
 			},
-			repoGetByNameErr: boom.Error,
+			repoGetByNameErrs: queue.Errs{
+				nil, // after the poll
+				boom.Error,
+			},
 
 			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
@@ -968,14 +1007,14 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling reboot is blocked, server "server" is updating while a cluster wide reboot cycle is ongoing`)
 			},
 		},
 		{
-			name: "error - executeRollingRestartNextStep - server update state not supported",
+			name: "error - executeRollingRestartNextStep - server rebooting beyond the limit",
 			repoGetAll: []queue.Item[provisioning.Clusters]{
 				{
 					Value: provisioning.Clusters{
@@ -1007,9 +1046,51 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
-				require.ErrorContains(tt, err, `Server update state "rebooting" for "server" (https://server:8443) is not supported`)
+				require.ErrorIs(tt, err, domain.ErrTerminal)
+				require.ErrorContains(tt, err, `The rolling update cannot continue, server "server" did not become ready within 15m0s, status "offline, rebooting"`)
+			},
+		},
+		{
+			name: "error - executeRollingRestartNextStep - server update state not supported",
+			repoGetAll: []queue.Item[provisioning.Clusters]{
+				{
+					Value: provisioning.Clusters{
+						{
+							Name: "one",
+							UpdateStatus: api.ClusterUpdateStatus{
+								InProgressStatus: api.ClusterUpdateInProgressStatus{
+									InProgress: api.ClusterUpdateInProgressRollingRestart,
+								},
+							},
+						},
+					},
+				},
+			},
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// cluster GetAllWithFilter
+				{},
+				// GetAllWithFilter
+				{
+					Value: provisioning.Servers{
+						{
+							Name:          "server",
+							ConnectionURL: "https://server:8443",
+							Status:        api.ServerStatusReady,
+							StatusDetail:  api.ServerStatusDetailNone,
+							VersionData: api.ServerVersionData{
+								NeedsReboot: new(true),
+							},
+						},
+					},
+				},
+			},
+
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, domain.ErrTerminal)
+				require.ErrorContains(tt, err, `The rolling update cannot continue, state "reboot pending" of server "server" is not supported`)
 			},
 		},
 		{
@@ -1053,10 +1134,10 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
-				require.ErrorContains(tt, err, `The rolling update is blocked, server "server" is in a state it does not recognize`)
+				require.ErrorContains(tt, err, `The rolling update cannot continue, server "server" did not become ready within 15m0s, status "unknown"`)
 			},
 		},
 		{
@@ -1100,7 +1181,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling reboot is blocked, server "server2" is updating while a cluster wide reboot cycle is ongoing`)
@@ -1158,7 +1239,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update is blocked, server "server2" is being updated out of turn, state in maintenance, restore pending`)
@@ -1392,7 +1473,10 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 					},
 				},
 			},
-			repoGetByNameErr: boom.Error,
+			repoGetByNameErrs: queue.Errs{
+				nil, // after the poll
+				boom.Error,
+			},
 
 			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
@@ -1440,12 +1524,18 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Setup
+			var clusters provisioning.Clusters
 			repo := &mock.ClusterRepoMock{
 				GetAllFunc: func(ctx context.Context) (provisioning.Clusters, error) {
-					return queue.Pop(t, &tc.repoGetAll)
+					var err error
+					clusters, err = queue.Pop(t, &tc.repoGetAll)
+
+					return clusters, err
 				},
 				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
-					return &provisioning.Cluster{}, tc.repoGetByNameErr
+					cluster := clusters[0]
+
+					return &cluster, tc.repoGetByNameErrs.PopOrNil(t)
 				},
 				UpdateFunc: func(ctx context.Context, cluster provisioning.Cluster) error {
 					return tc.repoUpdateErr
@@ -1485,6 +1575,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			tc.assertErr(t, err)
 			tc.assertLog(t, logBuf)
 			require.Empty(t, tc.repoGetAll)
+			require.Empty(t, tc.repoGetByNameErrs)
 			require.Empty(t, tc.serverSvcGetAllWithFilter)
 			require.Empty(t, tc.serverSvcUpdateByNameErrs)
 		})
@@ -1520,6 +1611,10 @@ func TestClusterService_ClusterUpdateControlLoop_warnings(t *testing.T) {
 
 	updateStalled := serverWith(false, api.NotInMaintenance)
 	updateStalled.StatusDetail = api.ServerStatusDetailReadyUpdatingOS
+
+	pending := serverWith(true, api.InMaintenanceEvacuated)
+	pending.Status = api.ServerStatusPending
+	pending.LastStatusUpdated = fixedDate
 
 	pollServers := api.WarningScope{Scope: "poll_servers", EntityType: "cluster", Entity: "one"}
 	rollingUpdate := api.WarningScope{Scope: "rolling_update", EntityType: "cluster", Entity: "one"}
@@ -1573,6 +1668,19 @@ func TestClusterService_ClusterUpdateControlLoop_warnings(t *testing.T) {
 			wantErr:          require.NoError,
 			wantEmitted:      []api.WarningScope{rollingUpdate},
 			wantMessages:     []string{`Rolling cluster update next action [5/9] in maintenance, reboot pending server "server": boom!`},
+			wantRemovedStale: []api.WarningScope{pollServers},
+			wantStatus:       nil,
+		},
+		{
+			name:             "run waits for a pending server",
+			inProgress:       api.ClusterUpdateInProgressRollingRestart,
+			server:           pending,
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      []api.WarningScope{rollingUpdate},
+			wantMessages:     []string{`Rolling cluster update next action [1/9] undefined server "server": The rolling update waits for server "server", status "pending"`},
 			wantRemovedStale: []api.WarningScope{pollServers},
 			wantStatus:       nil,
 		},
@@ -1639,7 +1747,7 @@ func TestClusterService_ClusterUpdateControlLoop_warnings(t *testing.T) {
 			wantEmitted:      nil,
 			wantMessages:     nil,
 			wantRemovedStale: []api.WarningScope{pollServers},
-			wantStatus:       []api.ClusterUpdateInProgressStatus{{InProgress: api.ClusterUpdateInProgressError, Error: `Server "server" did not complete update within ` + provisioning.ServerUpdateStepUpdate.Timeout().String(), LastUpdated: fixedDate}},
+			wantStatus:       []api.ClusterUpdateInProgressStatus{{InProgress: api.ClusterUpdateInProgressError, Error: `Server "server" did not complete update within ` + provisioning.ServerUpdateStepUpdate.Timeout().String() + `. Resolve the reported problem on server "server", cancel the operation and start it again.`, LastUpdated: fixedDate}},
 		},
 		{
 			name:             "server update triggered",
@@ -1743,6 +1851,69 @@ func TestClusterService_ClusterUpdateControlLoop_warnings(t *testing.T) {
 			require.Equal(t, tc.wantStatus, updatedStatus, "only a terminal error or the end of the phase changes the status")
 		})
 	}
+}
+
+func TestClusterService_ClusterUpdateControlLoopCanceledDuringFailingStep(t *testing.T) {
+	// Setup
+	cluster := provisioning.Cluster{
+		Name: "one",
+		UpdateStatus: api.ClusterUpdateStatus{
+			InProgressStatus: api.ClusterUpdateInProgressStatus{
+				InProgress: api.ClusterUpdateInProgressApplyUpdate,
+			},
+		},
+	}
+
+	repo := &mock.ClusterRepoMock{
+		GetAllFunc: func(ctx context.Context) (provisioning.Clusters, error) {
+			return provisioning.Clusters{cluster}, nil
+		},
+		GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+			current := cluster
+
+			return &current, nil
+		},
+		UpdateFunc: func(ctx context.Context, updated provisioning.Cluster) error {
+			cluster = updated
+
+			return nil
+		},
+	}
+
+	serverSvc := &serviceMock.ServerServiceMock{
+		PollServersFunc: func(ctx context.Context, serverFilter provisioning.ServerFilter, updateServerConfiguration bool) error {
+			return nil
+		},
+		GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+			return provisioning.Servers{
+				{
+					Name:        "server",
+					Status:      api.ServerStatusReady,
+					VersionData: api.ServerVersionData{NeedsUpdate: new(true)},
+				},
+			}, nil
+		},
+		UpdateSystemByNameFunc: func(ctx context.Context, name string, updateRequest api.ServerUpdatePost, force bool) error {
+			// The user cancels the run, while the step fails.
+			cluster.UpdateStatus.InProgressStatus = api.ClusterUpdateInProgressStatus{}
+
+			return domain.NewErrorf(domain.ErrTerminal, "", "Out of attempts")
+		},
+	}
+
+	clusterSvc := provisioningCluster.New(repo, nil, nil, serverSvc, nil, nil, nil, nil)
+
+	logBuf := &log.SyncBuffer{}
+	ctx := logger.ContextWithTestLogger(t, logBuf, false, true)
+
+	// Run test
+	err := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+
+	// Assert
+	require.NoError(t, err)
+	require.Len(t, serverSvc.UpdateSystemByNameCalls(), 1)
+	require.Empty(t, repo.UpdateCalls(), "the error of a canceled run is not recorded")
+	log.NotContains("Rolling update of cluster failed")(t, logBuf)
 }
 
 func TestClusterService_ClusterUpdateControlLoopApplicationsOnlyAcrossRestart(t *testing.T) {
