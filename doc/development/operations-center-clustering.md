@@ -458,8 +458,8 @@ reverter.Add(func() {
   member serves requests.
 * Package level response values must not change. `Render` must not change its
   receiver.
-* Do not add logging middleware to the transactor or the Raft repositories. They
-  run for every transaction.
+* Do not add logging or metrics decorators to the transactor or the Raft
+  repositories. They run for every transaction.
 
 ## Build and dependencies
 
