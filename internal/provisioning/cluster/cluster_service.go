@@ -3504,6 +3504,27 @@ func (s *clusterService) awaitRollingUpdateStep(server provisioning.Server, step
 	}
 }
 
+// rollingUpdateRestoreFailure fails the run, if the restore of the server has
+// failed, but Incus has put the cluster member back into service anyway. The
+// server then looks up to date, while instances are missing on it.
+func rollingUpdateRestoreFailure(now time.Time, server provisioning.Server) error {
+	serverUpdate := server.StatusInternal.Update
+	if serverUpdate.RestoreOutcomePending(now) {
+		return nil
+	}
+
+	restoreErr := serverUpdate.RestoreFailure()
+	if restoreErr == "" || server.VersionData.InMaintenance == nil || *server.VersionData.InMaintenance != api.NotInMaintenance {
+		return nil
+	}
+
+	return domain.NewErrorf(domain.ErrTerminal, "", "Failed to restore server %q, it is back in service without all of its instances: %s", server.Name, restoreErr).
+		WithHintf("Move the instances back to server %q and start the update again.", server.Name).
+		WithDetail("server", server.Name).
+		WithDetail("step", string(provisioning.ServerUpdateStepRestore)).
+		WithDetail("error", restoreErr)
+}
+
 func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, cluster provisioning.Cluster, servers provisioning.Servers) error {
 	log := slog.With(slog.String("cluster", cluster.Name))
 
@@ -3546,6 +3567,11 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling reboot is blocked, server %q is updating while a cluster wide reboot cycle is ongoing", server.Name).
 				WithHintf("Wait for the update of server %q to finish and start the reboot again.", server.Name).
 				WithDetail("server", server.Name)
+		}
+
+		err = rollingUpdateRestoreFailure(s.now(), server)
+		if err != nil {
+			return err
 		}
 
 		definition := rollingUpdateStates[serverUpdateState]

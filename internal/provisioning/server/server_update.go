@@ -76,6 +76,11 @@ func (s *serverService) stepCallback(name string, step provisioning.ServerUpdate
 		stepErr = domain.RetryableWrapper()(stepErr)
 		if stepErr == nil {
 			s.warning.RemoveStale(ctx, scope, nil)
+
+			if clusterUpdate && step == provisioning.ServerUpdateStepRestore {
+				s.recordRestoreSuccess(ctx, name)
+			}
+
 			return
 		}
 
@@ -181,6 +186,39 @@ func (s *serverService) recordStepFailure(ctx context.Context, name string, step
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "Failed to record the failure of a step", slog.String("server", name), slog.String("step", string(step)), logger.Err(err))
+		return
+	}
+
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
+}
+
+// recordRestoreSuccess ends the wait of the control loop for the outcome of the
+// restore. The post restore delay starts now, because Incus puts the cluster
+// member back into service before it has moved all instances back.
+func (s *serverService) recordRestoreSuccess(ctx context.Context, name string) {
+	var server *provisioning.Server
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		var err error
+
+		server, err = s.repo.GetByName(ctx, name)
+		if err != nil {
+			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
+		}
+
+		if !server.StatusInternal.Update.IsActive() {
+			return nil
+		}
+
+		server.StatusInternal.Update.SucceedRestore()
+
+		if provisioning.ServerUpdateStepRestore.OwnsStatusDetail(server.StatusDetail) {
+			server.LastStatusUpdated = s.now()
+		}
+
+		return s.repo.Update(ctx, *server)
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "Failed to record the success of the restore", slog.String("server", name), logger.Err(err))
 		return
 	}
 

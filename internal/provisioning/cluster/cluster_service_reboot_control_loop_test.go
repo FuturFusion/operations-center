@@ -570,3 +570,141 @@ func TestClusterService_ClusterRollingRebootControlLoopTransientRestoreFailure(t
 		}, clusterUpdateStatesFromLog(t, logBuf.String()))
 	})
 }
+
+// driveRebootToEnd runs the control loop until the rolling reboot has ended and
+// returns the error, it ended with. The first restore, that has been triggered,
+// is handed to completeRestore instead of being completed.
+func driveRebootToEnd(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, world *serverWorld, completeRestore func(ctx context.Context)) string {
+	t.Helper()
+
+	for range 300 {
+		c, err := clusterSvc.GetByName(ctx, "clusterA")
+		require.NoError(t, err)
+
+		switch c.UpdateStatus.InProgressStatus.InProgress {
+		case api.ClusterUpdateInProgressError:
+			return c.UpdateStatus.InProgressStatus.Error
+
+		case api.ClusterUpdateInProgressInactive:
+			return ""
+		}
+
+		description := ptr.From(c.UpdateStatus.InProgressStatus.StatusDescription)
+		pending := world.pendingCount()
+
+		err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+		if !domain.IsRetryableError(err) && !errors.Is(err, domain.ErrTerminal) {
+			require.NoError(t, err)
+		}
+
+		if pending > 0 {
+			if completeRestore != nil && strings.Contains(description, "restoring") {
+				completeRestore(ctx)
+				completeRestore = nil
+			} else {
+				world.release(ctx)
+			}
+		}
+
+		time.Sleep(controlLoopInterval)
+	}
+
+	c, err := clusterSvc.GetByName(ctx, "clusterA")
+	require.NoError(t, err)
+
+	require.Fail(t, "rolling reboot did not end", "last state: %q", ptr.From(c.UpdateStatus.InProgressStatus.StatusDescription))
+
+	return ""
+}
+
+// memberRestored reports the cluster member back in service, the way Incus does
+// with the cluster-member-restored event.
+func memberRestored(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld, name string) {
+	t.Helper()
+
+	world.set(name, versionDataRebootOnlyRestored, false)
+
+	err := serverSvc.ResyncByName(ctx, "clusterA", domain.LifecycleEvent{
+		ResourceType: domain.ResourceTypeServer,
+		Operation:    domain.LifecycleOperationRestore,
+		Source:       domain.LifecycleSource{Name: name},
+	})
+	require.NoError(t, err)
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopRestoreFailureWithMemberInService(t *testing.T) {
+	// Incus puts the member back into service and sends the event, even if it
+	// fails to move instances back.
+	restoreErr := errors.New("Failed to restore instances:\n - default/mini-alpine-0: Failed to connect to source events: Target cluster member is unavailable")
+
+	tests := []struct {
+		name            string
+		completeRestore func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock)
+	}{
+		{
+			name: "failure before the restored event",
+			completeRestore: func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock) {
+				t.Helper()
+
+				world.releaseWithErr(ctx, versionDataRebootOnlyRestored, restoreErr)
+				memberRestored(t, ctx, serverSvc, world, "one")
+			},
+		},
+		{
+			name: "restored event before the failure",
+			completeRestore: func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock) {
+				t.Helper()
+
+				memberRestored(t, ctx, serverSvc, world, "one")
+				world.releaseWithErr(ctx, versionDataRebootOnlyRestored, restoreErr)
+			},
+		},
+		{
+			name: "failure long after the restored event",
+			completeRestore: func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock) {
+				t.Helper()
+
+				memberRestored(t, ctx, serverSvc, world, "one")
+
+				for range 5 {
+					clock.advance(10 * time.Minute)
+
+					err := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+					require.NoError(t, err, "the run waits for the outcome of the restore beyond the post restore delay")
+				}
+
+				world.releaseWithErr(ctx, versionDataRebootOnlyRestored, restoreErr)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				server := clusterMemberServer(t, "one")
+				world := rebootOnlyWorld(server)
+				serverClient := rebootOnlyServerClient(world)
+
+				env := setupControlLoopEnv(t, ctx, server)
+				clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				// Run test
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, func(ctx context.Context) {
+					tc.completeRestore(t, ctx, clusterSvc, serverSvc, world, env.clock)
+				})
+
+				// Assert
+				require.Contains(t, runErr, `Failed to restore server "one"`, "the failed restore ends the run")
+				require.Contains(t, runErr, "Target cluster member is unavailable", "the run reports the error of Incus")
+				require.Len(t, serverClient.RestoreCalls(), 1, "a restore, which put the member back into service, is not retried")
+			})
+		})
+	}
+}

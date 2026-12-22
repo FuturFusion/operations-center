@@ -2409,6 +2409,135 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				Retries:                1,
 				LastError:              "operation failed: cluster member is already restoring",
 				AlreadyRunningAccepted: true,
+				RestoreTriggeredAt:     stepTriggeredAt,
+			},
+		},
+		{
+			name:             "success - cluster update - active run - callback success",
+			argClusterUpdate: true,
+			repoGetByName: provisioning.Server{
+				Name:    "one",
+				Cluster: new("cluster"),
+				Status:  api.ServerStatusReady,
+				Type:    api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt:    stepTriggeredAt,
+						RestoreError: "earlier restore failed",
+					},
+				},
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: api.InMaintenanceEvacuated,
+						},
+					},
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, nil)
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailReadyRestoring,
+			wantLastUpdatedInMaintenance: api.InMaintenanceRestoring,
+			wantEmittedWarningTypes:      nil,
+			wantWarningRemoveStaleCalls:  1,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       stepTriggeredAt,
+				Step:            provisioning.ServerUpdateStepRestore,
+				StepTriggeredAt: stepTriggeredAt,
+				Retries:         1,
+			},
+		},
+		{
+			name:             "error - cluster update - active run - callback error",
+			argClusterUpdate: true,
+			repoGetByName: provisioning.Server{
+				Name:    "one",
+				Cluster: new("cluster"),
+				Status:  api.ServerStatusReady,
+				Type:    api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt: stepTriggeredAt,
+					},
+				},
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: api.InMaintenanceEvacuated,
+						},
+					},
+				},
+			},
+			doCallback: func(ctx context.Context, f func(ctx context.Context, err error)) {
+				f(ctx, boom.Error)
+			},
+
+			assertErr:                    require.NoError,
+			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
+			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
+			wantEmittedWarningTypes:      []api.WarningType{api.WarningTypeServerLifecycleOperationFailed},
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:    stepTriggeredAt,
+				Step:         provisioning.ServerUpdateStepRestore,
+				Retries:      1,
+				FirstError:   boom.Error.Error(),
+				LastError:    boom.Error.Error(),
+				FailedAt:     stepTriggeredAt,
+				RestoreError: boom.Error.Error(),
+			},
+		},
+		{
+			name:             "error - cluster update - active run - client.Restore",
+			argClusterUpdate: true,
+			repoGetByName: provisioning.Server{
+				Name:    "one",
+				Cluster: new("cluster"),
+				Status:  api.ServerStatusReady,
+				Type:    api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt: stepTriggeredAt,
+					},
+				},
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: api.InMaintenanceEvacuated,
+						},
+					},
+				},
+			},
+			clientRestoreErr: boom.Error,
+			doCallback: func(_ context.Context, _ func(ctx context.Context, err error)) {
+				// The operation is not started, so there is no outcome to report.
+			},
+
+			assertErr:                    boom.ErrorIs,
+			assertLog:                    log.Noop,
+			wantRepoUpdateCalls:          2,
+			wantLastUpdatedStatusDetail:  api.ServerStatusDetailNone,
+			wantLastUpdatedInMaintenance: api.InMaintenanceEvacuated,
+			wantEmittedWarningTypes:      nil,
+			wantWarningRemoveStaleCalls:  0,
+			wantLastUpdatedServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:    stepTriggeredAt,
+				Step:         provisioning.ServerUpdateStepRestore,
+				Retries:      1,
+				FirstError:   boom.Error.Error(),
+				LastError:    boom.Error.Error(),
+				FailedAt:     stepTriggeredAt,
+				RestoreError: boom.Error.Error(),
 			},
 		},
 		{

@@ -403,6 +403,11 @@ Operations Center tries each step up to 3 times. The evacuation and the
 restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
 operation fails with the state `error`.
 
+Incus can put a server back in service, even if it fails to move some
+instances back to it. In this case, the operation fails with the state `error`
+right away. Move the instances back to the server and start the operation
+again.
+
 ## Cluster certificate
 
 Each Incus cluster has a Transport Layer Security (TLS) certificate. Operations

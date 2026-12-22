@@ -329,3 +329,186 @@ func TestServerUpdate_FailureReason(t *testing.T) {
 		})
 	}
 }
+
+func TestServerUpdate_RestoreFailure(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	otherErr := errors.New("Cluster member is not evacuated")
+
+	activeRun := func() *provisioning.ServerUpdate {
+		return &provisioning.ServerUpdate{StartedAt: now}
+	}
+
+	failedRestore := func() *provisioning.ServerUpdate {
+		u := activeRun()
+		u.Claim(now, provisioning.ServerUpdateStepRestore)
+		u.Fail(now, provisioning.ServerUpdateStepRestore, boom.Error)
+
+		return u
+	}
+
+	tests := []struct {
+		name         string
+		serverUpdate func() *provisioning.ServerUpdate
+		run          func(u *provisioning.ServerUpdate)
+
+		wantRestoreFailure        string
+		wantRestoreOutcomePending bool
+	}{
+		{
+			name:         "restore triggered",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: true,
+		},
+		{
+			name:         "restore triggered beyond its timeout",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now.Add(-provisioning.ServerUpdateStepRestore.Timeout()-time.Second), provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "restore failed",
+			serverUpdate: failedRestore,
+			run:          func(u *provisioning.ServerUpdate) {},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "restore failed after the release of the restore",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.Release(provisioning.ServerUpdateStepRestore)
+				u.Fail(now, provisioning.ServerUpdateStepRestore, boom.Error)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "evacuation failed",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.Fail(now, provisioning.ServerUpdateStepEvacuate, boom.Error)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name: "restore failed outside of a run",
+			serverUpdate: func() *provisioning.ServerUpdate {
+				return &provisioning.ServerUpdate{}
+			},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Fail(now, provisioning.ServerUpdateStepRestore, boom.Error)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "release of the restore",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Release(provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "release of everything",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.ReleaseAll()
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "next attempt of the restore triggered",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: true,
+		},
+		{
+			name:         "next attempt of the restore failed",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.Fail(now, provisioning.ServerUpdateStepRestore, otherErr)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "next attempt of the restore succeeded",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.SucceedRestore()
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name:         "end of the run",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.EndRun()
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+		},
+		{
+			name: "nil",
+			serverUpdate: func() *provisioning.ServerUpdate {
+				return nil
+			},
+			run: func(u *provisioning.ServerUpdate) {
+				u.SucceedRestore()
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			serverUpdate := tc.serverUpdate()
+
+			// Run test
+			tc.run(serverUpdate)
+
+			// Assert
+			require.Equal(t, tc.wantRestoreFailure, serverUpdate.RestoreFailure(), "only a successful restore or the end of the run drops the first failed restore")
+			require.Equal(t, tc.wantRestoreOutcomePending, serverUpdate.RestoreOutcomePending(now), "the outcome is pending from the trigger until it is reported or the restore times out")
+		})
+	}
+}

@@ -161,6 +161,16 @@ type ServerUpdate struct {
 	// example because the cluster member is stuck in a transient state.
 	AlreadyRunningAccepted bool `json:"already_running_accepted,omitempty"`
 
+	// RestoreError is the error of the first failed restore attempt since the
+	// last successful one. Unlike LastError, a release of the step keeps it,
+	// because Incus can put the cluster member back into service, even if the
+	// restore fails. A successful restore and the end of the run drop it.
+	RestoreError string `json:"restore_error,omitempty"`
+
+	// RestoreTriggeredAt is the time the latest restore attempt was triggered. It
+	// is zero once the outcome of the attempt is reported.
+	RestoreTriggeredAt time.Time `json:"restore_triggered_at,omitzero"`
+
 	StartedAt time.Time `json:"started_at,omitzero"`
 
 	// Triggered holds the components of the update in flight, together with the
@@ -211,6 +221,8 @@ func (u *ServerUpdate) EndRun() {
 
 	u.ReleaseAll()
 
+	u.RestoreError = ""
+	u.RestoreTriggeredAt = time.Time{}
 	u.RebootPending = false
 	u.KeepEvacuated = false
 	u.StartedAt = time.Time{}
@@ -272,6 +284,10 @@ func (u *ServerUpdate) Claim(now time.Time, step ServerUpdateStep) {
 		u.AlreadyRunningAccepted = false
 	}
 
+	if step == ServerUpdateStepRestore {
+		u.RestoreTriggeredAt = now
+	}
+
 	u.StepTriggeredAt = now
 	u.Retries++
 }
@@ -305,8 +321,17 @@ func (u *ServerUpdate) ReleaseAll() {
 
 // Fail records, that the attempt of the given step has failed. The step and the
 // attempts spent on it are kept, so the next attempt is counted against the same
-// budget.
+// budget. A failed restore is recorded in RestoreError, even if the step is
+// already released.
 func (u *ServerUpdate) Fail(now time.Time, step ServerUpdateStep, err error) {
+	if step == ServerUpdateStepRestore && u.IsActive() {
+		u.RestoreTriggeredAt = time.Time{}
+
+		if u.RestoreError == "" {
+			u.RestoreError = domain.UserMessage(err)
+		}
+	}
+
 	if u == nil || u.Step != step {
 		return
 	}
@@ -318,6 +343,33 @@ func (u *ServerUpdate) Fail(now time.Time, step ServerUpdateStep, err error) {
 	if u.FirstError == "" {
 		u.FirstError = u.LastError
 	}
+}
+
+// SucceedRestore records the success of a restore attempt.
+func (u *ServerUpdate) SucceedRestore() {
+	if !u.IsActive() {
+		return
+	}
+
+	u.RestoreError = ""
+	u.RestoreTriggeredAt = time.Time{}
+}
+
+// RestoreOutcomePending reports, whether the outcome of the latest restore
+// attempt is not reported yet. After the timeout of the restore, no outcome is
+// reported anymore.
+func (u *ServerUpdate) RestoreOutcomePending(now time.Time) bool {
+	return u != nil && !u.RestoreTriggeredAt.IsZero() && now.Sub(u.RestoreTriggeredAt) <= ServerUpdateStepRestore.Timeout()
+}
+
+// RestoreFailure returns the error message of the failed restore, or an empty
+// string.
+func (u *ServerUpdate) RestoreFailure() string {
+	if u == nil {
+		return ""
+	}
+
+	return u.RestoreError
 }
 
 // AcceptAlreadyRunning records that the attempt of the given step found an

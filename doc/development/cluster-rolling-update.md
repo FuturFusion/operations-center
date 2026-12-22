@@ -103,6 +103,22 @@ connection to the operation is lost. It turns a fast failure into an immediate
 retry instead of one that waits for the step timeout, and nothing more: it
 never decides the fate of the run and never touches the cluster.
 
+A failed restore is the one exception. Incus can put the Incus cluster member
+back into service and send `cluster-member-restored`, even if it fails to move
+instances back. The server then looks up to date, and only the outcome of the
+operation tells the difference. So the run waits for this outcome:
+
+* `RestoreTriggeredAt` records the trigger of the restore. Until the outcome
+  arrives, or the restore timeout has passed, the server does not leave the
+  delay after the restore. The delay starts when a successful outcome arrives.
+* `RestoreError` records the first failed restore attempt. Unlike the other
+  fields of the step, it survives the release of the step and the next attempt.
+  Only a successful restore and the end of the run drop it.
+
+The control loop fails the run for a server that has such a record and is back
+in service. For a server that is still evacuated, the control loop retries the
+restore instead. The record and the event arrive in either order.
+
 ### Where the state machine is defined
 
 `rollingUpdateStates` in `internal/provisioning/cluster/cluster_update_states.go`

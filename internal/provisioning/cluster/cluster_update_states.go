@@ -262,7 +262,17 @@ func rollingRestartPostRestoreDelay(cluster provisioning.Cluster, defaultDelay t
 // parks the run until the delay has passed. Nothing has been triggered on the
 // server, so there is no step to account the period against and no attempt to
 // spend on it.
+//
+// Incus puts the cluster member back into service before it has moved all
+// instances back. So the settle period only starts, once the outcome of the
+// restore is reported.
 func (s *clusterService) rollingUpdateSettle(cluster provisioning.Cluster, server provisioning.Server) func(context.Context) error {
+	if server.StatusInternal.Update.RestoreOutcomePending(s.now()) {
+		return func(ctx context.Context) error {
+			return nil
+		}
+	}
+
 	// The default is taken from the state, this is the settle of, so there is no
 	// way to drive the settle with a delay, the table does not declare.
 	defaultDelay := rollingUpdateStates[api.ServerUpdateStateInMaintenancePostRestore].settleDelay
