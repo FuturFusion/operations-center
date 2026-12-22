@@ -169,6 +169,10 @@ func (c *cmdServerList) Command() *cobra.Command {
 	cmd.Short = "List the servers"
 	cmd.Long = `Description:
   List the servers
+
+  The list does not contain the hardware data, the OS data, the BMC data and
+  the full deployment status of the servers. Use
+  "operations-center provisioning server show <name>" to see them.
 `
 
 	cmd.Flags().StringVar(&c.flagFilterCluster, "cluster", "", "Show only the servers of this cluster")
