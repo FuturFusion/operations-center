@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/lxc/incus-os/incus-osd/api/seed"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -54,12 +56,12 @@ func (c Client) SystemFactoryReset(ctx context.Context, endpoint provisioning.En
 func (c Client) GetSecurityConfig(ctx context.Context, server provisioning.Server) (provisioning.ServerSystemSecurity, error) {
 	client, err := c.getClient(ctx, server)
 	if err != nil {
-		return provisioning.ServerSystemSecurity{}, err
+		return provisioning.ServerSystemSecurity{}, incusOSUnavailable(err)
 	}
 
 	resp, _, err := client.RawQuery(http.MethodGet, "/os/1.0/system/security", http.NoBody, "")
 	if err != nil {
-		return provisioning.ServerSystemSecurity{}, fmt.Errorf("Failed to get system security configuration on %q (%s): %w", server.Name, server.GetConnectionURL(), err)
+		return provisioning.ServerSystemSecurity{}, incusOSUnavailable(fmt.Errorf("Failed to get system security configuration on %q (%s): %w", server.Name, server.GetConnectionURL(), err))
 	}
 
 	var securityConfig provisioning.ServerSystemSecurity
@@ -69,4 +71,22 @@ func (c Client) GetSecurityConfig(ctx context.Context, server provisioning.Serve
 	}
 
 	return securityConfig, nil
+}
+
+// incusOSUnavailable replaces the user message of a temporary error.
+//
+// The Incus client returns the 502 of the proxy to IncusOS only as text. The
+// shared error wrapper does not treat it as retryable, because this would hide
+// an IncusOS that stays down from the polling of the servers.
+func incusOSUnavailable(err error) error {
+	isProxyError := strings.Contains(err.Error(), ": 502 Bad Gateway")
+	if !isProxyError && !domain.IsRetryableError(domain.RetryableWrapper()(err)) {
+		return err
+	}
+
+	return domain.NewRetryableErr(
+		domain.NewErrorf(domain.ErrUnavailable, "", "Hypervisor OS is not reachable").
+			WithHintf("Try again later.").
+			WithCause(err),
+	)
 }
