@@ -3363,6 +3363,10 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 				err = s.executeRollingRestartNextStep(ctx, cluster, servers)
 			}
 
+			if errors.Is(err, domain.ErrTerminal) {
+				err = s.recordRollingUpdateFailure(ctx, cluster, err)
+			}
+
 			if err != nil {
 				return fmt.Errorf("Failed to execute control loop action for cluster %q: %w", cluster.Name, err)
 			}
@@ -3622,21 +3626,6 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 				return nil
 			}
 
-			if errors.Is(err, domain.ErrTerminal) {
-				inProgressStatus := cluster.UpdateStatus.InProgressStatus
-				inProgressStatus.InProgress = api.ClusterUpdateInProgressError
-				inProgressStatus.Error = domain.UserMessage(err)
-
-				// The caller can log the joined errors of all clusters at info
-				// level. Log the terminal error here, so it is reported as error.
-				log.ErrorContext(ctx, "Rolling update of cluster failed", logger.Err(err))
-
-				updateErr := s.updateInProgressStatus(ctx, cluster.Name, inProgressStatus)
-				if updateErr != nil {
-					err = errors.Join(err, updateErr)
-				}
-			}
-
 			return fmt.Errorf("Failed to trigger next action for rolling update of cluster %q: %w", cluster.Name, err)
 		}
 
@@ -3657,6 +3646,25 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 	}
 
 	return nil
+}
+
+// recordRollingUpdateFailure ends the run with the given terminal error, so the
+// cluster reports it and the control loop stops driving the run.
+func (s *clusterService) recordRollingUpdateFailure(ctx context.Context, cluster provisioning.Cluster, err error) error {
+	inProgressStatus := cluster.UpdateStatus.InProgressStatus
+	inProgressStatus.InProgress = api.ClusterUpdateInProgressError
+	inProgressStatus.Error = domain.UserMessage(err)
+
+	// The caller can log the joined errors of all clusters at info level. Log
+	// the terminal error here, so it is reported as error.
+	slog.ErrorContext(ctx, "Rolling update of cluster failed", slog.String("cluster", cluster.Name), logger.Err(err))
+
+	updateErr := s.updateInProgressStatus(ctx, cluster.Name, inProgressStatus)
+	if updateErr != nil {
+		return errors.Join(err, updateErr)
+	}
+
+	return err
 }
 
 func (s *clusterService) updateInProgressStatus(ctx context.Context, clusterName string, inProgressStatus api.ClusterUpdateInProgressStatus) error {

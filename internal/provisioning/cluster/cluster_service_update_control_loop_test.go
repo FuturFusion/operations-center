@@ -819,7 +819,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update cannot continue, server "server" is in a state it does not recognize`)
@@ -965,7 +965,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling reboot is blocked, server "server" is updating while a cluster wide reboot cycle is ongoing`)
@@ -1050,7 +1050,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update is blocked, server "server" is in a state it does not recognize`)
@@ -1097,7 +1097,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling reboot is blocked, server "server2" is updating while a cluster wide reboot cycle is ongoing`)
@@ -1155,7 +1155,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				},
 			},
 
-			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertLog: log.Match(`ERR .* Rolling update of cluster failed cluster=one`),
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrTerminal)
 				require.ErrorContains(tt, err, `The rolling update is blocked, server "server2" is being updated out of turn, state in maintenance, restore pending`)

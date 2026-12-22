@@ -285,3 +285,54 @@ func TestClusterService_ClusterUpdateControlLoopRetriggersStalledApplicationUpda
 		require.Len(t, serverClient.UpdateOSCalls(), 1)
 	})
 }
+
+func TestClusterService_ClusterUpdateControlLoopFailsUpdateOutOfAttempts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*100)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+
+		world := newServerWorld(map[string]api.ServerVersionData{
+			"one": versionDataInitial,
+		})
+
+		serverClient := rollingUpdateServerClient(world)
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, _ := newControlLoopServices(t, env, t.Name(), serverClient, "2")
+
+		err := clusterSvc.LaunchClusterUpdate(ctx, "clusterA", api.ClusterUpdatePost{Reboot: true})
+		require.NoError(t, err)
+
+		// Run test
+		var c *provisioning.Cluster
+		for range driveRollingUpdateIterations {
+			c, err = clusterSvc.GetByName(ctx, "clusterA")
+			require.NoError(t, err)
+
+			if c.UpdateStatus.InProgressStatus.InProgress == api.ClusterUpdateInProgressError {
+				break
+			}
+
+			err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+			if !domain.IsRetryableError(err) && !errors.Is(err, domain.ErrTerminal) {
+				require.NoError(t, err)
+			}
+
+			// Every update stalls: nothing ever reports what became of it.
+			if world.pendingCount() > 0 {
+				world.drop()
+				env.clock.advance(config.ClusterRollingUpdateApplyTimeout + time.Minute)
+			}
+
+			time.Sleep(controlLoopInterval)
+		}
+
+		// Assert
+		require.Equal(t, api.ClusterUpdateInProgressError, c.UpdateStatus.InProgressStatus.InProgress, "an update, which keeps stalling, ends the run")
+		require.Contains(t, c.UpdateStatus.InProgressStatus.Error, `"one"`, "the error names the server")
+		require.Len(t, serverClient.UpdateOSCalls(), 3, "the update is attempted up to its limit")
+	})
+}
