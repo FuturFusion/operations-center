@@ -1,4 +1,4 @@
-docutils<0.22
+docutils~=0.23.1
 furo
 gitpython
 linkify-it-py
