@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/metrics"
 )
@@ -56,6 +57,20 @@ func (_d UpdateRepoWithMetrics) DeleteByUUID(ctx context.Context, id uuid.UUID) 
 	}()
 
 	return _d.base.DeleteByUUID(ctx, id)
+}
+
+// DeletePendingUnitsByTarget implements provisioning.UpdateRepo.
+func (_d UpdateRepoWithMetrics) DeletePendingUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	if !metricsComponentUpdateRepo.Enabled() {
+		return _d.base.DeletePendingUnitsByTarget(ctx, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateRepo, "DeletePendingUnitsByTarget", _since, err)
+	}()
+
+	return _d.base.DeletePendingUnitsByTarget(ctx, memberID)
 }
 
 // GetAll implements provisioning.UpdateRepo.
@@ -128,6 +143,20 @@ func (_d UpdateRepoWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID) (up
 	return _d.base.GetByUUID(ctx, id)
 }
 
+// GetUnitsByTarget implements provisioning.UpdateRepo.
+func (_d UpdateRepoWithMetrics) GetUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	if !metricsComponentUpdateRepo.Enabled() {
+		return _d.base.GetUnitsByTarget(ctx, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateRepo, "GetUnitsByTarget", _since, err)
+	}()
+
+	return _d.base.GetUnitsByTarget(ctx, memberID)
+}
+
 // GetUpdatesByAssignedChannelName implements provisioning.UpdateRepo.
 func (_d UpdateRepoWithMetrics) GetUpdatesByAssignedChannelName(ctx context.Context, name string, filter ...provisioning.UpdateFilter) (updates provisioning.Updates, err error) {
 	if !metricsComponentUpdateRepo.Enabled() {
@@ -140,6 +169,20 @@ func (_d UpdateRepoWithMetrics) GetUpdatesByAssignedChannelName(ctx context.Cont
 	}()
 
 	return _d.base.GetUpdatesByAssignedChannelName(ctx, name, filter...)
+}
+
+// SetUnitTarget implements provisioning.UpdateRepo.
+func (_d UpdateRepoWithMetrics) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) (err error) {
+	if !metricsComponentUpdateRepo.Enabled() {
+		return _d.base.SetUnitTarget(ctx, unit, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentUpdateRepo, "SetUnitTarget", _since, err)
+	}()
+
+	return _d.base.SetUnitTarget(ctx, unit, memberID)
 }
 
 // Upsert implements provisioning.UpdateRepo.

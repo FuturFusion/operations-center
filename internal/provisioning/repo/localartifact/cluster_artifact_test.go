@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/repo/localartifact"
@@ -100,6 +101,45 @@ func TestLocalArtifact_createExisting(t *testing.T) {
 	got, err := os.ReadFile(filename)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
+}
+
+func TestLocalArtifact_unitTarget(t *testing.T) {
+	// Setup
+	tx, cluster, sourcePath := setupArtifactTest(t)
+	artifactRepo := localartifact.New(tx, fsroot.Open(t, t.TempDir()), standalone)
+
+	id, err := artifactRepo.CreateClusterArtifactFromPath(t.Context(), provisioning.ClusterArtifact{Cluster: "clusterOne", Name: "one"}, sourcePath, nil)
+	require.NoError(t, err)
+
+	otherID, err := artifactRepo.CreateClusterArtifactFromPath(t.Context(), provisioning.ClusterArtifact{Cluster: "clusterOne", Name: "two"}, sourcePath, nil)
+	require.NoError(t, err)
+
+	dbCluster, err := cluster.GetByName(t.Context(), "clusterOne")
+	require.NoError(t, err)
+
+	_, err = tx.ExecContext(t.Context(), `INSERT INTO cluster_members (id, name, description, address, schema) VALUES (2, 'm2', '', '192.0.2.2:8443', 1)`)
+	require.NoError(t, err)
+
+	unit := domain.FileUnit{ID: id, Store: memberfiles.StoreArtifacts, Name: dbCluster.UUID.String() + "/one"}
+	other := domain.FileUnit{ID: otherID, Store: memberfiles.StoreArtifacts, Name: dbCluster.UUID.String() + "/two"}
+
+	// Run test
+	before, err := artifactRepo.GetUnitsByTarget(t.Context(), 2)
+	require.NoError(t, err)
+
+	err = artifactRepo.SetUnitTarget(t.Context(), unit, 2)
+	require.NoError(t, err)
+
+	after, err := artifactRepo.GetUnitsByTarget(t.Context(), 2)
+	require.NoError(t, err)
+
+	remaining, err := artifactRepo.GetUnitsByTarget(t.Context(), 1)
+	require.NoError(t, err)
+
+	// Assert
+	require.Empty(t, before, "member 2 stores no artifact before the move")
+	require.Equal(t, []domain.FileUnit{other}, remaining, "member 1 keeps the other artifact")
+	require.Equal(t, []domain.FileUnit{unit}, after, "member 2 stores the moved artifact")
 }
 
 func TestLocalArtifact_invalidName(t *testing.T) {

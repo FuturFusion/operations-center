@@ -9,6 +9,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 )
 
@@ -37,6 +38,12 @@ var _ provisioning.ClusterArtifactRepo = &ClusterArtifactRepoMock{}
 //			GetClusterArtifactByNameFunc: func(ctx context.Context, clusterName string, artifactName string) (*provisioning.ClusterArtifact, error) {
 //				panic("mock out the GetClusterArtifactByName method")
 //			},
+//			GetUnitsByTargetFunc: func(ctx context.Context, memberID int64) ([]domain.FileUnit, error) {
+//				panic("mock out the GetUnitsByTarget method")
+//			},
+//			SetUnitTargetFunc: func(ctx context.Context, unit domain.FileUnit, memberID int64) error {
+//				panic("mock out the SetUnitTarget method")
+//			},
 //		}
 //
 //		// use mockedClusterArtifactRepo in code that requires provisioning.ClusterArtifactRepo
@@ -58,6 +65,12 @@ type ClusterArtifactRepoMock struct {
 
 	// GetClusterArtifactByNameFunc mocks the GetClusterArtifactByName method.
 	GetClusterArtifactByNameFunc func(ctx context.Context, clusterName string, artifactName string) (*provisioning.ClusterArtifact, error)
+
+	// GetUnitsByTargetFunc mocks the GetUnitsByTarget method.
+	GetUnitsByTargetFunc func(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
+
+	// SetUnitTargetFunc mocks the SetUnitTarget method.
+	SetUnitTargetFunc func(ctx context.Context, unit domain.FileUnit, memberID int64) error
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -106,12 +119,30 @@ type ClusterArtifactRepoMock struct {
 			// ArtifactName is the artifactName argument value.
 			ArtifactName string
 		}
+		// GetUnitsByTarget holds details about calls to the GetUnitsByTarget method.
+		GetUnitsByTarget []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// MemberID is the memberID argument value.
+			MemberID int64
+		}
+		// SetUnitTarget holds details about calls to the SetUnitTarget method.
+		SetUnitTarget []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Unit is the unit argument value.
+			Unit domain.FileUnit
+			// MemberID is the memberID argument value.
+			MemberID int64
+		}
 	}
 	lockCreateClusterArtifactFromPath   sync.RWMutex
 	lockGetClusterArtifactAll           sync.RWMutex
 	lockGetClusterArtifactAllNames      sync.RWMutex
 	lockGetClusterArtifactArchiveByName sync.RWMutex
 	lockGetClusterArtifactByName        sync.RWMutex
+	lockGetUnitsByTarget                sync.RWMutex
+	lockSetUnitTarget                   sync.RWMutex
 }
 
 // CreateClusterArtifactFromPath calls CreateClusterArtifactFromPathFunc.
@@ -311,5 +342,81 @@ func (mock *ClusterArtifactRepoMock) GetClusterArtifactByNameCalls() []struct {
 	mock.lockGetClusterArtifactByName.RLock()
 	calls = mock.calls.GetClusterArtifactByName
 	mock.lockGetClusterArtifactByName.RUnlock()
+	return calls
+}
+
+// GetUnitsByTarget calls GetUnitsByTargetFunc.
+func (mock *ClusterArtifactRepoMock) GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error) {
+	if mock.GetUnitsByTargetFunc == nil {
+		panic("ClusterArtifactRepoMock.GetUnitsByTargetFunc: method is nil but ClusterArtifactRepo.GetUnitsByTarget was just called")
+	}
+	callInfo := struct {
+		Ctx      context.Context
+		MemberID int64
+	}{
+		Ctx:      ctx,
+		MemberID: memberID,
+	}
+	mock.lockGetUnitsByTarget.Lock()
+	mock.calls.GetUnitsByTarget = append(mock.calls.GetUnitsByTarget, callInfo)
+	mock.lockGetUnitsByTarget.Unlock()
+	return mock.GetUnitsByTargetFunc(ctx, memberID)
+}
+
+// GetUnitsByTargetCalls gets all the calls that were made to GetUnitsByTarget.
+// Check the length with:
+//
+//	len(mockedClusterArtifactRepo.GetUnitsByTargetCalls())
+func (mock *ClusterArtifactRepoMock) GetUnitsByTargetCalls() []struct {
+	Ctx      context.Context
+	MemberID int64
+} {
+	var calls []struct {
+		Ctx      context.Context
+		MemberID int64
+	}
+	mock.lockGetUnitsByTarget.RLock()
+	calls = mock.calls.GetUnitsByTarget
+	mock.lockGetUnitsByTarget.RUnlock()
+	return calls
+}
+
+// SetUnitTarget calls SetUnitTargetFunc.
+func (mock *ClusterArtifactRepoMock) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error {
+	if mock.SetUnitTargetFunc == nil {
+		panic("ClusterArtifactRepoMock.SetUnitTargetFunc: method is nil but ClusterArtifactRepo.SetUnitTarget was just called")
+	}
+	callInfo := struct {
+		Ctx      context.Context
+		Unit     domain.FileUnit
+		MemberID int64
+	}{
+		Ctx:      ctx,
+		Unit:     unit,
+		MemberID: memberID,
+	}
+	mock.lockSetUnitTarget.Lock()
+	mock.calls.SetUnitTarget = append(mock.calls.SetUnitTarget, callInfo)
+	mock.lockSetUnitTarget.Unlock()
+	return mock.SetUnitTargetFunc(ctx, unit, memberID)
+}
+
+// SetUnitTargetCalls gets all the calls that were made to SetUnitTarget.
+// Check the length with:
+//
+//	len(mockedClusterArtifactRepo.SetUnitTargetCalls())
+func (mock *ClusterArtifactRepoMock) SetUnitTargetCalls() []struct {
+	Ctx      context.Context
+	Unit     domain.FileUnit
+	MemberID int64
+} {
+	var calls []struct {
+		Ctx      context.Context
+		Unit     domain.FileUnit
+		MemberID int64
+	}
+	mock.lockSetUnitTarget.RLock()
+	calls = mock.calls.SetUnitTarget
+	mock.lockSetUnitTarget.RUnlock()
 	return calls
 }

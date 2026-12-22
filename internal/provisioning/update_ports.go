@@ -52,6 +52,15 @@ type UpdateRepo interface {
 	DeleteByUUID(ctx context.Context, id uuid.UUID) error
 	GetUpdatesByAssignedChannelName(ctx context.Context, name string, filter ...UpdateFilter) (Updates, error)
 	AssignChannels(ctx context.Context, id uuid.UUID, channelNames []string) error
+
+	// GetUnitsByTarget returns the units of the ready updates stored on the cluster member memberID.
+	GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
+
+	// SetUnitTarget records that the cluster member memberID stores unit.
+	SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error
+
+	// DeletePendingUnitsByTarget deletes the pending updates of the cluster member memberID and returns their units.
+	DeletePendingUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
 }
 
 type (
