@@ -259,3 +259,40 @@ The labels have the following values:
 
 If you disable a component, Operations Center removes its series. The histogram
 uses the same buckets as the `api` component.
+
+One request can count for several components, because they call each other. For
+example, a request for a server counts as a call of
+`provisioning.server_service` and of `provisioning.server_repo`. The duration of
+the service includes the duration of the repository.
+
+The duration of a method that returns a stream, for example the content of a
+file, ends when the method returns. It does not include the time to read the
+stream.
+
+A canceled call counts as an error, for example if a client closes the
+connection. The value of `retryable` is `true` for requests to servers and
+clusters and `false` for calls of a repository.
+
+### Number of series
+
+These components can expose many series. The number depends on the number of
+methods that Operations Center calls. Operations Center adds the series of a
+method on the first call.
+
+Each called method adds the following series:
+
+* One series for the number of calls.
+* 14 series for the duration. These are 12 buckets, the sum and the count.
+* Up to two series for the errors, one for each value of `retryable`.
+
+The OpenMetrics format adds a `_created` series for each counter and each
+histogram. A called method then has 17 series without errors, not 15.
+
+So a component with 20 called methods exposes at least 300 series, or 340 in the
+OpenMetrics format. Errors add more. Each member of an Operations Center cluster
+exposes its own series.
+
+Enable only the components that you need. For example, enable
+`provisioning.server_client_port` instead of `provisioning` to observe the
+requests of the server service to the servers. A disabled component exposes no
+series.
