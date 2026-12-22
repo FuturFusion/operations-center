@@ -790,6 +790,26 @@ func TestClusterService_ClusterRollingRebootControlLoopRestoreWaitsForMembersOnl
 			wantStatusChecks: 7,
 		},
 		{
+			name: "other member kept evacuated",
+			servers: func(t *testing.T) []provisioning.Server {
+				t.Helper()
+
+				two := clusterMemberServer(t, "two")
+				two.VersionData.InMaintenance = new(api.InMaintenanceEvacuated)
+				two.VersionData.Applications[0].InMaintenance = api.InMaintenanceEvacuated
+
+				return []provisioning.Server{clusterMemberServer(t, "one"), two}
+			},
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				return memberStatuses(endpoint, "Evacuated"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 1,
+			wantStatusChecks: 1,
+		},
+		{
 			name:    "other member evacuated outside of Operations Center beyond the limit",
 			servers: inService,
 			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {

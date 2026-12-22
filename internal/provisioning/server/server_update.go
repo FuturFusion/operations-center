@@ -278,6 +278,9 @@ func (s *serverService) BeginUpdateRunByCluster(ctx context.Context, clusterName
 		now := s.now()
 
 		for _, server := range servers {
+			// The repository does not store the calculated fields.
+			server.VersionData.Compute("", nil)
+
 			triggered := server.StatusInternal.Update.TriggeredUpdate()
 
 			server.StatusInternal.Update = &provisioning.ServerUpdate{
