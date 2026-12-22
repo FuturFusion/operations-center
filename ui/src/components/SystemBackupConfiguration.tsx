@@ -7,7 +7,11 @@ import ModalWindow from "components/ModalWindow";
 import { useNotification } from "context/notificationContext";
 import { downloadFile } from "util/util";
 
-const SystemBackupConfiguration = () => {
+interface Props {
+  clustered: boolean;
+}
+
+const SystemBackupConfiguration = ({ clustered }: Props) => {
   const { notify } = useNotification();
   const [withImages, setWithImages] = useState(false);
   const [withUpdates, setWithUpdates] = useState(false);
@@ -82,6 +86,12 @@ const SystemBackupConfiguration = () => {
         database of Operations Center. It contains secrets and has to be stored
         safely.
       </p>
+      {clustered && (
+        <p>
+          The backup holds the files of all cluster members. A member storing
+          files of the backup has to be online.
+        </p>
+      )}
       <Form.Check
         type="checkbox"
         label="Include images"
@@ -104,12 +114,22 @@ const SystemBackupConfiguration = () => {
         Download backup
       </LoadingButton>
       <h5 className="mt-5">Restore</h5>
-      <p className="text-danger">
-        Restoring a backup replaces the complete state of Operations Center.
-        Operations, which have been in progress, when the backup has been
-        created, are aborted.
-      </p>
-      <FileUploader onUpload={onRestoreRequested} />
+      {clustered ? (
+        <p>
+          A backup is restored on a standalone Operations Center, for example a
+          member removed from the cluster. Enable clustering on it afterwards
+          and join the other members to it.
+        </p>
+      ) : (
+        <>
+          <p className="text-danger">
+            Restoring a backup replaces the state of Operations Center. Its
+            local configuration is kept. Operations that were in progress when
+            the backup was created are aborted.
+          </p>
+          <FileUploader onUpload={onRestoreRequested} />
+        </>
+      )}
       <ModalWindow
         show={restoreFile !== null}
         handleClose={() => {
@@ -132,7 +152,7 @@ const SystemBackupConfiguration = () => {
       >
         <p>
           Are you sure you want to restore the backup "{restoreFile?.name}"?
-          This replaces the complete state of Operations Center and restarts it.
+          This replaces the state of Operations Center and restarts it.
         </p>
       </ModalWindow>
     </div>

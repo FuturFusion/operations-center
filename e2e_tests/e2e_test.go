@@ -66,6 +66,11 @@ func TestE2E_OperationsCenterCluster(t *testing.T) {
 			run:               ocClusterStoppedMemberCatchesUp,
 		},
 		{
+			name:              "backup_and_restore_to_new_cluster",
+			requiresOCCluster: true,
+			run:               ocClusterBackupAndRestoreToNewCluster,
+		},
+		{
 			// Changes the membership, so it runs last.
 			name:              "remove_and_rejoin_member",
 			requiresOCCluster: true,

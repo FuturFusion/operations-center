@@ -396,11 +396,13 @@ func assertOperationsCenterCliSystemBackupRestore(ctx context.Context, t *testin
 		_ = os.Remove(backupFile)
 	})
 
+	// A cluster is backed up as a standalone server, the restore needs a standalone server.
 	if ocCluster {
-		resp := run(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, backupFile)
-		require.False(t, resp.Success(), "expect backup to be rejected while clustered")
-		require.Contains(t, resp.Output(), "Backup can not be created while Operations Center is clustered")
-		require.NoFileExists(t, backupFile)
+		mustRun(t, `../bin/operations-center.linux.%s system backup %s`, cpuArch, backupFile)
+
+		resp := run(t, `../bin/operations-center.linux.%s system restore %s`, cpuArch, backupFile)
+		require.False(t, resp.Success(), "expect restore to be rejected while clustered")
+		require.Contains(t, resp.Output(), "Backup cannot be restored while Operations Center is clustered")
 
 		return
 	}
@@ -449,7 +451,7 @@ func assertOperationsCenterCliSystemBackupRestore(ctx context.Context, t *testin
 func assertOperationsCenterCliSystemBackupImages(ctx context.Context, t *testing.T, tmpDir string) {
 	t.Helper()
 
-	// Backups are refused while clustered, see assertOperationsCenterCliSystemBackupRestore.
+	// Restores are refused while clustered, see assertOperationsCenterCliSystemBackupRestore.
 	if ocCluster {
 		return
 	}
@@ -521,7 +523,7 @@ func assertOperationsCenterCliSystemBackupImages(ctx context.Context, t *testing
 func assertOperationsCenterCliSystemBackupWithUpdates(ctx context.Context, t *testing.T, tmpDir string) {
 	t.Helper()
 
-	// Backups are refused while clustered, see assertOperationsCenterCliSystemBackupRestore.
+	// Restores are refused while clustered, see assertOperationsCenterCliSystemBackupRestore.
 	if ocCluster {
 		return
 	}

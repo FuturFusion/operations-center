@@ -42,6 +42,11 @@ var imageTables = []string{
 	"incus_images",
 }
 
+// cacheTables hold the records of files in the cache directory, which is not part of a backup.
+var cacheTables = []string{
+	"media",
+}
+
 // DumpFunc returns the files of a consistent copy of the global database by file name. The write-ahead log ends in "-wal".
 type DumpFunc func(ctx context.Context) (map[string][]byte, error)
 
@@ -92,9 +97,9 @@ func (d database) Snapshot(ctx context.Context, dir string, options system.Backu
 		return fmt.Errorf("Failed to disable foreign keys on database snapshot: %w", err)
 	}
 
-	tables := inventoryTables
+	tables := slices.Concat(inventoryTables, cacheTables)
 	if !options.Images {
-		tables = append(slices.Clone(tables), imageTables...)
+		tables = append(tables, imageTables...)
 	}
 
 	for _, table := range tables {
@@ -104,12 +109,97 @@ func (d database) Snapshot(ctx context.Context, dir string, options system.Backu
 		}
 	}
 
+	err = makeStandalone(ctx, snapshot)
+	if err != nil {
+		return err
+	}
+
 	_, err = snapshot.ExecContext(ctx, `VACUUM`)
 	if err != nil {
 		return fmt.Errorf("Failed to compact database snapshot: %w", err)
 	}
 
 	return snapshot.Close()
+}
+
+// makeStandalone turns the snapshot of a cluster into the one of a standalone server, the only member gets all rows of the members.
+func makeStandalone(ctx context.Context, snapshot *dbdriver.DB) error {
+	rows, err := snapshot.QueryContext(ctx, `
+SELECT m.name, f."from" FROM sqlite_master AS m, pragma_foreign_key_list(m.name) AS f
+WHERE m.type = 'table' AND f."table" = 'cluster_members'`)
+	if err != nil {
+		return fmt.Errorf("Failed to find the references to the members in the database snapshot: %w", err)
+	}
+
+	type reference struct{ table, column string }
+
+	var references []reference
+	for rows.Next() {
+		var ref reference
+
+		err = rows.Scan(&ref.table, &ref.column)
+		if err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("Failed to find the references to the members in the database snapshot: %w", err)
+		}
+
+		references = append(references, ref)
+	}
+
+	err = errors.Join(rows.Err(), rows.Close())
+	if err != nil {
+		return fmt.Errorf("Failed to find the references to the members in the database snapshot: %w", err)
+	}
+
+	var clusterMembers int
+
+	err = snapshot.QueryRowContext(ctx, `SELECT COUNT(*) FROM cluster_members WHERE address <> '0.0.0.0'`).Scan(&clusterMembers)
+	if err != nil {
+		return fmt.Errorf("Failed to read the members in the database snapshot: %w", err)
+	}
+
+	stmts := []string{`DELETE FROM cluster_join_tokens`}
+
+	// Each member of a cluster has its own server record, the restored server registers itself again.
+	if clusterMembers > 0 {
+		stmts = append(stmts, `DELETE FROM servers WHERE type = 'operations-center'`)
+	}
+
+	for _, ref := range references {
+		// The config of a member is unique per member and not used, only the shared config without member is kept.
+		if ref.table == "config" {
+			stmts = append(stmts, fmt.Sprintf(`DELETE FROM %s WHERE %s IS NOT NULL`, quoteIdentifier(ref.table), quoteIdentifier(ref.column)))
+			continue
+		}
+
+		stmts = append(stmts, fmt.Sprintf(`UPDATE %s SET %s = 1`, quoteIdentifier(ref.table), quoteIdentifier(ref.column)))
+	}
+
+	stmts = append(stmts, `DELETE FROM cluster_members`)
+
+	schema, _, err := dbschema.Version(ctx, snapshot.DB)
+	if err != nil {
+		return fmt.Errorf("Failed to read the schema version of the database snapshot: %w", err)
+	}
+
+	for _, stmt := range stmts {
+		_, err = snapshot.ExecContext(ctx, stmt)
+		if err != nil {
+			return fmt.Errorf("Failed to turn the database snapshot into a standalone one: %w", err)
+		}
+	}
+
+	// The same member as created for a new standalone server.
+	_, err = snapshot.ExecContext(ctx, `INSERT INTO cluster_members (id, name, address, schema, description) VALUES (1, 'none', '0.0.0.0', ?, '')`, schema)
+	if err != nil {
+		return fmt.Errorf("Failed to turn the database snapshot into a standalone one: %w", err)
+	}
+
+	return nil
+}
+
+func quoteIdentifier(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
 // writeDump writes the dump of the global database as databaseFilename to dir.

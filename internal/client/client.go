@@ -166,6 +166,14 @@ func (c OperationsCenterClient) tlsConfig() *tls.Config {
 	return tlsConfig
 }
 
+// CloseIdleConnections closes the connections kept for reuse by the client.
+func (c OperationsCenterClient) CloseIdleConnections() {
+	closer, ok := c.httpClient.(interface{ CloseIdleConnections() })
+	if ok {
+		closer.CloseIdleConnections()
+	}
+}
+
 func New(addr string, opts ...Option) (OperationsCenterClient, error) {
 	c := OperationsCenterClient{
 		baseURL: strings.TrimSuffix(addr, "/"),

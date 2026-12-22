@@ -157,3 +157,17 @@ these records:
   same version.
 * You cannot change the network of a member, because its address is part of
   the cluster.
+* A member is not powered off, rebooted or updated, while another member can
+  not be reached, since the cluster could lose its quorum.
+* IncusOS does not reboot the hosts on its own after an update, so the members
+  are rebooted one at a time.
+* All members follow `updates.server_default_channel`, since they have to run
+  the same version.
+* The network of a member can not be changed, since its address is part of the
+  cluster.
+
+## Backup and restore
+
+A backup is created on any member and restored on a standalone Operations
+Center, which becomes the first member of the restored cluster. See
+[Back up and restore an Operations Center cluster](backup.md#back-up-and-restore-an-operations-center-cluster).

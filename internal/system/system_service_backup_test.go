@@ -36,10 +36,11 @@ func TestSystemService_Backup(t *testing.T) {
 			assertErr: require.NoError,
 		},
 		{
-			name:      "error - clustered",
-			clustered: true,
+			name:            "success - clustered",
+			clustered:       true,
+			wantCreateCalls: 1,
 
-			assertErr: errassert.OperationNotPermittedError,
+			assertErr: require.NoError,
 		},
 	}
 
@@ -55,12 +56,12 @@ func TestSystemService_Backup(t *testing.T) {
 			}
 
 			backupRepo := &repoMock.BackupRepoMock{
-				CreateFunc: func(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error) (io.ReadCloser, error) {
+				CreateFunc: func(ctx context.Context, options system.BackupOptions, snapshotDatabase func(ctx context.Context, dir string) error, memberFiles system.MemberFilesRepo) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("archive")), nil
 				},
 			}
 
-			systemSvc := system.NewSystemService(env, nil, nil, nil, nil, system.WithBackup(nil, nil, backupRepo, nil))
+			systemSvc := system.NewSystemService(env, nil, nil, nil, nil, system.WithBackup(nil, nil, backupRepo, nil, nil))
 
 			// Run test
 			_, err := systemSvc.Backup(t.Context(), system.BackupOptions{})
@@ -192,7 +193,7 @@ func TestSystemService_Restore(t *testing.T) {
 
 			restartRequested := false
 
-			systemSvc := system.NewSystemService(env, serverSvc, nil, nil, nil, system.WithBackup(clusterSvc, databaseRepo, backupRepo, func() {
+			systemSvc := system.NewSystemService(env, serverSvc, nil, nil, nil, system.WithBackup(clusterSvc, databaseRepo, backupRepo, nil, func() {
 				restartRequested = true
 			}))
 
@@ -237,7 +238,7 @@ func TestSystemService_AbortRestoredOperations(t *testing.T) {
 		},
 	}
 
-	systemSvc := system.NewSystemService(nil, serverSvc, nil, nil, nil, system.WithBackup(clusterSvc, nil, nil, nil))
+	systemSvc := system.NewSystemService(nil, serverSvc, nil, nil, nil, system.WithBackup(clusterSvc, nil, nil, nil, nil))
 
 	// Run test
 	err := systemSvc.AbortRestoredOperations(t.Context())
