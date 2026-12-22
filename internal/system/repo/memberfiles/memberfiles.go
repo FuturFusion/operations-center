@@ -5,6 +5,7 @@ import (
 	"io"
 
 	clusterMemberfiles "github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/system"
 )
 
@@ -47,7 +48,7 @@ func (m memberFiles) GetRemote(ctx context.Context, stores []string) ([]system.M
 
 func (m memberFiles) Open(ctx context.Context, files system.MemberFiles) (io.ReadCloser, error) {
 	return m.source.OpenRemoteUnit(ctx, clusterMemberfiles.RemoteUnit{
-		Unit:          clusterMemberfiles.Unit{Store: files.Store, Name: files.Name},
+		FileUnit:      domain.FileUnit{Store: files.Store, Name: files.Name},
 		MemberName:    files.MemberName,
 		MemberAddress: files.MemberAddress,
 	})

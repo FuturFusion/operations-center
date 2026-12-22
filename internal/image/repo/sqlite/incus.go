@@ -115,12 +115,12 @@ func (i incusImage) DeleteByName(ctx context.Context, name string) error {
 }
 
 // GetUnitsByTarget returns the files of the images stored on the member memberID.
-func (i incusImage) GetUnitsByTarget(ctx context.Context, memberID int64) ([]memberfiles.Unit, error) {
-	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
-		var units []memberfiles.Unit
+func (i incusImage) GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]domain.FileUnit, error) {
+		var units []domain.FileUnit
 
 		err := query.Scan(ctx, transaction.GetDBTX(ctx, i.db), `SELECT id, operating_system, release, architecture, variant FROM incus_images WHERE member_id = ?`, func(scan func(dest ...any) error) error {
-			var unit memberfiles.Unit
+			var unit domain.FileUnit
 			var img image.IncusImage
 
 			err := scan(&unit.ID, &img.OperatingSystem, &img.Release, &img.Architecture, &img.Variant)
@@ -143,7 +143,7 @@ func (i incusImage) GetUnitsByTarget(ctx context.Context, memberID int64) ([]mem
 }
 
 // SetUnitTarget records that the member memberID stores the files of the image unit.
-func (i incusImage) SetUnitTarget(ctx context.Context, unit memberfiles.Unit, memberID int64) error {
+func (i incusImage) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error {
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		_, err := transaction.GetDBTX(ctx, i.db).ExecContext(ctx, `UPDATE incus_images SET member_id = ? WHERE id = ?`, memberID, unit.ID)
 		return err

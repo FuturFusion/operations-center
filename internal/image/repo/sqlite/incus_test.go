@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/FuturFusion/operations-center/internal/cluster/memberfiles"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/image"
 	"github.com/FuturFusion/operations-center/internal/image/repo/sqlite"
@@ -139,7 +138,7 @@ func TestIncusImageDatabaseActions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), dbIncusImageC.MemberID)
 
-	err = incusImage.SetUnitTarget(ctx, memberfiles.Unit{ID: dbIncusImageC.ID}, 2)
+	err = incusImage.SetUnitTarget(ctx, domain.FileUnit{ID: dbIncusImageC.ID}, 2)
 	require.NoError(t, err)
 
 	incusImageC.Description = "description (updated)"
