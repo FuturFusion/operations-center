@@ -1,9 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import ServerDeploymentStatusBtn from "components/ServerDeploymentStatusBtn";
-import { rowValue } from "test/render";
+import { apiError, Handler, mockFetch, ok } from "test/fetch";
+import { renderWithProviders, rowValue } from "test/render";
 import { Server, ServerDeploymentStatus } from "types/server";
+
+const getServer = "GET /1.0/provisioning/servers/server01";
 
 const deployment: ServerDeploymentStatus = {
   state: "waiting-for-install",
@@ -49,22 +51,76 @@ const deployment: ServerDeploymentStatus = {
 };
 
 const openStatus = async (status: ServerDeploymentStatus) => {
-  const user = userEvent.setup();
-  render(
+  mockFetch({ [getServer]: ok({ name: "server01", deployment: status }) });
+  const view = renderWithProviders(
     <ServerDeploymentStatusBtn
-      server={{ name: "server01", deployment: status } as Server}
+      server={{ name: "server01", deployment_state: status.state } as Server}
     />,
   );
 
-  await user.click(screen.getByTitle("Show deployment status"));
+  await view.user.click(screen.getByTitle("Show deployment status"));
 
-  return await screen.findByRole("dialog");
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByText(status.state);
+
+  return dialog;
 };
 
-test("is hidden without a deployment", () => {
-  render(<ServerDeploymentStatusBtn server={{ name: "server01" } as Server} />);
+const openDialogWith = async (serverHandler: Handler) => {
+  const api = mockFetch({ [getServer]: serverHandler });
+  const listEntry = {
+    name: "server01",
+    deployment_state: "waiting-for-install",
+  } as Server;
+  const view = renderWithProviders(
+    <ServerDeploymentStatusBtn server={listEntry} />,
+  );
+
+  expect(api.calls(getServer)).toHaveLength(0);
+
+  await view.user.click(screen.getByTitle("Show deployment status"));
+
+  return api;
+};
+
+test("no icon without a deployment", () => {
+  const api = mockFetch({});
+  const listEntry = { name: "server01", deployment_state: "" } as Server;
+
+  renderWithProviders(<ServerDeploymentStatusBtn server={listEntry} />);
 
   expect(screen.queryByTitle("Show deployment status")).not.toBeInTheDocument();
+  expect(api.calls()).toHaveLength(0);
+});
+
+test("dialog loads the deployment status of the server", async () => {
+  const api = await openDialogWith(ok({ name: "server01", deployment }));
+
+  expect(await screen.findByText("waiting-for-install")).toBeInTheDocument();
+  expect(screen.getByText("token-1")).toBeInTheDocument();
+  expect(api.calls(getServer)).toHaveLength(1);
+});
+
+test("dialog shows an error if the server can not be loaded", async () => {
+  const api = await openDialogWith(apiError(500, "Database is down"));
+
+  expect(
+    await screen.findByText(
+      /Failed to load the deployment status:.*Database is down/,
+    ),
+  ).toBeInTheDocument();
+  expect(api.calls(getServer)).toHaveLength(1);
+});
+
+test("dialog explains a server without a deployment status", async () => {
+  const api = await openDialogWith(ok({ name: "server01" }));
+
+  expect(
+    await screen.findByText(
+      "No deployment status is available for this server.",
+    ),
+  ).toBeInTheDocument();
+  expect(api.calls(getServer)).toHaveLength(1);
 });
 
 test("shows the deployment status", async () => {

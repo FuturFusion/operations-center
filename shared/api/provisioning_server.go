@@ -976,6 +976,12 @@ type Server struct {
 	// True if the system state of the server is trusted. Operations Center
 	// takes this value from the security data of the server in `os_data`.
 	SystemStateIsTrusted bool `json:"system_state_is_trusted" yaml:"system_state_is_trusted"`
+
+	// DeploymentState holds the state of the automated deployment of the
+	// server. It is empty if no deployment was requested for the server.
+	// The field deployment of ServerFull holds the full deployment status.
+	// Example: wait-install
+	DeploymentState ServerDeploymentState `json:"deployment_state" yaml:"deployment_state"`
 }
 
 // Redacted returns a copy of s with the secrets replaced by [Redacted].

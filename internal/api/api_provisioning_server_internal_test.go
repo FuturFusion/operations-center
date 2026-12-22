@@ -152,3 +152,46 @@ func Test_serverHandler_serverSystemNetworkPut(t *testing.T) {
 		})
 	}
 }
+
+func Test_toAPIServer_deploymentState(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		server provisioning.Server
+
+		wantDeploymentState api.ServerDeploymentState
+	}{
+		{
+			name:   "no deployment",
+			server: provisioning.Server{Name: "one"},
+
+			wantDeploymentState: "",
+		},
+		{
+			name: "deployment in progress",
+			server: provisioning.Server{
+				Name: "one",
+				StatusInternal: provisioning.ServerStatusInternal{
+					Deployment: &provisioning.ServerDeployment{
+						State: api.ServerDeploymentStateWaitInstall,
+					},
+				},
+			},
+
+			wantDeploymentState: api.ServerDeploymentStateWaitInstall,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			server := toAPIServer(tc.server)
+
+			// Assert
+			require.Equal(t, tc.wantDeploymentState, server.DeploymentState, "deployment state of the server")
+		})
+	}
+}
