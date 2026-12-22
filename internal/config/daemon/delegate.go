@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 )
@@ -37,6 +38,11 @@ func validateDelegated(ctx context.Context, oldCfg, newCfg SharedConfig) error {
 }
 
 // validateLocalDelegated asks the subsystems owning a local setting to validate it, see validateDelegated.
-func validateLocalDelegated(ctx context.Context, newCfg localConfig) error {
+func validateLocalDelegated(ctx context.Context, oldCfg, newCfg localConfig) error {
+	// The stored settings can name components that a new version removed. They must not block updates of other sections.
+	if reflect.DeepEqual(oldCfg.Settings, newCfg.Settings) {
+		return nil
+	}
+
 	return lifecycle.SettingsValidateSignal.TryEmit(ctx, newCfg.Settings)
 }

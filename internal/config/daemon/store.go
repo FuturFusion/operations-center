@@ -117,7 +117,7 @@ func localConfigValidator(ctx context.Context, _ localConfig, oldCfg, newCfg loc
 		return err
 	}
 
-	return validateLocalDelegated(ctx, newCfg)
+	return validateLocalDelegated(ctx, oldCfg, newCfg)
 }
 
 // Get returns the committed configuration.
