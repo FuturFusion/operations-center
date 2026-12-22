@@ -493,16 +493,16 @@ func (c clusterArtifact) MigrateNameLayout(ctx context.Context) error {
 }
 
 // GetUnitsByTarget returns the files of the cluster artifacts stored on the member memberID.
-func (c clusterArtifact) GetUnitsByTarget(ctx context.Context, memberID int64) ([]memberfiles.Unit, error) {
-	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
-		var units []memberfiles.Unit
+func (c clusterArtifact) GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]domain.FileUnit, error) {
+		var units []domain.FileUnit
 
 		err := query.Scan(ctx, transaction.GetDBTX(ctx, c.db), `
 SELECT cluster_artifacts.id, clusters.uuid, cluster_artifacts.name
   FROM cluster_artifacts
   JOIN clusters ON clusters.id = cluster_artifacts.cluster_id
   WHERE cluster_artifacts.member_id = ?`, func(scan func(dest ...any) error) error {
-			var unit memberfiles.Unit
+			var unit domain.FileUnit
 			var clusterUUID, name string
 
 			err := scan(&unit.ID, &clusterUUID, &name)
@@ -525,7 +525,7 @@ SELECT cluster_artifacts.id, clusters.uuid, cluster_artifacts.name
 }
 
 // SetUnitTarget records that the member memberID stores the files of the cluster artifact unit.
-func (c clusterArtifact) SetUnitTarget(ctx context.Context, unit memberfiles.Unit, memberID int64) error {
+func (c clusterArtifact) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error {
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		_, err := transaction.GetDBTX(ctx, c.db).ExecContext(ctx, `UPDATE cluster_artifacts SET member_id = ? WHERE id = ?`, memberID, unit.ID)
 		return err

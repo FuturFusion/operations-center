@@ -188,16 +188,16 @@ func (u update) GetUpdatesByAssignedChannelName(ctx context.Context, name string
 }
 
 // GetUnitsByTarget returns the files of the ready updates stored on the member memberID.
-func (u update) GetUnitsByTarget(ctx context.Context, memberID int64) ([]memberfiles.Unit, error) {
-	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
+func (u update) GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]domain.FileUnit, error) {
 		return u.unitsByTarget(ctx, memberID, api.UpdateStatusReady)
 	})
 }
 
 // DeletePendingUnitsByTarget deletes the pending updates of the member memberID and returns their files.
 // The next refresh downloads these updates again.
-func (u update) DeletePendingUnitsByTarget(ctx context.Context, memberID int64) ([]memberfiles.Unit, error) {
-	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]memberfiles.Unit, error) {
+func (u update) DeletePendingUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error) {
+	return transaction.DoAndReturn(ctx, func(ctx context.Context) ([]domain.FileUnit, error) {
 		units, err := u.unitsByTarget(ctx, memberID, api.UpdateStatusPending)
 		if err != nil {
 			return nil, err
@@ -214,11 +214,11 @@ func (u update) DeletePendingUnitsByTarget(ctx context.Context, memberID int64) 
 	})
 }
 
-func (u update) unitsByTarget(ctx context.Context, memberID int64, status api.UpdateStatus) ([]memberfiles.Unit, error) {
-	var units []memberfiles.Unit
+func (u update) unitsByTarget(ctx context.Context, memberID int64, status api.UpdateStatus) ([]domain.FileUnit, error) {
+	var units []domain.FileUnit
 
 	err := query.Scan(ctx, transaction.GetDBTX(ctx, u.db), `SELECT id, uuid FROM updates WHERE member_id = ? AND status = ?`, func(scan func(dest ...any) error) error {
-		var unit memberfiles.Unit
+		var unit domain.FileUnit
 
 		err := scan(&unit.ID, &unit.Name)
 		if err != nil {
@@ -238,7 +238,7 @@ func (u update) unitsByTarget(ctx context.Context, memberID int64, status api.Up
 }
 
 // SetUnitTarget records that the member memberID stores the files of the update unit.
-func (u update) SetUnitTarget(ctx context.Context, unit memberfiles.Unit, memberID int64) error {
+func (u update) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error {
 	return transaction.Do(ctx, func(ctx context.Context) error {
 		_, err := transaction.GetDBTX(ctx, u.db).ExecContext(ctx, `UPDATE updates SET member_id = ? WHERE id = ?`, memberID, unit.ID)
 		return err

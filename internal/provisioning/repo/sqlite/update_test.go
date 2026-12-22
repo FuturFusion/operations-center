@@ -113,7 +113,7 @@ func TestUpdateDatabaseActions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), movedUpdateB.MemberID)
 
-	err = update.SetUnitTarget(ctx, memberfiles.Unit{ID: int64(movedUpdateB.ID)}, 2)
+	err = update.SetUnitTarget(ctx, domain.FileUnit{ID: int64(movedUpdateB.ID)}, 2)
 	require.NoError(t, err)
 
 	err = update.Upsert(ctx, updateB)
