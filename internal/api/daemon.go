@@ -402,7 +402,10 @@ func (d *Daemon) Start(ctx context.Context) error {
 	runner, err := scriptlet.New(
 		loader,
 		provisioningAdapterMiddleware.NewScriptletClientPortWithSlog(
-			client,
+			provisioningAdapterMiddleware.NewScriptletClientPortWithErrorWrapper(
+				client,
+				domain.RetryableWrapper(),
+			),
 		),
 	)
 	if err != nil {
@@ -1356,7 +1359,10 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 			updateSvc,
 			channelSvc,
 			imageFlasher,
-			client,
+			provisioningAdapterMiddleware.NewTokenClientPortWithErrorWrapper(
+				client,
+				domain.RetryableWrapper(),
+			),
 			provisioningToken.WithDeployableApplications(d.deployableApplications),
 		),
 	)
