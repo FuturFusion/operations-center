@@ -5944,9 +5944,6 @@ definitions:
             bmc_config:
                 $ref: '#/definitions/BMCConfig'
                 description: Configuration of the connection to the BMC of the server.
-            bmc_data:
-                $ref: '#/definitions/BMCData'
-                description: Data that Operations Center collects from the BMC.
             certificate:
                 description: Certificate of the server endpoint in PEM encoded format.
                 example: |-
@@ -5974,11 +5971,6 @@ definitions:
                 example: https://incus.local:6443
                 type: string
                 x-go-name: ConnectionURL
-            deployment:
-                $ref: '#/definitions/ServerDeploymentStatus'
-                description: |-
-                    Progress of the automated deployment of the server. Set only if a deployment
-                    was requested for the server. Read only.
             description:
                 description: Description of the server.
                 example: Lab server with limited resources
@@ -5989,11 +5981,6 @@ definitions:
                 example: fd200419b271f1dc2a5591b693cc5774b7f234e1ff8c6b78ad703b6888fe2b69
                 type: string
                 x-go-name: Fingerprint
-            hardware_data:
-                $ref: '#/definitions/HardwareData'
-                description: |-
-                    Hardware data of the server, in the same form as the resources API of
-                    Incus returns it.
             last_seen:
                 description: |-
                     Time of the last connection between the server and Operations Center in
@@ -6021,9 +6008,6 @@ definitions:
                 example: incus.local
                 type: string
                 x-go-name: Name
-            os_data:
-                $ref: '#/definitions/OSData'
-                description: Configuration data of the operating system of the server.
             properties:
                 $ref: '#/definitions/OperationsCenterConfigMap'
                 description: |-
@@ -6840,6 +6824,182 @@ definitions:
                 type: string
                 x-go-name: ServerName
         title: ServerEnvironment represents the read-only environment of the server answering the request.
+        type: object
+        x-go-package: github.com/FuturFusion/operations-center/shared/api
+    ServerFull:
+        properties:
+            bmc_config:
+                $ref: '#/definitions/BMCConfig'
+                description: Configuration of the connection to the BMC of the server.
+            bmc_data:
+                $ref: '#/definitions/BMCData'
+                description: Data that Operations Center collects from the BMC.
+            certificate:
+                description: Certificate of the server endpoint in PEM encoded format.
+                example: |-
+                    -----BEGIN CERTIFICATE-----
+                    ...
+                    -----END CERTIFICATE-----
+                type: string
+                x-go-name: Certificate
+            channel:
+                description: Update channel that the server follows.
+                example: stable
+                type: string
+                x-go-name: Channel
+            cluster:
+                description: |-
+                    Name of the cluster that the server belongs to. Empty if the server does not
+                    belong to a cluster.
+                example: one
+                type: string
+                x-go-name: Cluster
+            connection_url:
+                description: |-
+                    URL, hostname or IP address of the server endpoint used by Operations
+                    Center for its communication.
+                example: https://incus.local:6443
+                type: string
+                x-go-name: ConnectionURL
+            deployment:
+                $ref: '#/definitions/ServerDeploymentStatus'
+                description: |-
+                    Progress of the automated deployment of the server. Set only if a deployment
+                    was requested for the server. Read only.
+            description:
+                description: Description of the server.
+                example: Lab server with limited resources
+                type: string
+                x-go-name: Description
+            fingerprint:
+                description: Fingerprint in SHA256 format of the certificate.
+                example: fd200419b271f1dc2a5591b693cc5774b7f234e1ff8c6b78ad703b6888fe2b69
+                type: string
+                x-go-name: Fingerprint
+            hardware_data:
+                $ref: '#/definitions/HardwareData'
+                description: |-
+                    Hardware data of the server, in the same form as the resources API of
+                    Incus returns it.
+            last_seen:
+                description: |-
+                    Time of the last connection between the server and Operations Center in
+                    RFC3339 format. Any kind of connection counts.
+                example: "2024-11-12T16:15:00Z"
+                format: date-time
+                type: string
+                x-go-name: LastSeen
+            last_updated:
+                description: Time of the last update of this information in RFC3339 format.
+                example: "2024-11-12T16:15:00Z"
+                format: date-time
+                type: string
+                x-go-name: LastUpdated
+            machine_id:
+                description: |-
+                    Unique machine ID of the server. It can be the same as `system_uuid`,
+                    but it can also be a different value. It is a 128-bit value, encoded as
+                    hex characters without delimiters.
+                example: e9de436eb94e4aef8563883aec84096e
+                type: string
+                x-go-name: MachineID
+            name:
+                description: Name of the server.
+                example: incus.local
+                type: string
+                x-go-name: Name
+            os_data:
+                $ref: '#/definitions/OSData'
+                description: Configuration data of the operating system of the server.
+            properties:
+                $ref: '#/definitions/OperationsCenterConfigMap'
+                description: |-
+                    Properties of the server as key/value pairs.
+                    Example (in YAML notation for readability):
+                    properties:
+                    arch: x86_64
+                    os: linux
+            public_connection_url:
+                description: |-
+                    Public URL, hostname or IP address of the server endpoint for the
+                    communication of users with the server. Only required if it differs from
+                    `connection_url`, for example because the server is behind a reverse proxy.
+                example: https://incus.local:6443
+                type: string
+                x-go-name: PublicConnectionURL
+            server_status:
+                description: Status of the server from the point of view of Operations Center.
+                enum:
+                    - unknown
+                    - unregistered
+                    - deploying
+                    - pending
+                    - ready
+                    - offline
+                example: pending
+                type: string
+                x-go-name: Status
+                x-go-type: github.com/FuturFusion/operations-center/shared/api.ServerStatus
+            server_status_detail:
+                description: |-
+                    Additional information about the server status. Empty means that there is
+                    no additional information.
+                enum:
+                    - ""
+                    - deployment failed
+                    - deployment canceled
+                    - preparing
+                    - configuring BIOS
+                    - attaching installation media
+                    - installing
+                    - finalizing
+                    - canceling
+                    - registering
+                    - re-configuring
+                    - updating
+                    - updating application
+                    - evacuating
+                    - restoring
+                    - rebooting
+                    - shut down
+                    - unresponsive
+                example: rebooting
+                type: string
+                x-go-name: StatusDetail
+                x-go-type: github.com/FuturFusion/operations-center/shared/api.ServerStatusDetail
+            server_type:
+                description: |-
+                    Type of the server. This is the primary application that runs on the
+                    server. Operations Center reports `unknown` if it does not know the type.
+                enum:
+                    - unknown
+                    - incus
+                    - incus-lts-7.0
+                    - migration-manager
+                    - operations-center
+                example: incus
+                type: string
+                x-go-name: Type
+                x-go-type: github.com/FuturFusion/operations-center/shared/api.ServerType
+            system_state_is_trusted:
+                description: |-
+                    True if the system state of the server is trusted. Operations Center
+                    takes this value from the security data of the server in `os_data`.
+                type: boolean
+                x-go-name: SystemStateIsTrusted
+            system_uuid:
+                description: |-
+                    Unique system UUID of the server. It is usually derived from the
+                    hardware, for example from the mainboard.
+                example: e9de436e-b94e-4aef-8563-883aec84096e
+                type: string
+                x-go-name: SystemUUID
+            version_data:
+                $ref: '#/definitions/ServerVersionData'
+                description: |-
+                    Version information of the operating system and the applications of the
+                    server.
+        title: ServerFull is a server with its hardware, OS, BMC and deployment data.
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     ServerPost:
@@ -17887,7 +18047,7 @@ responses:
         schema:
             properties:
                 metadata:
-                    $ref: '#/definitions/Server'
+                    $ref: '#/definitions/ServerFull'
                 status:
                     example: Success
                     type: string
@@ -17988,7 +18148,7 @@ responses:
             properties:
                 metadata:
                     items:
-                        $ref: '#/definitions/Server'
+                        $ref: '#/definitions/ServerFull'
                     type: array
                     x-go-name: Metadata
                 status:

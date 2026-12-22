@@ -949,19 +949,9 @@ type Server struct {
 	// Example: incus
 	Type ServerType `json:"server_type" yaml:"server_type"`
 
-	// Hardware data of the server, in the same form as the resources API of
-	// Incus returns it.
-	HardwareData HardwareData `json:"hardware_data" yaml:"hardware_data"`
-
-	// Configuration data of the operating system of the server.
-	OSData OSData `json:"os_data" yaml:"os_data"`
-
 	// Version information of the operating system and the applications of the
 	// server.
 	VersionData ServerVersionData `json:"version_data" yaml:"version_data"`
-
-	// Data that Operations Center collects from the BMC.
-	BMCData BMCData `json:"bmc_data" yaml:"bmc_data"`
 
 	// Status of the server from the point of view of Operations Center.
 	// Enum: unknown,unregistered,deploying,pending,ready,offline
@@ -973,10 +963,6 @@ type Server struct {
 	// Enum: ["","deployment failed","deployment canceled","preparing","configuring BIOS","attaching installation media","installing","finalizing","canceling","registering","re-configuring","updating","updating application","evacuating","restoring","rebooting","shut down","unresponsive"]
 	// Example: rebooting
 	StatusDetail ServerStatusDetail `json:"server_status_detail" yaml:"server_status_detail"`
-
-	// Progress of the automated deployment of the server. Set only if a deployment
-	// was requested for the server. Read only.
-	Deployment *ServerDeploymentStatus `json:"deployment,omitempty" yaml:"deployment,omitempty"`
 
 	// Time of the last update of this information in RFC3339 format.
 	// Example: 2024-11-12T16:15:00Z
@@ -995,6 +981,34 @@ type Server struct {
 // Redacted returns a copy of s with the secrets replaced by [Redacted].
 func (s Server) Redacted() Server {
 	s.BMCConfig = s.BMCConfig.Redacted()
+
+	return s
+}
+
+// ServerFull is a server with its hardware, OS, BMC and deployment data.
+//
+// swagger:model
+type ServerFull struct {
+	Server `yaml:",inline"`
+
+	// Hardware data of the server, in the same form as the resources API of
+	// Incus returns it.
+	HardwareData HardwareData `json:"hardware_data" yaml:"hardware_data"`
+
+	// Configuration data of the operating system of the server.
+	OSData OSData `json:"os_data" yaml:"os_data"`
+
+	// Data that Operations Center collects from the BMC.
+	BMCData BMCData `json:"bmc_data" yaml:"bmc_data"`
+
+	// Progress of the automated deployment of the server. Set only if a deployment
+	// was requested for the server. Read only.
+	Deployment *ServerDeploymentStatus `json:"deployment,omitempty" yaml:"deployment,omitempty"`
+}
+
+// Redacted returns a copy of s with the secrets replaced by [Redacted].
+func (s ServerFull) Redacted() ServerFull {
+	s.Server = s.Server.Redacted()
 	s.OSData = s.OSData.Redacted()
 	s.BMCData = s.BMCData.Redacted()
 
@@ -1144,7 +1158,7 @@ func (s Server) RecommendedAction() ServerAction {
 		return ServerActionNone
 	}
 
-	// Already an update in progress, don't trigger an other action.
+	// Already an update in progress, don't trigger another action.
 	if s.StatusDetail == ServerStatusDetailReadyUpdatingOS || s.StatusDetail == ServerStatusDetailReadyUpdatingApplication {
 		return ServerActionNone
 	}
