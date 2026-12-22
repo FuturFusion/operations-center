@@ -699,6 +699,7 @@ func Test_clusterUpdateState(t *testing.T) {
 		serverStates                  []api.ServerUpdateState
 		newUpdateAvailable            bool
 		evacuatedBefore               []string
+		evacuatedByRun                []string
 		pendingReboot                 []string
 
 		want string
@@ -1076,6 +1077,35 @@ func Test_clusterUpdateState(t *testing.T) {
 
 			want: `[ 3/21] in maintenance, reboot pending server "serverA"`,
 		},
+		{
+			name: "rolling restart - server left evacuated by an earlier run is reported first",
+			clusterUpdateInProgressStatus: api.ClusterUpdateInProgressStatus{
+				InProgress: api.ClusterUpdateInProgressRollingRestart,
+			},
+			evacuatedByRun: []string{"serverB"},
+			pendingReboot:  []string{"serverA"},
+			serverStates: []api.ServerUpdateState{
+				api.ServerUpdateStateEvacuationPending,
+				api.ServerUpdateStateInMaintenanceRestorePending,
+				api.ServerUpdateStateUpToDate,
+			},
+
+			want: `[18/27] in maintenance, restore pending server "serverB"`,
+		},
+		{
+			name: "apply update with reboot - first server updating, second server left evacuated by an earlier run",
+			clusterUpdateInProgressStatus: api.ClusterUpdateInProgressStatus{
+				InProgress: api.ClusterUpdateInProgressApplyUpdateWithReboot,
+			},
+			evacuatedByRun: []string{"serverB"},
+			serverStates: []api.ServerUpdateState{
+				api.ServerUpdateStateUpdating,
+				api.ServerUpdateStateUpdatePending,
+				api.ServerUpdateStateUpdatePending,
+			},
+
+			want: `[ 2/27] updating server "serverA"`,
+		},
 	}
 
 	serverNames := []string{"serverA", "serverB", "serverC"}
@@ -1090,8 +1120,9 @@ func Test_clusterUpdateState(t *testing.T) {
 				}
 
 				server.StatusInternal.Update = &provisioning.ServerUpdate{
-					KeepEvacuated: slices.Contains(tc.evacuatedBefore, server.Name),
-					RebootPending: slices.Contains(tc.pendingReboot, server.Name),
+					KeepEvacuated:  slices.Contains(tc.evacuatedBefore, server.Name),
+					EvacuatedByRun: slices.Contains(tc.evacuatedByRun, server.Name),
+					RebootPending:  slices.Contains(tc.pendingReboot, server.Name),
 				}
 
 				servers = append(servers, server)

@@ -711,14 +711,37 @@ func driveRebootToEnd(t *testing.T, ctx context.Context, clusterSvc provisioning
 func memberRestored(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld) {
 	t.Helper()
 
-	world.set("one", versionDataRebootOnlyRestored, false)
+	memberRestoredByName(t, ctx, serverSvc, world, "one")
+}
+
+func memberRestoredByName(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld, name string) {
+	t.Helper()
+
+	world.set(name, versionDataRebootOnlyRestored, false)
 
 	err := serverSvc.ResyncByName(ctx, "clusterA", domain.LifecycleEvent{
 		ResourceType: domain.ResourceTypeServer,
 		Operation:    domain.LifecycleOperationRestore,
-		Source:       domain.LifecycleSource{Name: "one"},
+		Source:       domain.LifecycleSource{Name: name},
 	})
 	require.NoError(t, err)
+}
+
+// evacuatedServers returns the names of the servers, which are evacuated.
+func evacuatedServers(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService) []string {
+	t.Helper()
+
+	servers, err := serverSvc.GetAllWithFilter(ctx, provisioning.ServerFilter{Cluster: new("clusterA")})
+	require.NoError(t, err)
+
+	var evacuated []string
+	for _, server := range servers {
+		if ptr.From(server.VersionData.InMaintenance) == api.InMaintenanceEvacuated {
+			evacuated = append(evacuated, server.Name)
+		}
+	}
+
+	return evacuated
 }
 
 func TestClusterService_ClusterRollingRebootControlLoopRestoreConnectionLost(t *testing.T) {
@@ -1239,7 +1262,27 @@ func TestClusterService_ClusterRollingRebootControlLoopRestoreWaitsForMembersOnl
 			wantStatusChecks: 7,
 		},
 		{
-			name:    "other member evacuated outside of Operations Center beyond the limit",
+			name: "other member kept evacuated",
+			servers: func(t *testing.T) []provisioning.Server {
+				t.Helper()
+
+				two := clusterMemberServer(t, "two")
+				two.VersionData.InMaintenance = new(api.InMaintenanceEvacuated)
+				two.VersionData.Applications[0].InMaintenance = api.InMaintenanceEvacuated
+
+				return []provisioning.Server{clusterMemberServer(t, "one"), two}
+			},
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				return memberStatuses(endpoint, "Evacuated"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 1,
+			wantStatusChecks: 1,
+		},
+		{
+			name:    "other member in service at the last poll, but evacuated beyond the limit",
 			servers: inService,
 			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
 				env.clock.advance(config.ClusterRollingUpdateMembersOnlineTimeout + time.Minute)
@@ -1352,6 +1395,334 @@ func TestClusterService_ClusterRollingRebootControlLoopRestoreWaitsForMembersOnl
 			})
 		})
 	}
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopRelaunchAfterFailure(t *testing.T) {
+	poll := func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService) {
+		t.Helper()
+
+		err := serverSvc.PollServers(ctx, provisioning.ServerFilter{Cluster: new("clusterA")}, true)
+		require.NoError(t, err)
+	}
+
+	tests := []struct {
+		name         string
+		failedServer string
+		betweenRuns  func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld)
+
+		wantRestored  []string
+		wantEvacuated []string
+	}{
+		{
+			name:         "first server left evacuated",
+			failedServer: "one",
+			betweenRuns: func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld) {
+				t.Helper()
+			},
+
+			wantRestored:  []string{"one", "two"},
+			wantEvacuated: nil,
+		},
+		{
+			name:         "second server left evacuated",
+			failedServer: "two",
+			betweenRuns: func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld) {
+				t.Helper()
+			},
+
+			wantRestored:  []string{"two", "one"},
+			wantEvacuated: nil,
+		},
+		{
+			name:         "server restored and evacuated by the user, seen by polls",
+			failedServer: "one",
+			betweenRuns: func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld) {
+				t.Helper()
+
+				world.set("one", versionDataRebootOnlyRestored, false)
+				poll(t, ctx, serverSvc)
+				world.set("one", versionDataRebootOnlyEvacuated, false)
+				poll(t, ctx, serverSvc)
+			},
+
+			wantRestored:  []string{"two"},
+			wantEvacuated: []string{"one"},
+		},
+		{
+			name:         "server restored and evacuated by the user, seen by the restored event",
+			failedServer: "one",
+			betweenRuns: func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld) {
+				t.Helper()
+
+				memberRestored(t, ctx, serverSvc, world)
+				world.set("one", versionDataRebootOnlyEvacuated, false)
+			},
+
+			wantRestored:  []string{"two"},
+			wantEvacuated: []string{"one"},
+		},
+		{
+			name:         "server evacuated by the user with Operations Center",
+			failedServer: "one",
+			betweenRuns: func(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld) {
+				t.Helper()
+
+				err := serverSvc.EvacuateSystemByName(ctx, "one", false, false)
+				require.NoError(t, err)
+
+				world.release(ctx)
+				poll(t, ctx, serverSvc)
+				poll(t, ctx, serverSvc)
+			},
+
+			wantRestored:  []string{"two"},
+			wantEvacuated: []string{"one"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*400)
+				defer cancel()
+
+				// Setup
+				servers := []provisioning.Server{clusterMemberServer(t, "one"), clusterMemberServer(t, "two")}
+				world := rebootOnlyWorld(servers...)
+				serverClient := rebootOnlyServerClient(world)
+
+				env := setupControlLoopEnv(t, ctx, servers...)
+				membersOnline := env.clusterClient.GetClusterMemberStatusesFunc
+				env.clusterClient.GetClusterMemberStatusesFunc = func(ctx context.Context, endpoint provisioning.Endpoint) (map[string]string, error) {
+					if endpoint.GetName() != tc.failedServer {
+						return membersOnline(ctx, endpoint)
+					}
+
+					env.clock.advance(config.ClusterRollingUpdateMembersOnlineTimeout + time.Minute)
+
+					return nil, boom.Error
+				}
+
+				clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				firstRunErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+				require.Contains(t, firstRunErr, "is not ready for the restore")
+
+				err = clusterSvc.AbortClusterOperation(ctx, "clusterA")
+				require.NoError(t, err)
+
+				tc.betweenRuns(t, ctx, serverSvc, world)
+
+				env.clusterClient.GetClusterMemberStatusesFunc = membersOnline
+				restoredBefore := len(serverClient.RestoreCalls())
+
+				// Run test
+				err = clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, func(ctx context.Context) {
+					memberRestoredByName(t, ctx, serverSvc, world, tc.wantRestored[0])
+
+					err := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+					require.NoError(t, err, "the restored event does not change the order of the servers")
+
+					world.release(ctx)
+				})
+
+				// Assert
+				require.Empty(t, runErr, "the relaunched run completes")
+
+				restoreCalls := serverClient.RestoreCalls()[restoredBefore:]
+				restored := make([]string, 0, len(restoreCalls))
+				for _, call := range restoreCalls {
+					restored = append(restored, call.Server.Name)
+				}
+
+				require.Equal(t, tc.wantRestored, restored, "the server left evacuated by the earlier run is restored first")
+
+				require.Equal(t, tc.wantEvacuated, evacuatedServers(t, ctx, serverSvc), "only a server evacuated by the user stays evacuated")
+			})
+		})
+	}
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopServerRestoredByUserBeforeItsTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+		defer cancel()
+
+		// Setup
+		two := clusterMemberServer(t, "two")
+		two.VersionData.InMaintenance = new(api.InMaintenanceEvacuated)
+		two.VersionData.Applications[0].InMaintenance = api.InMaintenanceEvacuated
+
+		servers := []provisioning.Server{clusterMemberServer(t, "one"), two}
+		world := rebootOnlyWorld(servers...)
+		serverClient := rebootOnlyServerClient(world)
+
+		env := setupControlLoopEnv(t, ctx, servers...)
+		clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		// Run test
+		runErr := driveRebootToEnd(t, ctx, clusterSvc, world, func(ctx context.Context) {
+			memberRestoredByName(t, ctx, serverSvc, world, "two")
+			world.release(ctx)
+		})
+
+		// Assert
+		require.Empty(t, runErr, "the run completes")
+		require.Len(t, serverClient.RestoreCalls(), 2, "the run restores every server it has evacuated")
+		require.Empty(t, evacuatedServers(t, ctx, serverSvc), "a server, which the user has put back into service, does not stay evacuated")
+	})
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopServerEvacuatedByUserAfterFailedEvacuation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*400)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+		world := rebootOnlyWorld(server)
+		serverClient := rebootOnlyServerClient(world)
+		serverClient.EvacuateFunc = func(ctx context.Context, server provisioning.Server, callback func(ctx context.Context, err error)) error {
+			return domain.NewRetryableErr(boom.Error)
+		}
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		poll := func() {
+			err := serverSvc.PollServers(ctx, provisioning.ServerFilter{Cluster: new("clusterA")}, true)
+			require.NoError(t, err)
+		}
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		firstRunErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+		require.Contains(t, firstRunErr, boom.Error.Error())
+
+		// The user evacuates the server, before the failed run is canceled.
+		poll()
+		world.set("one", versionDataRebootOnlyEvacuated, false)
+		poll()
+
+		err = clusterSvc.AbortClusterOperation(ctx, "clusterA")
+		require.NoError(t, err)
+
+		// Run test
+		err = clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+		// Assert
+		require.Empty(t, runErr, "the relaunched run completes")
+		require.Empty(t, serverClient.RestoreCalls(), "the run does not restore a server evacuated by the user")
+		require.Equal(t, []string{"one"}, evacuatedServers(t, ctx, serverSvc), "a server evacuated by the user stays evacuated")
+	})
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopServerEvacuatedByUserAfterCanceledEvacuation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+		world := rebootOnlyWorld(server)
+		serverClient := rebootOnlyServerClient(world)
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+		require.NoError(t, err)
+		require.Len(t, serverClient.EvacuateCalls(), 1, "the run evacuates the server")
+
+		err = clusterSvc.AbortClusterOperation(ctx, "clusterA")
+		require.NoError(t, err)
+
+		world.releaseFailure(ctx, versionDataRebootOnlyRestored, boom.Error)
+
+		// The user evacuates the server in Incus, before a poll reports it in service.
+		world.set("one", versionDataRebootOnlyEvacuated, false)
+		err = serverSvc.ResyncByName(ctx, "clusterA", domain.LifecycleEvent{
+			ResourceType: domain.ResourceTypeServer,
+			Operation:    domain.LifecycleOperationEvacuate,
+			Source:       domain.LifecycleSource{Name: "one"},
+		})
+		require.NoError(t, err)
+
+		// Run test
+		err = clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+		// Assert
+		require.Empty(t, runErr, "the relaunched run completes")
+		require.Empty(t, serverClient.RestoreCalls(), "the run does not restore a server evacuated by the user")
+		require.Equal(t, []string{"one"}, evacuatedServers(t, ctx, serverSvc), "a server evacuated by the user stays evacuated")
+	})
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopEvacuatedDuringPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+		world := rebootOnlyWorld(server)
+		serverClient := rebootOnlyServerClient(world)
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+		require.NoError(t, err)
+		require.Len(t, serverClient.EvacuateCalls(), 1)
+
+		// The poll asks for the server type after it has fetched the version data.
+		world.set("one", versionDataRebootOnlyRestored, false)
+		serverClient.GetServerTypeFunc = func(ctx context.Context, endpoint provisioning.Endpoint) (api.ServerType, error) {
+			env.clock.advance(time.Second)
+			world.release(ctx)
+
+			err := serverSvc.ResyncByName(ctx, "clusterA", domain.LifecycleEvent{
+				ResourceType: domain.ResourceTypeServer,
+				Operation:    domain.LifecycleOperationEvacuate,
+				Source:       domain.LifecycleSource{Name: "one"},
+			})
+			require.NoError(t, err)
+
+			return api.ServerTypeIncus, nil
+		}
+
+		// Run test
+		err = serverSvc.PollServers(ctx, provisioning.ServerFilter{Cluster: new("clusterA")}, true)
+
+		// Assert
+		require.NoError(t, err)
+
+		stored, err := env.serverDB.GetByName(ctx, "one")
+		require.NoError(t, err)
+		require.True(t, stored.StatusInternal.Update.WasEvacuatedByRun(), "version data from before the evacuation does not put the server back into service")
+	})
 }
 
 func TestClusterService_ClusterRollingRebootControlLoopRelaunchedDuringPoll(t *testing.T) {
@@ -1597,4 +1968,51 @@ func TestClusterService_ClusterRollingRebootControlLoopHoldsForServer(t *testing
 			})
 		})
 	}
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopServerEvacuatedByUserAfterCancelDuringPostRestoreDelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*400)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+		world := rebootOnlyWorld(server)
+		serverClient := rebootOnlyServerClient(world)
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		poll := func() {
+			err := serverSvc.PollServers(ctx, provisioning.ServerFilter{Cluster: new("clusterA")}, true)
+			require.NoError(t, err)
+		}
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		// The first run ends, when the restore has succeeded and the delay runs.
+		_ = driveRebootToEnd(t, ctx, clusterSvc, world, func(ctx context.Context) {
+			world.release(ctx)
+			poll()
+
+			err := clusterSvc.AbortClusterOperation(ctx, "clusterA")
+			require.NoError(t, err)
+		})
+
+		poll()
+		world.set("one", versionDataRebootOnlyEvacuated, false)
+		poll()
+
+		// Run test
+		err = clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+		// Assert
+		require.Empty(t, runErr, "the relaunched run completes")
+		require.Len(t, serverClient.RestoreCalls(), 1, "only the first run restores the server")
+		require.Equal(t, []string{"one"}, evacuatedServers(t, ctx, serverSvc), "a server evacuated by the user stays evacuated")
+	})
 }

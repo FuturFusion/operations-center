@@ -146,8 +146,15 @@ type ServerUpdate struct {
 	RebootPending bool `json:"reboot_pending,omitempty"`
 
 	// KeepEvacuated records, that the server was already evacuated when the run
-	// was launched, so it is left evacuated afterwards.
+	// was launched, but not by a run, so it is left evacuated afterwards. It
+	// excludes EvacuatedByRun.
 	KeepEvacuated bool `json:"keep_evacuated,omitempty"`
+
+	// EvacuatedByRun records, that a run has triggered the evacuation of the
+	// server and has not put it back into service yet. It outlives a failed or
+	// canceled run, so the next run restores the server instead of keeping it
+	// evacuated.
+	EvacuatedByRun bool `json:"evacuated_by_run,omitempty"`
 
 	// Retries counts the attempts already spent on Step. It is kept across the
 	// attempts of one step and reset when the server advances to the next.
@@ -198,7 +205,8 @@ type ServerUpdate struct {
 
 // IsActive reports, whether the server takes part in a cluster wide run. A
 // record, which only holds the triggered update of a standalone update, does
-// not: StartedAt is stamped by BeginUpdateRunByCluster alone.
+// not, and neither does one, which only holds EvacuatedByRun: StartedAt is
+// stamped by BeginUpdateRunByCluster alone.
 func (u *ServerUpdate) IsActive() bool {
 	return u != nil && !u.StartedAt.IsZero()
 }
@@ -225,11 +233,11 @@ func (u *ServerUpdate) ClearTriggered() {
 // IsEmpty reports, whether nothing is recorded about the server anymore, in
 // which case the record itself can be dropped.
 func (u *ServerUpdate) IsEmpty() bool {
-	return u != nil && u.Triggered == nil && u.StartedAt.IsZero()
+	return u != nil && u.Triggered == nil && !u.EvacuatedByRun && u.StartedAt.IsZero()
 }
 
 // EndRun drops what a cluster wide run has recorded about the server, keeping
-// the triggered update, which outlives the run.
+// the triggered update and EvacuatedByRun, which outlive the run.
 func (u *ServerUpdate) EndRun() {
 	if u == nil {
 		return
@@ -246,9 +254,45 @@ func (u *ServerUpdate) EndRun() {
 }
 
 // KeepsEvacuated reports, whether the server was already evacuated when the run
-// was launched, in which case it is left evacuated afterwards.
+// was launched, but not by a run, in which case it is left evacuated afterwards.
 func (u *ServerUpdate) KeepsEvacuated() bool {
 	return u != nil && u.KeepEvacuated
+}
+
+// WasEvacuatedByRun reports, whether a run has triggered the evacuation of the
+// server and has not put it back into service yet.
+func (u *ServerUpdate) WasEvacuatedByRun() bool {
+	return u != nil && u.EvacuatedByRun
+}
+
+// MarkEvacuatedByRun records, that the evacuation of the server belongs to a run.
+func (u *ServerUpdate) MarkEvacuatedByRun() {
+	if u == nil {
+		return
+	}
+
+	u.EvacuatedByRun = true
+}
+
+// ClearEvacuatedByRun records, that the server is back in service or that its
+// evacuation no longer belongs to a run.
+func (u *ServerUpdate) ClearEvacuatedByRun() {
+	if u == nil {
+		return
+	}
+
+	u.EvacuatedByRun = false
+}
+
+// ObserveInService clears EvacuatedByRun for a server, that is reported in
+// service. It keeps it, while a step is in flight, because the report can be from
+// before the step, and until the post restore delay has passed.
+func (u *ServerUpdate) ObserveInService(now time.Time) {
+	if u.InFlight(now) || u.RestoreSettling() {
+		return
+	}
+
+	u.ClearEvacuatedByRun()
 }
 
 // RebootOwed reports, whether the server still has to be rebooted.
@@ -304,6 +348,13 @@ func (u *ServerUpdate) Claim(now time.Time, step ServerUpdateStep) {
 		u.LastError = ""
 		u.FailedAt = time.Time{}
 		u.AlreadyRunningAccepted = false
+	}
+
+	if step == ServerUpdateStepEvacuate {
+		// A server to keep evacuated is only evacuated by the run, if the user has
+		// put it back into service since the launch.
+		u.KeepEvacuated = false
+		u.MarkEvacuatedByRun()
 	}
 
 	if step == ServerUpdateStepRestore {

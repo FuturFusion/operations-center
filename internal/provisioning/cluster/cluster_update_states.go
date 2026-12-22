@@ -203,6 +203,27 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 	},
 }
 
+// rollingUpdateOrder returns the servers in the order the run works on them. A
+// server, that a run has evacuated, comes first. Behind another server, it would
+// fail the run as being updated out of turn.
+func rollingUpdateOrder(servers provisioning.Servers) provisioning.Servers {
+	servers = slices.Clone(servers)
+	slices.SortStableFunc(servers, func(a provisioning.Server, b provisioning.Server) int {
+		switch {
+		case a.StatusInternal.Update.WasEvacuatedByRun() == b.StatusInternal.Update.WasEvacuatedByRun():
+			return 0
+
+		case a.StatusInternal.Update.WasEvacuatedByRun():
+			return -1
+
+		default:
+			return 1
+		}
+	})
+
+	return servers
+}
+
 // rollingUpdateStepTrigger returns the call, which issues the given step on the
 // server. It is shared by the state, which triggers the step, and by the wait,
 // which falls back to issuing it again.

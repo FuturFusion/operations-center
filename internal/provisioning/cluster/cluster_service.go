@@ -3221,9 +3221,8 @@ func nothingToUpdateInScopeErr(name string, request api.ClusterUpdatePost) error
 // operation names the operation, that is about to be launched, and is only used
 // to report which one has been rejected.
 //
-// Servers, which have been evacuated manually before, are accepted and are kept
-// in the evacuated state for the whole run, which BeginUpdateRunByCluster
-// records on them.
+// Evacuated servers are accepted. BeginUpdateRunByCluster records, which of them
+// are kept in the evacuated state for the whole run.
 func clusterReadyForRollingUpdate(operation string, name string, servers provisioning.Servers) error {
 	for _, server := range servers {
 		if server.Status != api.ServerStatusReady {
@@ -3620,7 +3619,7 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 	var holdAction func(context.Context) error
 
 nextServer:
-	for _, server := range servers {
+	for _, server := range rollingUpdateOrder(servers) {
 		// serverUpdateStateForRollingUpdate intentionally ignores pending updates
 		// during the rolling restart phase. All servers of a cluster have been updated
 		// to the same version before entering the rolling restart. This procedure

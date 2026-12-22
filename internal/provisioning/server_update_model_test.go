@@ -608,3 +608,130 @@ func TestServerUpdate_RestoreFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestServerUpdate_EvacuatedByRun(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name         string
+		serverUpdate *provisioning.ServerUpdate
+		run          func(u *provisioning.ServerUpdate)
+
+		wantEvacuatedByRun bool
+		wantKeepEvacuated  bool
+		wantIsEmpty        bool
+	}{
+		{
+			name:         "evacuation triggered",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "evacuation triggered for a server to keep evacuated",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, KeepEvacuated: true},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "in service while the evacuation is in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "in service after the evacuation failed",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.Fail(now, provisioning.ServerUpdateStepEvacuate, boom.Error)
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: false,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "in service while the restore settles",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, EvacuatedByRun: true},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.Release(provisioning.ServerUpdateStepRestore)
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "end of the run while evacuated",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.EndRun()
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "back in service",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.EndRun()
+				u.ClearEvacuatedByRun()
+			},
+
+			wantEvacuatedByRun: false,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        true,
+		},
+		{
+			name:         "nil",
+			serverUpdate: nil,
+			run: func(u *provisioning.ServerUpdate) {
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: false,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			tc.run(tc.serverUpdate)
+
+			// Assert
+			require.Equal(t, tc.wantEvacuatedByRun, tc.serverUpdate.WasEvacuatedByRun(), "the evacuation outlives the run until the server is back in service")
+			require.Equal(t, tc.wantKeepEvacuated, tc.serverUpdate.KeepsEvacuated(), "a server evacuated by a run is not kept evacuated")
+			require.Equal(t, tc.wantIsEmpty, tc.serverUpdate.IsEmpty(), "the record is kept as long as it holds the evacuation")
+		})
+	}
+}

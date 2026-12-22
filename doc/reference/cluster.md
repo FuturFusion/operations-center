@@ -420,6 +420,12 @@ instances back to it. In this case, the operation fails with the state `error`
 right away. Check that all instances are back on the server. Then cancel the
 operation and start it again.
 
+If the operation fails or you cancel it, a server can stay evacuated. The next
+reboot, or the next update with reboot, continues with this server and restores
+it. If the cluster needs no update and no reboot, an update does nothing. In this
+case, restore the server yourself after you cancel the operation. Operations
+Center does not restore a server that you evacuated yourself.
+
 ## Cluster certificate
 
 Each Incus cluster has a Transport Layer Security (TLS) certificate. Operations

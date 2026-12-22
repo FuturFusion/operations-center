@@ -3871,7 +3871,9 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.Error(t, res.(error), "callback receives the outcome of the operation")
-						require.NotErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuating, "a state, which is already reached, is not classified")
+						require.NotErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuating, "no earlier evacuation is still running")
+						require.ErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuated, "callback receives the classified outcome of the operation")
+						require.ErrorContains(t, res.(error), "Cluster member is already evacuated", "the error of Incus is kept")
 					},
 				},
 			},

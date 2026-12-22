@@ -489,7 +489,7 @@ func (c Client) Evacuate(ctx context.Context, server provisioning.Server, callba
 
 	go func() {
 		err := waitOperation(ctx, op, provisioning.ServerUpdateStepEvacuate.Timeout())
-		callback(ctx, classifyAlreadyInStateErr(err, provisioning.ErrAlreadyEvacuating))
+		callback(ctx, classifyAlreadyEvacuatedErr(classifyAlreadyInStateErr(err, provisioning.ErrAlreadyEvacuating)))
 	}()
 
 	return nil
@@ -510,6 +510,16 @@ func classifyAlreadyInStateErr(err error, sentinel error) error {
 	}
 
 	return err
+}
+
+// classifyAlreadyEvacuatedErr wraps err with provisioning.ErrAlreadyEvacuated, if
+// Incus reports that the member is evacuated already.
+func classifyAlreadyEvacuatedErr(err error) error {
+	if err == nil || !strings.Contains(err.Error(), "Cluster member is already evacuated") {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", provisioning.ErrAlreadyEvacuated, err)
 }
 
 // waitOperation returns the outcome of the operation. It returns

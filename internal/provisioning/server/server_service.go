@@ -1635,6 +1635,10 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 		// evacuation rewinds the status detail but keeps the attempt spent on it.
 		previousServer = server.Clone()
 
+		if !clusterUpdate {
+			server.StatusInternal.Update.ClearEvacuatedByRun()
+		}
+
 		server.StatusDetail = api.ServerStatusDetailReadyEvacuating
 		server.LastStatusUpdated = s.now()
 
@@ -1663,7 +1667,7 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 		}
 	})
 
-	callback := s.stepCallback(name, provisioning.ServerUpdateStepEvacuate, clusterUpdate, incusInMaintenance(previousServer))
+	callback := s.stepCallback(name, provisioning.ServerUpdateStepEvacuate, clusterUpdate, previousServer)
 
 	err = s.client.Evacuate(ctx, *server, callback)
 	if err != nil {
@@ -1904,7 +1908,7 @@ func (s *serverService) RestoreSystemByName(ctx context.Context, name string, cl
 		}
 	})
 
-	callback := s.stepCallback(name, provisioning.ServerUpdateStepRestore, clusterUpdate, incusInMaintenance(previousServer))
+	callback := s.stepCallback(name, provisioning.ServerUpdateStepRestore, clusterUpdate, previousServer)
 
 	err = s.client.Restore(ctx, *server, restoreModeSkip, callback)
 	if err != nil {
@@ -1952,6 +1956,7 @@ func (s *serverService) PostRestoreSystemDoneByName(ctx context.Context, name st
 
 		server.StatusInternal.Update.Release(provisioning.ServerUpdateStepRestore)
 		server.StatusInternal.Update.SettleRestore()
+		server.StatusInternal.Update.ClearEvacuatedByRun()
 
 		err = s.repo.Update(ctx, *server)
 		if err != nil {
@@ -2450,6 +2455,7 @@ func (s *serverService) applyMaintenanceState(server *provisioning.Server, inMai
 
 	case api.NotInMaintenance:
 		server.StatusInternal.Update.Release(provisioning.ServerUpdateStepRestore)
+		server.StatusInternal.Update.ObserveInService(s.now())
 	}
 
 	for i := range server.VersionData.Applications {
@@ -2635,6 +2641,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 	var hardwareData api.HardwareData
 	var osData api.OSData
 	var versionData api.ServerVersionData
+	var versionDataAt time.Time
 	var serverType api.ServerType
 	var serverConnectionURL string
 	if updateServerConfiguration {
@@ -2667,6 +2674,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			}
 		}
 
+		versionDataAt = s.now()
 		versionData, err = s.client.GetVersionData(ctx, server)
 		if err != nil {
 			return fmt.Errorf("Failed to get version data from server %q: %w", server.Name, err)
@@ -2771,6 +2779,9 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			server.Status == api.ServerStatusPending && server.StatusDetail == api.ServerStatusDetailPendingRegistering
 
 		server.LastSeen = s.now()
+
+		// An evacuation can have completed after the version data was fetched.
+		versionDataOutdated := server.LastStatusUpdated.After(versionDataAt)
 
 		// Clear status detail, if previous state was not ready, e.g. because
 		// of reboot or reconfiguration.
@@ -2880,6 +2891,10 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			server.OSData = osData
 			server.VersionData = versionData
 			server.Type = serverType
+
+			if isIncusInService(versionData) && !versionDataOutdated {
+				server.StatusInternal.Update.ObserveInService(s.now())
+			}
 
 			// Empty, if the management role address could not be determined, in which
 			// case the current connection URL is kept.

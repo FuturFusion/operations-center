@@ -512,6 +512,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				StartedAt:       stepTriggeredAt,
 				Step:            provisioning.ServerUpdateStepEvacuate,
 				StepTriggeredAt: stepTriggeredAt,
+				EvacuatedByRun:  true,
 				Retries:         1,
 			},
 		},
@@ -1048,6 +1049,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				StartedAt:       stepTriggeredAt,
 				Step:            provisioning.ServerUpdateStepEvacuate,
 				StepTriggeredAt: stepTriggeredAt,
+				EvacuatedByRun:  true,
 				Retries:         1,
 			},
 		},
@@ -1324,6 +1326,7 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 				Step:            provisioning.ServerUpdateStepEvacuate,
 				StepTriggeredAt: stepTriggeredAt,
 				Retries:         1,
+				EvacuatedByRun:  true,
 			},
 		},
 		{
@@ -1655,6 +1658,196 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 			require.Len(t, warningSvc.RemoveStaleCalls(), tc.wantWarningRemoveStaleCalls, "calls to remove stale warnings")
 			require.Len(t, repo.UpdateCalls(), tc.wantRepoUpdateCalls, "servers stored in the repository")
 			require.Equal(t, tc.wantLastUpdatedServerUpdate, lastUpdated.StatusInternal.Update, "a manual step does not fail the step of a rolling update")
+		})
+	}
+}
+
+func TestServerService_EvacuateSystemByName_evacuatedByRun(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
+
+	reportOutcome := func(outcome error) func(ctx context.Context, callback func(ctx context.Context, err error)) error {
+		return func(ctx context.Context, callback func(ctx context.Context, err error)) error {
+			callback(ctx, outcome)
+			return nil
+		}
+	}
+
+	tests := []struct {
+		name             string
+		argClusterUpdate bool
+		serverUpdate     *provisioning.ServerUpdate
+		inMaintenance    api.InMaintenanceState
+		clientEvacuate   func(ctx context.Context, callback func(ctx context.Context, err error)) error
+
+		assertErr          require.ErrorAssertionFunc
+		wantEvacuatedByRun bool
+	}{
+		{
+			name:             "run - success",
+			argClusterUpdate: true,
+			serverUpdate:     &provisioning.ServerUpdate{StartedAt: now},
+			inMaintenance:    api.NotInMaintenance,
+			clientEvacuate:   reportOutcome(nil),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: true,
+		},
+		{
+			name:             "run - failure",
+			argClusterUpdate: true,
+			serverUpdate:     &provisioning.ServerUpdate{StartedAt: now},
+			inMaintenance:    api.NotInMaintenance,
+			clientEvacuate:   reportOutcome(boom.Error),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: false,
+		},
+		{
+			name:             "run - outcome unknown",
+			argClusterUpdate: true,
+			serverUpdate:     &provisioning.ServerUpdate{StartedAt: now},
+			inMaintenance:    api.NotInMaintenance,
+			clientEvacuate:   reportOutcome(fmt.Errorf("%w: connection lost", provisioning.ErrOperationOutcomeUnknown)),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: true,
+		},
+		{
+			name:             "run - already evacuating",
+			argClusterUpdate: true,
+			serverUpdate: &provisioning.ServerUpdate{
+				StartedAt:              now,
+				Step:                   provisioning.ServerUpdateStepEvacuate,
+				Retries:                1,
+				AlreadyRunningAccepted: true,
+			},
+			inMaintenance:  api.NotInMaintenance,
+			clientEvacuate: reportOutcome(fmt.Errorf("%w: requested state", provisioning.ErrAlreadyEvacuating)),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: true,
+		},
+		{
+			name:             "run - already evacuated by an attempt with an unknown outcome",
+			argClusterUpdate: true,
+			serverUpdate:     &provisioning.ServerUpdate{StartedAt: now},
+			inMaintenance:    api.NotInMaintenance,
+			clientEvacuate:   reportOutcome(fmt.Errorf("%w: evacuated", provisioning.ErrAlreadyEvacuated)),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: true,
+		},
+		{
+			name:             "user - success",
+			argClusterUpdate: false,
+			serverUpdate:     &provisioning.ServerUpdate{EvacuatedByRun: true},
+			inMaintenance:    api.InMaintenanceEvacuated,
+			clientEvacuate:   reportOutcome(nil),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: false,
+		},
+		{
+			name:             "user - failure of a server evacuated by a run",
+			argClusterUpdate: false,
+			serverUpdate:     &provisioning.ServerUpdate{EvacuatedByRun: true},
+			inMaintenance:    api.InMaintenanceEvacuated,
+			clientEvacuate:   reportOutcome(boom.Error),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: true,
+		},
+		{
+			name:             "user - failure of a server back in service",
+			argClusterUpdate: false,
+			serverUpdate:     &provisioning.ServerUpdate{EvacuatedByRun: true},
+			inMaintenance:    api.NotInMaintenance,
+			clientEvacuate:   reportOutcome(boom.Error),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: false,
+		},
+		{
+			name:             "user - failure of a server not evacuated by a run",
+			argClusterUpdate: false,
+			serverUpdate:     nil,
+			inMaintenance:    api.InMaintenanceEvacuated,
+			clientEvacuate:   reportOutcome(boom.Error),
+
+			assertErr:          require.NoError,
+			wantEvacuatedByRun: false,
+		},
+		{
+			name:             "user - failed trigger",
+			argClusterUpdate: false,
+			serverUpdate:     &provisioning.ServerUpdate{EvacuatedByRun: true},
+			inMaintenance:    api.InMaintenanceEvacuated,
+			clientEvacuate: func(ctx context.Context, callback func(ctx context.Context, err error)) error {
+				return boom.Error
+			},
+
+			assertErr:          boom.ErrorIs,
+			wantEvacuatedByRun: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			stored := provisioning.Server{
+				Name:           "one",
+				Cluster:        new("cluster"),
+				Status:         api.ServerStatusReady,
+				Type:           api.ServerTypeIncus,
+				StatusInternal: provisioning.ServerStatusInternal{Update: tc.serverUpdate},
+				VersionData: api.ServerVersionData{
+					Applications: []api.ApplicationVersionData{
+						{
+							Name:          "incus",
+							InMaintenance: tc.inMaintenance,
+						},
+					},
+				},
+			}
+
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return new(stored.Clone()), nil
+				},
+				UpdateFunc: func(ctx context.Context, server provisioning.Server) error {
+					stored = server.Clone()
+					return nil
+				},
+			}
+
+			client := &adapterMock.ServerClientPortMock{
+				EvacuateFunc: func(ctx context.Context, server provisioning.Server, callback func(ctx context.Context, err error)) error {
+					return tc.clientEvacuate(ctx, callback)
+				},
+			}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{}, nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, client, nil, nil, nil, nil, updateSvc, tls.Certificate{},
+				provisioningServer.WithWarningEmitter(provisioning.NoopWarningService{}),
+				provisioningServer.WithNow(func() time.Time { return now }),
+			)
+
+			// Run test
+			err := serverSvc.EvacuateSystemByName(t.Context(), "one", tc.argClusterUpdate, true)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantEvacuatedByRun, stored.StatusInternal.Update.WasEvacuatedByRun(), "evacuation belongs to a run")
 		})
 	}
 }
@@ -2518,7 +2711,9 @@ func TestServerService_RestoreSystemByName(t *testing.T) {
 				Status:  api.ServerStatusReady,
 				Type:    api.ServerTypeIncus,
 				StatusInternal: provisioning.ServerStatusInternal{
-					Update: &provisioning.ServerUpdate{},
+					Update: &provisioning.ServerUpdate{
+						EvacuatedByRun: true,
+					},
 				},
 			},
 			doCallback: func(context.Context, func(context.Context, error)) {},

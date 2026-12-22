@@ -83,7 +83,7 @@ What the run has decided about a single server lives in
 `Server.StatusInternal.Update`, which is stored as JSON on the server record and
 is not part of the REST API surface. It is created for every server of the
 cluster when the run is launched and dropped when the run completes or is
-aborted.
+aborted. Only `Triggered` and `EvacuatedByRun` outlive the run.
 
 Two rules make the state machine restart safe:
 
@@ -311,6 +311,15 @@ launch time, so the user gets to see the reason.
 Servers that were evacuated manually before the launch are rebooted as well.
 They stay in the evacuated state afterward, the same as during a rolling
 update.
+
+A server that an earlier run evacuated is different. If that run failed or was
+canceled, `ServerUpdate.EvacuatedByRun` still marks the server. The next rolling
+reboot, or the restart phase of the next update with reboot, works on this
+server first and restores it. The mark is dropped once the server is back in
+service, if its evacuation fails, or if the user evacuates the server.
+
+If the user puts a server back in service before its turn, the run treats it like
+any other server and restores it after the reboot.
 
 Rebooting a server applies a Hypervisor OS update that is already staged on it.
 This is unavoidable, since the staged image is what the server boots.

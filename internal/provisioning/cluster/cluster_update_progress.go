@@ -172,6 +172,12 @@ func clusterUpdateState(clusterUpdateInProgressStatus api.ClusterUpdateInProgres
 		return strings.Compare(a.Name, b.Name)
 	})
 
+	// The update phase works on the servers by name only.
+	switch clusterUpdateInProgressStatus.InProgress {
+	case api.ClusterUpdateInProgressRollingRestart, api.ClusterUpdateInProgressRollingReboot:
+		servers = rollingUpdateOrder(servers)
+	}
+
 	// The server, the update is currently working on, is reported to the user. The
 	// control loop updates all servers before it restarts any of them, so a server,
 	// which is still being updated, takes precedence over a server, which is waiting
@@ -187,8 +193,8 @@ func clusterUpdateState(clusterUpdateInProgressStatus api.ClusterUpdateInProgres
 
 		state := serverUpdateStateForRollingUpdate(clusterUpdateInProgressStatus, server)
 
-		// Servers, which have been evacuated before the update was triggered, are kept
-		// in the evacuated state and therefore have no restore step ahead of them.
+		// Servers, which the user has evacuated before the update was triggered, are
+		// kept in the evacuated state and therefore have no restore step ahead of them.
 		if rollingUpdateStates[state].keptEvacuated == rollingUpdateKeptEvacuatedDone &&
 			server.StatusInternal.Update.KeepsEvacuated() {
 			continue

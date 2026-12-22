@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
@@ -74,7 +75,7 @@ func (s *serverService) claimClusterUpdateStep(server *provisioning.Server, step
 // stepCallback returns the callback for the outcome of a step, which runs on
 // the server in the background. For a manually triggered step, it is the only
 // thing that rewinds the transient state of the server.
-func (s *serverService) stepCallback(name string, step provisioning.ServerUpdateStep, clusterUpdate bool, previousInMaintenance api.InMaintenanceState) func(ctx context.Context, err error) {
+func (s *serverService) stepCallback(name string, step provisioning.ServerUpdateStep, clusterUpdate bool, previousServer provisioning.Server) func(ctx context.Context, err error) {
 	// Evacuate and restore share the scope, so a later success of either one
 	// clears the warning.
 	scope := provisioning.ServerLifecycleOperationWarningScope(name)
@@ -113,7 +114,7 @@ func (s *serverService) stepCallback(name string, step provisioning.ServerUpdate
 			}
 		}
 
-		s.recordStepFailure(ctx, name, step, clusterUpdate, previousInMaintenance, stepErr)
+		s.recordStepFailure(ctx, name, step, clusterUpdate, previousServer, stepErr)
 	}
 }
 
@@ -134,6 +135,14 @@ func isStepAlreadyRunning(step provisioning.ServerUpdateStep, err error) bool {
 // Otherwise a restore can still be running and succeed.
 func isRestoreOutcome(err error) bool {
 	return !errors.Is(err, provisioning.ErrOperationOutcomeUnknown) && !errors.Is(err, provisioning.ErrAlreadyRestoring)
+}
+
+// isEvacuationFailure reports whether the error tells that the server is not
+// evacuated. Otherwise it is evacuated or an evacuation can still succeed.
+func isEvacuationFailure(err error) bool {
+	return !errors.Is(err, provisioning.ErrOperationOutcomeUnknown) &&
+		!errors.Is(err, provisioning.ErrAlreadyEvacuating) &&
+		!errors.Is(err, provisioning.ErrAlreadyEvacuated)
 }
 
 // acceptStepAlreadyRunning keeps the step of a rolling update in flight, because
@@ -178,7 +187,7 @@ func (s *serverService) acceptStepAlreadyRunning(ctx context.Context, name strin
 //
 // The rewind only happens if the status detail still belongs to the step. This
 // does not tell apart two attempts of the same step.
-func (s *serverService) recordStepFailure(ctx context.Context, name string, step provisioning.ServerUpdateStep, clusterUpdate bool, previousInMaintenance api.InMaintenanceState, stepErr error) {
+func (s *serverService) recordStepFailure(ctx context.Context, name string, step provisioning.ServerUpdateStep, clusterUpdate bool, previousServer provisioning.Server, stepErr error) {
 	var server *provisioning.Server
 	err := transaction.Do(ctx, func(ctx context.Context) error {
 		var err error
@@ -194,13 +203,22 @@ func (s *serverService) recordStepFailure(ctx context.Context, name string, step
 			if step == provisioning.ServerUpdateStepRestore && isRestoreOutcome(stepErr) {
 				server.StatusInternal.Update.FailRestore(stepErr)
 			}
+
+			if step == provisioning.ServerUpdateStepEvacuate && isEvacuationFailure(stepErr) {
+				server.StatusInternal.Update.ClearEvacuatedByRun()
+			}
 		}
 
 		if step.OwnsStatusDetail(server.StatusDetail) {
 			server.StatusDetail = api.ServerStatusDetailNone
 			server.LastStatusUpdated = s.now()
 
-			rewindIncusInMaintenance(server, previousInMaintenance)
+			rewindIncusInMaintenance(server, incusInMaintenance(previousServer))
+		}
+
+		// The user has not evacuated the server, so it still belongs to the run.
+		if !clusterUpdate && previousServer.StatusInternal.Update.WasEvacuatedByRun() && incusInMaintenance(*server) == api.InMaintenanceEvacuated {
+			server.StatusInternal.Update.MarkEvacuatedByRun()
 		}
 
 		return s.repo.Update(ctx, *server)
@@ -294,13 +312,19 @@ func (s *serverService) BeginUpdateRunByCluster(ctx context.Context, clusterName
 		now := s.now()
 
 		for _, server := range servers {
+			// The repository does not store the calculated fields.
+			server.VersionData.Compute("", nil)
+
 			triggered := server.StatusInternal.Update.TriggeredUpdate()
+			evacuated := ptr.From(server.VersionData.InMaintenance) == api.InMaintenanceEvacuated
+			evacuatedByRun := evacuated && server.StatusInternal.Update.WasEvacuatedByRun()
 
 			server.StatusInternal.Update = &provisioning.ServerUpdate{
-				Triggered:     triggered,
-				StartedAt:     now,
-				RebootPending: rebootPending || serverOwesReboot(server),
-				KeepEvacuated: ptr.From(server.VersionData.InMaintenance) == api.InMaintenanceEvacuated,
+				Triggered:      triggered,
+				StartedAt:      now,
+				RebootPending:  rebootPending || serverOwesReboot(server),
+				KeepEvacuated:  evacuated && !evacuatedByRun,
+				EvacuatedByRun: evacuatedByRun,
 			}
 
 			if isTransientStatusDetail(server.StatusDetail) {
@@ -347,6 +371,14 @@ func (s *serverService) EndUpdateRunByCluster(ctx context.Context, clusterName s
 		}
 
 		return nil
+	})
+}
+
+// isIncusInService reports, whether the server reports its Incus as a cluster
+// member in service.
+func isIncusInService(versionData api.ServerVersionData) bool {
+	return slices.ContainsFunc(versionData.Applications, func(application api.ApplicationVersionData) bool {
+		return domain.IsApplicationNameIncusKind(application.Name) && application.InMaintenance == api.NotInMaintenance
 	})
 }
 
