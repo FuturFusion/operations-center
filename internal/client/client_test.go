@@ -526,7 +526,7 @@ func TestOperationsCenterClient_compressedResponse(t *testing.T) {
 			var apiResponse api.Response
 			require.NoError(t, json.Unmarshal(body, &apiResponse), "decode response")
 
-			var servers []api.Server
+			var servers []api.ServerFull
 			require.NoError(t, json.Unmarshal(apiResponse.Metadata, &servers), "decode servers")
 			require.ElementsMatch(t, serverNames, serverNamesOf(servers), "names of the seeded servers")
 		})
@@ -617,7 +617,7 @@ func readPlainBody(t *testing.T, r io.Reader) []byte {
 	return body
 }
 
-func serverNamesOf(servers []api.Server) []string {
+func serverNamesOf(servers []api.ServerFull) []string {
 	names := make([]string, 0, len(servers))
 	for _, server := range servers {
 		names = append(names, server.Name)
