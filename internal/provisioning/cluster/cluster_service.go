@@ -2206,7 +2206,7 @@ func (s *clusterService) waitClusterMembersOnline(ctx context.Context, clusterNa
 
 	var lastErr error
 	for attempt := 1; ; attempt++ {
-		err := s.checkClusterMembersOnline(ctx, clusterEndpoint, wantMembers)
+		err := s.checkClusterMembersOnline(ctx, clusterEndpoint, wantMembers, nil)
 		if err == nil {
 			return nil
 		}
@@ -2247,26 +2247,31 @@ func (s *clusterService) clusterMembersOnlineErr(ctx context.Context, clusterNam
 	return fmt.Errorf("Members of cluster %q not online after %s: %w (last error: %v)", clusterName, s.clusterMembersOnlineTimeout, ctx.Err(), lastErr)
 }
 
-func (s *clusterService) checkClusterMembersOnline(ctx context.Context, clusterEndpoint provisioning.ClusterEndpoint, wantMembers int) error {
-	statuses, err := s.client.GetClusterMemberStatuses(ctx, clusterEndpoint)
+// checkClusterMembersOnline checks, that the cluster reports the expected
+// number of members and all of them online. The given evacuated members may
+// report "Evacuated" instead. Incus does not report an evacuated member as offline.
+func (s *clusterService) checkClusterMembersOnline(ctx context.Context, endpoint provisioning.Endpoint, wantMembers int, evacuatedMembers []string) error {
+	statuses, err := s.client.GetClusterMemberStatuses(ctx, endpoint)
 	if err != nil {
 		return err
 	}
 
 	if len(statuses) != wantMembers {
-		//domain-errors:internal Diagnostic text only. The wait reports it with %v.
+		//domain-errors:internal Diagnostic text only. The callers report it as part of their own error.
 		return fmt.Errorf("Cluster reports %d members, expected %d", len(statuses), wantMembers)
 	}
 
 	var notOnline []string
 	for _, name := range slices.Sorted(maps.Keys(statuses)) {
-		if statuses[name] != "Online" {
-			notOnline = append(notOnline, fmt.Sprintf("%s (%s)", name, statuses[name]))
+		if statuses[name] == "Online" || (statuses[name] == "Evacuated" && slices.Contains(evacuatedMembers, name)) {
+			continue
 		}
+
+		notOnline = append(notOnline, fmt.Sprintf("%s (%s)", name, statuses[name]))
 	}
 
 	if len(notOnline) > 0 {
-		//domain-errors:internal Diagnostic text only. The wait reports it with %v.
+		//domain-errors:internal Diagnostic text only. The callers report it as part of their own error.
 		return fmt.Errorf("Cluster members not online: %s", strings.Join(notOnline, ", "))
 	}
 
@@ -3604,6 +3609,9 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 
 		case rollingUpdateStateKindTrigger:
 			nextAction = s.rollingUpdateStepTrigger(cluster, server, definition.step)
+			if definition.awaitMembersOnline {
+				nextAction = s.rollingUpdateAfterMembersOnline(servers, server, nextAction)
+			}
 
 		case rollingUpdateStateKindWait:
 			var retrigger func(context.Context) error

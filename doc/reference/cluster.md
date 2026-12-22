@@ -395,6 +395,8 @@ steps:
 
 1. It evacuates the server.
 1. It reboots the server.
+1. It waits until the rebooted server sees all other servers of the cluster
+   online, or evacuated by Operations Center.
 1. It restores the server.
 1. It waits for the `post_restore_delay` of the
    [cluster configuration](#cluster-configuration).
@@ -402,6 +404,10 @@ steps:
 Operations Center tries each step up to 3 times. The evacuation and the
 restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
 operation fails with the state `error`.
+
+While the rebooted server does not see all servers online, Operations Center
+reports a warning and checks again later. If a server is still not online after
+15 minutes, the operation fails with the state `error`.
 
 Incus can put a server back in service, even if it fails to move some
 instances back to it. In this case, the operation fails with the state `error`

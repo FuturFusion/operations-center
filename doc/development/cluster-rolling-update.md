@@ -119,6 +119,17 @@ The control loop fails the run for a server that has such a record and is back
 in service. For a server that is still evacuated, the control loop retries the
 restore instead. The record and the event arrive in either order.
 
+Before it triggers the restore, the control loop asks the rebooted server for
+the status of the Incus cluster members. Right after the reboot, the view of
+the rebooted server can be stale, and the migrations back to it then fail. An
+Incus cluster member that Operations Center has evacuated counts as online.
+While an Incus cluster member is not online, the control loop retries the
+trigger on the next run without spending an attempt. An Incus cluster member
+that stays offline beyond the limit ends the run. The limit is measured from
+the time the server entered its current state. The trigger of a stalled restore
+by the wait does not check the Incus cluster members. Its server has entered
+its current state at the restore, so the limit has already passed.
+
 ### Where the state machine is defined
 
 `rollingUpdateStates` in `internal/provisioning/cluster/cluster_update_states.go`
@@ -199,6 +210,7 @@ The defaults live in `internal/config/daemon/consts.go`:
 | Reboot                                         | 15 minutes | 3        |
 | Restore                                        | 1 hour     | 3        |
 | Backoff after a failed attempt                 | 30 seconds | -        |
+| Members online before the restore              | 15 minutes | -        |
 | Delay after the restore (`post_restore_delay`) | 1 minute   | -        |
 
 ## On-demand rolling reboot
