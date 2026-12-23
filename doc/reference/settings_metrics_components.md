@@ -75,6 +75,8 @@ inventory:
 - `inventory.project_repo`
 - `inventory.project_service`
 - `inventory.server_client`
+- `inventory.statistics_repo`
+- `inventory.statistics_service`
 - `inventory.storage_bucket_repo`
 - `inventory.storage_bucket_service`
 - `inventory.storage_pool_repo`

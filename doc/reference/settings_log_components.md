@@ -102,6 +102,8 @@ inventory:
 - `inventory.provisioning_cluster_service`
 - `inventory.provisioning_server_service`
 - `inventory.server_client`
+- `inventory.statistics_repo`
+- `inventory.statistics_service`
 - `inventory.storage_bucket_repo`
 - `inventory.storage_bucket_server_client`
 - `inventory.storage_bucket_service`
