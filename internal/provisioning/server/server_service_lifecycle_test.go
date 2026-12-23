@@ -3573,6 +3573,19 @@ func TestServerService_FactoryResetByName(t *testing.T) {
 			wantSystemFactoryResetCalls: 0,
 		},
 		{
+			name:             "error - tokenSeedName without tokenID",
+			argName:          "one",
+			argTokenSeedName: new("some_seed"),
+			repoGetByName: provisioning.Server{
+				Name: "server01",
+				Type: api.ServerTypeIncus,
+			},
+
+			assertErr:                   errassert.ValidationErrorContains("requires a token"),
+			wantApplicationsSeed:        api.SeedApplications{},
+			wantSystemFactoryResetCalls: 0,
+		},
+		{
 			name:             "error - tokenSvc.GetTokenSeedByName",
 			argName:          "one",
 			argTokenID:       new(uuidgen.FromPattern(t, "1")),

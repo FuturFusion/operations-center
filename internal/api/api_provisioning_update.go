@@ -555,8 +555,7 @@ func (u *updateHandler) updatePut(r *http.Request) response.Response {
 //	  - in: query
 //	    name: architecture
 //	    description: |-
-//	      Architecture the changelog is generated for. Defaults to `x86_64`. An
-//	      unknown architecture also means `x86_64`.
+//	      Architecture the changelog is generated for. Defaults to `x86_64`.
 //	    type: string
 //	    enum: [x86_64, aarch64]
 //	    x-example: aarch64
@@ -598,14 +597,18 @@ func (u *updateHandler) updateChangelogGet(r *http.Request) response.Response {
 		channelName = "stable"
 	}
 
+	upstream := false
 	upstreamParam := r.URL.Query().Get("upstream")
-	upstream, _ := strconv.ParseBool(upstreamParam)
+	if upstreamParam != "" {
+		upstream, err = strconv.ParseBool(upstreamParam)
+		if err != nil {
+			return response.BadRequest(fmt.Errorf("Value %q for upstream is not valid", upstreamParam))
+		}
+	}
 
-	architectureParam := r.URL.Query().Get("architecture")
-	architecture := images.UpdateFileArchitecture(architectureParam)
-	_, ok := images.UpdateFileArchitectures[architecture]
-	if !ok || architecture == images.UpdateFileArchitectureUndefined {
-		architecture = images.UpdateFileArchitecture64BitX86
+	architecture, err := changelogArchitecture(r)
+	if err != nil {
+		return response.BadRequest(err)
 	}
 
 	changelog, err := u.service.GetChangelogByChannel(r.Context(), UUID, channelName, upstream, architecture)
@@ -617,6 +620,21 @@ func (u *updateHandler) updateChangelogGet(r *http.Request) response.Response {
 		true,
 		changelog,
 	)
+}
+
+// changelogArchitecture returns the requested architecture of a changelog.
+func changelogArchitecture(r *http.Request) (images.UpdateFileArchitecture, error) {
+	architecture := images.UpdateFileArchitecture(r.URL.Query().Get("architecture"))
+	if architecture == images.UpdateFileArchitectureUndefined {
+		return images.UpdateFileArchitecture64BitX86, nil
+	}
+
+	_, ok := images.UpdateFileArchitectures[architecture]
+	if !ok {
+		return "", fmt.Errorf("Architecture %q is not valid", architecture)
+	}
+
+	return architecture, nil
 }
 
 // swagger:operation GET /1.0/provisioning/updates/{uuid}/files updates updates_files_get

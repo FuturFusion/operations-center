@@ -2768,6 +2768,10 @@ func (s *clusterService) DeleteAndFactoryResetByName(ctx context.Context, name s
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Cluster name cannot be empty")
 	}
 
+	if tokenSeedName != nil && tokenID == nil {
+		return domain.NewValidationErrf("Token seed %q requires a token", *tokenSeedName)
+	}
+
 	servers, err := s.serverSvc.GetAllWithFilter(ctx, provisioning.ServerFilter{
 		Cluster: new(name),
 	})

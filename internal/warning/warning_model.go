@@ -102,6 +102,11 @@ func (w Warning) Validate() error {
 		return domain.NewValidationErrf("Warning %q cannot have empty status", w.UUID)
 	}
 
+	_, ok := api.WarningStatuses[w.Status]
+	if !ok {
+		return domain.NewValidationErrf("Warning %q has invalid status %q", w.UUID, w.Status)
+	}
+
 	if len(w.Messages) == 0 {
 		return domain.NewValidationErrf("Warning %q cannot have empty message", w.UUID)
 	}

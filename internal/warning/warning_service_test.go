@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
@@ -621,6 +622,16 @@ func TestWarningService_UpdateStatusByUUID(t *testing.T) {
 			repoGetByUUIDErr: boom.Error,
 
 			assertErr: boom.ErrorIs,
+		},
+		{
+			name:                 "error - unknown status",
+			status:               api.WarningStatus("unknown"),
+			repoGetByUUIDWarning: testWarning(),
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
 		},
 		{
 			name:                 "error - repoUpdate",

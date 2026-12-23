@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/lxc/incus-os/incus-osd/api/images"
-
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/security/authz"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
@@ -324,6 +322,7 @@ func (u *channelsHandler) channelDelete(r *http.Request) response.Response {
 //	    description: |-
 //	      Architecture the changelog should be generated for. Defaults to `x86_64`.
 //	    type: string
+//	    enum: [x86_64, aarch64]
 //	    x-example: aarch64
 //	produces:
 //	  - application/json
@@ -341,11 +340,9 @@ func (u *channelsHandler) channelDelete(r *http.Request) response.Response {
 func (u *channelsHandler) channelChangelogGet(r *http.Request) response.Response {
 	name := r.PathValue("name")
 
-	architectureParam := r.URL.Query().Get("architecture")
-	architecture := images.UpdateFileArchitecture(architectureParam)
-	_, ok := images.UpdateFileArchitectures[architecture]
-	if !ok || architecture == images.UpdateFileArchitectureUndefined {
-		architecture = images.UpdateFileArchitecture64BitX86
+	architecture, err := changelogArchitecture(r)
+	if err != nil {
+		return response.BadRequest(err)
 	}
 
 	changelog, err := u.service.GetChangelogByName(r.Context(), name, architecture)
