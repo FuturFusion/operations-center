@@ -3560,15 +3560,24 @@ func refreshImageSources(ctx context.Context, imageSourceSvc image.IncusImageSou
 		Entity:     "-",
 	}
 	if err != nil {
-		warningSvc.Emit(
-			ctx,
-			warning.NewWarningFromError(
-				api.WarningTypeUpdateRefreshFailed,
-				scope,
-				err,
-				"Refresh image sources failed",
-			),
-		)
+		refreshWarning := warning.NewWarningFromError(api.WarningTypeUpdateRefreshFailed, scope, err, "Refresh image sources failed")
+
+		// Report every failed source. The message of a joined error only covers the first one.
+		joinedErr, ok := err.(interface{ Unwrap() []error }) //nolint:errorlint // Only the errors joined by RefreshAll are split.
+		if ok {
+			refreshWarning.Messages = nil
+			for _, sourceErr := range joinedErr.Unwrap() {
+				refreshWarning.Messages = append(refreshWarning.Messages, "Refresh image sources failed: "+domain.UserMessage(sourceErr))
+			}
+		}
+
+		// Emit first. RemoveStale deletes a warning without a current message, including its count and first occurrence.
+		warningSvc.Emit(ctx, refreshWarning)
+
+		// Remove the messages of recovered sources. A skipped or unchecked source might still be broken.
+		if ok && len(skippedSources) == 0 && ctx.Err() == nil {
+			warningSvc.RemoveStale(ctx, scope, warning.Warnings{refreshWarning})
+		}
 
 		return err
 	}

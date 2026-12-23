@@ -134,8 +134,10 @@ A refresh makes the copy match the source:
   the filter no longer selects.
 * It does not download a file if less than 10% of the disk space stay free.
 
-If a refresh fails, Operations Center creates a [warning](warning.md) of the
-type `Update refresh failed`.
+If the refresh of a source fails, Operations Center continues with the other
+sources. It creates a [warning](warning.md) of the type `Update refresh failed`
+with one message for each failed source. After a source recovers, the next
+complete refresh of all sources removes its message.
 
 Removing an image source also removes all images of the source.
 

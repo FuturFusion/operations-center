@@ -12,7 +12,9 @@ type IncusImageSourceService interface {
 	Update(ctx context.Context, source IncusImageSource) error
 	DeleteByName(ctx context.Context, name string) error
 	// RefreshAll refreshes all sources. It skips a source with a running refresh
-	// and returns the names of the skipped sources.
+	// and returns the names of the skipped sources. If sources fail, err joins one
+	// error for each of them. If ctx is done, RefreshAll stops and err also joins
+	// the context error. If loading the sources fails, err is not a joined error.
 	RefreshAll(ctx context.Context) (skippedSources []string, err error)
 	RefreshByName(ctx context.Context, name string) error
 }

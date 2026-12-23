@@ -8,6 +8,7 @@ import (
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/sql/transaction"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
 
 type incusSourceService struct {
@@ -126,7 +127,13 @@ func (s *incusSourceService) RefreshAll(ctx context.Context) ([]string, error) {
 	}
 
 	var skippedSources []string
+	var errs []error
 	for _, source := range sources {
+		if ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
+
 		err = s.incusImageSource.RefreshFromSource(ctx, source)
 		if errors.Is(err, ErrRefreshRunning) {
 			slog.InfoContext(ctx, "Skipping the image source with a running refresh", slog.String("source", source.Name))
@@ -135,9 +142,10 @@ func (s *incusSourceService) RefreshAll(ctx context.Context) ([]string, error) {
 		}
 
 		if err != nil {
-			return skippedSources, fmt.Errorf("Sync source %q failed: %w", source.Name, err)
+			slog.WarnContext(ctx, "Failed to refresh the image source", slog.String("source", source.Name), logger.Err(err))
+			errs = append(errs, domain.NewErrorf(nil, "", "Image source %q: %s", source.Name, domain.UserMessage(err)).WithCause(err))
 		}
 	}
 
-	return skippedSources, nil
+	return skippedSources, errors.Join(errs...)
 }
