@@ -1338,6 +1338,7 @@ func TestAuthentication(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, tc.wantAuth, serverInfo.Auth)
+			require.Contains(t, serverInfo.AuthMethods, api.AuthenticationMethodOIDC, "a configured OIDC provider is offered to the clients")
 		})
 	}
 

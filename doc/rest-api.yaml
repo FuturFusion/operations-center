@@ -7005,7 +7005,9 @@ definitions:
                 type: string
                 x-go-name: Auth
             auth_methods:
-                description: List of supported authentication methods
+                description: |-
+                    List of supported authentication methods. It contains `oidc` only if OIDC
+                    is configured.
                 example:
                     - oidc
                     - tls
@@ -7055,7 +7057,9 @@ definitions:
                 type: string
                 x-go-name: Auth
             auth_methods:
-                description: List of supported authentication methods
+                description: |-
+                    List of supported authentication methods. It contains `oidc` only if OIDC
+                    is configured.
                 example:
                     - oidc
                     - tls

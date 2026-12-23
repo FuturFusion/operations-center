@@ -25,7 +25,8 @@ type ServerUntrusted struct {
 	// Example: untrusted
 	Auth string `json:"auth" yaml:"auth"`
 
-	// List of supported authentication methods
+	// List of supported authentication methods. It contains `oidc` only if OIDC
+	// is configured.
 	// Read only: true
 	// Example: ["oidc","tls"]
 	AuthMethods []string `json:"auth_methods" yaml:"auth_methods"`

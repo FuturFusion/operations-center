@@ -22,7 +22,10 @@ func Test_api10Get(t *testing.T) {
 		name    string
 		request func() *http.Request
 
+		oidcEnabled bool
+
 		wantAuth        string
+		wantAuthMethods []string
 		wantEnvironment *api.ServerEnvironment
 	}{
 		{
@@ -31,7 +34,10 @@ func Test_api10Get(t *testing.T) {
 				return httptest.NewRequest(http.MethodGet, "/1.0", http.NoBody)
 			},
 
+			oidcEnabled: false,
+
 			wantAuth:        api.AuthenticationUntrusted,
+			wantAuthMethods: []string{api.AuthenticationMethodTLS},
 			wantEnvironment: nil,
 		},
 		{
@@ -40,7 +46,10 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(false, "")
 			},
 
+			oidcEnabled: false,
+
 			wantAuth:        api.AuthenticationUntrusted,
+			wantAuthMethods: []string{api.AuthenticationMethodTLS},
 			wantEnvironment: nil,
 		},
 		{
@@ -49,7 +58,10 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(false, api.AuthenticationMethodTLS)
 			},
 
+			oidcEnabled: false,
+
 			wantAuth:        api.AuthenticationUntrusted,
+			wantAuthMethods: []string{api.AuthenticationMethodTLS},
 			wantEnvironment: nil,
 		},
 		{
@@ -58,7 +70,10 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, "")
 			},
 
+			oidcEnabled: false,
+
 			wantAuth:        api.AuthenticationUntrusted,
+			wantAuthMethods: []string{api.AuthenticationMethodTLS},
 			wantEnvironment: nil,
 		},
 		{
@@ -67,7 +82,10 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, api.AuthenticationMethodTLS)
 			},
 
+			oidcEnabled: false,
+
 			wantAuth:        api.AuthenticationMethodTLS,
+			wantAuthMethods: []string{api.AuthenticationMethodTLS},
 			wantEnvironment: &testEnvironment,
 		},
 		{
@@ -76,7 +94,10 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, api.AuthenticationMethodOIDC)
 			},
 
+			oidcEnabled: true,
+
 			wantAuth:        api.AuthenticationMethodOIDC,
+			wantAuthMethods: []string{api.AuthenticationMethodOIDC, api.AuthenticationMethodTLS},
 			wantEnvironment: &testEnvironment,
 		},
 		{
@@ -85,7 +106,10 @@ func Test_api10Get(t *testing.T) {
 				return newRequestWithAuthContext(true, api.AuthenticationMethodUnix)
 			},
 
+			oidcEnabled: false,
+
 			wantAuth:        api.AuthenticationMethodUnix,
+			wantAuthMethods: []string{api.AuthenticationMethodTLS},
 			wantEnvironment: &testEnvironment,
 		},
 	}
@@ -94,7 +118,7 @@ func Test_api10Get(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 
-			handler := &api10Handler{environment: func() api.ServerEnvironment { return testEnvironment }}
+			handler := &api10Handler{environment: func() api.ServerEnvironment { return testEnvironment }, oidcEnabled: func() bool { return tc.oidcEnabled }}
 
 			err := handler.api10Get(tc.request()).Render(recorder)
 			require.NoError(t, err)
@@ -108,6 +132,7 @@ func Test_api10Get(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, tc.wantAuth, serverInfo.Auth)
+			require.Equal(t, tc.wantAuthMethods, serverInfo.AuthMethods, "oidc is only listed if it is configured")
 			require.Equal(t, tc.wantEnvironment, serverInfo.Environment, "only trusted clients get the environment")
 		})
 	}
