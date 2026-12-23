@@ -125,6 +125,14 @@ runtime:
 
 - `runtime`
 
+state:
+
+- `state.image`
+- `state.inventory`
+- `state.provisioning`
+- `state.system`
+- `state.warning`
+
 supportbundle:
 
 - `supportbundle.support_bundle_client_port`
