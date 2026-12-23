@@ -28,6 +28,7 @@ daemon:
 - `daemon.task.poll_unresponsive_servers`
 - `daemon.task.poll_updating_application_servers`
 - `daemon.task.poll_updating_servers`
+- `daemon.task.prune_bmc_recordings`
 - `daemon.task.prune_secure_boot_media`
 - `daemon.task.prune_seed_image_cache`
 - `daemon.task.refresh_bmc_data`
@@ -105,6 +106,8 @@ provisioning:
 
 - `provisioning.adapter.scriptlet.scriptlet_client_port`
 - `provisioning.bios_profile_port`
+- `provisioning.bmc_recording_member_port`
+- `provisioning.bmc_recording_repo`
 - `provisioning.bmc_server_client_port`
 - `provisioning.channel_repo`
 - `provisioning.channel_service`

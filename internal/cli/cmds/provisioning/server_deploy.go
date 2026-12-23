@@ -49,6 +49,7 @@ type cmdServerDeploy struct {
 	flagBIOSProfiles               []string
 	flagSecureBootCertificates     []string
 	flagWait                       bool
+	flagRecordBMC                  bool
 }
 
 func (c *cmdServerDeploy) Command() *cobra.Command {
@@ -103,12 +104,21 @@ func (c *cmdServerDeploy) Command() *cobra.Command {
 	cmd.Flags().StringArrayVar(&c.flagBIOSProfiles, "bios-profiles", nil, "YAML file with BIOS profiles to use instead of the shipped ones. Can be repeated")
 	cmd.Flags().StringArrayVar(&c.flagSecureBootCertificates, "secure-boot-certificate", nil, "PEM file with a Secure Boot certificate that the BIOS profiles keep. Needs --bios-profiles and --secure-boot-enrollment-media. Can be repeated")
 	cmd.Flags().BoolVar(&c.flagWait, "wait", false, "Wait for the deployment to complete")
+	cmd.Flags().BoolVar(&c.flagRecordBMC, "record-bmc", false, "Record the BMC traffic of the deployment for development")
+	_ = cmd.Flags().MarkHidden("record-bmc")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
 
 	return cmd
 }
+
+const bmcRecordingNote = `Note: The BMC recording is stored on one cluster member only. In a cluster, a
+leader change or a restart of the leader makes it incomplete. The deployment
+continues. To get a complete recording, deploy the server again with
+--record-bmc. Use "admin bmc-recording list" to check the status. Recordings
+are removed automatically: incomplete ones 1 day and complete ones 7 days after
+their start.`
 
 func (c *cmdServerDeploy) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
@@ -140,6 +150,11 @@ func (c *cmdServerDeploy) run(cmd *cobra.Command, args []string) error {
 		secureBootCertificates = append(secureBootCertificates, string(certificate))
 	}
 
+	var opts []client.DeployServerOption
+	if c.flagRecordBMC {
+		opts = append(opts, client.WithBMCRecording())
+	}
+
 	err = c.ocClient.DeployServer(cmd.Context(), name, api.ServerDeploymentPost{
 		TokenUUID:                  tokenUUID,
 		Seed:                       seed,
@@ -152,9 +167,13 @@ func (c *cmdServerDeploy) run(cmd *cobra.Command, args []string) error {
 		SecureBootEnrollmentMedia:  c.flagSecureBootEnrollmentMedia,
 		BIOSProfiles:               biosProfiles,
 		SecureBootCertificates:     secureBootCertificates,
-	})
+	}, opts...)
 	if err != nil {
 		return err
+	}
+
+	if c.flagRecordBMC {
+		cmd.PrintErrln(bmcRecordingNote)
 	}
 
 	if !c.flagWait {

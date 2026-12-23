@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	clusteringSvc "github.com/FuturFusion/operations-center/internal/cluster"
+	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 )
 
 // leaderGateway is a gateway only answering whether this member is the leader.
@@ -179,4 +180,56 @@ func TestDaemon_leaderContext(t *testing.T) {
 	require.Error(t, workCtx.Err())
 	require.NoError(t, secondTerm.Err())
 	require.Zero(t, membership.inFlight("task"), "done work is no work of its task anymore")
+}
+
+func TestAfterStop(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		stopErr error
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name:    "success",
+			stopErr: nil,
+
+			assertErr: require.NoError,
+		},
+		{
+			name:    "error - task is still running",
+			stopErr: boom.Error,
+
+			assertErr: boom.ErrorIs,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var calls []string
+
+			start := afterStop(func(context.Context) func(context.Context) error {
+				calls = append(calls, "start")
+
+				return func(context.Context) error {
+					calls = append(calls, "stop")
+
+					return tc.stopErr
+				}
+			}, func(context.Context) {
+				calls = append(calls, "after")
+			})
+
+			// Run test
+			err := start(t.Context())(t.Context())
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, []string{"start", "stop", "after"}, calls)
+		})
+	}
 }
