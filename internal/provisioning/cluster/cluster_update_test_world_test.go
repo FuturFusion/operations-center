@@ -82,6 +82,21 @@ func clusterMemberServer(t *testing.T, name string) provisioning.Server {
 	}
 }
 
+// membersOnlineClusterClient returns a cluster client mock, which reports the
+// given members as online.
+func membersOnlineClusterClient(names ...string) *adapterMock.ClusterClientPortMock {
+	return &adapterMock.ClusterClientPortMock{
+		GetClusterMemberStatusesFunc: func(ctx context.Context, endpoint provisioning.Endpoint) (map[string]string, error) {
+			statuses := make(map[string]string, len(names))
+			for _, name := range names {
+				statuses[name] = "Online"
+			}
+
+			return statuses, nil
+		},
+	}
+}
+
 // testClock is the clock of the services under test. It follows the fake time
 // of the synctest bubble. advance jumps it forward. This makes the rolling
 // update deadlines reachable. These deadlines are constants of minutes to hours.
@@ -131,6 +146,9 @@ type controlLoopEnv struct {
 	serverDB  provisioning.ServerRepo
 	clock     *testClock
 	logBuf    *log.SyncBuffer
+
+	// clusterClient reports the members of the cluster to the rebooted servers.
+	clusterClient *adapterMock.ClusterClientPortMock
 
 	rollingUpdateStepRetryBackoff time.Duration
 }
@@ -215,10 +233,11 @@ func setupControlLoopEnv(t *testing.T, ctx context.Context, servers ...provision
 	}
 
 	return &controlLoopEnv{
-		clusterDB: clusterDB,
-		serverDB:  serverDB,
-		clock:     newTestClock(),
-		logBuf:    logBuf,
+		clusterDB:     clusterDB,
+		serverDB:      serverDB,
+		clock:         newTestClock(),
+		logBuf:        logBuf,
+		clusterClient: membersOnlineClusterClient(serverNames...),
 	}
 }
 
@@ -258,7 +277,7 @@ func newControlLoopServices(t *testing.T, env *controlLoopEnv, listenerName stri
 	)
 
 	clusterSvc := provisioningCluster.New(
-		env.clusterDB, nil, nil, serverSvc, nil, nil, nil, nil,
+		env.clusterDB, nil, env.clusterClient, serverSvc, nil, nil, nil, nil,
 		provisioningCluster.WithPendingUpdateRecheckInterval(controlLoopInterval),
 		provisioningCluster.WithWarningEmitter(provisioning.LogWarningService{}),
 		provisioningCluster.WithNow(env.clock.Now),

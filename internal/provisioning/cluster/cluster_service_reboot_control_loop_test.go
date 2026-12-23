@@ -12,10 +12,12 @@ import (
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	"github.com/stretchr/testify/require"
 
+	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	adapterMock "github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
+	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -569,4 +571,339 @@ func TestClusterService_ClusterRollingRebootControlLoopTransientRestoreFailure(t
 			`[7/7] post restore server "one"`,
 		}, clusterUpdateStatesFromLog(t, logBuf.String()))
 	})
+}
+
+// driveRebootToEnd runs the control loop until the rolling reboot has ended and
+// returns the error, it ended with. The first restore, that has been triggered,
+// is handed to completeRestore instead of being completed.
+func driveRebootToEnd(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, world *serverWorld, completeRestore func(ctx context.Context)) string {
+	t.Helper()
+
+	for range 300 {
+		c, err := clusterSvc.GetByName(ctx, "clusterA")
+		require.NoError(t, err)
+
+		switch c.UpdateStatus.InProgressStatus.InProgress {
+		case api.ClusterUpdateInProgressError:
+			return c.UpdateStatus.InProgressStatus.Error
+
+		case api.ClusterUpdateInProgressInactive:
+			return ""
+		}
+
+		description := ptr.From(c.UpdateStatus.InProgressStatus.StatusDescription)
+		pending := world.pendingCount()
+
+		err = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+		if !domain.IsRetryableError(err) && !errors.Is(err, domain.ErrTerminal) {
+			require.NoError(t, err)
+		}
+
+		if pending > 0 {
+			if completeRestore != nil && strings.Contains(description, "restoring") {
+				completeRestore(ctx)
+				completeRestore = nil
+			} else {
+				world.release(ctx)
+			}
+		}
+
+		time.Sleep(controlLoopInterval)
+	}
+
+	c, err := clusterSvc.GetByName(ctx, "clusterA")
+	require.NoError(t, err)
+
+	require.Fail(t, "rolling reboot did not end", "last state: %q", ptr.From(c.UpdateStatus.InProgressStatus.StatusDescription))
+
+	return ""
+}
+
+// memberRestored reports the cluster member back in service, the way Incus does
+// with the cluster-member-restored event.
+func memberRestored(t *testing.T, ctx context.Context, serverSvc provisioning.ServerService, world *serverWorld, name string) {
+	t.Helper()
+
+	world.set(name, versionDataRebootOnlyRestored, false)
+
+	err := serverSvc.ResyncByName(ctx, "clusterA", domain.LifecycleEvent{
+		ResourceType: domain.ResourceTypeServer,
+		Operation:    domain.LifecycleOperationRestore,
+		Source:       domain.LifecycleSource{Name: name},
+	})
+	require.NoError(t, err)
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopRestoreFailureWithMemberInService(t *testing.T) {
+	// Incus puts the member back into service and sends the event, even if it
+	// fails to move instances back.
+	restoreErr := errors.New("Failed to restore instances:\n - default/mini-alpine-0: Failed to connect to source events: Target cluster member is unavailable")
+
+	tests := []struct {
+		name            string
+		completeRestore func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock)
+	}{
+		{
+			name: "failure before the restored event",
+			completeRestore: func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock) {
+				t.Helper()
+
+				world.releaseWithErr(ctx, versionDataRebootOnlyRestored, restoreErr)
+				memberRestored(t, ctx, serverSvc, world, "one")
+			},
+		},
+		{
+			name: "restored event before the failure",
+			completeRestore: func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock) {
+				t.Helper()
+
+				memberRestored(t, ctx, serverSvc, world, "one")
+				world.releaseWithErr(ctx, versionDataRebootOnlyRestored, restoreErr)
+			},
+		},
+		{
+			name: "failure long after the restored event",
+			completeRestore: func(t *testing.T, ctx context.Context, clusterSvc provisioning.ClusterService, serverSvc provisioning.ServerService, world *serverWorld, clock *testClock) {
+				t.Helper()
+
+				memberRestored(t, ctx, serverSvc, world, "one")
+
+				for range 5 {
+					clock.advance(10 * time.Minute)
+
+					err := clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+					require.NoError(t, err, "the run waits for the outcome of the restore beyond the post restore delay")
+				}
+
+				world.releaseWithErr(ctx, versionDataRebootOnlyRestored, restoreErr)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				server := clusterMemberServer(t, "one")
+				world := rebootOnlyWorld(server)
+				serverClient := rebootOnlyServerClient(world)
+
+				env := setupControlLoopEnv(t, ctx, server)
+				clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				// Run test
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, func(ctx context.Context) {
+					tc.completeRestore(t, ctx, clusterSvc, serverSvc, world, env.clock)
+				})
+
+				// Assert
+				require.Contains(t, runErr, `Failed to restore server "one"`, "the failed restore ends the run")
+				require.Contains(t, runErr, "Target cluster member is unavailable", "the run reports the error of Incus")
+				require.Len(t, serverClient.RestoreCalls(), 1, "a restore, which put the member back into service, is not retried")
+			})
+		})
+	}
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopRestoreWaitsForMembersOnline(t *testing.T) {
+	// memberStatuses reports the rebooted server evacuated and the other one as given.
+	memberStatuses := func(endpoint provisioning.Endpoint, otherStatus string) map[string]string {
+		other := "two"
+		if endpoint.GetName() == "two" {
+			other = "one"
+		}
+
+		return map[string]string{
+			endpoint.GetName(): "Evacuated",
+			other:              otherStatus,
+		}
+	}
+
+	completeAllRestores := func(env *controlLoopEnv, world *serverWorld) func(ctx context.Context) {
+		return nil
+	}
+
+	inService := func(t *testing.T) []provisioning.Server {
+		t.Helper()
+
+		return []provisioning.Server{clusterMemberServer(t, "one"), clusterMemberServer(t, "two")}
+	}
+
+	tests := []struct {
+		name            string
+		servers         func(t *testing.T) []provisioning.Server
+		statuses        func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error)
+		completeRestore func(env *controlLoopEnv, world *serverWorld) func(ctx context.Context)
+
+		assertRunErr     require.ValueAssertionFunc
+		wantRestoreCalls int
+		wantStatusChecks int
+	}{
+		{
+			name:    "members online",
+			servers: inService,
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				return memberStatuses(endpoint, "Online"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 2,
+			wantStatusChecks: 2,
+		},
+		{
+			name:    "member online after more checks than the restore has attempts",
+			servers: inService,
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				if call < 5 {
+					return memberStatuses(endpoint, "Offline"), nil
+				}
+
+				return memberStatuses(endpoint, "Online"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 2,
+			wantStatusChecks: 7,
+		},
+		{
+			name:    "member statuses not available after more checks than the restore has attempts",
+			servers: inService,
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				if call < 5 {
+					return nil, boom.Error
+				}
+
+				return memberStatuses(endpoint, "Online"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 2,
+			wantStatusChecks: 7,
+		},
+		{
+			name: "other member kept evacuated",
+			servers: func(t *testing.T) []provisioning.Server {
+				t.Helper()
+
+				two := clusterMemberServer(t, "two")
+				two.VersionData.InMaintenance = new(api.InMaintenanceEvacuated)
+				two.VersionData.Applications[0].InMaintenance = api.InMaintenanceEvacuated
+
+				return []provisioning.Server{clusterMemberServer(t, "one"), two}
+			},
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				return memberStatuses(endpoint, "Evacuated"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 1,
+			wantStatusChecks: 1,
+		},
+		{
+			name:    "other member evacuated outside of Operations Center beyond the limit",
+			servers: inService,
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				env.clock.advance(config.ClusterRollingUpdateMembersOnlineTimeout + time.Minute)
+
+				return memberStatuses(endpoint, "Evacuated"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr: func(tt require.TestingT, runErr any, msgAndArgs ...any) {
+				require.Contains(tt, runErr, `Server "one" does not see all cluster members online`, msgAndArgs...)
+				require.Contains(tt, runErr, "two (Evacuated)", msgAndArgs...)
+			},
+			wantRestoreCalls: 0,
+			wantStatusChecks: 1,
+		},
+		{
+			name:    "member offline beyond the limit",
+			servers: inService,
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				env.clock.advance(config.ClusterRollingUpdateMembersOnlineTimeout + time.Minute)
+
+				return memberStatuses(endpoint, "Offline"), nil
+			},
+			completeRestore: completeAllRestores,
+
+			assertRunErr: func(tt require.TestingT, runErr any, msgAndArgs ...any) {
+				require.Contains(tt, runErr, `Server "one" does not see all cluster members online`, msgAndArgs...)
+				require.Contains(tt, runErr, "two (Offline)", msgAndArgs...)
+			},
+			wantRestoreCalls: 0,
+			wantStatusChecks: 1,
+		},
+		{
+			name:    "member offline once, after a stalled restore",
+			servers: inService,
+			statuses: func(env *controlLoopEnv, endpoint provisioning.Endpoint, call int) (map[string]string, error) {
+				// The second check is the one of server "two". Server "one" is not
+				// checked again, when its stalled restore is retried.
+				if call == 1 {
+					return memberStatuses(endpoint, "Offline"), nil
+				}
+
+				return memberStatuses(endpoint, "Online"), nil
+			},
+			completeRestore: func(env *controlLoopEnv, world *serverWorld) func(ctx context.Context) {
+				return func(ctx context.Context) {
+					world.drop()
+					env.clock.advance(config.ClusterRollingUpdateRestoreTimeout + time.Minute)
+				}
+			},
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 3,
+			wantStatusChecks: 3,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				servers := tc.servers(t)
+				world := rebootOnlyWorld(servers...)
+				serverClient := rebootOnlyServerClient(world)
+
+				env := setupControlLoopEnv(t, ctx, servers...)
+
+				calls := 0
+				env.clusterClient.GetClusterMemberStatusesFunc = func(ctx context.Context, endpoint provisioning.Endpoint) (map[string]string, error) {
+					statuses, err := tc.statuses(env, endpoint, calls)
+					calls++
+
+					return statuses, err
+				}
+
+				clusterSvc, _ := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				// Run test
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, tc.completeRestore(env, world))
+
+				// Assert
+				tc.assertRunErr(t, runErr, "the run ends once the members are online or the limit is reached")
+				require.Len(t, serverClient.RestoreCalls(), tc.wantRestoreCalls, "the restore is only triggered with all members online")
+				statusCalls := env.clusterClient.GetClusterMemberStatusesCalls()
+				require.Len(t, statusCalls, tc.wantStatusChecks, "only the trigger of the restore waits for the members to be online")
+				require.Equal(t, "one", statusCalls[0].Endpoint.GetName(), "the rebooted server is asked for the member statuses")
+			})
+		})
+	}
 }

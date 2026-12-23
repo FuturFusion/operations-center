@@ -2,10 +2,12 @@ package cluster
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -93,6 +95,11 @@ type rollingUpdateStateDefinition struct {
 	// the run instead.
 	retrigger bool
 
+	// awaitMembersOnline holds the trigger back, until the server sees all
+	// cluster members online. The wait, that falls back to the trigger, does not
+	// check this.
+	awaitMembersOnline bool
+
 	keptEvacuated rollingUpdateKeptEvacuated
 	outOfOrder    rollingUpdateOutOfOrder
 }
@@ -146,11 +153,14 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 	},
 
 	api.ServerUpdateStateInMaintenanceRestorePending: {
-		kind:          rollingUpdateStateKindTrigger,
-		step:          provisioning.ServerUpdateStepRestore,
-		retries:       config.ClusterRollingUpdateStepRetries,
-		keptEvacuated: rollingUpdateKeptEvacuatedDone,
-		outOfOrder:    rollingUpdateOutOfOrderBlocks,
+		// Right after the reboot, the server can have a stale view of the cluster,
+		// and the migrations back to it can fail.
+		kind:               rollingUpdateStateKindTrigger,
+		step:               provisioning.ServerUpdateStepRestore,
+		retries:            config.ClusterRollingUpdateStepRetries,
+		awaitMembersOnline: true,
+		keptEvacuated:      rollingUpdateKeptEvacuatedDone,
+		outOfOrder:         rollingUpdateOutOfOrderBlocks,
 	},
 
 	api.ServerUpdateStateInMaintenanceRestoring: {
@@ -215,6 +225,46 @@ func (s *clusterService) rollingUpdateStepTrigger(cluster provisioning.Cluster, 
 	return nil
 }
 
+// rollingUpdateAfterMembersOnline runs the trigger, once the server sees all
+// cluster members online. A member, that stays offline, fails the run after
+// config.ClusterRollingUpdateMembersOnlineTimeout.
+func (s *clusterService) rollingUpdateAfterMembersOnline(servers provisioning.Servers, server provisioning.Server, trigger func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		err := s.checkRestoreMembersOnline(ctx, servers, server)
+		if err != nil {
+			return err
+		}
+
+		return trigger(ctx)
+	}
+}
+
+func (s *clusterService) checkRestoreMembersOnline(ctx context.Context, servers provisioning.Servers, server provisioning.Server) error {
+	evacuatedMembers := []string{server.Name}
+	for _, member := range servers {
+		if ptr.From(member.VersionData.InMaintenance) == api.InMaintenanceEvacuated {
+			evacuatedMembers = append(evacuatedMembers, member.Name)
+		}
+	}
+
+	err := s.checkClusterMembersOnline(ctx, server, len(servers), evacuatedMembers)
+	if err == nil {
+		return nil
+	}
+
+	timeout := config.ClusterRollingUpdateMembersOnlineTimeout
+	if s.now().Sub(server.LastStatusUpdated) > timeout {
+		return domain.NewErrorf(domain.ErrTerminal, "", "Server %q does not see all cluster members online after %s: %s", server.Name, timeout, domain.UserMessage(err)).
+			WithHintf("Check the cluster members, which server %q does not see online, and start the update again.", server.Name).
+			WithDetail("server", server.Name).
+			WithDetail("step", string(provisioning.ServerUpdateStepRestore)).
+			WithDetail("timeout", timeout.String()).
+			WithCause(err)
+	}
+
+	return domain.NewRetryableErr(fmt.Errorf("Server %q does not see all cluster members online yet, the restore waits: %w", server.Name, err))
+}
+
 // rollingUpdateRequest returns the update request for what the run covers, empty if the server needs none of it.
 func rollingUpdateRequest(inProgressStatus api.ClusterUpdateInProgressStatus, server provisioning.Server) api.ServerUpdatePost {
 	if len(inProgressStatus.Applications) == 0 {
@@ -262,7 +312,17 @@ func rollingRestartPostRestoreDelay(cluster provisioning.Cluster, defaultDelay t
 // parks the run until the delay has passed. Nothing has been triggered on the
 // server, so there is no step to account the period against and no attempt to
 // spend on it.
+//
+// Incus puts the cluster member back into service before it has moved all
+// instances back. So the settle period only starts, once the outcome of the
+// restore is reported.
 func (s *clusterService) rollingUpdateSettle(cluster provisioning.Cluster, server provisioning.Server) func(context.Context) error {
+	if server.StatusInternal.Update.RestoreOutcomePending(s.now()) {
+		return func(ctx context.Context) error {
+			return nil
+		}
+	}
+
 	// The default is taken from the state, this is the settle of, so there is no
 	// way to drive the settle with a delay, the table does not declare.
 	defaultDelay := rollingUpdateStates[api.ServerUpdateStateInMaintenancePostRestore].settleDelay

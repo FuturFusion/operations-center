@@ -1,0 +1,112 @@
+package server_test
+
+import (
+	"context"
+	"crypto/tls"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/FuturFusion/operations-center/internal/provisioning"
+	repoMock "github.com/FuturFusion/operations-center/internal/provisioning/repo/mock"
+	provisioningServer "github.com/FuturFusion/operations-center/internal/provisioning/server"
+	"github.com/FuturFusion/operations-center/shared/api"
+)
+
+func TestServerService_BeginUpdateRunByCluster(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+
+	// storedServer returns the server, as the repository returns it: without the
+	// calculated fields of the version data.
+	storedServer := func(inMaintenance api.InMaintenanceState, osNeedsReboot bool) provisioning.Server {
+		return provisioning.Server{
+			Name:         "one",
+			Status:       api.ServerStatusReady,
+			StatusDetail: api.ServerStatusDetailNone,
+			VersionData: api.ServerVersionData{
+				OS: api.OSVersionData{
+					Version:     "1",
+					VersionNext: "1",
+					NeedsReboot: osNeedsReboot,
+				},
+				Applications: []api.ApplicationVersionData{
+					{
+						Name:          "incus",
+						InMaintenance: inMaintenance,
+					},
+				},
+			},
+		}
+	}
+
+	tests := []struct {
+		name             string
+		argRebootPending bool
+		repoServer       provisioning.Server
+
+		wantServerUpdate *provisioning.ServerUpdate
+	}{
+		{
+			name:             "in service",
+			argRebootPending: false,
+			repoServer:       storedServer(api.NotInMaintenance, false),
+
+			wantServerUpdate: &provisioning.ServerUpdate{StartedAt: now, RebootPending: false, KeepEvacuated: false},
+		},
+		{
+			name:             "evacuated",
+			argRebootPending: false,
+			repoServer:       storedServer(api.InMaintenanceEvacuated, false),
+
+			wantServerUpdate: &provisioning.ServerUpdate{StartedAt: now, RebootPending: false, KeepEvacuated: true},
+		},
+		{
+			name:             "reboot reported by the OS",
+			argRebootPending: false,
+			repoServer:       storedServer(api.NotInMaintenance, true),
+
+			wantServerUpdate: &provisioning.ServerUpdate{StartedAt: now, RebootPending: true, KeepEvacuated: false},
+		},
+		{
+			name:             "rolling reboot",
+			argRebootPending: true,
+			repoServer:       storedServer(api.NotInMaintenance, false),
+
+			wantServerUpdate: &provisioning.ServerUpdate{StartedAt: now, RebootPending: true, KeepEvacuated: false},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var updated []provisioning.Server
+			repo := &repoMock.ServerRepoMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+					return provisioning.Servers{tc.repoServer}, nil
+				},
+				UpdateFunc: func(ctx context.Context, server provisioning.Server) error {
+					updated = append(updated, server)
+					return nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
+				provisioningServer.WithNow(func() time.Time { return now }),
+			)
+
+			// Run test
+			err := serverSvc.BeginUpdateRunByCluster(t.Context(), "cluster", tc.argRebootPending)
+
+			// Assert
+			require.NoError(t, err)
+			require.Len(t, updated, 1, "every server of the cluster is stored")
+			require.Equal(t, tc.wantServerUpdate, updated[0].StatusInternal.Update, "the run takes the maintenance state and the pending reboot from the stored version data")
+		})
+	}
+}
