@@ -54,8 +54,8 @@ func (_d BMCServerClientPortWithSlog) ApplyBIOSAttributes(ctx context.Context, s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("attributes", attributes),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("attributes", logger.Redacted(attributes)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ApplyBIOSAttributes")
@@ -63,7 +63,7 @@ func (_d BMCServerClientPortWithSlog) ApplyBIOSAttributes(ctx context.Context, s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,8 +87,8 @@ func (_d BMCServerClientPortWithSlog) ApplySecureBootCertificates(ctx context.Co
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("secureBoot", secureBoot),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("secureBoot", logger.Redacted(secureBoot)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ApplySecureBootCertificates")
@@ -120,9 +120,9 @@ func (_d BMCServerClientPortWithSlog) AttachMedia(ctx context.Context, server pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("virtualMediaID", virtualMediaID),
-			slog.String("mediaURL", mediaURL),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("virtualMediaID", logger.RedactedString("virtualMediaID", virtualMediaID)),
+			slog.String("mediaURL", logger.RedactedString("mediaURL", mediaURL)),
 			slog.Bool("setBootDevice", setBootDevice),
 		)
 	}
@@ -131,7 +131,7 @@ func (_d BMCServerClientPortWithSlog) AttachMedia(ctx context.Context, server pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -155,8 +155,8 @@ func (_d BMCServerClientPortWithSlog) BIOSAttribute(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("attributeName", attributeName),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("attributeName", logger.RedactedString("attributeName", attributeName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BIOSAttribute")
@@ -164,7 +164,7 @@ func (_d BMCServerClientPortWithSlog) BIOSAttribute(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSAttribute", bIOSAttribute),
+				slog.Any("bIOSAttribute", logger.Redacted(bIOSAttribute)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -188,7 +188,7 @@ func (_d BMCServerClientPortWithSlog) BIOSAttributes(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BIOSAttributes")
@@ -196,7 +196,7 @@ func (_d BMCServerClientPortWithSlog) BIOSAttributes(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSAttributes", bIOSAttributes),
+				slog.Any("bIOSAttributes", logger.Redacted(bIOSAttributes)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -220,7 +220,7 @@ func (_d BMCServerClientPortWithSlog) ConnectionTest(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ConnectionTest")
@@ -228,7 +228,7 @@ func (_d BMCServerClientPortWithSlog) ConnectionTest(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("certificate", certificate),
+				slog.String("certificate", logger.RedactedString("certificate", certificate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -252,8 +252,8 @@ func (_d BMCServerClientPortWithSlog) DetachMedia(ctx context.Context, server pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("virtualMediaID", virtualMediaID),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("virtualMediaID", logger.RedactedString("virtualMediaID", virtualMediaID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DetachMedia")
@@ -261,7 +261,7 @@ func (_d BMCServerClientPortWithSlog) DetachMedia(ctx context.Context, server pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -285,8 +285,8 @@ func (_d BMCServerClientPortWithSlog) Dump(ctx context.Context, server provision
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("additionalEndpoints", additionalEndpoints),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("additionalEndpoints", logger.Redacted(additionalEndpoints)),
 			slog.Bool("skipPredefined", skipPredefined),
 			slog.Bool("trace", trace),
 		)
@@ -296,7 +296,7 @@ func (_d BMCServerClientPortWithSlog) Dump(ctx context.Context, server provision
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCDump", bMCDump),
+				slog.Any("bMCDump", logger.Redacted(bMCDump)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -320,7 +320,7 @@ func (_d BMCServerClientPortWithSlog) EnableSecureBoot(ctx context.Context, serv
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling EnableSecureBoot")
@@ -352,7 +352,7 @@ func (_d BMCServerClientPortWithSlog) GetData(ctx context.Context, server provis
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetData")
@@ -360,7 +360,7 @@ func (_d BMCServerClientPortWithSlog) GetData(ctx context.Context, server provis
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCData", bMCData),
+				slog.Any("bMCData", logger.Redacted(bMCData)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -384,8 +384,8 @@ func (_d BMCServerClientPortWithSlog) LogEntriesBySource(ctx context.Context, se
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("logSource", logSource),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("logSource", logger.RedactedString("logSource", logSource)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling LogEntriesBySource")
@@ -393,7 +393,7 @@ func (_d BMCServerClientPortWithSlog) LogEntriesBySource(ctx context.Context, se
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCLogEvents", bMCLogEvents),
+				slog.Any("bMCLogEvents", logger.Redacted(bMCLogEvents)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -417,7 +417,7 @@ func (_d BMCServerClientPortWithSlog) LogSources(ctx context.Context, server pro
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling LogSources")
@@ -425,7 +425,7 @@ func (_d BMCServerClientPortWithSlog) LogSources(ctx context.Context, server pro
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -449,7 +449,7 @@ func (_d BMCServerClientPortWithSlog) ResetSecureBootKeys(ctx context.Context, s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResetSecureBootKeys")
@@ -458,7 +458,7 @@ func (_d BMCServerClientPortWithSlog) ResetSecureBootKeys(ctx context.Context, s
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
 				slog.Bool("b", b),
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -482,8 +482,8 @@ func (_d BMCServerClientPortWithSlog) SecureBootCertificatesApplied(ctx context.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("secureBoot", secureBoot),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("secureBoot", logger.Redacted(secureBoot)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SecureBootCertificatesApplied")
@@ -515,7 +515,7 @@ func (_d BMCServerClientPortWithSlog) ServerPowerOff(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("force", force),
 		)
 	}
@@ -524,7 +524,7 @@ func (_d BMCServerClientPortWithSlog) ServerPowerOff(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -548,7 +548,7 @@ func (_d BMCServerClientPortWithSlog) ServerPowerOn(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("force", force),
 		)
 	}
@@ -557,7 +557,7 @@ func (_d BMCServerClientPortWithSlog) ServerPowerOn(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -581,7 +581,7 @@ func (_d BMCServerClientPortWithSlog) ServerRestart(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("force", force),
 		)
 	}
@@ -590,7 +590,7 @@ func (_d BMCServerClientPortWithSlog) ServerRestart(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskMonitor", bMCTaskMonitor),
+				slog.Any("bMCTaskMonitor", logger.Redacted(bMCTaskMonitor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -614,7 +614,7 @@ func (_d BMCServerClientPortWithSlog) ServerSetLocationIndicator(ctx context.Con
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("active", active),
 		)
 	}
@@ -646,8 +646,8 @@ func (_d BMCServerClientPortWithSlog) TaskState(ctx context.Context, server prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("taskMonitor", taskMonitor),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("taskMonitor", logger.Redacted(taskMonitor)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling TaskState")
@@ -655,7 +655,7 @@ func (_d BMCServerClientPortWithSlog) TaskState(ctx context.Context, server prov
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCTaskState", bMCTaskState),
+				slog.Any("bMCTaskState", logger.Redacted(bMCTaskState)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -679,8 +679,8 @@ func (_d BMCServerClientPortWithSlog) WaitForTask(ctx context.Context, server pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("taskMonitor", taskMonitor),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("taskMonitor", logger.Redacted(taskMonitor)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling WaitForTask")

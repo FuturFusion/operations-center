@@ -55,7 +55,7 @@ func (_d TokenRepoWithSlog) Create(ctx context.Context, token provisioning.Token
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("token", token),
+			slog.Any("token", logger.Redacted(token)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -87,7 +87,7 @@ func (_d TokenRepoWithSlog) CreateTokenSeed(ctx context.Context, seedConfig prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("seedConfig", seedConfig),
+			slog.Any("seedConfig", logger.Redacted(seedConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateTokenSeed")
@@ -113,13 +113,13 @@ func (_d TokenRepoWithSlog) CreateTokenSeed(ctx context.Context, seedConfig prov
 }
 
 // DeleteByUUID implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID) (err error) {
+func (_d TokenRepoWithSlog) DeleteByUUID(ctx context.Context, tokenID uuid.UUID) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -140,18 +140,18 @@ func (_d TokenRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID) (err
 			log.DebugContext(ctx, "<= method DeleteByUUID finished")
 		}
 	}()
-	return _d._base.DeleteByUUID(ctx, id)
+	return _d._base.DeleteByUUID(ctx, tokenID)
 }
 
 // DeleteTokenSeedByName implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (err error) {
+func (_d TokenRepoWithSlog) DeleteTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.String("name", name),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteTokenSeedByName")
@@ -172,7 +172,7 @@ func (_d TokenRepoWithSlog) DeleteTokenSeedByName(ctx context.Context, id uuid.U
 			log.DebugContext(ctx, "<= method DeleteTokenSeedByName finished")
 		}
 	}()
-	return _d._base.DeleteTokenSeedByName(ctx, id, name)
+	return _d._base.DeleteTokenSeedByName(ctx, tokenID, name)
 }
 
 // GetAll implements provisioning.TokenRepo.
@@ -189,7 +189,7 @@ func (_d TokenRepoWithSlog) GetAll(ctx context.Context) (tokens provisioning.Tok
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("tokens", tokens),
+				slog.Any("tokens", logger.Redacted(tokens)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -207,7 +207,7 @@ func (_d TokenRepoWithSlog) GetAll(ctx context.Context) (tokens provisioning.Tok
 }
 
 // GetAllUUIDs implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UUID, err error) {
+func (_d TokenRepoWithSlog) GetAllUUIDs(ctx context.Context) (tokenIDs []uuid.UUID, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
@@ -220,7 +220,7 @@ func (_d TokenRepoWithSlog) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UUID,
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("tokenIDs", logger.RedactedUUID("tokenIDs", tokenIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -238,13 +238,13 @@ func (_d TokenRepoWithSlog) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UUID,
 }
 
 // GetByUUID implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (token *provisioning.Token, err error) {
+func (_d TokenRepoWithSlog) GetByUUID(ctx context.Context, tokenID uuid.UUID) (token *provisioning.Token, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -252,7 +252,7 @@ func (_d TokenRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (token 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("token", token),
+				slog.Any("token", logger.Redacted(token)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -266,17 +266,17 @@ func (_d TokenRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (token 
 			log.DebugContext(ctx, "<= method GetByUUID finished")
 		}
 	}()
-	return _d._base.GetByUUID(ctx, id)
+	return _d._base.GetByUUID(ctx, tokenID)
 }
 
 // GetTokenSeedAll implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (tokenSeeds provisioning.TokenSeeds, err error) {
+func (_d TokenRepoWithSlog) GetTokenSeedAll(ctx context.Context, tokenID uuid.UUID) (tokenSeeds provisioning.TokenSeeds, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetTokenSeedAll")
@@ -284,7 +284,7 @@ func (_d TokenRepoWithSlog) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("tokenSeeds", tokenSeeds),
+				slog.Any("tokenSeeds", logger.Redacted(tokenSeeds)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -298,17 +298,17 @@ func (_d TokenRepoWithSlog) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (
 			log.DebugContext(ctx, "<= method GetTokenSeedAll finished")
 		}
 	}()
-	return _d._base.GetTokenSeedAll(ctx, id)
+	return _d._base.GetTokenSeedAll(ctx, tokenID)
 }
 
 // GetTokenSeedAllNames implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) GetTokenSeedAllNames(ctx context.Context, id uuid.UUID) (strings []string, err error) {
+func (_d TokenRepoWithSlog) GetTokenSeedAllNames(ctx context.Context, tokenID uuid.UUID) (strings []string, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetTokenSeedAllNames")
@@ -316,7 +316,7 @@ func (_d TokenRepoWithSlog) GetTokenSeedAllNames(ctx context.Context, id uuid.UU
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -330,18 +330,18 @@ func (_d TokenRepoWithSlog) GetTokenSeedAllNames(ctx context.Context, id uuid.UU
 			log.DebugContext(ctx, "<= method GetTokenSeedAllNames finished")
 		}
 	}()
-	return _d._base.GetTokenSeedAllNames(ctx, id)
+	return _d._base.GetTokenSeedAllNames(ctx, tokenID)
 }
 
 // GetTokenSeedByName implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) GetTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (tokenSeed *provisioning.TokenSeed, err error) {
+func (_d TokenRepoWithSlog) GetTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) (tokenSeed *provisioning.TokenSeed, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.String("name", name),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetTokenSeedByName")
@@ -349,7 +349,7 @@ func (_d TokenRepoWithSlog) GetTokenSeedByName(ctx context.Context, id uuid.UUID
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("tokenSeed", tokenSeed),
+				slog.Any("tokenSeed", logger.Redacted(tokenSeed)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -363,18 +363,18 @@ func (_d TokenRepoWithSlog) GetTokenSeedByName(ctx context.Context, id uuid.UUID
 			log.DebugContext(ctx, "<= method GetTokenSeedByName finished")
 		}
 	}()
-	return _d._base.GetTokenSeedByName(ctx, id, name)
+	return _d._base.GetTokenSeedByName(ctx, tokenID, name)
 }
 
 // GetTokenSeedImageAccess implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (tokenSeedImageAccess provisioning.TokenSeedImageAccess, err error) {
+func (_d TokenRepoWithSlog) GetTokenSeedImageAccess(ctx context.Context, tokenID uuid.UUID, name string) (tokenSeedImageAccess provisioning.TokenSeedImageAccess, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.String("name", name),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetTokenSeedImageAccess")
@@ -382,7 +382,7 @@ func (_d TokenRepoWithSlog) GetTokenSeedImageAccess(ctx context.Context, id uuid
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("tokenSeedImageAccess", tokenSeedImageAccess),
+				slog.Any("tokenSeedImageAccess", logger.Redacted(tokenSeedImageAccess)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -396,20 +396,20 @@ func (_d TokenRepoWithSlog) GetTokenSeedImageAccess(ctx context.Context, id uuid
 			log.DebugContext(ctx, "<= method GetTokenSeedImageAccess finished")
 		}
 	}()
-	return _d._base.GetTokenSeedImageAccess(ctx, id, name)
+	return _d._base.GetTokenSeedImageAccess(ctx, tokenID, name)
 }
 
 // RenameTokenSeed implements provisioning.TokenRepo.
-func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
+func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, tokenID uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.String("oldName", oldName),
-			slog.String("newName", newName),
-			slog.String("imageRevision", imageRevision),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.String("oldName", logger.RedactedString("oldName", oldName)),
+			slog.String("newName", logger.RedactedString("newName", newName)),
+			slog.String("imageRevision", logger.RedactedString("imageRevision", imageRevision)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RenameTokenSeed")
@@ -430,7 +430,7 @@ func (_d TokenRepoWithSlog) RenameTokenSeed(ctx context.Context, id uuid.UUID, o
 			log.DebugContext(ctx, "<= method RenameTokenSeed finished")
 		}
 	}()
-	return _d._base.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
+	return _d._base.RenameTokenSeed(ctx, tokenID, oldName, newName, imageRevision)
 }
 
 // Update implements provisioning.TokenRepo.
@@ -440,7 +440,7 @@ func (_d TokenRepoWithSlog) Update(ctx context.Context, token provisioning.Token
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("token", token),
+			slog.Any("token", logger.Redacted(token)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")
@@ -471,7 +471,7 @@ func (_d TokenRepoWithSlog) UpdateTokenSeed(ctx context.Context, tokenSeedConfig
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("tokenSeedConfig", tokenSeedConfig),
+			slog.Any("tokenSeedConfig", logger.Redacted(tokenSeedConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateTokenSeed")

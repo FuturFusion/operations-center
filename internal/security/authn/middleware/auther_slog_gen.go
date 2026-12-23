@@ -53,7 +53,7 @@ func (_d AutherWithSlog) Auth(w http.ResponseWriter, r *http.Request) (trusted b
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.String("r", r.Method+" "+r.URL.RequestURI()),
+			slog.String("r", logger.RedactedString("r", r.Method+" "+r.URL.RequestURI())),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Auth")
@@ -62,8 +62,8 @@ func (_d AutherWithSlog) Auth(w http.ResponseWriter, r *http.Request) (trusted b
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
 				slog.Bool("trusted", trusted),
-				slog.String("username", username),
-				slog.String("protocol", protocol),
+				slog.String("username", logger.RedactedString("username", username)),
+				slog.String("protocol", logger.RedactedString("protocol", protocol)),
 				slog.Any("err", err),
 			)
 		} else {

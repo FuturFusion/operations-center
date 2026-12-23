@@ -55,7 +55,7 @@ func (_d SupportBundleServiceWithSlog) Create(ctx context.Context, req api.Suppo
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("req", req),
+			slog.Any("req", logger.Redacted(req)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,8 +63,8 @@ func (_d SupportBundleServiceWithSlog) Create(ctx context.Context, req api.Suppo
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("filename", filename),
-				slog.Any("readCloser", readCloser),
+				slog.String("filename", logger.RedactedString("filename", filename)),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {

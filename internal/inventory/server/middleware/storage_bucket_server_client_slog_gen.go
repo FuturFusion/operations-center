@@ -56,10 +56,10 @@ func (_d StorageBucketServerClientWithSlog) GetStorageBucketByName(ctx context.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("storagePoolName", storagePoolName),
-			slog.String("storageBucketName", storageBucketName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("storagePoolName", logger.RedactedString("storagePoolName", storagePoolName)),
+			slog.String("storageBucketName", logger.RedactedString("storageBucketName", storageBucketName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStorageBucketByName")
@@ -67,7 +67,7 @@ func (_d StorageBucketServerClientWithSlog) GetStorageBucketByName(ctx context.C
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageBucketFull", storageBucketFull),
+				slog.Any("storageBucketFull", logger.Redacted(storageBucketFull)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -91,8 +91,8 @@ func (_d StorageBucketServerClientWithSlog) GetStorageBuckets(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("storagePoolName", storagePoolName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("storagePoolName", logger.RedactedString("storagePoolName", storagePoolName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStorageBuckets")
@@ -100,7 +100,7 @@ func (_d StorageBucketServerClientWithSlog) GetStorageBuckets(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageBucketFulls", storageBucketFulls),
+				slog.Any("storageBucketFulls", logger.Redacted(storageBucketFulls)),
 				slog.Any("err", err),
 			)
 		} else {

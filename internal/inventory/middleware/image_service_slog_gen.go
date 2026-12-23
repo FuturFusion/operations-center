@@ -56,7 +56,7 @@ func (_d ImageServiceWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filter
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -64,7 +64,7 @@ func (_d ImageServiceWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filter
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -88,7 +88,7 @@ func (_d ImageServiceWithSlog) GetAllWithFilter(ctx context.Context, filter inve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -96,7 +96,7 @@ func (_d ImageServiceWithSlog) GetAllWithFilter(ctx context.Context, filter inve
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("images", images),
+				slog.Any("images", logger.Redacted(images)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -120,7 +120,7 @@ func (_d ImageServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (ima
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -128,7 +128,7 @@ func (_d ImageServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (ima
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("image", image),
+				slog.Any("image", logger.Redacted(image)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -152,8 +152,8 @@ func (_d ImageServiceWithSlog) ResyncByName(ctx context.Context, clusterName str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("event", event),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("event", logger.Redacted(event)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResyncByName")
@@ -184,7 +184,7 @@ func (_d ImageServiceWithSlog) ResyncByUUID(ctx context.Context, id uuid.UUID) (
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResyncByUUID")
@@ -215,7 +215,7 @@ func (_d ImageServiceWithSlog) SyncCluster(ctx context.Context, cluster string) 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cluster", cluster),
+			slog.String("cluster", logger.RedactedString("cluster", cluster)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SyncCluster")

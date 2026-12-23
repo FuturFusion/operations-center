@@ -54,7 +54,7 @@ func (_d ProvisioningClusterServiceWithSlog) GetRecordByName(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetRecordByName")
@@ -62,7 +62,7 @@ func (_d ProvisioningClusterServiceWithSlog) GetRecordByName(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("cluster", cluster),
+				slog.Any("cluster", logger.Redacted(cluster)),
 				slog.Any("err", err),
 			)
 		} else {

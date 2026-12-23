@@ -54,7 +54,7 @@ func (_d ProvisioningServerServiceWithSlog) CancelDeploymentByName(ctx context.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("skipCleanup", skipCleanup),
 		)
 	}
@@ -93,7 +93,7 @@ func (_d ProvisioningServerServiceWithSlog) GetAll(ctx context.Context) (servers
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -117,7 +117,7 @@ func (_d ProvisioningServerServiceWithSlog) GetAllWithFilter(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -125,7 +125,7 @@ func (_d ProvisioningServerServiceWithSlog) GetAllWithFilter(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -149,7 +149,7 @@ func (_d ProvisioningServerServiceWithSlog) GetSystemProvider(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemProvider")
@@ -157,7 +157,7 @@ func (_d ProvisioningServerServiceWithSlog) GetSystemProvider(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemProvider", serverSystemProvider),
+				slog.Any("serverSystemProvider", logger.Redacted(serverSystemProvider)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,8 +181,8 @@ func (_d ProvisioningServerServiceWithSlog) RestartApplication(ctx context.Conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("applicationName", applicationName),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("applicationName", logger.RedactedString("applicationName", applicationName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RestartApplication")
@@ -213,8 +213,8 @@ func (_d ProvisioningServerServiceWithSlog) UpdateSystemProvider(ctx context.Con
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("providerConfig", providerConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("providerConfig", logger.Redacted(providerConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemProvider")

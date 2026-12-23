@@ -54,8 +54,8 @@ func (_d ScriptletClientPortWithSlog) AddApplication(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("application", application),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("application", logger.RedactedString("application", application)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddApplication")
@@ -86,8 +86,8 @@ func (_d ScriptletClientPortWithSlog) GetOSService(ctx context.Context, server p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("name", name),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSService")
@@ -95,7 +95,7 @@ func (_d ScriptletClientPortWithSlog) GetOSService(ctx context.Context, server p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToAnyMoqParam", stringToAnyMoqParam),
+				slog.Any("stringToAnyMoqParam", logger.Redacted(stringToAnyMoqParam)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -119,8 +119,8 @@ func (_d ScriptletClientPortWithSlog) GetSystem(ctx context.Context, server prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("resource", resource),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("resource", logger.RedactedString("resource", resource)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystem")
@@ -128,7 +128,7 @@ func (_d ScriptletClientPortWithSlog) GetSystem(ctx context.Context, server prov
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToAnyMoqParam", stringToAnyMoqParam),
+				slog.Any("stringToAnyMoqParam", logger.Redacted(stringToAnyMoqParam)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -152,10 +152,10 @@ func (_d ScriptletClientPortWithSlog) TriggerSystemAction(ctx context.Context, s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("resource", resource),
-			slog.String("action", action),
-			slog.Any("body", body),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("resource", logger.RedactedString("resource", resource)),
+			slog.String("action", logger.RedactedString("action", action)),
+			slog.Any("body", logger.Redacted(body)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling TriggerSystemAction")
@@ -186,9 +186,9 @@ func (_d ScriptletClientPortWithSlog) UpdateOSService(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("name", name),
-			slog.Any("config", config),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateOSService")
@@ -219,9 +219,9 @@ func (_d ScriptletClientPortWithSlog) UpdateSystem(ctx context.Context, server p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("resource", resource),
-			slog.Any("config", config),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("resource", logger.RedactedString("resource", resource)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystem")

@@ -55,7 +55,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) Create(ctx context.Context, networkLoa
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkLoadBalancer", networkLoadBalancer),
+			slog.Any("networkLoadBalancer", logger.Redacted(networkLoadBalancer)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,7 +63,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) Create(ctx context.Context, networkLoa
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLoadBalancer1", networkLoadBalancer1),
+				slog.Any("networkLoadBalancer1", logger.Redacted(networkLoadBalancer1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) DeleteByUUID(ctx context.Context, id u
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -118,7 +118,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) DeleteWithFilter(ctx context.Context, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteWithFilter")
@@ -149,7 +149,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -157,7 +157,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) GetAllWithFilter(ctx context.Context, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -189,7 +189,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) GetAllWithFilter(ctx context.Context, 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLoadBalancers", networkLoadBalancers),
+				slog.Any("networkLoadBalancers", logger.Redacted(networkLoadBalancers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) GetByUUID(ctx context.Context, id uuid
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -221,7 +221,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) GetByUUID(ctx context.Context, id uuid
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLoadBalancer", networkLoadBalancer),
+				slog.Any("networkLoadBalancer", logger.Redacted(networkLoadBalancer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) UpdateByUUID(ctx context.Context, netw
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkLoadBalancer", networkLoadBalancer),
+			slog.Any("networkLoadBalancer", logger.Redacted(networkLoadBalancer)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateByUUID")
@@ -253,7 +253,7 @@ func (_d NetworkLoadBalancerRepoWithSlog) UpdateByUUID(ctx context.Context, netw
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLoadBalancer1", networkLoadBalancer1),
+				slog.Any("networkLoadBalancer1", logger.Redacted(networkLoadBalancer1)),
 				slog.Any("err", err),
 			)
 		} else {

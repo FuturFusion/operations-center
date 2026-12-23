@@ -56,9 +56,9 @@ func (_d NetworkAddressSetServerClientWithSlog) GetNetworkAddressSetByName(ctx c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkAddressSetName", networkAddressSetName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkAddressSetName", logger.RedactedString("networkAddressSetName", networkAddressSetName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkAddressSetByName")
@@ -66,7 +66,7 @@ func (_d NetworkAddressSetServerClientWithSlog) GetNetworkAddressSetByName(ctx c
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkAddressSet", networkAddressSet),
+				slog.Any("networkAddressSet", logger.Redacted(networkAddressSet)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d NetworkAddressSetServerClientWithSlog) GetNetworkAddressSets(ctx contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkAddressSets")
@@ -98,7 +98,7 @@ func (_d NetworkAddressSetServerClientWithSlog) GetNetworkAddressSets(ctx contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkAddressSets", networkAddressSets),
+				slog.Any("networkAddressSets", logger.Redacted(networkAddressSets)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -122,8 +122,8 @@ func (_d NetworkAddressSetServerClientWithSlog) HasExtension(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("extension", extension),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("extension", logger.RedactedString("extension", extension)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling HasExtension")

@@ -54,7 +54,7 @@ func (_d JoinTokenRepoWithSlog) CreateToken(ctx context.Context, token entities.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("token", token),
+			slog.Any("token", logger.Redacted(token)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateToken")
@@ -85,7 +85,7 @@ func (_d JoinTokenRepoWithSlog) DeleteTokenByName(ctx context.Context, serverNam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.String("serverName", logger.RedactedString("serverName", serverName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteTokenByName")
@@ -116,7 +116,7 @@ func (_d JoinTokenRepoWithSlog) GetTokenByServerName(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.String("serverName", logger.RedactedString("serverName", serverName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetTokenByServerName")
@@ -124,7 +124,7 @@ func (_d JoinTokenRepoWithSlog) GetTokenByServerName(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterJoinToken", clusterJoinToken),
+				slog.Any("clusterJoinToken", logger.Redacted(clusterJoinToken)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -155,7 +155,7 @@ func (_d JoinTokenRepoWithSlog) GetTokens(ctx context.Context) (clusterJoinToken
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterJoinTokens", clusterJoinTokens),
+				slog.Any("clusterJoinTokens", logger.Redacted(clusterJoinTokens)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -179,8 +179,8 @@ func (_d JoinTokenRepoWithSlog) SetJoinerFingerprint(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
-			slog.String("fingerprint", fingerprint),
+			slog.String("serverName", logger.RedactedString("serverName", serverName)),
+			slog.String("fingerprint", logger.RedactedString("fingerprint", fingerprint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetJoinerFingerprint")

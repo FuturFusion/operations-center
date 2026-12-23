@@ -56,11 +56,11 @@ func (_d StorageVolumeServerClientWithSlog) GetStorageVolumeByName(ctx context.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("storagePoolName", storagePoolName),
-			slog.String("storageVolumeName", storageVolumeName),
-			slog.String("storageVolumeType", storageVolumeType),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("storagePoolName", logger.RedactedString("storagePoolName", storagePoolName)),
+			slog.String("storageVolumeName", logger.RedactedString("storageVolumeName", storageVolumeName)),
+			slog.String("storageVolumeType", logger.RedactedString("storageVolumeType", storageVolumeType)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStorageVolumeByName")
@@ -68,7 +68,7 @@ func (_d StorageVolumeServerClientWithSlog) GetStorageVolumeByName(ctx context.C
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageVolumeFull", storageVolumeFull),
+				slog.Any("storageVolumeFull", logger.Redacted(storageVolumeFull)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -92,8 +92,8 @@ func (_d StorageVolumeServerClientWithSlog) GetStorageVolumes(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("storagePoolName", storagePoolName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("storagePoolName", logger.RedactedString("storagePoolName", storagePoolName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStorageVolumes")
@@ -101,7 +101,7 @@ func (_d StorageVolumeServerClientWithSlog) GetStorageVolumes(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageVolumeFulls", storageVolumeFulls),
+				slog.Any("storageVolumeFulls", logger.Redacted(storageVolumeFulls)),
 				slog.Any("err", err),
 			)
 		} else {

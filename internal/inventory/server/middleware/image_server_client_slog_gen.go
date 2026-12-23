@@ -56,9 +56,9 @@ func (_d ImageServerClientWithSlog) GetImageByName(ctx context.Context, endpoint
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("imageName", imageName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("imageName", logger.RedactedString("imageName", imageName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetImageByName")
@@ -66,7 +66,7 @@ func (_d ImageServerClientWithSlog) GetImageByName(ctx context.Context, endpoint
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("image", image),
+				slog.Any("image", logger.Redacted(image)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d ImageServerClientWithSlog) GetImages(ctx context.Context, endpoint prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetImages")
@@ -98,7 +98,7 @@ func (_d ImageServerClientWithSlog) GetImages(ctx context.Context, endpoint prov
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("images", images),
+				slog.Any("images", logger.Redacted(images)),
 				slog.Any("err", err),
 			)
 		} else {

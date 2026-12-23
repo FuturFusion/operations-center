@@ -1,6 +1,8 @@
 package warning
 
 import (
+	"fmt"
+
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -11,4 +13,9 @@ type Statistics map[StatisticsKey]int
 type StatisticsKey struct {
 	Type   api.WarningType
 	Status api.WarningStatus
+}
+
+// MarshalText implements the encoding.TextMarshaler interface.
+func (k StatisticsKey) MarshalText() ([]byte, error) {
+	return fmt.Appendf(nil, "%s/%s", k.Type, k.Status), nil
 }

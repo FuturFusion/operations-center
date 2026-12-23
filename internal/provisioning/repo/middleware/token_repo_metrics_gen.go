@@ -59,9 +59,9 @@ func (_d TokenRepoWithMetrics) CreateTokenSeed(ctx context.Context, seedConfig p
 }
 
 // DeleteByUUID implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) DeleteByUUID(ctx context.Context, id uuid.UUID) (err error) {
+func (_d TokenRepoWithMetrics) DeleteByUUID(ctx context.Context, tokenID uuid.UUID) (err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.DeleteByUUID(ctx, id)
+		return _d.base.DeleteByUUID(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -69,13 +69,13 @@ func (_d TokenRepoWithMetrics) DeleteByUUID(ctx context.Context, id uuid.UUID) (
 		metrics.ObserveCall(metricsComponentTokenRepo, "DeleteByUUID", _since, err)
 	}()
 
-	return _d.base.DeleteByUUID(ctx, id)
+	return _d.base.DeleteByUUID(ctx, tokenID)
 }
 
 // DeleteTokenSeedByName implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (err error) {
+func (_d TokenRepoWithMetrics) DeleteTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) (err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.DeleteTokenSeedByName(ctx, id, name)
+		return _d.base.DeleteTokenSeedByName(ctx, tokenID, name)
 	}
 
 	_since := time.Now()
@@ -83,7 +83,7 @@ func (_d TokenRepoWithMetrics) DeleteTokenSeedByName(ctx context.Context, id uui
 		metrics.ObserveCall(metricsComponentTokenRepo, "DeleteTokenSeedByName", _since, err)
 	}()
 
-	return _d.base.DeleteTokenSeedByName(ctx, id, name)
+	return _d.base.DeleteTokenSeedByName(ctx, tokenID, name)
 }
 
 // GetAll implements provisioning.TokenRepo.
@@ -101,7 +101,7 @@ func (_d TokenRepoWithMetrics) GetAll(ctx context.Context) (tokens provisioning.
 }
 
 // GetAllUUIDs implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UUID, err error) {
+func (_d TokenRepoWithMetrics) GetAllUUIDs(ctx context.Context) (tokenIDs []uuid.UUID, err error) {
 	if !metricsComponentTokenRepo.Enabled() {
 		return _d.base.GetAllUUIDs(ctx)
 	}
@@ -115,9 +115,9 @@ func (_d TokenRepoWithMetrics) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UU
 }
 
 // GetByUUID implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID) (token *provisioning.Token, err error) {
+func (_d TokenRepoWithMetrics) GetByUUID(ctx context.Context, tokenID uuid.UUID) (token *provisioning.Token, err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.GetByUUID(ctx, id)
+		return _d.base.GetByUUID(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -125,13 +125,13 @@ func (_d TokenRepoWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID) (tok
 		metrics.ObserveCall(metricsComponentTokenRepo, "GetByUUID", _since, err)
 	}()
 
-	return _d.base.GetByUUID(ctx, id)
+	return _d.base.GetByUUID(ctx, tokenID)
 }
 
 // GetTokenSeedAll implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (tokenSeeds provisioning.TokenSeeds, err error) {
+func (_d TokenRepoWithMetrics) GetTokenSeedAll(ctx context.Context, tokenID uuid.UUID) (tokenSeeds provisioning.TokenSeeds, err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.GetTokenSeedAll(ctx, id)
+		return _d.base.GetTokenSeedAll(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -139,13 +139,13 @@ func (_d TokenRepoWithMetrics) GetTokenSeedAll(ctx context.Context, id uuid.UUID
 		metrics.ObserveCall(metricsComponentTokenRepo, "GetTokenSeedAll", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedAll(ctx, id)
+	return _d.base.GetTokenSeedAll(ctx, tokenID)
 }
 
 // GetTokenSeedAllNames implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) GetTokenSeedAllNames(ctx context.Context, id uuid.UUID) (strings []string, err error) {
+func (_d TokenRepoWithMetrics) GetTokenSeedAllNames(ctx context.Context, tokenID uuid.UUID) (strings []string, err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.GetTokenSeedAllNames(ctx, id)
+		return _d.base.GetTokenSeedAllNames(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -153,13 +153,13 @@ func (_d TokenRepoWithMetrics) GetTokenSeedAllNames(ctx context.Context, id uuid
 		metrics.ObserveCall(metricsComponentTokenRepo, "GetTokenSeedAllNames", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedAllNames(ctx, id)
+	return _d.base.GetTokenSeedAllNames(ctx, tokenID)
 }
 
 // GetTokenSeedByName implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) GetTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (tokenSeed *provisioning.TokenSeed, err error) {
+func (_d TokenRepoWithMetrics) GetTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) (tokenSeed *provisioning.TokenSeed, err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.GetTokenSeedByName(ctx, id, name)
+		return _d.base.GetTokenSeedByName(ctx, tokenID, name)
 	}
 
 	_since := time.Now()
@@ -167,13 +167,13 @@ func (_d TokenRepoWithMetrics) GetTokenSeedByName(ctx context.Context, id uuid.U
 		metrics.ObserveCall(metricsComponentTokenRepo, "GetTokenSeedByName", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedByName(ctx, id, name)
+	return _d.base.GetTokenSeedByName(ctx, tokenID, name)
 }
 
 // GetTokenSeedImageAccess implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (tokenSeedImageAccess provisioning.TokenSeedImageAccess, err error) {
+func (_d TokenRepoWithMetrics) GetTokenSeedImageAccess(ctx context.Context, tokenID uuid.UUID, name string) (tokenSeedImageAccess provisioning.TokenSeedImageAccess, err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.GetTokenSeedImageAccess(ctx, id, name)
+		return _d.base.GetTokenSeedImageAccess(ctx, tokenID, name)
 	}
 
 	_since := time.Now()
@@ -181,13 +181,13 @@ func (_d TokenRepoWithMetrics) GetTokenSeedImageAccess(ctx context.Context, id u
 		metrics.ObserveCall(metricsComponentTokenRepo, "GetTokenSeedImageAccess", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedImageAccess(ctx, id, name)
+	return _d.base.GetTokenSeedImageAccess(ctx, tokenID, name)
 }
 
 // RenameTokenSeed implements provisioning.TokenRepo.
-func (_d TokenRepoWithMetrics) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
+func (_d TokenRepoWithMetrics) RenameTokenSeed(ctx context.Context, tokenID uuid.UUID, oldName string, newName string, imageRevision string) (err error) {
 	if !metricsComponentTokenRepo.Enabled() {
-		return _d.base.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
+		return _d.base.RenameTokenSeed(ctx, tokenID, oldName, newName, imageRevision)
 	}
 
 	_since := time.Now()
@@ -195,7 +195,7 @@ func (_d TokenRepoWithMetrics) RenameTokenSeed(ctx context.Context, id uuid.UUID
 		metrics.ObserveCall(metricsComponentTokenRepo, "RenameTokenSeed", _since, err)
 	}()
 
-	return _d.base.RenameTokenSeed(ctx, id, oldName, newName, imageRevision)
+	return _d.base.RenameTokenSeed(ctx, tokenID, oldName, newName, imageRevision)
 }
 
 // Update implements provisioning.TokenRepo.

@@ -79,3 +79,32 @@ func (c ClusterTemplate) Validate() error {
 }
 
 type ClusterTemplates []ClusterTemplate
+
+// WithoutSecrets returns a copy with the templates and the default values replaced.
+func (c ClusterTemplate) WithoutSecrets() any {
+	return c.withoutSecrets()
+}
+
+func (c ClusterTemplate) withoutSecrets() ClusterTemplate {
+	redacted := api.ClusterTemplatePut{
+		ServiceConfigTemplate:     c.ServiceConfigTemplate,
+		ApplicationConfigTemplate: c.ApplicationConfigTemplate,
+		Variables:                 c.Variables,
+	}.Redacted()
+
+	c.ServiceConfigTemplate = redacted.ServiceConfigTemplate
+	c.ApplicationConfigTemplate = redacted.ApplicationConfigTemplate
+	c.Variables = redacted.Variables
+
+	return c
+}
+
+// WithoutSecrets returns a copy with the secrets of each cluster template replaced.
+func (c ClusterTemplates) WithoutSecrets() any {
+	result := make(ClusterTemplates, 0, len(c))
+	for _, clusterTemplate := range c {
+		result = append(result, clusterTemplate.withoutSecrets())
+	}
+
+	return result
+}

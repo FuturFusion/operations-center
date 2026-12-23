@@ -55,7 +55,7 @@ func (_d WarningServicePortWithSlog) Emit(ctx context.Context, w warning.Warning
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("w", w),
+			slog.Any("w", logger.Redacted(w)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Emit")
@@ -73,8 +73,8 @@ func (_d WarningServicePortWithSlog) RemoveStale(ctx context.Context, scope api.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("scope", scope),
-			slog.Any("newWarnings", newWarnings),
+			slog.Any("scope", logger.Redacted(scope)),
+			slog.Any("newWarnings", logger.Redacted(newWarnings)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveStale")

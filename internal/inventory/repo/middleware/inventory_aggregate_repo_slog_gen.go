@@ -53,7 +53,7 @@ func (_d InventoryAggregateRepoWithSlog) GetAllWithFilter(ctx context.Context, f
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -61,7 +61,7 @@ func (_d InventoryAggregateRepoWithSlog) GetAllWithFilter(ctx context.Context, f
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("inventoryAggregates", inventoryAggregates),
+				slog.Any("inventoryAggregates", logger.Redacted(inventoryAggregates)),
 				slog.Any("err", err),
 			)
 		} else {

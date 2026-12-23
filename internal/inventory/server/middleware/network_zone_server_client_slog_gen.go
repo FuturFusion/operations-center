@@ -56,9 +56,9 @@ func (_d NetworkZoneServerClientWithSlog) GetNetworkZoneByName(ctx context.Conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkZoneName", networkZoneName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkZoneName", logger.RedactedString("networkZoneName", networkZoneName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkZoneByName")
@@ -66,7 +66,7 @@ func (_d NetworkZoneServerClientWithSlog) GetNetworkZoneByName(ctx context.Conte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkZone", networkZone),
+				slog.Any("networkZone", logger.Redacted(networkZone)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d NetworkZoneServerClientWithSlog) GetNetworkZones(ctx context.Context, e
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkZones")
@@ -98,7 +98,7 @@ func (_d NetworkZoneServerClientWithSlog) GetNetworkZones(ctx context.Context, e
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkZones", networkZones),
+				slog.Any("networkZones", logger.Redacted(networkZones)),
 				slog.Any("err", err),
 			)
 		} else {

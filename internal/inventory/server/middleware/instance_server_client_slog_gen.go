@@ -56,9 +56,9 @@ func (_d InstanceServerClientWithSlog) GetInstanceByName(ctx context.Context, en
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("instanceName", instanceName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("instanceName", logger.RedactedString("instanceName", instanceName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetInstanceByName")
@@ -66,7 +66,7 @@ func (_d InstanceServerClientWithSlog) GetInstanceByName(ctx context.Context, en
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("instanceFull", instanceFull),
+				slog.Any("instanceFull", logger.Redacted(instanceFull)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d InstanceServerClientWithSlog) GetInstances(ctx context.Context, endpoin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetInstances")
@@ -98,7 +98,7 @@ func (_d InstanceServerClientWithSlog) GetInstances(ctx context.Context, endpoin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("instanceFulls", instanceFulls),
+				slog.Any("instanceFulls", logger.Redacted(instanceFulls)),
 				slog.Any("err", err),
 			)
 		} else {

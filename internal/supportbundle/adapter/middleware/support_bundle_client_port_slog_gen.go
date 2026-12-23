@@ -59,9 +59,9 @@ func (_d SupportBundleClientPortWithSlog) GetInstanceConsoleLog(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("project", project),
-			slog.String("name", name),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("project", logger.RedactedString("project", project)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetInstanceConsoleLog")
@@ -69,7 +69,7 @@ func (_d SupportBundleClientPortWithSlog) GetInstanceConsoleLog(ctx context.Cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -93,9 +93,9 @@ func (_d SupportBundleClientPortWithSlog) GetInstanceLocation(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("project", project),
-			slog.String("name", name),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("project", logger.RedactedString("project", project)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetInstanceLocation")
@@ -103,7 +103,7 @@ func (_d SupportBundleClientPortWithSlog) GetInstanceLocation(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -127,10 +127,10 @@ func (_d SupportBundleClientPortWithSlog) GetInstanceLogfile(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("project", project),
-			slog.String("name", name),
-			slog.String("filename", filename),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("project", logger.RedactedString("project", project)),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetInstanceLogfile")
@@ -138,7 +138,7 @@ func (_d SupportBundleClientPortWithSlog) GetInstanceLogfile(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -162,7 +162,7 @@ func (_d SupportBundleClientPortWithSlog) GetOS(ctx context.Context, server prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOS")
@@ -170,7 +170,7 @@ func (_d SupportBundleClientPortWithSlog) GetOS(ctx context.Context, server prov
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("rawMessage", rawMessage),
+				slog.Any("rawMessage", logger.Redacted(rawMessage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -194,8 +194,8 @@ func (_d SupportBundleClientPortWithSlog) GetOSApplication(ctx context.Context, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("name", name),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSApplication")
@@ -203,7 +203,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSApplication(ctx context.Context, 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("rawMessage", rawMessage),
+				slog.Any("rawMessage", logger.Redacted(rawMessage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -227,8 +227,8 @@ func (_d SupportBundleClientPortWithSlog) GetOSApplicationDebugLogs(ctx context.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("application", application),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("application", logger.RedactedString("application", application)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSApplicationDebugLogs")
@@ -236,7 +236,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSApplicationDebugLogs(ctx context.
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -260,7 +260,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSApplicationNames(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSApplicationNames")
@@ -268,7 +268,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSApplicationNames(ctx context.Cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -292,7 +292,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSDebugKernel(ctx context.Context, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSDebugKernel")
@@ -300,7 +300,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSDebugKernel(ctx context.Context, 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("debugKernel", debugKernel),
+				slog.Any("debugKernel", logger.Redacted(debugKernel)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -324,7 +324,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSDebugLog(ctx context.Context, ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Int("entries", entries),
 		)
 	}
@@ -333,7 +333,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSDebugLog(ctx context.Context, ser
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToAnyMoqParams", stringToAnyMoqParams),
+				slog.Any("stringToAnyMoqParams", logger.Redacted(stringToAnyMoqParams)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -357,7 +357,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSDebugProcesses(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSDebugProcesses")
@@ -365,7 +365,7 @@ func (_d SupportBundleClientPortWithSlog) GetOSDebugProcesses(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -389,8 +389,8 @@ func (_d SupportBundleClientPortWithSlog) GetProjectByName(ctx context.Context, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProjectByName")
@@ -398,7 +398,7 @@ func (_d SupportBundleClientPortWithSlog) GetProjectByName(ctx context.Context, 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("project", project),
+				slog.Any("project", logger.Redacted(project)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -422,8 +422,8 @@ func (_d SupportBundleClientPortWithSlog) GetSystem(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("resource", resource),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("resource", logger.RedactedString("resource", resource)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystem")
@@ -431,7 +431,7 @@ func (_d SupportBundleClientPortWithSlog) GetSystem(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToAnyMoqParam", stringToAnyMoqParam),
+				slog.Any("stringToAnyMoqParam", logger.Redacted(stringToAnyMoqParam)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -455,7 +455,7 @@ func (_d SupportBundleClientPortWithSlog) IncusClient(ctx context.Context, endpo
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IncusClient")
@@ -463,7 +463,7 @@ func (_d SupportBundleClientPortWithSlog) IncusClient(ctx context.Context, endpo
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("instanceServer", instanceServer),
+				slog.Any("instanceServer", logger.Redacted(instanceServer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -487,7 +487,7 @@ func (_d SupportBundleClientPortWithSlog) Ping(ctx context.Context, endpoint pro
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Ping")

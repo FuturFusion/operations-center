@@ -52,7 +52,7 @@ func (_d SecureBootCertificateCatalogPortWithSlog) CertificatesByFingerprint(fin
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("fingerprints", fingerprints),
+			slog.Any("fingerprints", logger.Redacted(fingerprints)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CertificatesByFingerprint")
@@ -60,8 +60,8 @@ func (_d SecureBootCertificateCatalogPortWithSlog) CertificatesByFingerprint(fin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("certificates", certificates),
-				slog.Any("unknown", unknown),
+				slog.Any("certificates", logger.Redacted(certificates)),
+				slog.Any("unknown", logger.Redacted(unknown)),
 			)
 		} else {
 		}

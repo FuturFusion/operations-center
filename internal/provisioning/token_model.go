@@ -30,7 +30,7 @@ const UsesRemainingInfinity = math.MaxInt
 
 type Token struct {
 	ID            int64
-	UUID          uuid.UUID `db:"primary=yes"`
+	UUID          uuid.UUID `db:"primary=yes" json:"token_uuid"`
 	UsesRemaining int
 	ExpireAt      time.Time
 	Description   string

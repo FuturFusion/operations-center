@@ -56,8 +56,8 @@ func (_d StoragePoolServerClientWithSlog) GetStoragePoolByName(ctx context.Conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("storagePoolName", storagePoolName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("storagePoolName", logger.RedactedString("storagePoolName", storagePoolName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStoragePoolByName")
@@ -65,7 +65,7 @@ func (_d StoragePoolServerClientWithSlog) GetStoragePoolByName(ctx context.Conte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storagePool", storagePool),
+				slog.Any("storagePool", logger.Redacted(storagePool)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -89,7 +89,7 @@ func (_d StoragePoolServerClientWithSlog) GetStoragePools(ctx context.Context, e
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStoragePools")
@@ -97,7 +97,7 @@ func (_d StoragePoolServerClientWithSlog) GetStoragePools(ctx context.Context, e
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storagePools", storagePools),
+				slog.Any("storagePools", logger.Redacted(storagePools)),
 				slog.Any("err", err),
 			)
 		} else {

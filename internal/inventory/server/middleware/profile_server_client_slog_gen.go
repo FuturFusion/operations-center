@@ -56,9 +56,9 @@ func (_d ProfileServerClientWithSlog) GetProfileByName(ctx context.Context, endp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("profileName", profileName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("profileName", logger.RedactedString("profileName", profileName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProfileByName")
@@ -66,7 +66,7 @@ func (_d ProfileServerClientWithSlog) GetProfileByName(ctx context.Context, endp
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("profile", profile),
+				slog.Any("profile", logger.Redacted(profile)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d ProfileServerClientWithSlog) GetProfiles(ctx context.Context, endpoint 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProfiles")
@@ -98,7 +98,7 @@ func (_d ProfileServerClientWithSlog) GetProfiles(ctx context.Context, endpoint 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("profiles", profiles),
+				slog.Any("profiles", logger.Redacted(profiles)),
 				slog.Any("err", err),
 			)
 		} else {

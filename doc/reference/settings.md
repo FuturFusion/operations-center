@@ -299,8 +299,10 @@ The supported log levels are `TRACE`, `DEBUG`, `INFO`, `WARN` and `ERROR`.
 
 ```{warning}
 At the `TRACE` level, Operations Center logs every argument and every return
-value of the services, repositories and adapters. These values can contain
-secrets, for example keys, tokens, passwords or certificates. In production, use
+value of the services, repositories and adapters. Operations Center replaces
+the secrets that it recognizes by their name or format with `[REDACTED]`. Other
+values can still contain secrets, for example keys, tokens or passwords. In
+production, use
 `TRACE` only for a short time and only for the components under investigation.
 Protect the log files and remove them after the investigation. Check the logs
 for secrets before you share them.

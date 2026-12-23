@@ -54,7 +54,7 @@ func (_d UpdateSourcePortWithSlog) GetByVersion(ctx context.Context, version str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("version", version),
+			slog.String("version", logger.RedactedString("version", version)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByVersion")
@@ -62,7 +62,7 @@ func (_d UpdateSourcePortWithSlog) GetByVersion(ctx context.Context, version str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("update", update),
+				slog.Any("update", logger.Redacted(update)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -94,7 +94,7 @@ func (_d UpdateSourcePortWithSlog) GetLatest(ctx context.Context, limit int) (up
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updates", updates),
+				slog.Any("updates", logger.Redacted(updates)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -118,8 +118,8 @@ func (_d UpdateSourcePortWithSlog) GetUpdateFileByFilenameUnverified(ctx context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
-			slog.String("filename", filename),
+			slog.Any("update", logger.Redacted(update)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetUpdateFileByFilenameUnverified")
@@ -127,7 +127,7 @@ func (_d UpdateSourcePortWithSlog) GetUpdateFileByFilenameUnverified(ctx context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int("n", n),
 				slog.Any("err", err),
 			)
@@ -152,7 +152,7 @@ func (_d UpdateSourcePortWithSlog) GetUpdateManifest(ctx context.Context, update
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
+			slog.Any("update", logger.Redacted(update)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetUpdateManifest")
@@ -160,7 +160,7 @@ func (_d UpdateSourcePortWithSlog) GetUpdateManifest(ctx context.Context, update
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bytes", bytes),
+				slog.Any("bytes", logger.Redacted(bytes)),
 				slog.Any("err", err),
 			)
 		} else {

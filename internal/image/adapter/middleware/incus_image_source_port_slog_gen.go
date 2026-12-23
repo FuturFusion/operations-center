@@ -53,7 +53,7 @@ func (_d IncusImageSourcePortWithSlog) DeleteBySource(ctx context.Context, sourc
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("sourceName", sourceName),
+			slog.String("sourceName", logger.RedactedString("sourceName", sourceName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteBySource")
@@ -84,7 +84,7 @@ func (_d IncusImageSourcePortWithSlog) RefreshFromSource(ctx context.Context, so
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RefreshFromSource")
@@ -115,7 +115,7 @@ func (_d IncusImageSourcePortWithSlog) ValidateFilterExpression(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("filterExpression", filterExpression),
+			slog.String("filterExpression", logger.RedactedString("filterExpression", filterExpression)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ValidateFilterExpression")

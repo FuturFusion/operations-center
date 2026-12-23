@@ -84,9 +84,9 @@ func (_d BackupRepoWithSlog) Create(ctx context.Context, options system.BackupOp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("options", options),
-			slog.Any("snapshotDatabase", snapshotDatabase),
-			slog.Any("memberFiles", memberFiles),
+			slog.Any("options", logger.Redacted(options)),
+			slog.Any("snapshotDatabase", logger.Redacted(snapshotDatabase)),
+			slog.Any("memberFiles", logger.Redacted(memberFiles)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -94,7 +94,7 @@ func (_d BackupRepoWithSlog) Create(ctx context.Context, options system.BackupOp
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -148,7 +148,7 @@ func (_d BackupRepoWithSlog) Extract(ctx context.Context, archive io.Reader) (di
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("archive", archive),
+			slog.Any("archive", logger.Redacted(archive)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Extract")
@@ -156,7 +156,7 @@ func (_d BackupRepoWithSlog) Extract(ctx context.Context, archive io.Reader) (di
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("dir", dir),
+				slog.String("dir", logger.RedactedString("dir", dir)),
 				slog.Any("err", err),
 			)
 		} else {

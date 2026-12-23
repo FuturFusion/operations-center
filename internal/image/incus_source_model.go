@@ -51,3 +51,24 @@ type IncusImageSourceFilter struct {
 }
 
 type IncusImageSources []IncusImageSource
+
+// WithoutSecrets returns a copy with the credentials in the URL replaced.
+func (s IncusImageSource) WithoutSecrets() any {
+	return s.withoutSecrets()
+}
+
+func (s IncusImageSource) withoutSecrets() IncusImageSource {
+	s.URL = api.ImageSourcePut{URL: s.URL}.Redacted().URL
+
+	return s
+}
+
+// WithoutSecrets returns a copy with the credentials in the URL of each source replaced.
+func (s IncusImageSources) WithoutSecrets() any {
+	result := make(IncusImageSources, 0, len(s))
+	for _, source := range s {
+		result = append(result, source.withoutSecrets())
+	}
+
+	return result
+}

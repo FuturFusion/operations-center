@@ -56,10 +56,10 @@ func (_d NetworkLoadBalancerServerClientWithSlog) GetNetworkLoadBalancerByName(c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
-			slog.String("networkLoadBalancerName", networkLoadBalancerName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
+			slog.String("networkLoadBalancerName", logger.RedactedString("networkLoadBalancerName", networkLoadBalancerName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkLoadBalancerByName")
@@ -67,7 +67,7 @@ func (_d NetworkLoadBalancerServerClientWithSlog) GetNetworkLoadBalancerByName(c
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLoadBalancer", networkLoadBalancer),
+				slog.Any("networkLoadBalancer", logger.Redacted(networkLoadBalancer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -91,9 +91,9 @@ func (_d NetworkLoadBalancerServerClientWithSlog) GetNetworkLoadBalancers(ctx co
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkLoadBalancers")
@@ -101,7 +101,7 @@ func (_d NetworkLoadBalancerServerClientWithSlog) GetNetworkLoadBalancers(ctx co
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLoadBalancers", networkLoadBalancers),
+				slog.Any("networkLoadBalancers", logger.Redacted(networkLoadBalancers)),
 				slog.Any("err", err),
 			)
 		} else {

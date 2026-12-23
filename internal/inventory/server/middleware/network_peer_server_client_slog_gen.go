@@ -56,10 +56,10 @@ func (_d NetworkPeerServerClientWithSlog) GetNetworkPeerByName(ctx context.Conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
-			slog.String("networkPeerName", networkPeerName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
+			slog.String("networkPeerName", logger.RedactedString("networkPeerName", networkPeerName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkPeerByName")
@@ -67,7 +67,7 @@ func (_d NetworkPeerServerClientWithSlog) GetNetworkPeerByName(ctx context.Conte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkPeer", networkPeer),
+				slog.Any("networkPeer", logger.Redacted(networkPeer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -91,9 +91,9 @@ func (_d NetworkPeerServerClientWithSlog) GetNetworkPeers(ctx context.Context, e
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkPeers")
@@ -101,7 +101,7 @@ func (_d NetworkPeerServerClientWithSlog) GetNetworkPeers(ctx context.Context, e
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkPeers", networkPeers),
+				slog.Any("networkPeers", logger.Redacted(networkPeers)),
 				slog.Any("err", err),
 			)
 		} else {

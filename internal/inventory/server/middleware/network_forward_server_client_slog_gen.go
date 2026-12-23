@@ -56,10 +56,10 @@ func (_d NetworkForwardServerClientWithSlog) GetNetworkForwardByName(ctx context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
-			slog.String("networkForwardName", networkForwardName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
+			slog.String("networkForwardName", logger.RedactedString("networkForwardName", networkForwardName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkForwardByName")
@@ -67,7 +67,7 @@ func (_d NetworkForwardServerClientWithSlog) GetNetworkForwardByName(ctx context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkForward", networkForward),
+				slog.Any("networkForward", logger.Redacted(networkForward)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -91,9 +91,9 @@ func (_d NetworkForwardServerClientWithSlog) GetNetworkForwards(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkForwards")
@@ -101,7 +101,7 @@ func (_d NetworkForwardServerClientWithSlog) GetNetworkForwards(ctx context.Cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkForwards", networkForwards),
+				slog.Any("networkForwards", logger.Redacted(networkForwards)),
 				slog.Any("err", err),
 			)
 		} else {

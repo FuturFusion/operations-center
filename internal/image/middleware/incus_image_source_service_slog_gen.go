@@ -53,7 +53,7 @@ func (_d IncusImageSourceServiceWithSlog) Create(ctx context.Context, source ima
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -61,7 +61,7 @@ func (_d IncusImageSourceServiceWithSlog) Create(ctx context.Context, source ima
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImageSource", incusImageSource),
+				slog.Any("incusImageSource", logger.Redacted(incusImageSource)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -85,7 +85,7 @@ func (_d IncusImageSourceServiceWithSlog) DeleteByName(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -123,7 +123,7 @@ func (_d IncusImageSourceServiceWithSlog) GetAll(ctx context.Context) (incusImag
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImageSources", incusImageSources),
+				slog.Any("incusImageSources", logger.Redacted(incusImageSources)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -154,7 +154,7 @@ func (_d IncusImageSourceServiceWithSlog) GetAllNames(ctx context.Context) (stri
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -178,7 +178,7 @@ func (_d IncusImageSourceServiceWithSlog) GetByName(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -186,7 +186,7 @@ func (_d IncusImageSourceServiceWithSlog) GetByName(ctx context.Context, name st
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImageSource", incusImageSource),
+				slog.Any("incusImageSource", logger.Redacted(incusImageSource)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -217,7 +217,7 @@ func (_d IncusImageSourceServiceWithSlog) RefreshAll(ctx context.Context) (skipp
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("skippedSources", skippedSources),
+				slog.Any("skippedSources", logger.Redacted(skippedSources)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -241,7 +241,7 @@ func (_d IncusImageSourceServiceWithSlog) RefreshByName(ctx context.Context, nam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RefreshByName")
@@ -272,7 +272,7 @@ func (_d IncusImageSourceServiceWithSlog) Update(ctx context.Context, source ima
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

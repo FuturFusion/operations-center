@@ -53,7 +53,7 @@ func (_d ClusterRepoWithSlog) Create(ctx context.Context, cluster provisioning.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cluster", cluster),
+			slog.Any("cluster", logger.Redacted(cluster)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -85,7 +85,7 @@ func (_d ClusterRepoWithSlog) DeleteByName(ctx context.Context, name string) (er
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -116,7 +116,7 @@ func (_d ClusterRepoWithSlog) ExistsByName(ctx context.Context, name string) (b 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ExistsByName")
@@ -155,7 +155,7 @@ func (_d ClusterRepoWithSlog) GetAll(ctx context.Context) (clusters provisioning
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusters", clusters),
+				slog.Any("clusters", logger.Redacted(clusters)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -186,7 +186,7 @@ func (_d ClusterRepoWithSlog) GetAllNames(ctx context.Context) (strings []string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -210,7 +210,7 @@ func (_d ClusterRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -218,7 +218,7 @@ func (_d ClusterRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provi
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusters", clusters),
+				slog.Any("clusters", logger.Redacted(clusters)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -242,7 +242,7 @@ func (_d ClusterRepoWithSlog) GetByName(ctx context.Context, name string) (clust
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -250,7 +250,7 @@ func (_d ClusterRepoWithSlog) GetByName(ctx context.Context, name string) (clust
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("cluster", cluster),
+				slog.Any("cluster", logger.Redacted(cluster)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -274,8 +274,8 @@ func (_d ClusterRepoWithSlog) Rename(ctx context.Context, oldName string, newNam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("oldName", oldName),
-			slog.String("newName", newName),
+			slog.String("oldName", logger.RedactedString("oldName", oldName)),
+			slog.String("newName", logger.RedactedString("newName", newName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Rename")
@@ -306,7 +306,7 @@ func (_d ClusterRepoWithSlog) Update(ctx context.Context, cluster provisioning.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cluster", cluster),
+			slog.Any("cluster", logger.Redacted(cluster)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

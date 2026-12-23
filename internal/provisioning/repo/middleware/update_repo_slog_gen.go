@@ -56,8 +56,8 @@ func (_d UpdateRepoWithSlog) AssignChannels(ctx context.Context, id uuid.UUID, c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.Any("channelNames", channelNames),
+			slog.Any("id", logger.RedactedUUID("id", id)),
+			slog.Any("channelNames", logger.Redacted(channelNames)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AssignChannels")
@@ -88,7 +88,7 @@ func (_d UpdateRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID) (er
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -127,7 +127,7 @@ func (_d UpdateRepoWithSlog) DeletePendingUnitsByTarget(ctx context.Context, mem
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("fileUnits", fileUnits),
+				slog.Any("fileUnits", logger.Redacted(fileUnits)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -158,7 +158,7 @@ func (_d UpdateRepoWithSlog) GetAll(ctx context.Context) (updates provisioning.U
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updates", updates),
+				slog.Any("updates", logger.Redacted(updates)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -189,7 +189,7 @@ func (_d UpdateRepoWithSlog) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UUID
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d UpdateRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filter p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -221,7 +221,7 @@ func (_d UpdateRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filter p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d UpdateRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provis
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -253,7 +253,7 @@ func (_d UpdateRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provis
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updates", updates),
+				slog.Any("updates", logger.Redacted(updates)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -277,7 +277,7 @@ func (_d UpdateRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (updat
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -285,7 +285,7 @@ func (_d UpdateRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (updat
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("update", update),
+				slog.Any("update", logger.Redacted(update)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -317,7 +317,7 @@ func (_d UpdateRepoWithSlog) GetUnitsByTarget(ctx context.Context, memberID int6
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("fileUnits", fileUnits),
+				slog.Any("fileUnits", logger.Redacted(fileUnits)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -341,8 +341,8 @@ func (_d UpdateRepoWithSlog) GetUpdatesByAssignedChannelName(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("filter", filter),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetUpdatesByAssignedChannelName")
@@ -350,7 +350,7 @@ func (_d UpdateRepoWithSlog) GetUpdatesByAssignedChannelName(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updates", updates),
+				slog.Any("updates", logger.Redacted(updates)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -374,7 +374,7 @@ func (_d UpdateRepoWithSlog) SetUnitTarget(ctx context.Context, unit domain.File
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("unit", unit),
+			slog.Any("unit", logger.Redacted(unit)),
 			slog.Int64("memberID", memberID),
 		)
 	}
@@ -406,7 +406,7 @@ func (_d UpdateRepoWithSlog) Upsert(ctx context.Context, update provisioning.Upd
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
+			slog.Any("update", logger.Redacted(update)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Upsert")

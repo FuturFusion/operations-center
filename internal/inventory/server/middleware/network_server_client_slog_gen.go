@@ -56,9 +56,9 @@ func (_d NetworkServerClientWithSlog) GetNetworkByName(ctx context.Context, endp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkName", networkName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkName", logger.RedactedString("networkName", networkName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkByName")
@@ -66,7 +66,7 @@ func (_d NetworkServerClientWithSlog) GetNetworkByName(ctx context.Context, endp
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("network", network),
+				slog.Any("network", logger.Redacted(network)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d NetworkServerClientWithSlog) GetNetworks(ctx context.Context, endpoint 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworks")
@@ -98,7 +98,7 @@ func (_d NetworkServerClientWithSlog) GetNetworks(ctx context.Context, endpoint 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networks", networks),
+				slog.Any("networks", logger.Redacted(networks)),
 				slog.Any("err", err),
 			)
 		} else {

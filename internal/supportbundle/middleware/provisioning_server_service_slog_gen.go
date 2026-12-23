@@ -54,7 +54,7 @@ func (_d ProvisioningServerServiceWithSlog) GetAllWithFilter(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -62,7 +62,7 @@ func (_d ProvisioningServerServiceWithSlog) GetAllWithFilter(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -86,7 +86,7 @@ func (_d ProvisioningServerServiceWithSlog) GetByName(ctx context.Context, name 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -94,7 +94,7 @@ func (_d ProvisioningServerServiceWithSlog) GetByName(ctx context.Context, name 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server", server),
+				slog.Any("server", logger.Redacted(server)),
 				slog.Any("err", err),
 			)
 		} else {

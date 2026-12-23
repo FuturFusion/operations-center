@@ -33,9 +33,9 @@ func NewFlasherPortWithMetrics(base provisioning.FlasherPort) FlasherPortWithMet
 }
 
 // GenerateCompressedSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithMetrics) GenerateCompressedSeededImage(ctx context.Context, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (readCloser io.ReadCloser, err error) {
+func (_d FlasherPortWithMetrics) GenerateCompressedSeededImage(ctx context.Context, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (readCloser io.ReadCloser, err error) {
 	if !metricsComponentFlasherPort.Enabled() {
-		return _d.base.GenerateCompressedSeededImage(ctx, id, seedConfig, rc)
+		return _d.base.GenerateCompressedSeededImage(ctx, tokenID, seedConfig, rc)
 	}
 
 	_since := time.Now()
@@ -43,13 +43,13 @@ func (_d FlasherPortWithMetrics) GenerateCompressedSeededImage(ctx context.Conte
 		metrics.ObserveCall(metricsComponentFlasherPort, "GenerateCompressedSeededImage", _since, err)
 	}()
 
-	return _d.base.GenerateCompressedSeededImage(ctx, id, seedConfig, rc)
+	return _d.base.GenerateCompressedSeededImage(ctx, tokenID, seedConfig, rc)
 }
 
 // GenerateSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithMetrics) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+func (_d FlasherPortWithMetrics) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
 	if !metricsComponentFlasherPort.Enabled() {
-		return _d.base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+		return _d.base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 	}
 
 	_since := time.Now()
@@ -57,7 +57,7 @@ func (_d FlasherPortWithMetrics) GenerateSeededImage(ctx context.Context, cacheI
 		metrics.ObserveCall(metricsComponentFlasherPort, "GenerateSeededImage", _since, err)
 	}()
 
-	return _d.base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	return _d.base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 }
 
 // GetProviderConfig implements provisioning.FlasherPort.
@@ -89,9 +89,9 @@ func (_d FlasherPortWithMetrics) OpenSeededImage(ctx context.Context, cacheID st
 }
 
 // PrepareSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithMetrics) PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (fingerprintID string, err error) {
+func (_d FlasherPortWithMetrics) PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (fingerprintID string, err error) {
 	if !metricsComponentFlasherPort.Enabled() {
-		return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+		return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 	}
 
 	_since := time.Now()
@@ -99,13 +99,13 @@ func (_d FlasherPortWithMetrics) PrepareSeededImage(ctx context.Context, cacheID
 		metrics.ObserveCall(metricsComponentFlasherPort, "PrepareSeededImage", _since, err)
 	}()
 
-	return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	return _d.base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 }
 
 // RegenerateSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithMetrics) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+func (_d FlasherPortWithMetrics) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
 	if !metricsComponentFlasherPort.Enabled() {
-		return _d.base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+		return _d.base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 	}
 
 	_since := time.Now()
@@ -113,7 +113,7 @@ func (_d FlasherPortWithMetrics) RegenerateSeededImage(ctx context.Context, cach
 		metrics.ObserveCall(metricsComponentFlasherPort, "RegenerateSeededImage", _since, err)
 	}()
 
-	return _d.base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	return _d.base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 }
 
 // RemoveSeededImageRecords implements provisioning.FlasherPort.
@@ -159,9 +159,9 @@ func (_d FlasherPortWithMetrics) SeedImageCacheGeneration(ctx context.Context, c
 }
 
 // SeedImageFingerprintID implements provisioning.FlasherPort.
-func (_d FlasherPortWithMetrics) SeedImageFingerprintID(ctx context.Context, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs) (s string, err error) {
+func (_d FlasherPortWithMetrics) SeedImageFingerprintID(ctx context.Context, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs) (s string, err error) {
 	if !metricsComponentFlasherPort.Enabled() {
-		return _d.base.SeedImageFingerprintID(ctx, fingerprint, id, seedConfig)
+		return _d.base.SeedImageFingerprintID(ctx, fingerprint, tokenID, seedConfig)
 	}
 
 	_since := time.Now()
@@ -169,7 +169,7 @@ func (_d FlasherPortWithMetrics) SeedImageFingerprintID(ctx context.Context, fin
 		metrics.ObserveCall(metricsComponentFlasherPort, "SeedImageFingerprintID", _since, err)
 	}()
 
-	return _d.base.SeedImageFingerprintID(ctx, fingerprint, id, seedConfig)
+	return _d.base.SeedImageFingerprintID(ctx, fingerprint, tokenID, seedConfig)
 }
 
 // SeededImageHolder implements provisioning.FlasherPort.

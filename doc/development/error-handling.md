@@ -153,8 +153,10 @@ client from the reason. Prose is never duplicated there.
   trace returned errors at debug level. Raise the level of the component to see
   them, see `settings.log_levels`.
 * At trace level, the logging decorators log all arguments and return values.
-  These can contain secrets, e.g. keys, tokens or passwords. See
-  `settings.log_levels`.
+  They replace the values of secret keys, private keys and registration tokens,
+  see `internal/util/redact`. Name a `uuid.UUID` argument that is a registration
+  token `tokenID`, otherwise the token is not replaced. Errors and
+  secrets with an unknown key are not replaced.
 
 A record of a failed request carries the message reported to the user
 (`response`), the reason, the details and the complete chain (`err`):

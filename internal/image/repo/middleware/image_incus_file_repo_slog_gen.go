@@ -55,7 +55,7 @@ func (_d ImageIncusFileRepoWithSlog) Delete(ctx context.Context, img *image.Incu
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("img", img),
+			slog.Any("img", logger.Redacted(img)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Delete")
@@ -86,8 +86,8 @@ func (_d ImageIncusFileRepoWithSlog) DeleteVersion(ctx context.Context, img *ima
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("img", img),
-			slog.String("versionIdentifier", versionIdentifier),
+			slog.Any("img", logger.Redacted(img)),
+			slog.String("versionIdentifier", logger.RedactedString("versionIdentifier", versionIdentifier)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteVersion")
@@ -118,9 +118,9 @@ func (_d ImageIncusFileRepoWithSlog) DeleteVersionFile(ctx context.Context, img 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("img", img),
-			slog.String("versionIdentifier", versionIdentifier),
-			slog.String("filename", filename),
+			slog.Any("img", logger.Redacted(img)),
+			slog.String("versionIdentifier", logger.RedactedString("versionIdentifier", versionIdentifier)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteVersionFile")
@@ -151,9 +151,9 @@ func (_d ImageIncusFileRepoWithSlog) Exists(ctx context.Context, img *image.Incu
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("img", img),
-			slog.String("versionIdentifier", versionIdentifier),
-			slog.String("filename", filename),
+			slog.Any("img", logger.Redacted(img)),
+			slog.String("versionIdentifier", logger.RedactedString("versionIdentifier", versionIdentifier)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Exists")
@@ -185,9 +185,9 @@ func (_d ImageIncusFileRepoWithSlog) Get(ctx context.Context, img *image.IncusIm
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("img", img),
-			slog.String("versionIdentifier", versionIdentifier),
-			slog.String("filename", filename),
+			slog.Any("img", logger.Redacted(img)),
+			slog.String("versionIdentifier", logger.RedactedString("versionIdentifier", versionIdentifier)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Get")
@@ -195,7 +195,7 @@ func (_d ImageIncusFileRepoWithSlog) Get(ctx context.Context, img *image.IncusIm
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int64("size", size),
 				slog.Any("err", err),
 			)
@@ -220,10 +220,10 @@ func (_d ImageIncusFileRepoWithSlog) Put(ctx context.Context, img *image.IncusIm
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("img", img),
-			slog.String("versionIdentifier", versionIdentifier),
-			slog.String("filename", filename),
-			slog.Any("content", content),
+			slog.Any("img", logger.Redacted(img)),
+			slog.String("versionIdentifier", logger.RedactedString("versionIdentifier", versionIdentifier)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
+			slog.Any("content", logger.Redacted(content)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Put")
@@ -231,8 +231,8 @@ func (_d ImageIncusFileRepoWithSlog) Put(ctx context.Context, img *image.IncusIm
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("commitFunc", commitFunc),
-				slog.Any("cancelFunc", cancelFunc),
+				slog.Any("commitFunc", logger.Redacted(commitFunc)),
+				slog.Any("cancelFunc", logger.Redacted(cancelFunc)),
 				slog.Int64("size", size),
 				slog.Any("err", err),
 			)
@@ -264,7 +264,7 @@ func (_d ImageIncusFileRepoWithSlog) UsageInformation(ctx context.Context) (usag
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("usageInformation", usageInformation),
+				slog.Any("usageInformation", logger.Redacted(usageInformation)),
 				slog.Any("err", err),
 			)
 		} else {

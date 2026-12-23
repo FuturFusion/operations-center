@@ -56,8 +56,8 @@ func (_d NetworkIntegrationServerClientWithSlog) GetNetworkIntegrationByName(ctx
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("networkIntegrationName", networkIntegrationName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("networkIntegrationName", logger.RedactedString("networkIntegrationName", networkIntegrationName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkIntegrationByName")
@@ -65,7 +65,7 @@ func (_d NetworkIntegrationServerClientWithSlog) GetNetworkIntegrationByName(ctx
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkIntegration", networkIntegration),
+				slog.Any("networkIntegration", logger.Redacted(networkIntegration)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -89,7 +89,7 @@ func (_d NetworkIntegrationServerClientWithSlog) GetNetworkIntegrations(ctx cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkIntegrations")
@@ -97,7 +97,7 @@ func (_d NetworkIntegrationServerClientWithSlog) GetNetworkIntegrations(ctx cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkIntegrations", networkIntegrations),
+				slog.Any("networkIntegrations", logger.Redacted(networkIntegrations)),
 				slog.Any("err", err),
 			)
 		} else {

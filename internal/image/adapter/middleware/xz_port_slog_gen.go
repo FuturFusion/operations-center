@@ -54,7 +54,7 @@ func (_d XZPortWithSlog) NewReader(ctx context.Context, r io.Reader) (readCloser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("r", r),
+			slog.Any("r", logger.Redacted(r)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling NewReader")
@@ -62,7 +62,7 @@ func (_d XZPortWithSlog) NewReader(ctx context.Context, r io.Reader) (readCloser
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -86,7 +86,7 @@ func (_d XZPortWithSlog) NewWriter(ctx context.Context, w io.Writer) (writeClose
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("w", w),
+			slog.Any("w", logger.Redacted(w)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling NewWriter")
@@ -94,7 +94,7 @@ func (_d XZPortWithSlog) NewWriter(ctx context.Context, w io.Writer) (writeClose
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("writeCloser", writeCloser),
+				slog.Any("writeCloser", logger.Redacted(writeCloser)),
 				slog.Any("err", err),
 			)
 		} else {

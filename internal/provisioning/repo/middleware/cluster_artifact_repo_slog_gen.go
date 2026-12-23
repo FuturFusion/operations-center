@@ -55,9 +55,9 @@ func (_d ClusterArtifactRepoWithSlog) CreateClusterArtifactFromPath(ctx context.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("artifact", artifact),
-			slog.String("path", path),
-			slog.Any("ignoredFiles", ignoredFiles),
+			slog.Any("artifact", logger.Redacted(artifact)),
+			slog.String("path", logger.RedactedString("path", path)),
+			slog.Any("ignoredFiles", logger.Redacted(ignoredFiles)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateClusterArtifactFromPath")
@@ -89,7 +89,7 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactAll(ctx context.Context,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactAll")
@@ -97,7 +97,7 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactAll(ctx context.Context,
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterArtifacts", clusterArtifacts),
+				slog.Any("clusterArtifacts", logger.Redacted(clusterArtifacts)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -121,7 +121,7 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactAllNames(ctx context.Con
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactAllNames")
@@ -129,7 +129,7 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactAllNames(ctx context.Con
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -153,9 +153,9 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactArchiveByName(ctx contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("artifactName", artifactName),
-			slog.Any("archiveType", archiveType),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("artifactName", logger.RedactedString("artifactName", artifactName)),
+			slog.Any("archiveType", logger.Redacted(archiveType)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactArchiveByName")
@@ -163,7 +163,7 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactArchiveByName(ctx contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int("size", size),
 				slog.Any("err", err),
 			)
@@ -188,8 +188,8 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactByName(ctx context.Conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("artifactName", artifactName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("artifactName", logger.RedactedString("artifactName", artifactName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactByName")
@@ -197,7 +197,7 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactByName(ctx context.Conte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterArtifact", clusterArtifact),
+				slog.Any("clusterArtifact", logger.Redacted(clusterArtifact)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -229,7 +229,7 @@ func (_d ClusterArtifactRepoWithSlog) GetUnitsByTarget(ctx context.Context, memb
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("fileUnits", fileUnits),
+				slog.Any("fileUnits", logger.Redacted(fileUnits)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -253,7 +253,7 @@ func (_d ClusterArtifactRepoWithSlog) SetUnitTarget(ctx context.Context, unit do
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("unit", unit),
+			slog.Any("unit", logger.Redacted(unit)),
 			slog.Int64("memberID", memberID),
 		)
 	}

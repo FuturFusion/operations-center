@@ -56,9 +56,9 @@ func (_d NetworkACLServerClientWithSlog) GetNetworkACLByName(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
-			slog.String("networkACLName", networkACLName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
+			slog.String("networkACLName", logger.RedactedString("networkACLName", networkACLName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkACLByName")
@@ -66,7 +66,7 @@ func (_d NetworkACLServerClientWithSlog) GetNetworkACLByName(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkACL", networkACL),
+				slog.Any("networkACL", logger.Redacted(networkACL)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,7 +90,7 @@ func (_d NetworkACLServerClientWithSlog) GetNetworkACLs(ctx context.Context, end
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkACLs")
@@ -98,7 +98,7 @@ func (_d NetworkACLServerClientWithSlog) GetNetworkACLs(ctx context.Context, end
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkACLs", networkACLs),
+				slog.Any("networkACLs", logger.Redacted(networkACLs)),
 				slog.Any("err", err),
 			)
 		} else {

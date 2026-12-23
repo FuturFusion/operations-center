@@ -56,8 +56,8 @@ func (_d ProjectServerClientWithSlog) GetProjectByName(ctx context.Context, endp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("projectName", projectName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("projectName", logger.RedactedString("projectName", projectName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProjectByName")
@@ -65,7 +65,7 @@ func (_d ProjectServerClientWithSlog) GetProjectByName(ctx context.Context, endp
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("project", project),
+				slog.Any("project", logger.Redacted(project)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -89,7 +89,7 @@ func (_d ProjectServerClientWithSlog) GetProjects(ctx context.Context, endpoint 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProjects")
@@ -97,7 +97,7 @@ func (_d ProjectServerClientWithSlog) GetProjects(ctx context.Context, endpoint 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("projects", projects),
+				slog.Any("projects", logger.Redacted(projects)),
 				slog.Any("err", err),
 			)
 		} else {

@@ -53,7 +53,7 @@ func (_d BIOSProfilePortWithSlog) Resolve(ctx context.Context, server provisioni
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Resolve")
@@ -61,7 +61,7 @@ func (_d BIOSProfilePortWithSlog) Resolve(ctx context.Context, server provisioni
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSProfileResolution", bIOSProfileResolution),
+				slog.Any("bIOSProfileResolution", logger.Redacted(bIOSProfileResolution)),
 				slog.Any("err", err),
 			)
 		} else {

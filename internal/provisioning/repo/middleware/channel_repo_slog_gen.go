@@ -53,7 +53,7 @@ func (_d ChannelRepoWithSlog) Create(ctx context.Context, newChannel provisionin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("newChannel", newChannel),
+			slog.Any("newChannel", logger.Redacted(newChannel)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -85,7 +85,7 @@ func (_d ChannelRepoWithSlog) DeleteByName(ctx context.Context, name string) (er
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -123,7 +123,7 @@ func (_d ChannelRepoWithSlog) GetAll(ctx context.Context) (channels provisioning
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("channels", channels),
+				slog.Any("channels", logger.Redacted(channels)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -154,7 +154,7 @@ func (_d ChannelRepoWithSlog) GetAllNames(ctx context.Context) (strings []string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -178,7 +178,7 @@ func (_d ChannelRepoWithSlog) GetByName(ctx context.Context, name string) (chann
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -186,7 +186,7 @@ func (_d ChannelRepoWithSlog) GetByName(ctx context.Context, name string) (chann
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("channel", channel),
+				slog.Any("channel", logger.Redacted(channel)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -210,7 +210,7 @@ func (_d ChannelRepoWithSlog) Update(ctx context.Context, newChannel provisionin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("newChannel", newChannel),
+			slog.Any("newChannel", logger.Redacted(newChannel)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

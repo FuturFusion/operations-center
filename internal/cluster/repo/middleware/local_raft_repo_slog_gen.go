@@ -60,8 +60,8 @@ func (_d LocalRaftRepoWithSlog) CreateFirstRaftNode(ctx context.Context, address
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("address", address),
-			slog.String("name", name),
+			slog.String("address", logger.RedactedString("address", address)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateFirstRaftNode")
@@ -94,7 +94,7 @@ func (_d LocalRaftRepoWithSlog) DB() (dB *sql.DB) {
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("dB", dB),
+				slog.Any("dB", logger.Redacted(dB)),
 			)
 		} else {
 		}
@@ -112,7 +112,7 @@ func (_d LocalRaftRepoWithSlog) DBTX() (dBTX transaction.DBTX) {
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("dBTX", dBTX),
+				slog.Any("dBTX", logger.Redacted(dBTX)),
 			)
 		} else {
 		}
@@ -135,7 +135,7 @@ func (_d LocalRaftRepoWithSlog) DetermineRaftNode(ctx context.Context) (raftNode
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("raftNode", raftNode),
+				slog.Any("raftNode", logger.Redacted(raftNode)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -191,7 +191,7 @@ func (_d LocalRaftRepoWithSlog) GetCertificates(ctx context.Context) (stringToCe
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToCertificate", stringToCertificate),
+				slog.Any("stringToCertificate", logger.Redacted(stringToCertificate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -222,7 +222,7 @@ func (_d LocalRaftRepoWithSlog) GetClusterAddress(ctx context.Context) (s string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -253,7 +253,7 @@ func (_d LocalRaftRepoWithSlog) GetNetworkConfig(ctx context.Context) (networkLo
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkLocal", networkLocal),
+				slog.Any("networkLocal", logger.Redacted(networkLocal)),
 			)
 		} else {
 		}
@@ -277,7 +277,7 @@ func (_d LocalRaftRepoWithSlog) GetRaftNode(ctx context.Context, id int64) (raft
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("raftNode", raftNode),
+				slog.Any("raftNode", logger.Redacted(raftNode)),
 				slog.Bool("b", b),
 				slog.Any("err", err),
 			)
@@ -309,7 +309,7 @@ func (_d LocalRaftRepoWithSlog) GetRaftNodes(ctx context.Context) (raftNodes []d
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("raftNodes", raftNodes),
+				slog.Any("raftNodes", logger.Redacted(raftNodes)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -335,7 +335,7 @@ func (_d LocalRaftRepoWithSlog) GlobalDatabaseDir() (s string) {
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 			)
 		} else {
 		}
@@ -353,7 +353,7 @@ func (_d LocalRaftRepoWithSlog) LogPath() (s string) {
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 			)
 		} else {
 		}
@@ -394,7 +394,7 @@ func (_d LocalRaftRepoWithSlog) OnTxStart(exclusive bool) (fn func()) {
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("fn", fn),
+				slog.Any("fn", logger.Redacted(fn)),
 			)
 		} else {
 		}
@@ -410,7 +410,7 @@ func (_d LocalRaftRepoWithSlog) ReplaceRaftNodes(ctx context.Context, nodes []db
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("nodes", nodes),
+			slog.Any("nodes", logger.Redacted(nodes)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ReplaceRaftNodes")
@@ -441,7 +441,7 @@ func (_d LocalRaftRepoWithSlog) SetClusterAddress(ctx context.Context, address s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("address", address),
+			slog.String("address", logger.RedactedString("address", address)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetClusterAddress")
@@ -472,8 +472,8 @@ func (_d LocalRaftRepoWithSlog) SetRaftCertificateByAddress(ctx context.Context,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cert", cert),
-			slog.String("address", address),
+			slog.Any("cert", logger.Redacted(cert)),
+			slog.String("address", logger.RedactedString("address", address)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetRaftCertificateByAddress")

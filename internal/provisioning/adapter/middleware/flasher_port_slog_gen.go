@@ -51,15 +51,15 @@ func NewFlasherPortWithSlog(base provisioning.FlasherPort, opts ...FlasherPortWi
 }
 
 // GenerateCompressedSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithSlog) GenerateCompressedSeededImage(ctx context.Context, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (readCloser io.ReadCloser, err error) {
+func (_d FlasherPortWithSlog) GenerateCompressedSeededImage(ctx context.Context, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, rc io.ReadCloser) (readCloser io.ReadCloser, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.Any("seedConfig", seedConfig),
-			slog.Any("rc", rc),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("seedConfig", logger.Redacted(seedConfig)),
+			slog.Any("rc", logger.Redacted(rc)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GenerateCompressedSeededImage")
@@ -67,7 +67,7 @@ func (_d FlasherPortWithSlog) GenerateCompressedSeededImage(ctx context.Context,
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -81,23 +81,23 @@ func (_d FlasherPortWithSlog) GenerateCompressedSeededImage(ctx context.Context,
 			log.DebugContext(ctx, "<= method GenerateCompressedSeededImage finished")
 		}
 	}()
-	return _d._base.GenerateCompressedSeededImage(ctx, id, seedConfig, rc)
+	return _d._base.GenerateCompressedSeededImage(ctx, tokenID, seedConfig, rc)
 }
 
 // GenerateSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithSlog) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+func (_d FlasherPortWithSlog) GenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cacheID", cacheID),
+			slog.String("cacheID", logger.RedactedString("cacheID", cacheID)),
 			slog.Uint64("generation", generation),
-			slog.String("fingerprint", fingerprint),
-			slog.Any("id", id),
-			slog.Any("seedConfig", seedConfig),
+			slog.String("fingerprint", logger.RedactedString("fingerprint", fingerprint)),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("seedConfig", logger.Redacted(seedConfig)),
 			slog.Bool("public", public),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GenerateSeededImage")
@@ -105,8 +105,8 @@ func (_d FlasherPortWithSlog) GenerateSeededImage(ctx context.Context, cacheID s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readSeekCloser", readSeekCloser),
-				slog.Any("seedImageInfo", seedImageInfo),
+				slog.Any("readSeekCloser", logger.Redacted(readSeekCloser)),
+				slog.Any("seedImageInfo", logger.Redacted(seedImageInfo)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -120,7 +120,7 @@ func (_d FlasherPortWithSlog) GenerateSeededImage(ctx context.Context, cacheID s
 			log.DebugContext(ctx, "<= method GenerateSeededImage finished")
 		}
 	}()
-	return _d._base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	return _d._base.GenerateSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 }
 
 // GetProviderConfig implements provisioning.FlasherPort.
@@ -130,7 +130,7 @@ func (_d FlasherPortWithSlog) GetProviderConfig(ctx context.Context, tokenID uui
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("tokenID", tokenID),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProviderConfig")
@@ -138,7 +138,7 @@ func (_d FlasherPortWithSlog) GetProviderConfig(ctx context.Context, tokenID uui
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("tokenProviderConfig", tokenProviderConfig),
+				slog.Any("tokenProviderConfig", logger.Redacted(tokenProviderConfig)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -162,8 +162,8 @@ func (_d FlasherPortWithSlog) OpenSeededImage(ctx context.Context, cacheID strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cacheID", cacheID),
-			slog.String("fingerprintID", fingerprintID),
+			slog.String("cacheID", logger.RedactedString("cacheID", cacheID)),
+			slog.String("fingerprintID", logger.RedactedString("fingerprintID", fingerprintID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling OpenSeededImage")
@@ -171,8 +171,8 @@ func (_d FlasherPortWithSlog) OpenSeededImage(ctx context.Context, cacheID strin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readSeekCloser", readSeekCloser),
-				slog.Any("seedImageInfo", seedImageInfo),
+				slog.Any("readSeekCloser", logger.Redacted(readSeekCloser)),
+				slog.Any("seedImageInfo", logger.Redacted(seedImageInfo)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -190,19 +190,19 @@ func (_d FlasherPortWithSlog) OpenSeededImage(ctx context.Context, cacheID strin
 }
 
 // PrepareSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithSlog) PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (fingerprintID string, err error) {
+func (_d FlasherPortWithSlog) PrepareSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (fingerprintID string, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cacheID", cacheID),
+			slog.String("cacheID", logger.RedactedString("cacheID", cacheID)),
 			slog.Uint64("generation", generation),
-			slog.String("fingerprint", fingerprint),
-			slog.Any("id", id),
-			slog.Any("seedConfig", seedConfig),
+			slog.String("fingerprint", logger.RedactedString("fingerprint", fingerprint)),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("seedConfig", logger.Redacted(seedConfig)),
 			slog.Bool("public", public),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling PrepareSeededImage")
@@ -210,7 +210,7 @@ func (_d FlasherPortWithSlog) PrepareSeededImage(ctx context.Context, cacheID st
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("fingerprintID", fingerprintID),
+				slog.String("fingerprintID", logger.RedactedString("fingerprintID", fingerprintID)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -224,23 +224,23 @@ func (_d FlasherPortWithSlog) PrepareSeededImage(ctx context.Context, cacheID st
 			log.DebugContext(ctx, "<= method PrepareSeededImage finished")
 		}
 	}()
-	return _d._base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	return _d._base.PrepareSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 }
 
 // RegenerateSeededImage implements provisioning.FlasherPort.
-func (_d FlasherPortWithSlog) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
+func (_d FlasherPortWithSlog) RegenerateSeededImage(ctx context.Context, cacheID string, generation uint64, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs, public bool, source provisioning.SeedImageSource) (readSeekCloser io.ReadSeekCloser, seedImageInfo provisioning.SeedImageInfo, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cacheID", cacheID),
+			slog.String("cacheID", logger.RedactedString("cacheID", cacheID)),
 			slog.Uint64("generation", generation),
-			slog.String("fingerprint", fingerprint),
-			slog.Any("id", id),
-			slog.Any("seedConfig", seedConfig),
+			slog.String("fingerprint", logger.RedactedString("fingerprint", fingerprint)),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("seedConfig", logger.Redacted(seedConfig)),
 			slog.Bool("public", public),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RegenerateSeededImage")
@@ -248,8 +248,8 @@ func (_d FlasherPortWithSlog) RegenerateSeededImage(ctx context.Context, cacheID
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readSeekCloser", readSeekCloser),
-				slog.Any("seedImageInfo", seedImageInfo),
+				slog.Any("readSeekCloser", logger.Redacted(readSeekCloser)),
+				slog.Any("seedImageInfo", logger.Redacted(seedImageInfo)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -263,7 +263,7 @@ func (_d FlasherPortWithSlog) RegenerateSeededImage(ctx context.Context, cacheID
 			log.DebugContext(ctx, "<= method RegenerateSeededImage finished")
 		}
 	}()
-	return _d._base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, id, seedConfig, public, source)
+	return _d._base.RegenerateSeededImage(ctx, cacheID, generation, fingerprint, tokenID, seedConfig, public, source)
 }
 
 // RemoveSeededImageRecords implements provisioning.FlasherPort.
@@ -273,7 +273,7 @@ func (_d FlasherPortWithSlog) RemoveSeededImageRecords(ctx context.Context, cach
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cachePrefix", cachePrefix),
+			slog.String("cachePrefix", logger.RedactedString("cachePrefix", cachePrefix)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveSeededImageRecords")
@@ -304,7 +304,7 @@ func (_d FlasherPortWithSlog) RemoveSeededImages(ctx context.Context, cachePrefi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cachePrefix", cachePrefix),
+			slog.String("cachePrefix", logger.RedactedString("cachePrefix", cachePrefix)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveSeededImages")
@@ -335,7 +335,7 @@ func (_d FlasherPortWithSlog) SeedImageCacheGeneration(ctx context.Context, cach
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cachePrefix", cachePrefix),
+			slog.String("cachePrefix", logger.RedactedString("cachePrefix", cachePrefix)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SeedImageCacheGeneration")
@@ -353,15 +353,15 @@ func (_d FlasherPortWithSlog) SeedImageCacheGeneration(ctx context.Context, cach
 }
 
 // SeedImageFingerprintID implements provisioning.FlasherPort.
-func (_d FlasherPortWithSlog) SeedImageFingerprintID(ctx context.Context, fingerprint string, id uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs) (s string, err error) {
+func (_d FlasherPortWithSlog) SeedImageFingerprintID(ctx context.Context, fingerprint string, tokenID uuid.UUID, seedConfig provisioning.TokenImageSeedConfigs) (s string, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("fingerprint", fingerprint),
-			slog.Any("id", id),
-			slog.Any("seedConfig", seedConfig),
+			slog.String("fingerprint", logger.RedactedString("fingerprint", fingerprint)),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("seedConfig", logger.Redacted(seedConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SeedImageFingerprintID")
@@ -369,7 +369,7 @@ func (_d FlasherPortWithSlog) SeedImageFingerprintID(ctx context.Context, finger
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -383,7 +383,7 @@ func (_d FlasherPortWithSlog) SeedImageFingerprintID(ctx context.Context, finger
 			log.DebugContext(ctx, "<= method SeedImageFingerprintID finished")
 		}
 	}()
-	return _d._base.SeedImageFingerprintID(ctx, fingerprint, id, seedConfig)
+	return _d._base.SeedImageFingerprintID(ctx, fingerprint, tokenID, seedConfig)
 }
 
 // SeededImageHolder implements provisioning.FlasherPort.
@@ -393,8 +393,8 @@ func (_d FlasherPortWithSlog) SeededImageHolder(ctx context.Context, cacheID str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cacheID", cacheID),
-			slog.String("fingerprintID", fingerprintID),
+			slog.String("cacheID", logger.RedactedString("cacheID", cacheID)),
+			slog.String("fingerprintID", logger.RedactedString("fingerprintID", fingerprintID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SeededImageHolder")

@@ -54,7 +54,7 @@ func (_d SeedImageProgressPortWithSlog) Get(ctx context.Context, deploymentID st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("deploymentID", deploymentID),
+			slog.String("deploymentID", logger.RedactedString("deploymentID", deploymentID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Get")
@@ -62,7 +62,7 @@ func (_d SeedImageProgressPortWithSlog) Get(ctx context.Context, deploymentID st
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("seedImageProgress", seedImageProgress),
+				slog.Any("seedImageProgress", logger.Redacted(seedImageProgress)),
 				slog.Bool("b", b),
 			)
 		} else {
@@ -79,7 +79,7 @@ func (_d SeedImageProgressPortWithSlog) Reset(ctx context.Context, deploymentID 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("deploymentID", deploymentID),
+			slog.String("deploymentID", logger.RedactedString("deploymentID", deploymentID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Reset")
@@ -97,9 +97,9 @@ func (_d SeedImageProgressPortWithSlog) Track(ctx context.Context, deploymentID 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("deploymentID", deploymentID),
-			slog.Any("info", info),
-			slog.Any("content", content),
+			slog.String("deploymentID", logger.RedactedString("deploymentID", deploymentID)),
+			slog.Any("info", logger.Redacted(info)),
+			slog.Any("content", logger.Redacted(content)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Track")
@@ -107,7 +107,7 @@ func (_d SeedImageProgressPortWithSlog) Track(ctx context.Context, deploymentID 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readSeekCloser", readSeekCloser),
+				slog.Any("readSeekCloser", logger.Redacted(readSeekCloser)),
 			)
 		} else {
 		}

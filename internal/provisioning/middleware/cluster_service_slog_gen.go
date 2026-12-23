@@ -59,7 +59,7 @@ func (_d ClusterServiceWithSlog) AbortClusterOperation(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AbortClusterOperation")
@@ -90,8 +90,8 @@ func (_d ClusterServiceWithSlog) AddApplication(ctx context.Context, clusterName
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("applicationName", applicationName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("applicationName", logger.RedactedString("applicationName", applicationName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddApplication")
@@ -122,9 +122,9 @@ func (_d ClusterServiceWithSlog) AddServerSystemNetworkVLANTags(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("interfaceName", interfaceName),
-			slog.Any("vlanTags", vlanTags),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("interfaceName", logger.RedactedString("interfaceName", interfaceName)),
+			slog.Any("vlanTags", logger.Redacted(vlanTags)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddServerSystemNetworkVLANTags")
@@ -155,8 +155,8 @@ func (_d ClusterServiceWithSlog) AddServers(ctx context.Context, name string, se
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("serverNames", serverNames),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("serverNames", logger.Redacted(serverNames)),
 			slog.Bool("skipPostJoinOperations", skipPostJoinOperations),
 			slog.Bool("copyServicesConfig", copyServicesConfig),
 		)
@@ -189,8 +189,8 @@ func (_d ClusterServiceWithSlog) AddStorageTargetISCSI(ctx context.Context, clus
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("target", target),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("target", logger.Redacted(target)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddStorageTargetISCSI")
@@ -221,8 +221,8 @@ func (_d ClusterServiceWithSlog) AddStorageTargetMultipath(ctx context.Context, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("target", target),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("target", logger.RedactedString("target", target)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddStorageTargetMultipath")
@@ -253,8 +253,8 @@ func (_d ClusterServiceWithSlog) AddStorageTargetNVME(ctx context.Context, clust
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("target", target),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("target", logger.Redacted(target)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddStorageTargetNVME")
@@ -285,7 +285,7 @@ func (_d ClusterServiceWithSlog) ClusterUpdateControlLoop(ctx context.Context, c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("clusterNameFilter", clusterNameFilter),
+			slog.Any("clusterNameFilter", logger.Redacted(clusterNameFilter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ClusterUpdateControlLoop")
@@ -316,7 +316,7 @@ func (_d ClusterServiceWithSlog) Create(ctx context.Context, cluster provisionin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cluster", cluster),
+			slog.Any("cluster", logger.Redacted(cluster)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -324,7 +324,7 @@ func (_d ClusterServiceWithSlog) Create(ctx context.Context, cluster provisionin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("cluster1", cluster1),
+				slog.Any("cluster1", logger.Redacted(cluster1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -348,9 +348,9 @@ func (_d ClusterServiceWithSlog) DeleteAndFactoryResetByName(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("tokenID", tokenID),
-			slog.Any("tokenSeedName", tokenSeedName),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("tokenSeedName", logger.Redacted(tokenSeedName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteAndFactoryResetByName")
@@ -381,7 +381,7 @@ func (_d ClusterServiceWithSlog) DeleteByName(ctx context.Context, name string, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -420,7 +420,7 @@ func (_d ClusterServiceWithSlog) GetAll(ctx context.Context) (clusters provision
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusters", clusters),
+				slog.Any("clusters", logger.Redacted(clusters)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -451,7 +451,7 @@ func (_d ClusterServiceWithSlog) GetAllNames(ctx context.Context) (strings []str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -475,7 +475,7 @@ func (_d ClusterServiceWithSlog) GetAllNamesWithFilter(ctx context.Context, filt
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllNamesWithFilter")
@@ -483,7 +483,7 @@ func (_d ClusterServiceWithSlog) GetAllNamesWithFilter(ctx context.Context, filt
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -507,7 +507,7 @@ func (_d ClusterServiceWithSlog) GetAllWithFilter(ctx context.Context, filter pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -515,7 +515,7 @@ func (_d ClusterServiceWithSlog) GetAllWithFilter(ctx context.Context, filter pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusters", clusters),
+				slog.Any("clusters", logger.Redacted(clusters)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -539,7 +539,7 @@ func (_d ClusterServiceWithSlog) GetByName(ctx context.Context, name string) (cl
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -547,7 +547,7 @@ func (_d ClusterServiceWithSlog) GetByName(ctx context.Context, name string) (cl
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("cluster", cluster),
+				slog.Any("cluster", logger.Redacted(cluster)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -571,7 +571,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactAll(ctx context.Context, clus
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactAll")
@@ -579,7 +579,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactAll(ctx context.Context, clus
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterArtifacts", clusterArtifacts),
+				slog.Any("clusterArtifacts", logger.Redacted(clusterArtifacts)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -603,7 +603,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactAllNames(ctx context.Context,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactAllNames")
@@ -611,7 +611,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactAllNames(ctx context.Context,
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -635,9 +635,9 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactArchiveByName(ctx context.Con
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("artifactName", artifactName),
-			slog.Any("archiveType", archiveType),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("artifactName", logger.RedactedString("artifactName", artifactName)),
+			slog.Any("archiveType", logger.Redacted(archiveType)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactArchiveByName")
@@ -645,7 +645,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactArchiveByName(ctx context.Con
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int("size", size),
 				slog.Any("err", err),
 			)
@@ -670,8 +670,8 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactByName(ctx context.Context, c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("artifactName", artifactName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("artifactName", logger.RedactedString("artifactName", artifactName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactByName")
@@ -679,7 +679,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactByName(ctx context.Context, c
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterArtifact", clusterArtifact),
+				slog.Any("clusterArtifact", logger.Redacted(clusterArtifact)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -703,9 +703,9 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactFileByName(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("artifactName", artifactName),
-			slog.String("filename", filename),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("artifactName", logger.RedactedString("artifactName", artifactName)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterArtifactFileByName")
@@ -713,7 +713,7 @@ func (_d ClusterServiceWithSlog) GetClusterArtifactFileByName(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterArtifactFile", clusterArtifactFile),
+				slog.Any("clusterArtifactFile", logger.Redacted(clusterArtifactFile)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -737,7 +737,7 @@ func (_d ClusterServiceWithSlog) GetEndpoint(ctx context.Context, name string) (
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetEndpoint")
@@ -745,7 +745,7 @@ func (_d ClusterServiceWithSlog) GetEndpoint(ctx context.Context, name string) (
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("endpoint", endpoint),
+				slog.Any("endpoint", logger.Redacted(endpoint)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -769,7 +769,7 @@ func (_d ClusterServiceWithSlog) GetRecordByName(ctx context.Context, name strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetRecordByName")
@@ -777,7 +777,7 @@ func (_d ClusterServiceWithSlog) GetRecordByName(ctx context.Context, name strin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("cluster", cluster),
+				slog.Any("cluster", logger.Redacted(cluster)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -801,7 +801,7 @@ func (_d ClusterServiceWithSlog) IsInstanceLifecycleOperationPermitted(ctx conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IsInstanceLifecycleOperationPermitted")
@@ -825,7 +825,7 @@ func (_d ClusterServiceWithSlog) LaunchClusterReboot(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling LaunchClusterReboot")
@@ -856,8 +856,8 @@ func (_d ClusterServiceWithSlog) LaunchClusterUpdate(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("request", request),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("request", logger.Redacted(request)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling LaunchClusterUpdate")
@@ -888,8 +888,8 @@ func (_d ClusterServiceWithSlog) RemoveServer(ctx context.Context, name string, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("removedServerNames", removedServerNames),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("removedServerNames", logger.Redacted(removedServerNames)),
 			slog.Bool("force", force),
 		)
 	}
@@ -921,9 +921,9 @@ func (_d ClusterServiceWithSlog) RemoveServerSystemNetworkVLANTags(ctx context.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("interfaceName", interfaceName),
-			slog.Any("vlanTags", vlanTags),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("interfaceName", logger.RedactedString("interfaceName", interfaceName)),
+			slog.Any("vlanTags", logger.Redacted(vlanTags)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveServerSystemNetworkVLANTags")
@@ -954,8 +954,8 @@ func (_d ClusterServiceWithSlog) RemoveStorageTargetISCSI(ctx context.Context, c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("target", target),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("target", logger.Redacted(target)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveStorageTargetISCSI")
@@ -986,8 +986,8 @@ func (_d ClusterServiceWithSlog) RemoveStorageTargetMultipath(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("target", target),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("target", logger.RedactedString("target", target)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveStorageTargetMultipath")
@@ -1018,8 +1018,8 @@ func (_d ClusterServiceWithSlog) RemoveStorageTargetNVME(ctx context.Context, cl
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("target", target),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("target", logger.Redacted(target)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveStorageTargetNVME")
@@ -1050,8 +1050,8 @@ func (_d ClusterServiceWithSlog) Rename(ctx context.Context, oldName string, new
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("oldName", oldName),
-			slog.String("newName", newName),
+			slog.String("oldName", logger.RedactedString("oldName", oldName)),
+			slog.String("newName", logger.RedactedString("newName", newName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Rename")
@@ -1112,7 +1112,7 @@ func (_d ClusterServiceWithSlog) ResyncInventoryByName(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResyncInventoryByName")
@@ -1142,7 +1142,7 @@ func (_d ClusterServiceWithSlog) SetInventorySyncers(inventorySyncers map[domain
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("inventorySyncers", inventorySyncers),
+			slog.Any("inventorySyncers", logger.Redacted(inventorySyncers)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetInventorySyncers")
@@ -1190,7 +1190,7 @@ func (_d ClusterServiceWithSlog) Update(ctx context.Context, cluster provisionin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cluster", cluster),
+			slog.Any("cluster", logger.Redacted(cluster)),
 			slog.Bool("updateServers", updateServers),
 		)
 	}
@@ -1222,9 +1222,9 @@ func (_d ClusterServiceWithSlog) UpdateCertificate(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("certificatePEM", certificatePEM),
-			slog.String("keyPEM", keyPEM),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
+			slog.String("keyPEM", logger.RedactedString("keyPEM", keyPEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateCertificate")
@@ -1255,8 +1255,8 @@ func (_d ClusterServiceWithSlog) UpdateLVMConfig(ctx context.Context, clusterNam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("lvmConfig", lvmConfig),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("lvmConfig", logger.Redacted(lvmConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateLVMConfig")
@@ -1287,8 +1287,8 @@ func (_d ClusterServiceWithSlog) UpdateSystemKernel(ctx context.Context, cluster
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("kerneConfig", kerneConfig),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("kerneConfig", logger.Redacted(kerneConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemKernel")
@@ -1319,8 +1319,8 @@ func (_d ClusterServiceWithSlog) UpdateSystemLogging(ctx context.Context, cluste
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("loggingConfig", loggingConfig),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("loggingConfig", logger.Redacted(loggingConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemLogging")

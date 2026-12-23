@@ -53,7 +53,7 @@ func (_d DatabaseRepoWithSlog) IsStandalone(ctx context.Context, dir string) (b 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("dir", dir),
+			slog.String("dir", logger.RedactedString("dir", dir)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IsStandalone")
@@ -85,7 +85,7 @@ func (_d DatabaseRepoWithSlog) SchemaVersion(ctx context.Context, dir string) (c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("dir", dir),
+			slog.String("dir", logger.RedactedString("dir", dir)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SchemaVersion")
@@ -118,8 +118,8 @@ func (_d DatabaseRepoWithSlog) Snapshot(ctx context.Context, dir string, options
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("dir", dir),
-			slog.Any("options", options),
+			slog.String("dir", logger.RedactedString("dir", dir)),
+			slog.Any("options", logger.Redacted(options)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Snapshot")

@@ -2944,7 +2944,7 @@ func TestServerService_BMCVirtualMediaSignal(t *testing.T) {
 			bmcClient.AttachMediaFunc = func(ctx context.Context, server provisioning.Server, virtualMediaID string, mediaURL string, setBootDevice bool) (*provisioning.BMCTaskMonitor, error) {
 				for _, call := range tokenSvc.PrepareTokenSeedImageCalls() {
 					preparedBeforeAttach = append(preparedBeforeAttach, preparedImage{
-						id:           call.ID,
+						id:           call.TokenID,
 						name:         call.Name,
 						imageType:    call.ImageType,
 						architecture: call.Architecture,

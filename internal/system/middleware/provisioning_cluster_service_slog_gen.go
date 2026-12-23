@@ -54,7 +54,7 @@ func (_d ProvisioningClusterServiceWithSlog) AbortClusterOperation(ctx context.C
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AbortClusterOperation")
@@ -92,7 +92,7 @@ func (_d ProvisioningClusterServiceWithSlog) GetAll(ctx context.Context) (cluste
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusters", clusters),
+				slog.Any("clusters", logger.Redacted(clusters)),
 				slog.Any("err", err),
 			)
 		} else {

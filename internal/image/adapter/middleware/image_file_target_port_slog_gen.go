@@ -53,7 +53,7 @@ func (_d ImageFileTargetPortWithSlog) DeleteFiles(ctx context.Context, image1 im
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("image1", image1),
+			slog.Any("image1", logger.Redacted(image1)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteFiles")
@@ -115,8 +115,8 @@ func (_d ImageFileTargetPortWithSlog) SyncImage(ctx context.Context, source imag
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
-			slog.Any("image1", image1),
+			slog.Any("source", logger.Redacted(source)),
+			slog.Any("image1", logger.Redacted(image1)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SyncImage")

@@ -55,7 +55,7 @@ func (_d ServerRepoWithSlog) Create(ctx context.Context, server provisioning.Ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -87,7 +87,7 @@ func (_d ServerRepoWithSlog) DeleteByName(ctx context.Context, name string) (err
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -125,7 +125,7 @@ func (_d ServerRepoWithSlog) GetAll(ctx context.Context) (servers provisioning.S
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -156,7 +156,7 @@ func (_d ServerRepoWithSlog) GetAllNames(ctx context.Context) (strings []string,
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -187,7 +187,7 @@ func (_d ServerRepoWithSlog) GetAllNamesWithActiveDeployment(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -211,8 +211,8 @@ func (_d ServerRepoWithSlog) GetAllNamesWithActiveDeploymentByTokenSeed(ctx cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("tokenUUID", tokenUUID),
-			slog.String("seed", seed),
+			slog.Any("tokenUUID", logger.RedactedUUID("tokenUUID", tokenUUID)),
+			slog.String("seed", logger.RedactedString("seed", seed)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllNamesWithActiveDeploymentByTokenSeed")
@@ -220,7 +220,7 @@ func (_d ServerRepoWithSlog) GetAllNamesWithActiveDeploymentByTokenSeed(ctx cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -244,7 +244,7 @@ func (_d ServerRepoWithSlog) GetAllNamesWithFilter(ctx context.Context, filter p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllNamesWithFilter")
@@ -252,7 +252,7 @@ func (_d ServerRepoWithSlog) GetAllNamesWithFilter(ctx context.Context, filter p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -276,7 +276,7 @@ func (_d ServerRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provis
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -284,7 +284,7 @@ func (_d ServerRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provis
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -308,7 +308,7 @@ func (_d ServerRepoWithSlog) GetByCertificate(ctx context.Context, certificatePE
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("certificatePEM", certificatePEM),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByCertificate")
@@ -316,7 +316,7 @@ func (_d ServerRepoWithSlog) GetByCertificate(ctx context.Context, certificatePE
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server", server),
+				slog.Any("server", logger.Redacted(server)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -340,7 +340,7 @@ func (_d ServerRepoWithSlog) GetByMachineID(ctx context.Context, machineID strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("machineID", machineID),
+			slog.String("machineID", logger.RedactedString("machineID", machineID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByMachineID")
@@ -348,7 +348,7 @@ func (_d ServerRepoWithSlog) GetByMachineID(ctx context.Context, machineID strin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server", server),
+				slog.Any("server", logger.Redacted(server)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -372,7 +372,7 @@ func (_d ServerRepoWithSlog) GetByName(ctx context.Context, name string) (server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -380,7 +380,7 @@ func (_d ServerRepoWithSlog) GetByName(ctx context.Context, name string) (server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server", server),
+				slog.Any("server", logger.Redacted(server)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -404,7 +404,7 @@ func (_d ServerRepoWithSlog) GetBySystemUUID(ctx context.Context, systemUUID str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("systemUUID", systemUUID),
+			slog.String("systemUUID", logger.RedactedString("systemUUID", systemUUID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetBySystemUUID")
@@ -412,7 +412,7 @@ func (_d ServerRepoWithSlog) GetBySystemUUID(ctx context.Context, systemUUID str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server", server),
+				slog.Any("server", logger.Redacted(server)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -436,8 +436,8 @@ func (_d ServerRepoWithSlog) Rename(ctx context.Context, oldName string, newName
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("oldName", oldName),
-			slog.String("newName", newName),
+			slog.String("oldName", logger.RedactedString("oldName", oldName)),
+			slog.String("newName", logger.RedactedString("newName", newName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Rename")
@@ -468,7 +468,7 @@ func (_d ServerRepoWithSlog) Update(ctx context.Context, server provisioning.Ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

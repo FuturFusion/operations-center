@@ -54,7 +54,7 @@ func (_d MemberFilesRepoWithSlog) GetRemote(ctx context.Context, stores []string
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("stores", stores),
+			slog.Any("stores", logger.Redacted(stores)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetRemote")
@@ -62,7 +62,7 @@ func (_d MemberFilesRepoWithSlog) GetRemote(ctx context.Context, stores []string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("memberFiless", memberFiless),
+				slog.Any("memberFiless", logger.Redacted(memberFiless)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -86,7 +86,7 @@ func (_d MemberFilesRepoWithSlog) Open(ctx context.Context, files system.MemberF
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("files", files),
+			slog.Any("files", logger.Redacted(files)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Open")
@@ -94,7 +94,7 @@ func (_d MemberFilesRepoWithSlog) Open(ctx context.Context, files system.MemberF
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {

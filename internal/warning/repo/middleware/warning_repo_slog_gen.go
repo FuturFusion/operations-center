@@ -56,7 +56,7 @@ func (_d WarningRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID) (e
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -94,7 +94,7 @@ func (_d WarningRepoWithSlog) GetAll(ctx context.Context) (warnings warning.Warn
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warnings", warnings),
+				slog.Any("warnings", logger.Redacted(warnings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -118,8 +118,8 @@ func (_d WarningRepoWithSlog) GetByScopeAndType(ctx context.Context, scope api.W
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("scope", scope),
-			slog.Any("wType", wType),
+			slog.Any("scope", logger.Redacted(scope)),
+			slog.Any("wType", logger.Redacted(wType)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByScopeAndType")
@@ -127,7 +127,7 @@ func (_d WarningRepoWithSlog) GetByScopeAndType(ctx context.Context, scope api.W
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warnings", warnings),
+				slog.Any("warnings", logger.Redacted(warnings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -151,7 +151,7 @@ func (_d WarningRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (warn
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -159,7 +159,7 @@ func (_d WarningRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (warn
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warning1", warning1),
+				slog.Any("warning1", logger.Redacted(warning1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -183,8 +183,8 @@ func (_d WarningRepoWithSlog) Update(ctx context.Context, id uuid.UUID, w warnin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.Any("w", w),
+			slog.Any("id", logger.RedactedUUID("id", id)),
+			slog.Any("w", logger.Redacted(w)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")
@@ -215,7 +215,7 @@ func (_d WarningRepoWithSlog) Upsert(ctx context.Context, w warning.Warning) (n 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("w", w),
+			slog.Any("w", logger.Redacted(w)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Upsert")
