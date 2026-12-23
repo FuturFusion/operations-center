@@ -90,6 +90,62 @@ func TestToken_Validate(t *testing.T) {
 	}
 }
 
+func TestToken_Status(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		token provisioning.Token
+
+		want provisioning.TokenStatus
+	}{
+		{
+			name:  "valid",
+			token: provisioning.Token{UsesRemaining: 1, ExpireAt: now.Add(time.Second)},
+
+			want: provisioning.TokenStatusValid,
+		},
+		{
+			name:  "valid - at the expiry time",
+			token: provisioning.Token{UsesRemaining: 1, ExpireAt: now},
+
+			want: provisioning.TokenStatusValid,
+		},
+		{
+			name:  "used up",
+			token: provisioning.Token{UsesRemaining: 0, ExpireAt: now.Add(time.Second)},
+
+			want: provisioning.TokenStatusUsedUp,
+		},
+		{
+			name:  "expired",
+			token: provisioning.Token{UsesRemaining: 1, ExpireAt: now.Add(-time.Second)},
+
+			want: provisioning.TokenStatusExpired,
+		},
+		{
+			name:  "expired - used up and expired",
+			token: provisioning.Token{UsesRemaining: 0, ExpireAt: now.Add(-time.Second)},
+
+			want: provisioning.TokenStatusExpired,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := tc.token.Status(now)
+
+			// Assert
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestTokenImageSeedConfigs_Value(t *testing.T) {
 	t.Parallel()
 

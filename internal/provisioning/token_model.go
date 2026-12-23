@@ -54,6 +54,32 @@ func (t Token) Validate() error {
 	return nil
 }
 
+// TokenStatus tells whether a token can still be used.
+type TokenStatus string
+
+const (
+	TokenStatusValid   TokenStatus = "valid"
+	TokenStatusUsedUp  TokenStatus = "used_up"
+	TokenStatusExpired TokenStatus = "expired"
+)
+
+// TokenStatuses are the known token statuses.
+var TokenStatuses = []TokenStatus{TokenStatusValid, TokenStatusUsedUp, TokenStatusExpired}
+
+// Status returns the status of the token at now. A token that is used up and
+// expired is expired.
+func (t Token) Status(now time.Time) TokenStatus {
+	if now.After(t.ExpireAt) {
+		return TokenStatusExpired
+	}
+
+	if t.UsesRemaining < 1 {
+		return TokenStatusUsedUp
+	}
+
+	return TokenStatusValid
+}
+
 type Tokens []Token
 
 type TokenImageSeedConfigs struct {

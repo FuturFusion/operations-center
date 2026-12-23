@@ -106,6 +106,8 @@ provisioning:
 - `provisioning.server_repo`
 - `provisioning.server_scriptlet_port`
 - `provisioning.server_service`
+- `provisioning.statistics_repo`
+- `provisioning.statistics_service`
 - `provisioning.token_client_port`
 - `provisioning.token_repo`
 - `provisioning.token_service`
