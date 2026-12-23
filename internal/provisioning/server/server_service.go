@@ -3905,7 +3905,7 @@ func (s *serverService) bmcAttachMediaByName(ctx context.Context, name string, m
 	}
 
 	// Verify the requested channel exists, if provided. An empty channel lets
-	// the image endpoint fall back to the configured default channel.
+	// the image endpoint fall back to the channel of the token.
 	if media.Channel != "" {
 		_, err = s.channelSvc.GetByName(ctx, media.Channel)
 		if err != nil {

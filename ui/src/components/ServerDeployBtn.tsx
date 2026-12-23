@@ -208,7 +208,7 @@ const ServerDeployBtn: FC<Props> = ({ server }) => {
             onChange={setChannel}
             disabled={opInProgress}
             formClasses="mb-3 mt-3"
-            hint="Channel of the update that Operations Center uses to build the image. If it is empty, Operations Center uses the default channel for new updates."
+            hint="Channel of the update that Operations Center uses to build the image. If it is empty, Operations Center uses the channel of the token."
           />
           <Form.Group className="mb-3" controlId="secure_boot_enrollment_media">
             <Form.Check

@@ -797,8 +797,7 @@ func (t *tokenHandler) tokenSeedGet(r *http.Request) response.Response {
 //	  /1.0/provisioning/tokens/{uuid}/seeds/{name}/architecture/x86_64/channel/stable/type/iso/file.iso
 //
 //	Recognized keys are `architecture` (required), `type` (required) and
-//	`channel` (optional, defaults to the system setting
-//	`updates.updates_default_channel`).
+//	`channel` (optional, defaults to the channel of the token).
 //
 //	The filename segment picks one of two ways of asking for an image.
 //

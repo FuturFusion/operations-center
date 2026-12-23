@@ -1502,7 +1502,7 @@ func TestTokenService_GetPreSeededImage(t *testing.T) {
 
 			repo := &mock.TokenRepoMock{
 				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
-					return nil, tc.repoGetByUUIDErr
+					return &provisioning.Token{Channel: "token-channel"}, tc.repoGetByUUIDErr
 				},
 			}
 
@@ -2503,7 +2503,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			}(),
 
 			assertErr:   require.NoError,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "success - with channel",
@@ -2573,7 +2573,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			}(),
 
 			assertErr:   require.NoError,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 			wantIncusSeed: api.SeedIncus{
 				Version:       "1",
 				ApplyDefaults: false,
@@ -2582,7 +2582,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 				Version: "1",
 				SystemUpdateConfig: api.SeedUpdateConfig{
 					AutoReboot:     false,
-					Channel:        "stable",
+					Channel:        "token-channel",
 					CheckFrequency: "never",
 				},
 			},
@@ -2642,7 +2642,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			updateSvcGetAllWithFilterErr: boom.Error,
 
 			assertErr:   boom.ErrorIs,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                             "error - updateSvc.GetAllWithFilter - no updates",
@@ -2653,9 +2653,9 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 
 			assertErr: func(tt require.TestingT, err error, a ...any) {
 				require.ErrorIs(tt, err, domain.ErrNotFound)
-				require.ErrorContains(tt, err, `Channel "stable" contains no update which is ready`)
+				require.ErrorContains(tt, err, `Channel "token-channel" contains no update which is ready`)
 			},
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "error - updateSvc.GetUpdateAllFiles",
@@ -2670,7 +2670,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			updateSvcGetUpdateAllFilesErr: boom.Error,
 
 			assertErr:   boom.ErrorIs,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "error - updateSvc.GetUpdateAllFiles - no files",
@@ -2685,7 +2685,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			updateSvcGetUpdateAllFilesUpdateFiles: provisioning.UpdateFiles{},
 
 			assertErr:   errassert.NotFoundErrorContains(`Update "00219aa8-ae44-4306-927e-728a2f780836" provides no image of type "iso" for architecture "x86_64"`),
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "error - client.GetSecurityConfig",
@@ -2700,7 +2700,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			clientGetSecurityConfigErr: boom.Error,
 
 			assertErr:   boom.ErrorIs,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "error - updateSvc.GetUpdateByFilename",
@@ -2722,7 +2722,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			updateSvcGetFileByFilenameErr: boom.Error,
 
 			assertErr:   boom.ErrorIs,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "error - update channel not found",
@@ -2750,7 +2750,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			channelSvcGetByNameErr: boom.Error,
 
 			assertErr:   boom.ErrorIs,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 		{
 			name:                   "error - flasher.GenerateCompressedSeededImage",
@@ -2778,7 +2778,7 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			flasherAdapterGenerateCompressedSeededImageErr: boom.Error,
 
 			assertErr:   boom.ErrorIs,
-			wantChannel: "stable", // default value
+			wantChannel: "token-channel",
 		},
 	}
 
@@ -2789,7 +2789,8 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 
 			repo := &mock.TokenRepoMock{
 				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
-					return nil, tc.repoGetByUUIDErr
+					require.Equal(t, uuidgen.FromPattern(t, "1"), id)
+					return &provisioning.Token{Channel: "token-channel"}, tc.repoGetByUUIDErr
 				},
 				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 					return tc.repoGetTokenSeedByName, tc.repoGetTokenSeedByNameErr
@@ -3098,6 +3099,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 		name            string
 		imageTypeArg    api.ImageType
 		architectureArg images.UpdateFileArchitecture
+		channelArg      string
 
 		repoGetByUUIDErr                      error
 		repoGetTokenSeedByNameErr             error
@@ -3110,115 +3112,153 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 		channelSvcGetByNameErr                error
 		flasherErr                            error
 
-		assertErr require.ErrorAssertionFunc
+		assertErr   require.ErrorAssertionFunc
+		wantChannel string
 	}{
 		{
 			name:            "success",
 			imageTypeArg:    api.ImageTypeISO,
 			architectureArg: images.UpdateFileArchitecture64BitX86,
+			channelArg:      "stable",
 
-			assertErr: require.NoError,
+			assertErr:   require.NoError,
+			wantChannel: "stable",
+		},
+		{
+			name:            "success - channel of the token",
+			imageTypeArg:    api.ImageTypeISO,
+			architectureArg: images.UpdateFileArchitecture64BitX86,
+			channelArg:      "",
+
+			assertErr:   require.NoError,
+			wantChannel: "token-channel",
 		},
 		{
 			name:            "error - invalid image type",
 			imageTypeArg:    api.ImageType("exe"),
 			architectureArg: images.UpdateFileArchitecture64BitX86,
+			channelArg:      "stable",
 
-			assertErr: errassert.ValidationError,
+			assertErr:   errassert.ValidationError,
+			wantChannel: "stable",
 		},
 		{
 			name:            "error - invalid architecture",
 			imageTypeArg:    api.ImageTypeISO,
 			architectureArg: images.UpdateFileArchitecture("mips"),
+			channelArg:      "stable",
 
-			assertErr: errassert.ValidationError,
+			assertErr:   errassert.ValidationError,
+			wantChannel: "stable",
 		},
 		{
 			name:            "error - invalid architecture - empty",
 			imageTypeArg:    api.ImageTypeISO,
 			architectureArg: images.UpdateFileArchitectureUndefined,
+			channelArg:      "stable",
 
-			assertErr: errassert.ValidationError,
+			assertErr:   errassert.ValidationError,
+			wantChannel: "stable",
 		},
 		{
 			name:             "error - repo.GetByUUID",
 			imageTypeArg:     api.ImageTypeISO,
 			architectureArg:  images.UpdateFileArchitecture64BitX86,
+			channelArg:       "stable",
 			repoGetByUUIDErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:                      "error - repo.GetTokenSeedByName",
 			imageTypeArg:              api.ImageTypeISO,
 			architectureArg:           images.UpdateFileArchitecture64BitX86,
+			channelArg:                "stable",
 			repoGetTokenSeedByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:                         "error - updateSvc.GetAllWithFilter",
 			imageTypeArg:                 api.ImageTypeISO,
 			architectureArg:              images.UpdateFileArchitecture64BitX86,
+			channelArg:                   "stable",
 			updateSvcGetAllWithFilterErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:                             "error - updateSvc.GetAllWithFilter - no updates",
 			imageTypeArg:                     api.ImageTypeISO,
 			architectureArg:                  images.UpdateFileArchitecture64BitX86,
+			channelArg:                       "stable",
 			updateSvcGetAllWithFilterUpdates: provisioning.Updates{},
 
-			assertErr: errassert.NotFoundErrorContains(`Channel "stable" contains no update which is ready`),
+			assertErr:   errassert.NotFoundErrorContains(`Channel "stable" contains no update which is ready`),
+			wantChannel: "stable",
 		},
 		{
 			name:                          "error - updateSvc.GetUpdateAllFiles",
 			imageTypeArg:                  api.ImageTypeISO,
 			architectureArg:               images.UpdateFileArchitecture64BitX86,
+			channelArg:                    "stable",
 			updateSvcGetUpdateAllFilesErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:                                  "error - updateSvc.GetUpdateAllFiles - no matching file",
 			imageTypeArg:                          api.ImageTypeISO,
 			architectureArg:                       images.UpdateFileArchitecture64BitX86,
+			channelArg:                            "stable",
 			updateSvcGetUpdateAllFilesUpdateFiles: provisioning.UpdateFiles{},
 
-			assertErr: errassert.NotFoundErrorContains(`provides no image of type "iso" for architecture "x86_64"`),
+			assertErr:   errassert.NotFoundErrorContains(`provides no image of type "iso" for architecture "x86_64"`),
+			wantChannel: "stable",
 		},
 		{
 			name:                       "error - client.GetSecurityConfig",
 			imageTypeArg:               api.ImageTypeISO,
 			architectureArg:            images.UpdateFileArchitecture64BitX86,
+			channelArg:                 "stable",
 			clientGetSecurityConfigErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:                   "error - channelSvc.GetByName",
 			imageTypeArg:           api.ImageTypeISO,
 			architectureArg:        images.UpdateFileArchitecture64BitX86,
+			channelArg:             "stable",
 			channelSvcGetByNameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:                                "error - updateSvc.GetUpdateFileByFilename",
 			imageTypeArg:                        api.ImageTypeISO,
 			architectureArg:                     images.UpdateFileArchitecture64BitX86,
+			channelArg:                          "stable",
 			updateSvcGetUpdateFileByFilenameErr: boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 		{
 			name:            "error - flasher.GenerateSeekableSeededImage",
 			imageTypeArg:    api.ImageTypeISO,
 			architectureArg: images.UpdateFileArchitecture64BitX86,
+			channelArg:      "stable",
 			flasherErr:      boom.Error,
 
-			assertErr: boom.ErrorIs,
+			assertErr:   boom.ErrorIs,
+			wantChannel: "stable",
 		},
 	}
 
@@ -3228,7 +3268,9 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 
 			repo := &mock.TokenRepoMock{
 				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
-					return &provisioning.Token{}, tc.repoGetByUUIDErr
+					require.Equal(t, tokenUUID, id)
+
+					return &provisioning.Token{Channel: "token-channel"}, tc.repoGetByUUIDErr
 				},
 				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 					return &provisioning.TokenSeed{LastUpdated: seedLastUpdated, ImageRevision: "rev-1"}, tc.repoGetTokenSeedByNameErr
@@ -3237,6 +3279,8 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 
 			updateSvc := &svcMock.UpdateServiceMock{
 				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					require.Equal(t, tc.wantChannel, *filter.Channel)
+
 					if tc.updateSvcGetAllWithFilterUpdates != nil {
 						return tc.updateSvcGetAllWithFilterUpdates, nil
 					}
@@ -3311,7 +3355,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 
 			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client)
 
-			image, err := tokenSvc.GetSeekableTokenImageFromTokenSeed(context.Background(), tokenUUID, "config", tc.imageTypeArg, tc.architectureArg, "stable")
+			image, err := tokenSvc.GetSeekableTokenImageFromTokenSeed(context.Background(), tokenUUID, "config", tc.imageTypeArg, tc.architectureArg, tc.channelArg)
 
 			tc.assertErr(t, err)
 
@@ -3329,7 +3373,7 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 			require.Equal(t, modTime, image.ModTime)
 			require.Equal(t, "pre-seed-config.iso", image.Filename)
 
-			require.Equal(t, provisioning.SeedImageCacheID(tokenUUID, "config", "rev-1", tc.imageTypeArg, tc.architectureArg, "stable"), gotCacheID, "The cache ID contains the image revision of the token seed.")
+			require.Equal(t, provisioning.SeedImageCacheID(tokenUUID, "config", "rev-1", tc.imageTypeArg, tc.architectureArg, tc.channelArg), gotCacheID, "The cache ID contains the image revision of the token seed.")
 			require.Equal(t, uint64(7), gotGeneration)
 			require.Contains(t, gotFingerprint, updateUUID.String())
 			require.Contains(t, gotFingerprint, isoGzFilename)
@@ -3473,6 +3517,10 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		public:      true,
 	}
 
+	tokenChannelCall := successCall
+	tokenChannelCall.cacheID = provisioning.SeedImageCacheID(tokenUUID, "config", "rev-1", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "")
+	tokenChannelCall.seedConfig.Update.Channel = "token-channel"
+
 	successFile := openedFile{
 		updateUUID: updateUUID,
 		filename:   isoGzFilename,
@@ -3481,6 +3529,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 	tests := []struct {
 		name         string
 		imageTypeArg api.ImageType
+		channelArg   string
 
 		repoGetTokenSeedByNamePublic        bool
 		repoGetTokenSeedByNameErr           error
@@ -3497,6 +3546,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "success",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 			flasherFingerprintID:         "abcdef012345",
 
@@ -3508,6 +3558,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "error - invalid image type",
 			imageTypeArg:                 api.ImageType("exe"),
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 
 			assertErr:         errassert.ValidationError,
@@ -3518,6 +3569,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "error - token seed is not public",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: false,
 
 			assertErr:         errassert.OperationNotPermittedError,
@@ -3528,6 +3580,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "error - repo.GetTokenSeedByName",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 			repoGetTokenSeedByNameErr:    boom.Error,
 
@@ -3539,6 +3592,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "error - updateSvc.GetAllWithFilter",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 			updateSvcGetAllWithFilterErr: boom.Error,
 
@@ -3550,6 +3604,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "error - repo.GetTokenSeedByName - temporary",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 			repoGetTokenSeedByNameErr:    errors.New("no available cowsql leader server found"),
 
@@ -3561,6 +3616,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                         "error - updateSvc.GetAllWithFilter - temporary",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 			updateSvcGetAllWithFilterErr: errors.New("no available cowsql leader server found"),
 
@@ -3572,6 +3628,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 		{
 			name:                                "error - updateSvc.GetUpdateFileByFilename",
 			imageTypeArg:                        api.ImageTypeISO,
+			channelArg:                          "stable",
 			repoGetTokenSeedByNamePublic:        true,
 			updateSvcGetUpdateFileByFilenameErr: boom.Error,
 
@@ -3581,8 +3638,21 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 			wantOpenedFiles:   []openedFile{successFile},
 		},
 		{
+			name:                         "success - channel of the token",
+			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "",
+			repoGetTokenSeedByNamePublic: true,
+			flasherFingerprintID:         "fingerprint-1",
+
+			assertErr:         require.NoError,
+			wantFingerprintID: "fingerprint-1",
+			wantPreparedCalls: []preparedCall{tokenChannelCall},
+			wantOpenedFiles:   []openedFile{successFile},
+		},
+		{
 			name:                         "error - flasher.PrepareSeededImage",
 			imageTypeArg:                 api.ImageTypeISO,
+			channelArg:                   "stable",
 			repoGetTokenSeedByNamePublic: true,
 			flasherErr:                   boom.Error,
 
@@ -3603,7 +3673,8 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 
 			repo := &mock.TokenRepoMock{
 				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
-					return &provisioning.Token{}, nil
+					require.Equal(t, tokenUUID, id)
+					return &provisioning.Token{Channel: "token-channel"}, nil
 				},
 				GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 					return &provisioning.TokenSeed{Name: name, Seeds: seeds, Public: tc.repoGetTokenSeedByNamePublic, ImageRevision: "rev-1"}, tc.repoGetTokenSeedByNameErr
@@ -3678,7 +3749,7 @@ func TestTokenService_PrepareTokenSeedImage(t *testing.T) {
 			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client)
 
 			// Run test
-			fingerprintID, err := tokenSvc.PrepareTokenSeedImage(t.Context(), tokenUUID, "config", tc.imageTypeArg, images.UpdateFileArchitecture64BitX86, "stable")
+			fingerprintID, err := tokenSvc.PrepareTokenSeedImage(t.Context(), tokenUUID, "config", tc.imageTypeArg, images.UpdateFileArchitecture64BitX86, tc.channelArg)
 
 			// Assert
 			tc.assertErr(t, err)
@@ -3742,6 +3813,9 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 		public:      true,
 	}
 
+	tokenChannelCall := successCall
+	tokenChannelCall.cacheID = provisioning.SeedImageCacheID(tokenUUID, "config", imageRevision, api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "")
+
 	successFile := openedFile{
 		updateUUID: updateUUID,
 		filename:   isoGzFilename,
@@ -3750,6 +3824,7 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 	tests := []struct {
 		name string
 
+		channel                    string
 		public                     bool
 		imageRevision              string
 		getTokenSeedErr            error
@@ -3761,12 +3836,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 		regenerateErr              error
 
 		assertErr       require.ErrorAssertionFunc
+		wantChannel     string
 		wantRegenerated []regeneratedCall
 		wantOpenedFiles []openedFile
 	}{
 		{
 			name: "success - stored image",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3778,12 +3855,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       require.NoError,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "success - lost image is generated again",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3795,12 +3874,33 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       require.NoError,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{successCall},
+			wantOpenedFiles: []openedFile{successFile},
+		},
+		{
+			name: "success - lost image is generated again with the channel of the token",
+
+			channel:                    "",
+			public:                     true,
+			imageRevision:              imageRevision,
+			getTokenSeedErr:            nil,
+			openErr:                    notFound,
+			getAllWithFilterErr:        nil,
+			currentID:                  fingerprintID,
+			currentIDErr:               nil,
+			getUpdateFileByFilenameErr: nil,
+			regenerateErr:              nil,
+
+			assertErr:       require.NoError,
+			wantChannel:     "token-channel",
+			wantRegenerated: []regeneratedCall{tokenChannelCall},
 			wantOpenedFiles: []openedFile{successFile},
 		},
 		{
 			name: "error - unavailable image is not generated again",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3812,12 +3912,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       errassert.DomainError(domain.ErrUnavailable, ""),
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - unknown ID does not generate an image",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3829,12 +3931,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       errassert.NotFoundError,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - lost image of a private token seed is not generated",
 
+			channel:                    "stable",
 			public:                     false,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3846,12 +3950,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       sameNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - token seed changed after the access check",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              "rev-2",
 			getTokenSeedErr:            nil,
@@ -3863,12 +3969,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       sameNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - updateSvc.GetAllWithFilter",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3880,12 +3988,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       boomNotNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - flasher.SeedImageFingerprintID",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3897,12 +4007,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       boomNotNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - missing token seed",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            domain.ErrNotFound,
@@ -3914,12 +4026,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       sameNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - repo.GetTokenSeedByName",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            boom.Error,
@@ -3931,12 +4045,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       boomNotNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - repo.GetTokenSeedByName - temporary",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            temporary,
@@ -3948,12 +4064,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       retryableNotNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - updateSvc.GetAllWithFilter - temporary",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3965,12 +4083,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       retryableNotNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - flasher.SeedImageFingerprintID - temporary",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3982,12 +4102,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       retryableNotNotFound,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{},
 			wantOpenedFiles: []openedFile{},
 		},
 		{
 			name: "error - updateSvc.GetUpdateFileByFilename",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -3999,12 +4121,14 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              nil,
 
 			assertErr:       boom.ErrorIs,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{successCall},
 			wantOpenedFiles: []openedFile{successFile},
 		},
 		{
 			name: "error - flasher.RegenerateSeededImage",
 
+			channel:                    "stable",
 			public:                     true,
 			imageRevision:              imageRevision,
 			getTokenSeedErr:            nil,
@@ -4016,6 +4140,7 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			regenerateErr:              boom.Error,
 
 			assertErr:       boom.ErrorIs,
+			wantChannel:     "stable",
 			wantRegenerated: []regeneratedCall{successCall},
 			wantOpenedFiles: []openedFile{successFile},
 		},
@@ -4031,7 +4156,9 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 
 			repo := &mock.TokenRepoMock{
 				GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
-					return &provisioning.Token{}, nil
+					require.Equal(t, tokenUUID, id)
+
+					return &provisioning.Token{Channel: "token-channel"}, nil
 				},
 				GetTokenSeedImageAccessFunc: func(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
 					return provisioning.TokenSeedImageAccess{Public: true, ImageRevision: imageRevision}, nil
@@ -4045,6 +4172,8 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 
 			updateSvc := &svcMock.UpdateServiceMock{
 				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					require.Equal(t, tc.wantChannel, *filter.Channel)
+
 					return provisioning.Updates{{UUID: updateUUID}}, tc.getAllWithFilterErr
 				},
 				GetUpdateAllFilesFunc: func(ctx context.Context, id uuid.UUID) (provisioning.UpdateFiles, error) {
@@ -4112,7 +4241,7 @@ func TestTokenService_GetPreparedTokenSeedImage(t *testing.T) {
 			tokenSvc := provisioningToken.New(repo, updateSvc, channelSvc, flasherAdapter, client)
 
 			// Run test
-			_, err := tokenSvc.GetPreparedTokenSeedImage(t.Context(), tokenUUID, "config", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, "stable", fingerprintID)
+			_, err := tokenSvc.GetPreparedTokenSeedImage(t.Context(), tokenUUID, "config", api.ImageTypeISO, images.UpdateFileArchitecture64BitX86, tc.channel, fingerprintID)
 
 			// Assert
 			tc.assertErr(t, err)

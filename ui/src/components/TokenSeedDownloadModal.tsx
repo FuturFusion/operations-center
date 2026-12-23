@@ -67,10 +67,7 @@ const TokenSeedDownloadModal: FC<Props> = ({
         </>
       }
     >
-      <p>
-        The image uses the newest update from the default channel for new
-        updates, see the update settings.
-      </p>
+      <p>The image uses the newest update from the channel of the token.</p>
       <TokenSeedImageForm formik={formik} />
     </ModalWindow>
   );

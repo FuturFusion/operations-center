@@ -588,7 +588,7 @@ func (s *tokenService) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, 
 		return "", domain.RetryableIfTemporary(ctx, err)
 	}
 
-	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	source, err := s.resolveSeedImage(ctx, id, imageType, architecture, channel, tokenSeed.Seeds)
 	if err != nil {
 		return "", domain.RetryableIfTemporary(ctx, err)
 	}
@@ -699,7 +699,7 @@ func (s *tokenService) regeneratePreparedTokenSeedImage(ctx context.Context, id 
 		return nil, provisioning.SeedImageInfo{}, notFound
 	}
 
-	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	source, err := s.resolveSeedImage(ctx, id, imageType, architecture, channel, tokenSeed.Seeds)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, provisioning.SeedImageInfo{}, notFound.WithCause(err)
 	}
@@ -796,8 +796,8 @@ type seedImageSource struct {
 
 // resolveSeedImage resolves what the pre-seeded image for a token seed is
 // generated from.
-func (s *tokenService) resolveSeedImage(ctx context.Context, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (seedImageSource, error) {
-	updateUUID, filename, seeds, err := s.resolvePreSeedImage(ctx, imageType, architecture, channel, seeds)
+func (s *tokenService) resolveSeedImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (seedImageSource, error) {
+	updateUUID, filename, seeds, err := s.resolvePreSeedImage(ctx, id, imageType, architecture, channel, seeds)
 	if err != nil {
 		return seedImageSource{}, err
 	}
@@ -816,7 +816,7 @@ func (s *tokenService) resolveSeedImage(ctx context.Context, imageType api.Image
 // An image for a token seed, which is not public, is kept where a request
 // naming it cannot reach it.
 func (s *tokenService) generateSeedImage(ctx context.Context, generation uint64, id uuid.UUID, name string, tokenSeed provisioning.TokenSeed, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (_ io.ReadSeekCloser, _ provisioning.SeedImageInfo, _ error) {
-	source, err := s.resolveSeedImage(ctx, imageType, architecture, channel, tokenSeed.Seeds)
+	source, err := s.resolveSeedImage(ctx, id, imageType, architecture, channel, tokenSeed.Seeds)
 	if err != nil {
 		return nil, provisioning.SeedImageInfo{}, err
 	}
@@ -846,7 +846,7 @@ func (s *tokenService) seedImageSource(updateUUID uuid.UUID, filename string) pr
 }
 
 func (s *tokenService) getPreSeedImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (_ io.ReadCloser, err error) {
-	updateUUID, filename, seeds, err := s.resolvePreSeedImage(ctx, imageType, architecture, channel, seeds)
+	updateUUID, filename, seeds, err := s.resolvePreSeedImage(ctx, id, imageType, architecture, channel, seeds)
 	if err != nil {
 		return nil, err
 	}
@@ -864,7 +864,7 @@ func (s *tokenService) getPreSeedImage(ctx context.Context, id uuid.UUID, imageT
 	return rc, nil
 }
 
-func (s *tokenService) resolvePreSeedImage(ctx context.Context, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (updateUUID uuid.UUID, filename string, _ provisioning.TokenImageSeedConfigs, err error) {
+func (s *tokenService) resolvePreSeedImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, seeds provisioning.TokenImageSeedConfigs) (updateUUID uuid.UUID, filename string, _ provisioning.TokenImageSeedConfigs, err error) {
 	seeds.ApplyApplicationsDefault(s.deployableApplications[0])
 
 	// A stored token seed might predate the check of the applications.
@@ -874,7 +874,12 @@ func (s *tokenService) resolvePreSeedImage(ctx context.Context, imageType api.Im
 	}
 
 	if channel == "" {
-		channel = config.GetUpdates().UpdatesDefaultChannel
+		token, err := s.repo.GetByUUID(ctx, id)
+		if err != nil {
+			return uuid.Nil, "", seeds, fmt.Errorf("Failed to get token %q: %w", id.String(), err)
+		}
+
+		channel = token.Channel
 	}
 
 	updates, err := s.updateSvc.GetAllWithFilter(ctx, provisioning.UpdateFilter{

@@ -96,7 +96,7 @@ func (c *cmdServerDeploy) Command() *cobra.Command {
 	cmd.Flags().StringVar(&c.flagVirtualMediaID, "virtual-media-id", "", `Virtual media device for the installation media, for example system:1. The default is the first matching device, devices of the system first`)
 	cmd.Flags().StringVar(&c.flagType, "type", "iso", "Type of the image (iso|raw)")
 	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "", "CPU architecture of the image (x86_64|aarch64). The default is the architecture that the BMC reports")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image. The default is the channel of the token")
 	cmd.Flags().BoolVar(&c.flagForce, "force", false, `Accept a token seed that does not set "force_reboot"`)
 	cmd.Flags().BoolVar(&c.flagSkipSecureBootCertificates, "skip-secure-boot-certificates", false, "Do not enroll the Secure Boot certificates")
 	cmd.Flags().BoolVar(&c.flagSecureBootEnrollmentMedia, "secure-boot-enrollment-media", false, "Enroll the Secure Boot certificates with an enrollment media instead of through Redfish")

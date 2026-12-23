@@ -39,7 +39,7 @@ type ServerDeploymentPost struct {
 
 	// Update channel that Operations Center takes the most recent update from to
 	// generate the image. Optional. If it is empty, Operations Center uses the
-	// default update channel.
+	// channel of the token.
 	// Example: stable
 	Channel string `json:"channel" yaml:"channel"`
 
