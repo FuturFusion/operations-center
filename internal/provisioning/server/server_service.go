@@ -725,8 +725,9 @@ func (s *serverService) applyVersionDetails(ctx context.Context, server *provisi
 		// This is a possible case, e.g. if someone clears and refreshes all the
 		// updates and then queries servers, registered in Operations Center, before
 		// Operations Center has refreshed the Updates from upstream.
-		s.warning.Emit(
+		s.emitServerWarning(
 			ctx,
+			server.Name,
 			warning.NewWarning(
 				api.WarningTypeVersionDatailsMissing,
 				scope,
@@ -1328,6 +1329,8 @@ func (s *serverService) currentOperationsCenterRecord(ctx context.Context, recor
 			return nil, fmt.Errorf("Failed to rename server %q to %q: %w", record.Name, name, err)
 		}
 
+		s.warning.RemoveByEntity(ctx, "server", record.Name)
+
 		record.Name = name
 
 		return &record, nil
@@ -1461,6 +1464,8 @@ func (s *serverService) Rename(ctx context.Context, oldName string, newName stri
 			return fmt.Errorf("Failed to rename server: %w", err)
 		}
 
+		s.warning.RemoveByEntity(ctx, "server", oldName)
+
 		return nil
 	})
 
@@ -1495,6 +1500,8 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 	if err != nil {
 		return fmt.Errorf("Failed to delete server %q: %w", name, err)
 	}
+
+	s.warning.RemoveByEntity(ctx, "server", name)
 
 	return nil
 }
@@ -2244,6 +2251,8 @@ func (s *serverService) FactoryResetByName(ctx context.Context, name string, tok
 		return fmt.Errorf("Factory reset failed to remove server from inventory: %w", err)
 	}
 
+	s.warning.RemoveByEntity(ctx, "server", name)
+
 	return nil
 }
 
@@ -2500,7 +2509,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 				log = log.With(slog.Any("status", server.Status))
 				switch updateServer.Status {
 				case api.ServerStatusUnknown:
-					s.warning.Emit(ctx, warning.NewWarning(
+					s.emitServerWarning(ctx, server.Name, warning.NewWarning(
 						api.WarningTypeUnreachable,
 						scope,
 						"Server connection test failed (status unknown)",
@@ -2510,7 +2519,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 					return fmt.Errorf("still pending: %w", connTestErr)
 
 				case api.ServerStatusReady:
-					s.warning.Emit(ctx, warning.NewWarning(
+					s.emitServerWarning(ctx, server.Name, warning.NewWarning(
 						api.WarningTypeUnreachable,
 						scope,
 						"Server connection test failed (status ready)",
@@ -2536,7 +2545,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 						log.DebugContext(ctx, "Server connection test failed")
 
 					case api.ServerStatusDetailOfflineUnresponsive:
-						s.warning.Emit(ctx, warning.NewWarning(
+						s.emitServerWarning(ctx, server.Name, warning.NewWarning(
 							api.WarningTypeUnreachable,
 							scope,
 							"Server connection test failed (offline unresponsive)",
@@ -2611,8 +2620,9 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			if err != nil {
 				serverConnectionURL = ""
 
-				s.warning.Emit(
+				s.emitServerWarning(
 					ctx,
+					server.Name,
 					warning.NewWarningFromError(
 						api.WarningTypeManagementAddressMissing,
 						scope,
@@ -2629,8 +2639,9 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 		}
 
 		if server.Channel != versionData.UpdateChannel {
-			s.warning.Emit(
+			s.emitServerWarning(
 				ctx,
+				server.Name,
 				warning.NewWarning(
 					api.WarningTypeUpdateChannelMismatch,
 					scope,
@@ -2653,8 +2664,9 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			// A failed sync must not fail the poll. The next poll retries it.
 			err = s.reconcileServerCertificate(ctx, server)
 			if err != nil {
-				s.warning.Emit(
+				s.emitServerWarning(
 					ctx,
+					server.Name,
 					warning.NewWarningFromError(
 						api.WarningTypeServerCertificateSyncFailed,
 						certificateScope,
@@ -2851,6 +2863,8 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 					return fmt.Errorf("Failed to rename server %q to %q: %w", server.Name, scriptedServer.Name, err)
 				}
 
+				s.warning.RemoveByEntity(ctx, "server", server.Name)
+
 				server.Name = scriptedServer.Name
 			}
 
@@ -3022,8 +3036,9 @@ func (s *serverService) runServerRegistrationScriptlet(ctx context.Context, serv
 
 	err := s.scriptlet.ServerRegistrationRun(ctx, &scriptedServer)
 	if err != nil {
-		s.warning.Emit(
+		s.emitServerWarning(
 			ctx,
+			server.Name,
 			warning.NewWarningFromError(
 				api.WarningTypeServerRegistrationScriptletFailed,
 				scope,
@@ -3038,6 +3053,24 @@ func (s *serverService) runServerRegistrationScriptlet(ctx context.Context, serv
 	s.warning.RemoveStale(ctx, scope, nil)
 
 	return scriptedServer
+}
+
+// emitServerWarning checks the server after the emit. A delete or rename before the check
+// is seen here, a later one removes the warning itself.
+func (s *serverService) emitServerWarning(ctx context.Context, name string, w warning.Warning) {
+	s.warning.Emit(ctx, w)
+
+	// In a transaction, the warning is recorded after the commit.
+	_ = transaction.AfterCommit(ctx, func(ctx context.Context) error {
+		ctx = logger.DetachedContext(ctx)
+
+		_, err := s.repo.GetByName(ctx, name)
+		if errors.Is(err, domain.ErrNotFound) {
+			s.warning.RemoveByEntity(ctx, "server", name)
+		}
+
+		return nil
+	})
 }
 
 func (s *serverService) connectionTestWithCertificateUpdate(ctx context.Context, server provisioning.Server, log *slog.Logger) error {

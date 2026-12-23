@@ -194,6 +194,25 @@ func (_d WarningServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (w
 	return _d._base.GetByUUID(ctx, id)
 }
 
+// RemoveByEntity implements warning.WarningService.
+func (_d WarningServiceWithSlog) RemoveByEntity(ctx context.Context, entityType string, entities ...string) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("entityType", entityType),
+			slog.Any("entities", entities),
+		)
+	}
+	log.DebugContext(ctx, "=> calling RemoveByEntity")
+	defer func() {
+		log := slog.With()
+		log.DebugContext(ctx, "<= method RemoveByEntity finished")
+	}()
+	_d._base.RemoveByEntity(ctx, entityType, entities...)
+}
+
 // RemoveStale implements warning.WarningService.
 func (_d WarningServiceWithSlog) RemoveStale(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

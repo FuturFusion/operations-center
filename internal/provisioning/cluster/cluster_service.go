@@ -2677,6 +2677,9 @@ func (s *clusterService) Rename(ctx context.Context, oldName string, newName str
 			OldName:   oldName,
 		})
 
+		// The signal stops the lifecycle event handler, which emits warnings.
+		s.warning.RemoveByEntity(ctx, "cluster", oldName)
+
 		return nil
 	})
 }
@@ -2689,6 +2692,7 @@ func (s *clusterService) DeleteByName(ctx context.Context, name string, force bo
 	// forceful delete
 	if force {
 		var clusterUUID uuid.UUID
+		var serverNames []string
 		err := transaction.Do(ctx, func(ctx context.Context) error {
 			cluster, err := s.repo.GetByName(ctx, name)
 			if err != nil {
@@ -2696,6 +2700,14 @@ func (s *clusterService) DeleteByName(ctx context.Context, name string, force bo
 			}
 
 			clusterUUID = cluster.UUID
+
+			// The servers of the cluster are deleted with it.
+			serverNames, err = s.serverSvc.GetAllNamesWithFilter(ctx, provisioning.ServerFilter{
+				Cluster: &name,
+			})
+			if err != nil {
+				return fmt.Errorf("Failed to get servers linked with cluster: %w", err)
+			}
 
 			return s.repo.DeleteByName(ctx, name)
 		})
@@ -2710,6 +2722,10 @@ func (s *clusterService) DeleteByName(ctx context.Context, name string, force bo
 			Name:      name,
 			UUID:      clusterUUID,
 		})
+
+		// The signal stops the lifecycle event handler, which emits warnings.
+		s.warning.RemoveByEntity(ctx, "cluster", name)
+		s.warning.RemoveByEntity(ctx, "server", serverNames...)
 
 		return nil
 	}
@@ -2765,6 +2781,9 @@ func (s *clusterService) DeleteByName(ctx context.Context, name string, force bo
 		Name:      name,
 		UUID:      clusterUUID,
 	})
+
+	// The signal stops the lifecycle event handler, which emits warnings.
+	s.warning.RemoveByEntity(ctx, "cluster", name)
 
 	return nil
 }
@@ -2892,6 +2911,16 @@ func (s *clusterService) DeleteAndFactoryResetByName(ctx context.Context, name s
 		UUID:      clusterUUID,
 	})
 
+	// The signal stops the lifecycle event handler, which emits warnings.
+	s.warning.RemoveByEntity(ctx, "cluster", name)
+
+	serverNames := make([]string, 0, len(servers))
+	for _, server := range servers {
+		serverNames = append(serverNames, server.Name)
+	}
+
+	s.warning.RemoveByEntity(ctx, "server", serverNames...)
+
 	return nil
 }
 
@@ -2919,7 +2948,7 @@ func (s *clusterService) ResyncInventory(ctx context.Context) error {
 		err = s.ResyncInventoryByName(ctx, cluster.Name)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("Failed to resync inventory: %w", err))
-			s.warning.Emit(ctx, warning.NewWarningFromError(
+			s.emitClusterWarning(ctx, cluster.Name, warning.NewWarningFromError(
 				api.WarningTypeClusterInventoryResyncFailed,
 				scope,
 				err,
@@ -3145,6 +3174,17 @@ func (s *clusterService) removeRollingUpdateWarnings(ctx context.Context, cluste
 	s.warning.RemoveStale(ctx, clusterWarningScope(warningScopeRollingUpdate, clusterName), nil)
 }
 
+// emitClusterWarning checks the cluster after the emit. A delete or rename before the check
+// is seen here, a later one removes the warning itself.
+func (s *clusterService) emitClusterWarning(ctx context.Context, clusterName string, w warning.Warning) {
+	s.warning.Emit(ctx, w)
+
+	_, err := s.repo.GetByName(ctx, clusterName)
+	if errors.Is(err, domain.ErrNotFound) {
+		s.warning.RemoveByEntity(ctx, "cluster", clusterName)
+	}
+}
+
 func clusterWarningScope(scope string, clusterName string) api.WarningScope {
 	return api.WarningScope{
 		Scope:      scope,
@@ -3349,8 +3389,9 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 			}, true)
 			if err != nil {
 				if !domain.IsRetryableError(err) {
-					s.warning.Emit(
+					s.emitClusterWarning(
 						ctx,
+						cluster.Name,
 						warning.NewWarningFromError(
 							api.WarningTypeClusterRollingUpdateNextAction,
 							pollScope,
@@ -3649,8 +3690,9 @@ func (s *clusterService) runRollingUpdateAction(ctx context.Context, cluster pro
 	}
 
 	if domain.IsRetryableError(err) {
-		s.warning.Emit(
+		s.emitClusterWarning(
 			ctx,
+			cluster.Name,
 			warning.NewWarningFromError(
 				api.WarningTypeClusterRollingUpdateNextAction,
 				scope,

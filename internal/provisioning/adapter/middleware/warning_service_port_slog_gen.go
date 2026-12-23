@@ -66,6 +66,25 @@ func (_d WarningServicePortWithSlog) Emit(ctx context.Context, w warning.Warning
 	_d._base.Emit(ctx, w)
 }
 
+// RemoveByEntity implements provisioning.WarningServicePort.
+func (_d WarningServicePortWithSlog) RemoveByEntity(ctx context.Context, entityType string, entities ...string) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("entityType", entityType),
+			slog.Any("entities", entities),
+		)
+	}
+	log.DebugContext(ctx, "=> calling RemoveByEntity")
+	defer func() {
+		log := slog.With()
+		log.DebugContext(ctx, "<= method RemoveByEntity finished")
+	}()
+	_d._base.RemoveByEntity(ctx, entityType, entities...)
+}
+
 // RemoveStale implements provisioning.WarningServicePort.
 func (_d WarningServicePortWithSlog) RemoveStale(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

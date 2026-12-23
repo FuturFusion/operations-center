@@ -57,6 +57,9 @@ Operations Center removes a warning when the task or the check that created it
 succeeds again. For example, a successful connection test of a server removes
 the `Server unreachable` warning of this server.
 
+Operations Center also removes the warnings of a server or a cluster when you
+remove or rename it.
+
 If you cancel a rolling update or a rolling reboot, its warnings stay. Operations
 Center removes them when the next rolling update or rolling reboot of the
 cluster starts.

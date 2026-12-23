@@ -12,6 +12,7 @@ import (
 type WarningServicePort interface {
 	Emit(ctx context.Context, w warning.Warning)
 	RemoveStale(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings)
+	RemoveByEntity(ctx context.Context, entityType string, entities ...string)
 }
 
 type LogWarningService struct{}
@@ -34,6 +35,10 @@ func (LogWarningService) RemoveStale(_ context.Context, _ api.WarningScope, _ wa
 	_ = true // no-op
 }
 
+func (LogWarningService) RemoveByEntity(_ context.Context, _ string, _ ...string) {
+	_ = true // no-op
+}
+
 type NoopWarningService struct{}
 
 var _ WarningServicePort = NoopWarningService{}
@@ -43,5 +48,9 @@ func (NoopWarningService) Emit(ctx context.Context, warn warning.Warning) {
 }
 
 func (NoopWarningService) RemoveStale(_ context.Context, _ api.WarningScope, _ warning.Warnings) {
+	_ = true // no-op
+}
+
+func (NoopWarningService) RemoveByEntity(_ context.Context, _ string, _ ...string) {
 	_ = true // no-op
 }

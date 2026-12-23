@@ -243,16 +243,152 @@ func Test_patchRemoveRollingUpdateWarningsWithProgressScope(t *testing.T) {
 	}
 }
 
-func TestApply_removesRollingUpdateWarningsWithProgressScope(t *testing.T) {
+func Test_patchRemoveWarningsOfDeletedServersAndClusters(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		scope      string
+		entityType string
+		entity     string
+
+		wantCount int
+	}{
+		{
+			name:       "existing server is kept",
+			scope:      "poll_server",
+			entityType: "server",
+			entity:     "server1",
+
+			wantCount: 1,
+		},
+		{
+			name:       "deleted server is removed",
+			scope:      "poll_server",
+			entityType: "server",
+			entity:     "gone",
+
+			wantCount: 0,
+		},
+		{
+			name:       "server with the name of a cluster is removed",
+			scope:      "poll_server",
+			entityType: "server",
+			entity:     "cluster1",
+
+			wantCount: 0,
+		},
+		{
+			name:       "existing cluster is kept",
+			scope:      "inventory_resync",
+			entityType: "cluster",
+			entity:     "cluster1",
+
+			wantCount: 1,
+		},
+		{
+			name:       "deleted cluster is removed",
+			scope:      "inventory_resync",
+			entityType: "cluster",
+			entity:     "gone",
+
+			wantCount: 0,
+		},
+		{
+			name:       "cluster with the name of a server is removed",
+			scope:      "inventory_resync",
+			entityType: "cluster",
+			entity:     "server1",
+
+			wantCount: 0,
+		},
+		{
+			name:       "certificate of the Operations Center cluster is kept",
+			scope:      "certificate_validity_check",
+			entityType: "server",
+			entity:     "operations-center",
+
+			wantCount: 1,
+		},
+		{
+			name:       "other scope of the renamed Operations Center is removed",
+			scope:      "poll_server",
+			entityType: "server",
+			entity:     "operations-center",
+
+			wantCount: 0,
+		},
+		{
+			name:       "certificate of a deleted server is removed",
+			scope:      "certificate_validity_check",
+			entityType: "server",
+			entity:     "gone",
+
+			wantCount: 0,
+		},
+		{
+			name:       "other entity type is kept",
+			scope:      "refresh",
+			entityType: "update",
+			entity:     "gone",
+
+			wantCount: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			db := openPatchesDB(t)
+			createWarningsTables(t, db)
+
+			_, err := db.ExecContext(t.Context(), `INSERT INTO warnings (type, scope, entity_type, entity) VALUES ('type', ?, ?, ?)`, tc.scope, tc.entityType, tc.entity)
+			require.NoError(t, err)
+
+			// Run test
+			err = patchRemoveWarningsOfDeletedServersAndClusters(t.Context(), "test", db, nil, nil)
+
+			// Assert
+			require.NoError(t, err)
+
+			var count int
+			err = db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM warnings`).Scan(&count)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantCount, count, "only warnings of deleted servers and clusters are removed")
+		})
+	}
+}
+
+// createWarningsTables creates the tables of the warnings, with the server "server1" and the cluster "cluster1".
+func createWarningsTables(t *testing.T, db dbdriver.DBTX) {
+	t.Helper()
+
+	for _, stmt := range []string{
+		`CREATE TABLE warnings (type TEXT NOT NULL, scope TEXT NOT NULL, entity_type TEXT NOT NULL, entity TEXT NOT NULL)`,
+		`CREATE TABLE servers (name TEXT NOT NULL)`,
+		`CREATE TABLE clusters (name TEXT NOT NULL)`,
+		`INSERT INTO servers (name) VALUES ('server1')`,
+		`INSERT INTO clusters (name) VALUES ('cluster1')`,
+	} {
+		_, err := db.ExecContext(t.Context(), stmt)
+		require.NoError(t, err)
+	}
+}
+
+func TestApply_removesObsoleteWarnings(t *testing.T) {
 	// Not parallel, other tests replace the list of patches.
 
 	// Setup
 	db := openPatchesDB(t)
 	localDB := openPatchesDB(t)
+	createWarningsTables(t, db)
 
-	_, err := db.ExecContext(t.Context(), `CREATE TABLE warnings (type TEXT NOT NULL, scope TEXT NOT NULL, entity_type TEXT NOT NULL)`)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO warnings (type, scope, entity_type) VALUES ("Cluster update next action failed", "[ 5/12] evacuating", "cluster")`)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO warnings (type, scope, entity_type, entity) VALUES
+('Cluster update next action failed', '[ 5/12] evacuating', 'cluster', 'cluster1'),
+('Server unreachable', 'poll_server', 'server', 'gone'),
+('Server unreachable', 'poll_server', 'server', 'server1')`)
 	require.NoError(t, err)
 
 	// The other cluster patches need the daemon config.
@@ -264,8 +400,8 @@ func TestApply_removesRollingUpdateWarningsWithProgressScope(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 
-	var count int
-	err = db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM warnings`).Scan(&count)
+	var entity string
+	err = db.QueryRowContext(t.Context(), `SELECT group_concat(entity) FROM warnings`).Scan(&entity)
 	require.NoError(t, err)
-	require.Equal(t, 0, count, "the patch is part of the list of patches")
+	require.Equal(t, "server1", entity, "the patches are part of the list of patches")
 }

@@ -39,6 +39,9 @@ var _ warning.WarningService = &WarningServiceMock{}
 //			GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*warning.Warning, error) {
 //				panic("mock out the GetByUUID method")
 //			},
+//			RemoveByEntityFunc: func(ctx context.Context, entityType string, entities ...string)  {
+//				panic("mock out the RemoveByEntity method")
+//			},
 //			RemoveStaleFunc: func(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings)  {
 //				panic("mock out the RemoveStale method")
 //			},
@@ -66,6 +69,9 @@ type WarningServiceMock struct {
 
 	// GetByUUIDFunc mocks the GetByUUID method.
 	GetByUUIDFunc func(ctx context.Context, id uuid.UUID) (*warning.Warning, error)
+
+	// RemoveByEntityFunc mocks the RemoveByEntity method.
+	RemoveByEntityFunc func(ctx context.Context, entityType string, entities ...string)
 
 	// RemoveStaleFunc mocks the RemoveStale method.
 	RemoveStaleFunc func(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings)
@@ -110,6 +116,15 @@ type WarningServiceMock struct {
 			// ID is the id argument value.
 			ID uuid.UUID
 		}
+		// RemoveByEntity holds details about calls to the RemoveByEntity method.
+		RemoveByEntity []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// EntityType is the entityType argument value.
+			EntityType string
+			// Entities is the entities argument value.
+			Entities []string
+		}
 		// RemoveStale holds details about calls to the RemoveStale method.
 		RemoveStale []struct {
 			// Ctx is the ctx argument value.
@@ -134,6 +149,7 @@ type WarningServiceMock struct {
 	lockGetAll             sync.RWMutex
 	lockGetByScopeAndType  sync.RWMutex
 	lockGetByUUID          sync.RWMutex
+	lockRemoveByEntity     sync.RWMutex
 	lockRemoveStale        sync.RWMutex
 	lockUpdateStatusByUUID sync.RWMutex
 }
@@ -315,6 +331,46 @@ func (mock *WarningServiceMock) GetByUUIDCalls() []struct {
 	mock.lockGetByUUID.RLock()
 	calls = mock.calls.GetByUUID
 	mock.lockGetByUUID.RUnlock()
+	return calls
+}
+
+// RemoveByEntity calls RemoveByEntityFunc.
+func (mock *WarningServiceMock) RemoveByEntity(ctx context.Context, entityType string, entities ...string) {
+	if mock.RemoveByEntityFunc == nil {
+		panic("WarningServiceMock.RemoveByEntityFunc: method is nil but WarningService.RemoveByEntity was just called")
+	}
+	callInfo := struct {
+		Ctx        context.Context
+		EntityType string
+		Entities   []string
+	}{
+		Ctx:        ctx,
+		EntityType: entityType,
+		Entities:   entities,
+	}
+	mock.lockRemoveByEntity.Lock()
+	mock.calls.RemoveByEntity = append(mock.calls.RemoveByEntity, callInfo)
+	mock.lockRemoveByEntity.Unlock()
+	mock.RemoveByEntityFunc(ctx, entityType, entities...)
+}
+
+// RemoveByEntityCalls gets all the calls that were made to RemoveByEntity.
+// Check the length with:
+//
+//	len(mockedWarningService.RemoveByEntityCalls())
+func (mock *WarningServiceMock) RemoveByEntityCalls() []struct {
+	Ctx        context.Context
+	EntityType string
+	Entities   []string
+} {
+	var calls []struct {
+		Ctx        context.Context
+		EntityType string
+		Entities   []string
+	}
+	mock.lockRemoveByEntity.RLock()
+	calls = mock.calls.RemoveByEntity
+	mock.lockRemoveByEntity.RUnlock()
 	return calls
 }
 

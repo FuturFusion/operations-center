@@ -191,6 +191,12 @@ foobar
 						Status: api.ServerStatusUnknown,
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 			},
 			clientPing: []queue.Item[struct{}]{
 				{
@@ -287,6 +293,12 @@ foobar
 						Name:         "one",
 						Status:       api.ServerStatusOffline,
 						StatusDetail: api.ServerStatusDetailOfflineUnresponsive,
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 			},
@@ -387,6 +399,12 @@ foobar
 					Value: &provisioning.Server{
 						Name:   "one",
 						Status: api.ServerStatusReady,
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 			},
@@ -543,6 +561,12 @@ foobar
 					Value: &provisioning.Server{
 						Name:   "one",
 						Status: api.ServerStatusReady,
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 			},

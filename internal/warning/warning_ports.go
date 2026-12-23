@@ -11,6 +11,7 @@ import (
 type WarningEmitter interface {
 	Emit(ctx context.Context, w Warning)
 	RemoveStale(ctx context.Context, scope api.WarningScope, newWarnings Warnings)
+	RemoveByEntity(ctx context.Context, entityType string, entities ...string)
 }
 
 type WarningService interface {
