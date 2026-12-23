@@ -59,7 +59,9 @@ const Breadcrumbs = () => {
       return "Pre-register";
     }
 
-    return (str.charAt(0).toUpperCase() + str.slice(1)).replace("-", " ");
+    return (str.charAt(0).toUpperCase() + str.slice(1))
+      .replace(/[-_]/g, " ")
+      .replace(/\bacls\b/, "ACLs");
   };
 
   const customLabel = customLabels[location.pathname];

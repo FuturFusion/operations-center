@@ -14,3 +14,15 @@ test.each([
   const nav = screen.getByRole("navigation", { name: "breadcrumb" });
   expect(nav).toHaveTextContent(`Clusters / Create / ${title}`);
 });
+
+test.each([
+  ["networks", "Networks"],
+  ["network_acls", "Network ACLs"],
+  ["network_load_balancers", "Network load balancers"],
+  ["storage_volumes", "Storage volumes"],
+])("shows the inventory path %s as %s", (path, label) => {
+  renderWithProviders(<Breadcrumbs />, { route: `/ui/inventory/${path}` });
+
+  const nav = screen.getByRole("navigation", { name: "breadcrumb" });
+  expect(nav.textContent).toBe(label);
+});
