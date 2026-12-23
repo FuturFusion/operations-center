@@ -125,6 +125,10 @@ func RetryableIfTemporary(ctx context.Context, err error) error {
 // The original error can not be matched other than string comparison.
 var retryableIncusConnectErrors = regexp.MustCompile(`context deadline exceeded|Unable to connect to:.*\(.*(context cancelled|connection refused).*\)`)
 
+// The Incus client returns the 502 of the proxy to IncusOS only as text.
+// Incus sends it, if IncusOS is not reachable, e.g. during a restart.
+var retryableIncusOSProxyError = regexp.MustCompile(`Failed to fetch \S+: 502 Bad Gateway`)
+
 func RetryableWrapper() func(err error) error {
 	return func(err error) error {
 		if err == nil {
@@ -160,6 +164,10 @@ func RetryableWrapper() func(err error) error {
 		}
 
 		if retryableIncusConnectErrors.MatchString(err.Error()) {
+			return NewRetryableErr(err)
+		}
+
+		if retryableIncusOSProxyError.MatchString(err.Error()) {
 			return NewRetryableErr(err)
 		}
 

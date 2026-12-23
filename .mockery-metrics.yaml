@@ -11,7 +11,12 @@ formatter-options:
     tab-indent: true
 include-auto-generated: true
 include-interface-regex: "(.+Repo|.+Port|.*ServerClient|.+Service)"
-exclude-interface-regex: "Provisioning.+Service"
+# Exclude interfaces that the daemon does not decorate:
+# - The server clients per resource are part of ServerClient.
+# - The services behind IncusImageSourcePort and WarningServicePort have a decorator already.
+# - The raft repos run every transaction of the daemon.
+# - The join token repo is not wrapped with slog either.
+exclude-interface-regex: "(Provisioning.+Service|.+ServerClient$|^(IncusImageSourcePort|WarningServicePort|GlobalRaftRepo|LocalRaftRepo|JoinTokenRepo)$)"
 dir: >-
   {{- $targetDir := "middleware" -}}
   {{- if and (.InterfaceName | hasSuffix "ServerClient") -}}

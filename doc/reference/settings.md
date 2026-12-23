@@ -382,9 +382,9 @@ settings:
     - daemon.task
 ```
 
-Operations Center rejects an update that contains an unknown component. An
-unknown component in the configuration file does not stop the start. Operations
-Center ignores the component.
+Operations Center rejects a change of the settings that contains an unknown
+component. An unknown component in the configuration file does not stop the
+start. Operations Center ignores the component.
 
 ````{dropdown} Complete list of metrics components
 ```{include} settings_metrics_components.md

@@ -40,16 +40,16 @@ func (c moverCluster) MemberClient(address string) (client.OperationsCenterClien
 // fileTargets records the member storing each unit.
 type fileTargets struct {
 	mu        sync.Mutex
-	units     []memberfiles.Unit
+	units     []domain.FileUnit
 	targets   map[string]int64
 	setErrFor string
 }
 
-func (f *fileTargets) GetUnitsByTarget(_ context.Context, memberID int64) ([]memberfiles.Unit, error) {
+func (f *fileTargets) GetUnitsByTarget(_ context.Context, memberID int64) ([]domain.FileUnit, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	var units []memberfiles.Unit
+	var units []domain.FileUnit
 	for _, unit := range f.units {
 		if f.targets[unit.Name] == memberID {
 			units = append(units, unit)
@@ -59,7 +59,7 @@ func (f *fileTargets) GetUnitsByTarget(_ context.Context, memberID int64) ([]mem
 	return units, nil
 }
 
-func (f *fileTargets) SetUnitTarget(_ context.Context, unit memberfiles.Unit, memberID int64) error {
+func (f *fileTargets) SetUnitTarget(_ context.Context, unit domain.FileUnit, memberID int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -226,7 +226,7 @@ func TestMover_Move(t *testing.T) {
 			}
 
 			repo := &fileTargets{
-				units: []memberfiles.Unit{
+				units: []domain.FileUnit{
 					{Store: "images", Name: "unit-a", ID: 1},
 					{Store: "images", Name: "unit-b", ID: 2},
 				},
@@ -255,15 +255,15 @@ type pendingFileTargets struct {
 	deleteErr error
 }
 
-func (p *pendingFileTargets) DeletePendingUnitsByTarget(_ context.Context, memberID int64) ([]memberfiles.Unit, error) {
+func (p *pendingFileTargets) DeletePendingUnitsByTarget(_ context.Context, memberID int64) ([]domain.FileUnit, error) {
 	if p.deleteErr != nil {
 		return nil, p.deleteErr
 	}
 
-	var units []memberfiles.Unit
+	var units []domain.FileUnit
 	for name, target := range p.pending {
 		if target == memberID {
-			units = append(units, memberfiles.Unit{Store: "updates", Name: name})
+			units = append(units, domain.FileUnit{Store: "updates", Name: name})
 			delete(p.pending, name)
 		}
 	}
@@ -344,7 +344,7 @@ func TestMover_Move_pendingUnits(t *testing.T) {
 
 			repo := &pendingFileTargets{
 				fileTargets: &fileTargets{
-					units:   []memberfiles.Unit{{Store: "updates", Name: "unit-a", ID: 1}},
+					units:   []domain.FileUnit{{Store: "updates", Name: "unit-a", ID: 1}},
 					targets: map[string]int64{"unit-a": sourceID},
 				},
 				pending:   map[string]int64{"unit-p": sourceID, "unit-q": targetID},
@@ -369,7 +369,7 @@ func TestMover_Move_pendingUnits(t *testing.T) {
 func TestMover_RemoteUnits(t *testing.T) {
 	t.Parallel()
 
-	units := []memberfiles.Unit{
+	units := []domain.FileUnit{
 		{Store: "images", Name: "unit-a"},
 		{Store: "updates", Name: "unit-b"},
 		{Store: "images", Name: "unit-c"},

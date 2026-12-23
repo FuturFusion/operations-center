@@ -11,7 +11,7 @@ import (
 
 // RemoteUnit is a unit stored on another cluster member.
 type RemoteUnit struct {
-	Unit
+	domain.FileUnit
 
 	MemberName    string
 	MemberAddress string
@@ -58,7 +58,7 @@ func (m Mover) RemoteUnits(ctx context.Context, stores []string) ([]RemoteUnit, 
 
 			for _, unit := range repoUnits {
 				if slices.Contains(stores, unit.Store) {
-					memberUnits = append(memberUnits, RemoteUnit{Unit: unit, MemberName: member.Name, MemberAddress: member.Address})
+					memberUnits = append(memberUnits, RemoteUnit{FileUnit: unit, MemberName: member.Name, MemberAddress: member.Address})
 				}
 			}
 		}

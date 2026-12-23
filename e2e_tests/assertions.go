@@ -1066,6 +1066,35 @@ func assertOperationsCenterMetrics(t *testing.T) {
 	body = mustCurl(t, http.StatusOK, `%s %s`, ocAPI.clientAuth, metricsURL)
 	require.Regexp(t, `(?m)^go_goroutines `, body, "expect the metrics endpoint to serve metrics after it is enabled again")
 
+	enableProvisioning := fmt.Sprintf(`EDITOR='sed -i "s|^  - runtime|  - provisioning|"' script -q -c '../bin/operations-center.linux.%s system settings edit' /dev/null`, cpuArch)
+	disableProvisioning := fmt.Sprintf(`EDITOR='sed -i "s|^  - provisioning|  - runtime|"' script -q -c '../bin/operations-center.linux.%s system settings edit' /dev/null`, cpuArch)
+
+	require.NotContains(t, body, "operations_center_component_", "expect the component metrics to be disabled by default")
+
+	mustRun(t, "%s", enableProvisioning)
+	t.Cleanup(func() {
+		if noCleanup || (noCleanupOnError && t.Failed()) {
+			return
+		}
+
+		// t.Context() is canceled in t.Cleanup. Use a detached context.
+		ctx, cancel := context.WithTimeout(context.Background(), strechedTimeout(30*time.Second))
+		defer cancel()
+
+		mustRunWithContext(ctx, t, "%s", disableProvisioning)
+	})
+
+	mustCurl(t, http.StatusOK, `-o /dev/null %s %s`, ocAPI.clientAuth, ocAPI.baseURL+"/provisioning/servers")
+
+	body = mustCurl(t, http.StatusOK, `%s %s`, ocAPI.clientAuth, metricsURL)
+	require.Regexp(t, `(?m)^operations_center_component_calls_total\{component="provisioning\.server_service",`, body, "expect the calls of a service to be counted after its parent component is enabled")
+	require.Regexp(t, `(?m)^operations_center_component_calls_total\{component="provisioning\.server_repo",`, body, "expect the calls of a repository to be counted after its parent component is enabled")
+
+	mustRun(t, "%s", disableProvisioning)
+
+	body = mustCurl(t, http.StatusOK, `%s %s`, ocAPI.clientAuth, metricsURL)
+	require.NotContains(t, body, "operations_center_component_", "expect a disabled component to expose no metrics")
+
 	tmpDir := t.TempDir()
 	metricsCert := filepath.Join(tmpDir, "metrics.crt")
 	metricsKey := filepath.Join(tmpDir, "metrics.key")

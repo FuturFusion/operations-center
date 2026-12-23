@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
@@ -109,6 +110,38 @@ func (_d UpdateRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID) (er
 		}
 	}()
 	return _d._base.DeleteByUUID(ctx, id)
+}
+
+// DeletePendingUnitsByTarget implements provisioning.UpdateRepo.
+func (_d UpdateRepoWithSlog) DeletePendingUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Int64("memberID", memberID),
+		)
+	}
+	log.DebugContext(ctx, "=> calling DeletePendingUnitsByTarget")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("fileUnits", fileUnits),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method DeletePendingUnitsByTarget returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method DeletePendingUnitsByTarget finished")
+		}
+	}()
+	return _d._base.DeletePendingUnitsByTarget(ctx, memberID)
 }
 
 // GetAll implements provisioning.UpdateRepo.
@@ -269,6 +302,38 @@ func (_d UpdateRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (updat
 	return _d._base.GetByUUID(ctx, id)
 }
 
+// GetUnitsByTarget implements provisioning.UpdateRepo.
+func (_d UpdateRepoWithSlog) GetUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Int64("memberID", memberID),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetUnitsByTarget")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("fileUnits", fileUnits),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetUnitsByTarget returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetUnitsByTarget finished")
+		}
+	}()
+	return _d._base.GetUnitsByTarget(ctx, memberID)
+}
+
 // GetUpdatesByAssignedChannelName implements provisioning.UpdateRepo.
 func (_d UpdateRepoWithSlog) GetUpdatesByAssignedChannelName(ctx context.Context, name string, filter ...provisioning.UpdateFilter) (updates provisioning.Updates, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
@@ -300,6 +365,38 @@ func (_d UpdateRepoWithSlog) GetUpdatesByAssignedChannelName(ctx context.Context
 		}
 	}()
 	return _d._base.GetUpdatesByAssignedChannelName(ctx, name, filter...)
+}
+
+// SetUnitTarget implements provisioning.UpdateRepo.
+func (_d UpdateRepoWithSlog) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Any("unit", unit),
+			slog.Int64("memberID", memberID),
+		)
+	}
+	log.DebugContext(ctx, "=> calling SetUnitTarget")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method SetUnitTarget returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method SetUnitTarget finished")
+		}
+	}()
+	return _d._base.SetUnitTarget(ctx, unit, memberID)
 }
 
 // Upsert implements provisioning.UpdateRepo.

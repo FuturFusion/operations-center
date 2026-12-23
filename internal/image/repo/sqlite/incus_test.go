@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -139,8 +140,16 @@ func TestIncusImageDatabaseActions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), dbIncusImageC.MemberID)
 
-	err = incusImage.SetUnitTarget(ctx, memberfiles.Unit{ID: dbIncusImageC.ID}, 2)
+	units, err := incusImage.GetUnitsByTarget(ctx, 2)
 	require.NoError(t, err)
+	require.Empty(t, units, "member 2 stores no image before the move")
+
+	err = incusImage.SetUnitTarget(ctx, domain.FileUnit{ID: dbIncusImageC.ID}, 2)
+	require.NoError(t, err)
+
+	units, err = incusImage.GetUnitsByTarget(ctx, 2)
+	require.NoError(t, err)
+	require.Equal(t, []domain.FileUnit{{ID: dbIncusImageC.ID, Store: memberfiles.StoreImages, Name: filepath.ToSlash(incusImageC.FilePath())}}, units, "member 2 stores the moved image")
 
 	incusImageC.Description = "description (updated)"
 	err = incusImage.Upsert(ctx, incusImageC)

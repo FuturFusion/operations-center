@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/metrics"
 )
@@ -97,4 +98,32 @@ func (_d ClusterArtifactRepoWithMetrics) GetClusterArtifactByName(ctx context.Co
 	}()
 
 	return _d.base.GetClusterArtifactByName(ctx, clusterName, artifactName)
+}
+
+// GetUnitsByTarget implements provisioning.ClusterArtifactRepo.
+func (_d ClusterArtifactRepoWithMetrics) GetUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	if !metricsComponentClusterArtifactRepo.Enabled() {
+		return _d.base.GetUnitsByTarget(ctx, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentClusterArtifactRepo, "GetUnitsByTarget", _since, err)
+	}()
+
+	return _d.base.GetUnitsByTarget(ctx, memberID)
+}
+
+// SetUnitTarget implements provisioning.ClusterArtifactRepo.
+func (_d ClusterArtifactRepoWithMetrics) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) (err error) {
+	if !metricsComponentClusterArtifactRepo.Enabled() {
+		return _d.base.SetUnitTarget(ctx, unit, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentClusterArtifactRepo, "SetUnitTarget", _since, err)
+	}()
+
+	return _d.base.SetUnitTarget(ctx, unit, memberID)
 }

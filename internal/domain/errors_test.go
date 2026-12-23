@@ -143,6 +143,24 @@ func TestRetryableWrapper(t *testing.T) {
 
 			want: true,
 		},
+		{
+			name:  "IncusOS not reachable through the Incus proxy",
+			inErr: fmt.Errorf("any error: %w", errors.New("Failed to fetch https://127.0.0.1:8443/os/1.0/system/security: 502 Bad Gateway")),
+
+			want: true,
+		},
+		{
+			name:  "Incus proxy returns another status",
+			inErr: fmt.Errorf("any error: %w", errors.New("Failed to fetch https://127.0.0.1:8443/os/1.0/system/security: 500 Internal Server Error")),
+
+			want: false,
+		},
+		{
+			name:  "502 of another origin",
+			inErr: errors.New("Unexpected response: 502 Bad Gateway"),
+
+			want: false,
+		},
 	}
 
 	for _, tc := range tests {
