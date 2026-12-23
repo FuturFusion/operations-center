@@ -126,6 +126,12 @@ jobs:
           echo "Documentation files changed: ${changed}"
           echo "NETWORK_FAILURE_FATAL=${changed}" >> "${GITHUB_ENV}"
 
+      # Sphinx releases that support docutils 0.23 need at least Python 3.13.
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
       - name: Install aspell
         run: .github/scripts/retry-network.sh sudo apt-get install -y aspell aspell-en
 
