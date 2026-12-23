@@ -95,6 +95,7 @@ enabled components. A disabled component exposes no metrics. See
 | `runtime`            | Go runtime, process, build information and the metrics handler        | yes                |
 | `api`                | Count, server errors, aborted responses and duration of HTTP requests | yes                |
 | `daemon.task`        | Errors, duration, last success and interval of the background tasks   | yes                |
+| `state`              | Number of servers, clusters, updates and other entities               | yes                |
 | all other components | Count, errors and duration of the method calls of the component       | no                 |
 
 All other components are services, repositories and adapters, for example
@@ -237,6 +238,156 @@ The gauges `operations_center_task_last_success_timestamp_seconds` and
 task. When a member starts a task, it sets the last success to the current
 time. So an alert on the age of the last success also detects a task that
 never succeeds.
+
+## Metrics of the `state` component
+
+These gauges count the entities that Operations Center manages, for example the
+Hypervisor OS servers by their status. Operations Center reads the current
+numbers from its database on every request.
+
+The component `state` is enabled by default. It has the child components
+`state.provisioning`, `state.inventory`, `state.image`, `state.warning` and
+`state.system`. To expose only some of them, replace `state` in
+`metrics_components` with the names of the child components.
+
+An upgrade does not change the configured list of components. If you upgrade
+from v0.12.0 or earlier and the `state` metrics are missing, add `state` to
+`metrics_components`. See [Metrics components](settings.md#metrics-components).
+
+### Metrics of the `state.provisioning` component
+
+| Metric                                     | Labels              | Description                                                 |
+| :---                                       | :---                | :---                                                        |
+| `operations_center_servers`                | `type`, `status`    | Number of servers                                           |
+| `operations_center_servers_needing_reboot` |                     | Number of servers that need a reboot                        |
+| `operations_center_clusters`               | `status`            | Number of Incus clusters                                    |
+| `operations_center_cluster_operations`     | `operation`         | Number of Incus clusters with a running or failed operation |
+| `operations_center_tokens`                 | `status`            | Number of provisioning tokens                               |
+| `operations_center_updates`                | `status`            | Number of updates                                           |
+| `operations_center_channel_updates`        | `channel`, `status` | Number of updates assigned to the channel                   |
+| `operations_center_channels`               |                     | Number of channels                                          |
+| `operations_center_token_seeds`            |                     | Number of token seeds                                       |
+| `operations_center_cluster_templates`      |                     | Number of cluster templates                                 |
+| `operations_center_cluster_artifacts`      |                     | Number of cluster artifacts                                 |
+
+The labels have the following values:
+
+| Metric                                                           | Label       | Values                                                                                              |
+| :---                                                             | :---        | :---                                                                                                |
+| `operations_center_servers`                                      | `type`      | `unknown`, `incus`, `incus-lts-7.0`, `migration-manager`, `operations-center`                       |
+| `operations_center_servers`                                      | `status`    | `unknown`, `unregistered`, `deploying`, `pending`, `ready`, `offline`                               |
+| `operations_center_clusters`                                     | `status`    | `unknown`, `pending`, `ready`                                                                       |
+| `operations_center_cluster_operations`                           | `operation` | `applying updates`, `applying updates with reboot`, `restarting servers`, `rolling reboot`, `error` |
+| `operations_center_updates`, `operations_center_channel_updates` | `status`    | `unknown`, `pending`, `ready`                                                                       |
+
+The label `operation` is the cluster wide operation in progress. The value
+`error` means that the operation failed permanently.
+
+The label `status` of a token has the following values:
+
+| Value     | Description                                              |
+| :---      | :---                                                     |
+| `valid`   | The token can still be used                              |
+| `used_up` | The token has no remaining uses, but it is not expired   |
+| `expired` | The token is expired. It can also have no remaining uses |
+
+A token that is used up and expired counts only as `expired`.
+
+An update can be in several channels or in no channel.
+`operations_center_channel_updates` counts an update once for each of its
+channels. So its sum can differ from the sum of `operations_center_updates`,
+which counts each update once.
+
+### Metrics of the `state.inventory` component
+
+| Metric                                  | Labels            | Description                              |
+| :---                                    | :---              | :---                                     |
+| `operations_center_inventory_resources` | `cluster`, `type` | Number of inventory objects of a cluster |
+
+The label `type` is the kind of the inventory object, for example `instance` or
+`network_acl`.
+
+### Metrics of the `state.image` component
+
+| Metric                            | Labels   | Description                   |
+| :---                              | :---     | :---                          |
+| `operations_center_images`        | `source` | Number of stored Incus images |
+| `operations_center_image_sources` |          | Number of image sources       |
+
+The label `source` is the name of the image source. It is empty for images
+without an image source. The metric counts the images that Operations Center
+stores, not all images that the source offers. An image with several versions
+counts once.
+
+### Metrics of the `state.warning` component
+
+| Metric                       | Labels           | Description        |
+| :---                         | :---             | :---               |
+| `operations_center_warnings` | `type`, `status` | Number of warnings |
+
+The label `type` is the type of the warning, for example `Server unreachable`.
+The label `status` is `new` or `acknowledged`.
+
+A warning that occurs several times counts once.
+
+### Metrics of the `state.system` component
+
+These metrics exist only in an Operations Center cluster.
+
+| Metric                               | Labels   | Description                                                                                     |
+| :---                                 | :---     | :---                                                                                            |
+| `operations_center_members`          | `status` | Number of members. The status is `online` or `offline`                                          |
+| `operations_center_member_file_sets` | `member` | Number of file sets that only this member stores. They are lost if the member fails permanently |
+| `operations_center_join_tokens`      |          | Number of join tokens that have not expired                                                     |
+
+A file set holds the files of an update, an image or a cluster artifact. The
+metric counts only updates with the status `ready`.
+
+### Values without entities
+
+Some labels have a fixed set of values. The following metrics always expose all
+values, also if the number is 0:
+
+* `operations_center_servers`
+* `operations_center_clusters`
+* `operations_center_cluster_operations`
+* `operations_center_tokens`
+* `operations_center_members`
+
+`operations_center_member_file_sets` exposes one series for each member, also
+if the number is 0.
+
+All other metrics with labels expose only combinations with at least one
+entity. A series disappears when its last entity is removed.
+
+### State in a cluster
+
+The members of an Operations Center cluster share the same data. Only the
+leader exposes the `state` metrics. Otherwise a sum over all members would
+count every entity several times. Collect the metrics from every member
+directly, not through the load balancer. Then the series continue on another
+member after a leadership change.
+
+### Errors
+
+If Operations Center cannot read the numbers within 5 seconds, it exposes no
+metrics of this child component. It still exposes all other metrics. It logs
+the error and increases
+`promhttp_metric_handler_errors_total{cause="gathering"}`. This counter belongs
+to the `runtime` component. Create an alert on it to detect missing numbers.
+
+The counter does not increase if the Operations Center cluster has no leader,
+for example because most of the members are offline. Then no member exposes the
+`state` metrics. To detect this, create an alert that fires if a metric without
+labels is missing on all members, for example:
+
+```text
+absent(operations_center_channels)
+```
+
+The request can take longer than 5 seconds while Operations Center locks the
+database, for example when a member joins the Operations Center cluster. This
+also delays all other metrics.
 
 ## Metrics of the other components
 
