@@ -772,6 +772,17 @@ func TestTokenService_PreparePreSeededImage(t *testing.T) {
 			},
 		},
 		{
+			name:            "error - invalid architecture - empty",
+			imageTypeArg:    api.ImageTypeISO,
+			architectureArg: images.UpdateFileArchitectureUndefined, // invalid
+			seedConfigArg:   provisioning.TokenImageSeedConfigs{},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
 			name:            "error - application not deployable on HypervisorOS",
 			tokenArg:        uuidA,
 			imageTypeArg:    api.ImageTypeISO,
@@ -2598,6 +2609,16 @@ func TestTokenService_GetCompressedTokenImageFromTokenSeed(t *testing.T) {
 			},
 		},
 		{
+			name:            "error - invalid architecture - empty",
+			imageTypeArg:    api.ImageTypeISO,
+			architectureArg: images.UpdateFileArchitectureUndefined, // invalid
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+			},
+		},
+		{
 			name:             "error - repo.GetByUUID",
 			imageTypeArg:     api.ImageTypeISO,
 			architectureArg:  images.UpdateFileArchitecture64BitX86,
@@ -3109,6 +3130,13 @@ func TestTokenService_GetSeekableTokenImageFromTokenSeed(t *testing.T) {
 			name:            "error - invalid architecture",
 			imageTypeArg:    api.ImageTypeISO,
 			architectureArg: images.UpdateFileArchitecture("mips"),
+
+			assertErr: errassert.ValidationError,
+		},
+		{
+			name:            "error - invalid architecture - empty",
+			imageTypeArg:    api.ImageTypeISO,
+			architectureArg: images.UpdateFileArchitectureUndefined,
 
 			assertErr: errassert.ValidationError,
 		},

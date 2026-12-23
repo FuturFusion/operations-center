@@ -220,16 +220,12 @@ func (s *tokenService) PreparePreSeededImage(ctx context.Context, id uuid.UUID, 
 		}
 	}
 
-	if !imageType.IsValid() {
-		return uuid.Nil, domain.NewValidationErrf("Invalid image type")
+	err := validateSeedImageRequest(imageType, architecture)
+	if err != nil {
+		return uuid.Nil, err
 	}
 
-	_, ok := images.UpdateFileArchitectures[architecture]
-	if !ok {
-		return uuid.Nil, domain.NewValidationErrf("Invalid architecture")
-	}
-
-	err := seedConfig.ValidateApplications(s.deployableApplications)
+	err = seedConfig.ValidateApplications(s.deployableApplications)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -532,16 +528,12 @@ func (s *tokenService) checkNoActiveDeployment(ctx context.Context, id uuid.UUID
 // GetCompressedTokenImageFromTokenSeed returns the pre-seeded image for a
 // token seed as a forward-only stream, to be handed out as a compressed file.
 func (s *tokenService) GetCompressedTokenImageFromTokenSeed(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (io.ReadCloser, error) {
-	if !imageType.IsValid() {
-		return nil, domain.NewValidationErrf("Invalid image type")
+	err := validateSeedImageRequest(imageType, architecture)
+	if err != nil {
+		return nil, err
 	}
 
-	_, ok := images.UpdateFileArchitectures[architecture]
-	if !ok {
-		return nil, domain.NewValidationErrf("Invalid architecture")
-	}
-
-	_, err := s.repo.GetByUUID(ctx, id)
+	_, err = s.repo.GetByUUID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("Failed to get token %q: %w", id.String(), err)
 	}
@@ -737,8 +729,9 @@ func validateSeedImageRequest(imageType api.ImageType, architecture images.Updat
 		return domain.NewValidationErrf("Invalid image type")
 	}
 
+	// The undefined architecture is part of images.UpdateFileArchitectures, but no update contains an image for it.
 	_, ok := images.UpdateFileArchitectures[architecture]
-	if !ok {
+	if !ok || architecture == images.UpdateFileArchitectureUndefined {
 		return domain.NewValidationErrf("Invalid architecture")
 	}
 

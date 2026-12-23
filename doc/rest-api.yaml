@@ -9461,7 +9461,7 @@ definitions:
             rejects them in the provided configuration.
         properties:
             architecture:
-                description: CPU architecture to generate the image for, `x86_64` or `aarch64`.
+                description: CPU architecture to generate the image for, `x86_64` or `aarch64`. Required.
                 example: x86_64
                 type: string
                 x-go-name: Architecture

@@ -185,7 +185,7 @@ type TokenImagePost struct {
 	// Example: iso
 	Type ImageType `json:"type" yaml:"type"`
 
-	// CPU architecture to generate the image for, `x86_64` or `aarch64`.
+	// CPU architecture to generate the image for, `x86_64` or `aarch64`. Required.
 	// Example: x86_64
 	Architecture images.UpdateFileArchitecture `json:"architecture" yaml:"architecture"`
 
