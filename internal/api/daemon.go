@@ -1504,13 +1504,17 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 				),
 				updateSvc,
 				channelSvc,
-				provisioningAdapterMiddleware.NewFlasherPortWithMetrics(
-					imageFlasher,
+				provisioningAdapterMiddleware.NewFlasherPortWithSlog(
+					provisioningAdapterMiddleware.NewFlasherPortWithMetrics(
+						imageFlasher,
+					),
 				),
-				provisioningAdapterMiddleware.NewTokenClientPortWithMetrics(
-					provisioningAdapterMiddleware.NewTokenClientPortWithErrorWrapper(
-						client,
-						domain.RetryableWrapper(),
+				provisioningAdapterMiddleware.NewTokenClientPortWithSlog(
+					provisioningAdapterMiddleware.NewTokenClientPortWithMetrics(
+						provisioningAdapterMiddleware.NewTokenClientPortWithErrorWrapper(
+							client,
+							domain.RetryableWrapper(),
+						),
 					),
 				),
 				provisioningToken.WithDeployableApplications(d.deployableApplications),
@@ -1562,8 +1566,10 @@ func (d *Daemon) setupServerService(
 				),
 			),
 		),
-		provisioningAdapterMiddleware.NewServerScriptletPortWithMetrics(
-			runner,
+		provisioningAdapterMiddleware.NewServerScriptletPortWithSlog(
+			provisioningAdapterMiddleware.NewServerScriptletPortWithMetrics(
+				runner,
+			),
 		),
 		tokenSvc,
 		clusterSvc,
@@ -1581,11 +1587,15 @@ func (d *Daemon) setupServerService(
 		provisioningServer.WithSeedImageProgressPort(seedImageProgress),
 		provisioningServer.WithSecureBootMediaPort(
 			secureBootMedia,
-			provisioningAdapterMiddleware.NewSecureBootCertificateSourcePortWithMetrics(
-				d.env,
+			provisioningAdapterMiddleware.NewSecureBootCertificateSourcePortWithSlog(
+				provisioningAdapterMiddleware.NewSecureBootCertificateSourcePortWithMetrics(
+					d.env,
+				),
 			),
-			provisioningAdapterMiddleware.NewSecureBootCertificateCatalogPortWithMetrics(
-				secureBootCatalog,
+			provisioningAdapterMiddleware.NewSecureBootCertificateCatalogPortWithSlog(
+				provisioningAdapterMiddleware.NewSecureBootCertificateCatalogPortWithMetrics(
+					secureBootCatalog,
+				),
 			),
 		),
 		provisioningServer.AddBMCServerClient(
@@ -1683,8 +1693,10 @@ func (d *Daemon) setupClusterService(
 				serverSvc,
 				tokenSvc,
 				nil,
-				provisioningAdapterMiddleware.NewClusterProvisioningPortWithMetrics(
-					terraformProvisioner,
+				provisioningAdapterMiddleware.NewClusterProvisioningPortWithSlog(
+					provisioningAdapterMiddleware.NewClusterProvisioningPortWithMetrics(
+						terraformProvisioner,
+					),
 				),
 				inventoryAggregateSvc,
 				provisioningCluster.WithWarningEmitter(warningSvc),
