@@ -3,8 +3,10 @@ package incus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -422,12 +424,12 @@ func (c Client) UpdateProviderConfig(ctx context.Context, server provisioning.Se
 func (c Client) GetUpdateConfig(ctx context.Context, server provisioning.Server) (provisioning.ServerSystemUpdate, error) {
 	client, err := c.getClient(ctx, server)
 	if err != nil {
-		return incusosapi.SystemUpdate{}, err
+		return incusosapi.SystemUpdate{}, serverUnavailable(server, err)
 	}
 
 	resp, _, err := client.RawQuery(http.MethodGet, "/os/1.0/system/update", nil, "")
 	if err != nil {
-		return incusosapi.SystemUpdate{}, fmt.Errorf("Get OS update config from %q (%s) failed: %w", server.Name, server.ConnectionURL, err)
+		return incusosapi.SystemUpdate{}, serverUnavailable(server, fmt.Errorf("Get OS update config from %q (%s) failed: %w", server.Name, server.ConnectionURL, err))
 	}
 
 	var updateConfig incusosapi.SystemUpdate
@@ -439,15 +441,28 @@ func (c Client) GetUpdateConfig(ctx context.Context, server provisioning.Server)
 	return updateConfig, nil
 }
 
+// serverUnavailable replaces the user message of an error, if the request got no response from the server.
+func serverUnavailable(server provisioning.Server, err error) error {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) || urlErr.Op == "parse" {
+		return err
+	}
+
+	return domain.NewErrorf(domain.ErrUnavailable, "", "Failed to connect to server %q", server.Name).
+		WithHintf("Check that the server is running and that Operations Center can reach it.").
+		WithDetail("server", server.Name).
+		WithCause(err)
+}
+
 func (c Client) UpdateUpdateConfig(ctx context.Context, server provisioning.Server, updateConfig provisioning.ServerSystemUpdate) error {
 	client, err := c.getClient(ctx, server)
 	if err != nil {
-		return err
+		return serverUnavailable(server, err)
 	}
 
 	_, _, err = client.RawQuery(http.MethodPut, "/os/1.0/system/update", updateConfig, "")
 	if err != nil {
-		return fmt.Errorf("Put OS update config to %q (%s) failed: %w", server.Name, server.ConnectionURL, err)
+		return serverUnavailable(server, fmt.Errorf("Put OS update config to %q (%s) failed: %w", server.Name, server.ConnectionURL, err))
 	}
 
 	return nil

@@ -15041,7 +15041,9 @@ paths:
                 - servers_system
     /1.0/provisioning/servers/{name}/system/update:
         get:
-            description: Gets the update configuration of a specific server.
+            description: |-
+                Gets the update configuration and state from a specific server. The request
+                fails if Operations Center cannot connect to the server.
             operationId: server_system_update_get
             parameters:
                 - description: Name of the server
@@ -15060,13 +15062,22 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
+                "503":
+                    $ref: '#/responses/ServiceUnavailable'
             summary: Get server update configuration
             tags:
                 - servers_system
         put:
             consumes:
                 - application/json
-            description: Updates the update configuration of a specific server.
+            description: |-
+                Sets the update channel of a specific server. The request fails if
+                `config.channel` is empty, if the channel does not exist or if Operations
+                Center cannot connect to the server.
+
+                Only `config.channel` can be changed. Operations Center sets
+                `config.auto_reboot` to `false` and `config.check_frequency` to `never`. It
+                sets the other fields of `config` to their empty value and ignores `state`.
             operationId: server_system_update_put
             parameters:
                 - description: Name of the server
@@ -15095,6 +15106,8 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
+                "503":
+                    $ref: '#/responses/ServiceUnavailable'
             summary: Update server update configuration
             tags:
                 - servers_system
@@ -17955,7 +17968,7 @@ responses:
                     x-go-name: Type
             type: object
     ServerSystemUpdateResponse:
-        description: The update configuration of the server
+        description: The update configuration and state of the server
         schema:
             properties:
                 metadata:
@@ -18014,6 +18027,29 @@ responses:
                     x-go-name: StatusCode
                 type:
                     example: sync
+                    type: string
+                    x-go-name: Type
+            type: object
+    ServiceUnavailable:
+        description: Service Unavailable
+        schema:
+            properties:
+                error:
+                    description: Error is the message for the user.
+                    example: Server "server01" is a member of cluster "one" and can not be deleted, remove it from the cluster first
+                    type: string
+                    x-go-name: Error
+                error_code:
+                    description: Code is the HTTP status code of the response.
+                    example: 400
+                    format: int64
+                    type: integer
+                    x-go-name: Code
+                metadata:
+                    $ref: '#/definitions/ErrorMetadata'
+                    description: Metadata carries the reason of the error, its details and the ID of the request.
+                type:
+                    example: error
                     type: string
                     x-go-name: Type
             type: object

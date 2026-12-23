@@ -2391,7 +2391,8 @@ func (s *serverHandler) serverSystemStoragePut(r *http.Request) response.Respons
 //
 //	Get server update configuration
 //
-//	Gets the update configuration of a specific server.
+//	Gets the update configuration and state from a specific server. The request
+//	fails if Operations Center cannot connect to the server.
 //
 //	---
 //	produces:
@@ -2411,20 +2412,21 @@ func (s *serverHandler) serverSystemStoragePut(r *http.Request) response.Respons
 //	    $ref: "#/responses/NotFound"
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
+//	  "503":
+//	    $ref: "#/responses/ServiceUnavailable"
 func (s *serverHandler) serverSystemUpdateGet(r *http.Request) response.Response {
 	name := r.PathValue("name")
 
-	server, err := s.service.GetByName(r.Context(), name)
+	systemUpdate, err := s.service.GetSystemUpdate(r.Context(), name)
 	if err != nil {
 		return response.SmartError(err)
 	}
 
-	// FIXME: What should we return here? What should we use for the ETag?
-
+	// The state changes on its own, only the configuration can be updated.
 	return response.SyncResponseETag(
 		true,
-		server.VersionData,
-		server.VersionData,
+		systemUpdate,
+		systemUpdate.Config,
 	)
 }
 
@@ -2432,7 +2434,13 @@ func (s *serverHandler) serverSystemUpdateGet(r *http.Request) response.Response
 //
 //	Update server update configuration
 //
-//	Updates the update configuration of a specific server.
+//	Sets the update channel of a specific server. The request fails if
+//	`config.channel` is empty, if the channel does not exist or if Operations
+//	Center cannot connect to the server.
+//
+//	Only `config.channel` can be changed. Operations Center sets
+//	`config.auto_reboot` to `false` and `config.check_frequency` to `never`. It
+//	sets the other fields of `config` to their empty value and ignores `state`.
 //
 //	---
 //	consumes:
@@ -2464,6 +2472,8 @@ func (s *serverHandler) serverSystemUpdateGet(r *http.Request) response.Response
 //	    $ref: "#/responses/PreconditionFailed"
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
+//	  "503":
+//	    $ref: "#/responses/ServiceUnavailable"
 func (s *serverHandler) serverSystemUpdatePut(r *http.Request) response.Response {
 	name := r.PathValue("name")
 
@@ -2472,6 +2482,20 @@ func (s *serverHandler) serverSystemUpdatePut(r *http.Request) response.Response
 	err := json.NewDecoder(r.Body).Decode(&systemUpdate)
 	if err != nil {
 		return response.BadRequest(err)
+	}
+
+	// Reading the current configuration needs a request to the server, so skip it without a precondition.
+	if r.Header.Get("If-Match") != "" {
+		currentSystemUpdate, err := s.service.GetSystemUpdate(r.Context(), name)
+		if err != nil {
+			return response.SmartError(fmt.Errorf("Failed to get server update configuration for %q: %w", name, err))
+		}
+
+		// Validate ETag
+		err = response.EtagCheck(r, currentSystemUpdate.Config)
+		if err != nil {
+			return response.PreconditionFailed(err)
+		}
 	}
 
 	err = s.service.UpdateSystemUpdate(r.Context(), name, systemUpdate)
