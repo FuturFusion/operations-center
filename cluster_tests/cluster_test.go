@@ -560,6 +560,31 @@ func TestCluster(t *testing.T) {
 		}
 	})
 
+	t.Run("only the leader exposes the state metrics", func(t *testing.T) {
+		c.logOnFailure(t)
+
+		leader := c.leader(t)
+
+		status, body := leader.request(t, http.MethodGet, "/1.0/metrics", nil, "")
+		require.Equal(t, http.StatusOK, status)
+		require.Contains(t, string(body), `operations_center_members{status="online"} 3`)
+		require.Contains(t, string(body), `operations_center_members{status="offline"} 0`)
+		require.Contains(t, string(body), "operations_center_join_tokens 0")
+		require.Contains(t, string(body), "operations_center_channels 1")
+
+		for _, m := range c.members {
+			require.Contains(t, string(body), fmt.Sprintf("operations_center_member_file_sets{member=%q} 0", m.name))
+		}
+
+		for _, m := range c.others(leader) {
+			status, body := m.request(t, http.MethodGet, "/1.0/metrics", nil, "")
+			require.Equal(t, http.StatusOK, status, m.name)
+			require.Contains(t, string(body), "operations_center_uptime_seconds", m.name)
+			require.NotContains(t, string(body), "operations_center_members", m.name)
+			require.NotContains(t, string(body), "operations_center_channels", m.name)
+		}
+	})
+
 	t.Run("the address of Operations Center defaults to the cluster address of the first member", func(t *testing.T) {
 		c.logOnFailure(t)
 

@@ -1041,6 +1041,8 @@ func assertOperationsCenterMetrics(t *testing.T) {
 	require.NotRegexp(t, `route="[^"]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-`, body, "expect the route label to hold the path pattern and not the request path")
 	require.Regexp(t, `(?m)^operations_center_task_duration_seconds_count\{task="server_deployment"\} `, body, "expect the background task metrics to be exposed if daemon.task is enabled")
 	require.Regexp(t, `(?m)^operations_center_task_interval_seconds\{task="server_deployment"\} `, body, "expect the leader to expose the interval of its running background tasks")
+	require.Regexp(t, `(?m)^operations_center_servers\{status="ready",type="incus"\} \d+$`, body, "expect the state metrics to be enabled by default and to expose every server type and status")
+	require.Regexp(t, `(?m)^operations_center_channels [1-9]\d*$`, body, "expect the default channel to be counted")
 
 	body = mustCurl(t, http.StatusOK, `%s -H 'Accept: application/openmetrics-text; version=1.0.0' %s`, ocAPI.clientAuth, metricsURL)
 	require.True(t, strings.HasSuffix(strings.TrimSpace(body), "# EOF"), "expect the OpenMetrics format to end with the end marker")
