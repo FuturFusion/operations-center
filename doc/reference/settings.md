@@ -333,7 +333,11 @@ at `DEBUG` and `provisioning.server_repo` at `TRACE`. It logs the rest at
 Every log record of a component has the component name in the `component` log
 attribute.
 
-Operations Center rejects a level for an unknown component.
+Operations Center rejects a change of the settings that contains a level for an
+unknown component. An unknown component in the configuration file does not stop
+the start. Operations Center ignores the component and logs an error. An update
+of Operations Center can remove a component. In this case, remove the component from
+`log_levels` before or together with the next change of the settings.
 
 The top level component names are:
 
@@ -352,7 +356,7 @@ The top level component names are:
 
 Below the top level, each service, repository and adapter of a component has
 its own name, for example `provisioning.server_service`,
-`provisioning.server_repo` or `inventory.image_server_client`.
+`provisioning.server_repo` or `inventory.server_client`.
 
 ````{dropdown} Complete list of log components
 ```{include} settings_log_components.md
