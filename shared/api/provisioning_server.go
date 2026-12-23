@@ -906,7 +906,7 @@ type ServerPut struct {
 
 	// Update channel that the server follows. If it is empty on
 	// pre-registration, Operations Center uses the system setting
-	// `updates.server_default_channel`.
+	// `updates.server_default_channel`. An update of the server requires it.
 	// Example: stable
 	Channel string `json:"channel" yaml:"channel"`
 

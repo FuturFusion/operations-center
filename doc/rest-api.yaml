@@ -5959,7 +5959,7 @@ definitions:
                 description: |-
                     Update channel that the server follows. If it is empty on
                     pre-registration, Operations Center uses the system setting
-                    `updates.server_default_channel`.
+                    `updates.server_default_channel`. An update of the server requires it.
                 example: stable
                 type: string
                 x-go-name: Channel
@@ -6854,7 +6854,7 @@ definitions:
                 description: |-
                     Update channel that the server follows. If it is empty on
                     pre-registration, Operations Center uses the system setting
-                    `updates.server_default_channel`.
+                    `updates.server_default_channel`. An update of the server requires it.
                 example: stable
                 type: string
                 x-go-name: Channel
@@ -6918,7 +6918,7 @@ definitions:
                 description: |-
                     Update channel that the server follows. If it is empty on
                     pre-registration, Operations Center uses the system setting
-                    `updates.server_default_channel`.
+                    `updates.server_default_channel`. An update of the server requires it.
                 example: stable
                 type: string
                 x-go-name: Channel
@@ -13942,7 +13942,10 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Updates the server definition.
+            description: |-
+                Updates the server definition. The field `channel` is required. The request
+                fails if it changes the channel of a server in a cluster. Change the channel
+                of the cluster instead.
             operationId: server_put
             parameters:
                 - description: Name of the server

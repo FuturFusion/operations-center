@@ -482,7 +482,9 @@ func (s *serverHandler) serverGet(r *http.Request) response.Response {
 //
 //	Update the server
 //
-//	Updates the server definition.
+//	Updates the server definition. The field `channel` is required. The request
+//	fails if it changes the channel of a server in a cluster. Change the channel
+//	of the cluster instead.
 //
 //	---
 //	consumes:
@@ -542,17 +544,10 @@ func (s *serverHandler) serverPut(r *http.Request) response.Response {
 	currentServer.Properties = server.Properties
 	currentServer.BMCConfig = server.BMCConfig
 
-	// Only allow changing of Channel, if server is not clustered. Otherwise
-	// the change of the channel needs to happen through the cluster.
-	var updateServer bool
-	if currentServer.Cluster == nil {
-		// Only trigger update of server, when the channel, the server is following,
-		// has changed.
-		updateServer = currentServer.Channel != server.Channel
-		currentServer.Channel = server.Channel
-	}
+	channelChanged := currentServer.Channel != server.Channel
+	currentServer.Channel = server.Channel
 
-	err = s.service.Update(ctx, *currentServer, false, updateServer, true)
+	err = s.service.Update(ctx, *currentServer, false, channelChanged, true)
 	if err != nil {
 		return response.SmartError(fmt.Errorf("Failed updating server %q: %w", name, err))
 	}

@@ -352,7 +352,7 @@ You cannot rename or remove a server that is part of a cluster or of an
 first. `remove` only removes the record in Operations Center. It does not
 change the server.
 
-`edit` ignores a change of the channel for a server in a cluster. Change the
+`edit` rejects a change of the channel for a server in a cluster. Change the
 channel of the cluster instead, see
 [update channel of a cluster](cluster.md#update-channel-of-a-cluster).
 

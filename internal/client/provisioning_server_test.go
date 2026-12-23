@@ -502,6 +502,63 @@ func Test_UpdateServer(t *testing.T) {
 			},
 		},
 		{
+			name:   "success - clustered, channel unchanged",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				seedCluster(t, d, "clusterOne", api.ClusterStatusReady)
+				seedServer(t, d, "clusteredOne", new("clusterOne"))
+			},
+
+			tcNameArg: "clusteredOne",
+			server: api.ServerPut{
+				Channel:     defaultChannelName,
+				Description: "updated description",
+			},
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				server, err := d.socketClient.GetServer(t.Context(), "clusteredOne")
+				require.NoError(t, err)
+				require.Equal(t, defaultChannelName, server.Channel)
+				require.Equal(t, "updated description", server.Description)
+			},
+		},
+		{
+			name:   "error - clustered, channel changed",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				seedCluster(t, d, "clusterTwo", api.ClusterStatusReady)
+				seedServer(t, d, "clusteredTwo", new("clusterTwo"))
+			},
+
+			tcNameArg: "clusteredTwo",
+			server: api.ServerPut{
+				Channel:     "testing",
+				Description: "updated description",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var serverErr *client.ServerError
+				require.ErrorAs(tt, err, &serverErr, a...)
+				require.Equal(tt, http.StatusBadRequest, serverErr.StatusCode, a...)
+				require.Equal(tt, api.ErrorReasonServerIsClusterMember, serverErr.Reason, a...)
+			},
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				server, err := d.socketClient.GetServer(t.Context(), "clusteredTwo")
+				require.NoError(t, err)
+				require.Equal(t, defaultChannelName, server.Channel)
+				require.Equal(t, "Test server clusteredTwo", server.Description, "a rejected update must not change the server")
+			},
+		},
+		{
 			name:       "error - not authorized",
 			client:     d.unauthorizedHTTPClient,
 			dbSeedFunc: noop,
