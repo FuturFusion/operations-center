@@ -152,7 +152,7 @@ func ValidateClusterAddress(address string) error {
 
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
-		return err
+		return domain.NewValidationErrf("Cluster address is not valid: %v", err)
 	}
 
 	if port == "" {

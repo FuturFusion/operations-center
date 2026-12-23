@@ -360,7 +360,7 @@ func (m *membershipHandler) acceptPost(r *http.Request) response.Response {
 
 	resp, err := m.service.Accept(r.Context(), req)
 	if err != nil {
-		return response.BadRequest(err)
+		return response.SmartError(err)
 	}
 
 	return response.SyncResponse(true, resp)

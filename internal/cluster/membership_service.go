@@ -385,9 +385,9 @@ func (m *membership) CreateToken(ctx context.Context, req api.ClusterTokenPost) 
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "This server is not clustered")
 	}
 
-	err = validate.IsAPIName(req.ServerName, false)
+	err = validateMemberName(req.ServerName)
 	if err != nil {
-		return fmt.Errorf("Invalid server name for token: %w", err)
+		return err
 	}
 
 	buf := make([]byte, 32)
@@ -500,7 +500,7 @@ func (m *membership) GetTokens(ctx context.Context) (entities.ClusterJoinTokens,
 }
 
 func (m *membership) Bootstrap(ctx context.Context, cfg api.ClusterBootstrapPost) error {
-	err := validate.IsAPIName(cfg.ServerName, false)
+	err := validateMemberName(cfg.ServerName)
 	if err != nil {
 		return err
 	}
@@ -596,6 +596,11 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 	m.rolesMu.Lock()
 	defer m.rolesMu.Unlock()
 
+	err = m.checkAccept(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
 	reverter := revert.New()
 	defer reverter.Fail()
 
@@ -669,6 +674,41 @@ func (m *membership) Accept(ctx context.Context, req api.ClusterAcceptPost) (*me
 	reverter.Success()
 
 	return &resp, nil
+}
+
+// checkAccept rejects a joiner that does not fit the cluster.
+// Cowsql checks the same, but its errors do not tell a rejection from an internal failure.
+func (m *membership) checkAccept(ctx context.Context, req api.ClusterAcceptPost) error {
+	err := validateMemberName(req.ServerName)
+	if err != nil {
+		return err
+	}
+
+	if req.Address == "" {
+		return domain.NewValidationErrf("Cluster address of the joining server cannot be empty")
+	}
+
+	nodes, err := m.global().GetNodes(ctx)
+	if err != nil {
+		return fmt.Errorf("Failed to get the cluster members: %w", err)
+	}
+
+	for _, n := range nodes {
+		if n.Name == req.ServerName {
+			return domain.NewErrorf(domain.ErrConstraintViolation, "", "Cluster member %q already exists", n.Name)
+		}
+
+		if n.Address == req.Address {
+			return domain.NewErrorf(domain.ErrConstraintViolation, "", "Cluster member %q already uses the address %q", n.Name, n.Address)
+		}
+
+		if n.Schema != req.SchemaVersion || n.APIExtensions != req.APIVersion {
+			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "The joining server runs another version of Operations Center than the cluster").
+				WithHintf("Install the same version of Operations Center on all servers.")
+		}
+	}
+
+	return nil
 }
 
 // clusterAddress returns the requested cluster address, or the configured one if none is requested.
@@ -900,7 +940,7 @@ func (m *membership) Trust(ctx context.Context, token string, fingerprint string
 }
 
 func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err error) {
-	err = validate.IsAPIName(req.ServerName, false)
+	err = validateMemberName(req.ServerName)
 	if err != nil {
 		return err
 	}
@@ -978,7 +1018,8 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 	}
 
 	if reachableAddress == "" || clusterCert == nil {
-		return errors.New("Failed to connect to any cluster member address")
+		return domain.NewErrorf(domain.ErrUnavailable, "", "None of the cluster members in the join token is reachable").
+			WithHintf("Check the network connection between this server and the members of the cluster.")
 	}
 
 	reverter := revert.New()
@@ -1011,7 +1052,7 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 
 	resp, err := c.DoInternalRequest(ctx, http.MethodPost, "/membership/:trust", nil, membershipapi.InternalClusterPostTrustRequest{Token: req.Token})
 	if err != nil {
-		return fmt.Errorf("Failed to connect to cluster trust endpoint: %w", err)
+		return joinRequestError(err)
 	}
 
 	if resp.Code != 0 {
@@ -1072,7 +1113,7 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 		var serverErr *client.ServerError
 		acceptRejected = errors.As(err, &serverErr)
 
-		return fmt.Errorf("Failed to connect to cluster accept endpoint: %w", err)
+		return joinRequestError(err)
 	}
 
 	if resp.Code != 0 {
@@ -1108,7 +1149,9 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 	// Reset this member to an empty standalone server on failure, which also clears the certificate cache.
 	reverter.Add(func() {
 		m.resetToStandalone(context.WithoutCancel(ctx))
-		err = fmt.Errorf("%w (%w)", err, ErrJoinReset)
+		err = domain.NewErrorf(domain.ErrUnavailable, "", "Failed to join the cluster, this server has been reset to an empty standalone server").
+			WithHintf("See the Operations Center log for the cause and join the cluster again.").
+			WithCause(fmt.Errorf("%w (%w)", err, ErrJoinReset))
 	})
 
 	m.setCertificateCache(dbCerts)
@@ -1152,6 +1195,31 @@ func (m *membership) Join(ctx context.Context, req api.ClusterJoinPost) (err err
 
 	// The accept used up the token.
 	m.removeJoinKeypair(ctx)
+
+	return nil
+}
+
+// joinRequestError returns the error of a request to the cluster for the user of this server.
+// The status code of the cluster applies to this server and not to the user, so it is not passed on.
+func joinRequestError(err error) error {
+	var serverErr *client.ServerError
+	if errors.As(err, &serverErr) && serverErr.StatusCode < http.StatusInternalServerError {
+		return domain.NewErrorf(domain.ErrInvalidArgument, "", "The cluster rejected the join: %s", serverErr.Error()).
+			WithHintf("%s", serverErr.Hint).
+			WithCause(err)
+	}
+
+	return domain.NewErrorf(domain.ErrUnavailable, "", "The cluster could not process the join").
+		WithHintf("Check the state of the cluster and join it again.").
+		WithCause(err)
+}
+
+// validateMemberName validates the name of a cluster member.
+func validateMemberName(name string) error {
+	err := validate.IsAPIName(name, false)
+	if err != nil {
+		return domain.NewValidationErrf("Invalid server name %q: %v", name, err)
+	}
 
 	return nil
 }
