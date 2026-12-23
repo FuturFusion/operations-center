@@ -904,7 +904,9 @@ type ServerPut struct {
 	// Example: https://incus.local:6443
 	PublicConnectionURL string `json:"public_connection_url" yaml:"public_connection_url"`
 
-	// Update channel that the server follows.
+	// Update channel that the server follows. If it is empty on
+	// pre-registration, Operations Center uses the system setting
+	// `updates.server_default_channel`.
 	// Example: stable
 	Channel string `json:"channel" yaml:"channel"`
 

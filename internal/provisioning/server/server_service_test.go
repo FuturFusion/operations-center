@@ -18,6 +18,7 @@ import (
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	envMock "github.com/FuturFusion/operations-center/internal/environment/mock"
+	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	adapterMock "github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
 	svcMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
@@ -407,6 +408,66 @@ func TestServerService_PreRegister(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			tc.assertServer(t, createdServer)
+		})
+	}
+}
+
+func TestServerService_PreRegister_channel(t *testing.T) {
+	// Not parallel, the test modifies the global daemon config.
+	config.InitTest(t, &envMock.EnvironmentMock{
+		HasIncusOSStateDirFunc: func() bool { return false },
+	}, nil)
+	t.Cleanup(lifecycle.UpdatesValidateSignal.Reset)
+
+	updatesPut := config.GetUpdates().UpdatesPut
+	updatesPut.ServerDefaultChannel = "server-default"
+	err := config.UpdateUpdates(t.Context(), updatesPut)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name    string
+		channel string
+
+		wantChannel string
+	}{
+		{
+			name:    "given channel",
+			channel: "testing",
+
+			wantChannel: "testing",
+		},
+		{
+			name:    "without channel",
+			channel: "",
+
+			wantChannel: "server-default",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			var createdServer provisioning.Server
+			repo := &repoMock.ServerRepoMock{
+				CreateFunc: func(ctx context.Context, newServer provisioning.Server) (int64, error) {
+					createdServer = newServer
+					return 1, nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(repo, nil, nil, nil, nil, nil, nil, tls.Certificate{})
+
+			// Run test
+			_, err := serverSvc.PreRegister(t.Context(), provisioning.Server{
+				Name:    "one",
+				Status:  api.ServerStatusUnregistered,
+				Channel: tc.channel,
+			})
+			serverSvc.WaitBackgroundTasks()
+
+			// Assert
+			require.NoError(t, err)
+			require.Equal(t, tc.wantChannel, createdServer.Channel)
 		})
 	}
 }

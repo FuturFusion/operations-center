@@ -277,8 +277,10 @@ func (s *serverHandler) serversGet(r *http.Request) response.Response {
 //	Without a registration token, the request pre-registers a server and needs
 //	the regular authentication. The request uses only the fields `name`,
 //	`description`, `properties`, `public_connection_url`, `channel` and
-//	`bmc_config`. The server gets the status `unregistered`. The response is
-//	empty.
+//	`bmc_config`. An empty `channel` means the system setting
+//	`updates.server_default_channel`. When the server registers, it gets the
+//	channel of the token instead. The server gets the status `unregistered`. The
+//	response is empty.
 //
 //	---
 //	consumes:

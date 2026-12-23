@@ -392,7 +392,7 @@ func Test_PreRegisterServer(t *testing.T) {
 			assertFunc: noop,
 		},
 		{
-			name:       "error - validation, empty channel",
+			name:       "success - empty channel, default channel is used",
 			client:     d.socketClient,
 			dbSeedFunc: noop,
 
@@ -400,10 +400,14 @@ func Test_PreRegisterServer(t *testing.T) {
 				Name: "withoutChannel",
 			},
 
-			assertErr: func(tt require.TestingT, err error, a ...any) {
-				require.ErrorContains(tt, err, "channel can not be empty")
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				server, err := d.socketClient.GetServer(t.Context(), "withoutChannel")
+				require.NoError(t, err)
+				require.Equal(t, defaultChannelName, server.Channel)
 			},
-			assertFunc: noop,
 		},
 		{
 			name:       "error - validation, reserved name prefix",
