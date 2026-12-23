@@ -33,9 +33,14 @@ type CmdIncusImage struct {
 func (c *CmdIncusImage) Command() *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.Use = "incus"
-	cmd.Short = "Manage Incus images"
+	cmd.Short = "Manage Incus image sources and their images"
 	cmd.Long = `Description:
-  Manage Incus images
+  Manage Incus image sources and their images
+
+  An image source is a simplestreams server. Operations Center copies the
+  images of the source that match its filter. It refreshes all image sources
+  every 6 hours. The source "local" holds the manually uploaded images. Manage
+  the images of a source with the "image" sub command.
 
   Operations Center serves the Incus images as a simplestreams image server
   below /incus-images.
@@ -45,61 +50,86 @@ func (c *CmdIncusImage) Command() *cobra.Command {
 	cmd.Args = cobra.NoArgs
 	cmd.Run = func(cmd *cobra.Command, args []string) { _ = cmd.Usage() }
 
+	addImageSourceCommands(cmd, c.OCClient)
+
+	imagesCmd := cmdIncusImages{
+		ocClient: c.OCClient,
+	}
+
+	cmd.AddCommand(imagesCmd.Command())
+
+	return cmd
+}
+
+// Incus images of a source.
+type cmdIncusImages struct {
+	ocClient *client.OperationsCenterClient
+}
+
+func (c *cmdIncusImages) Command() *cobra.Command {
+	cmd := &cobra.Command{}
+	cmd.Use = "image"
+	cmd.Short = "Manage the Incus images of an image source"
+	cmd.Long = `Description:
+  Manage the Incus images of an image source
+
+  Only the images of the source "local" can be added, changed and removed.
+  The images of the other sources follow the filter expression of their
+  source.
+`
+
+	// Workaround for subcommand usage errors. See: https://github.com/spf13/cobra/issues/706
+	cmd.Args = cobra.NoArgs
+	cmd.Run = func(cmd *cobra.Command, args []string) { _ = cmd.Usage() }
+
 	// List
 	incusImageListCmd := cmdIncusImagesList{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageListCmd.Command())
 
 	// Show
 	incusImageShowCmd := cmdIncusImageShow{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageShowCmd.Command())
 
 	// Add
 	incusImageAddCmd := cmdIncusImageAdd{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageAddCmd.Command())
 
 	// Edit
 	incusImageEditCmd := cmdIncusImageEdit{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageEditCmd.Command())
 
 	// Remove
 	incusImageRemoveCmd := cmdIncusImageRemove{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageRemoveCmd.Command())
 
 	// Remove version
 	incusImageVersionRemoveCmd := cmdIncusImageVersionRemove{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageVersionRemoveCmd.Command())
 
 	// Get File
 	incusImageVersionGetFileCmd := cmdIncusImageVersionGetFile{
-		ocClient: c.OCClient,
+		ocClient: c.ocClient,
 	}
 
 	cmd.AddCommand(incusImageVersionGetFileCmd.Command())
-
-	// Sources
-	SourceCmd := CmdSource{
-		ocClient: c.OCClient,
-	}
-
-	cmd.AddCommand(SourceCmd.Command())
 
 	return cmd
 }
@@ -113,10 +143,10 @@ type cmdIncusImagesList struct {
 
 func (c *cmdIncusImagesList) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "list"
-	cmd.Short = "List the Incus images"
+	cmd.Use = "list <source>"
+	cmd.Short = "List the Incus images of an image source"
 	cmd.Long = `Description:
-  List the Incus images
+  List the Incus images of an image source
 `
 
 	cmd.Flags().StringVarP(&c.flagFormat, "format", "f", "table", validate.FormatFlagUsage)
@@ -129,7 +159,7 @@ func (c *cmdIncusImagesList) Command() *cobra.Command {
 
 func (c *cmdIncusImagesList) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
-	exit, err := validate.Args(cmd, args, 0, 0)
+	exit, err := validate.Args(cmd, args, 1, 1)
 	if exit {
 		return err
 	}
@@ -138,7 +168,7 @@ func (c *cmdIncusImagesList) validateArgsAndFlags(cmd *cobra.Command, args []str
 }
 
 func (c *cmdIncusImagesList) run(cmd *cobra.Command, args []string) error {
-	incusImages, err := c.ocClient.GetIncusImages(cmd.Context())
+	incusImages, err := c.ocClient.GetIncusImages(cmd.Context(), args[0])
 	if err != nil {
 		return err
 	}
@@ -170,7 +200,7 @@ type cmdIncusImageShow struct {
 
 func (c *cmdIncusImageShow) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "show <name>"
+	cmd.Use = "show <source> <name>"
 	cmd.Short = "Show an Incus image"
 	cmd.Long = `Description:
   Show an Incus image
@@ -188,7 +218,7 @@ func (c *cmdIncusImageShow) Command() *cobra.Command {
 
 func (c *cmdIncusImageShow) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
-	exit, err := validate.Args(cmd, args, 1, 1)
+	exit, err := validate.Args(cmd, args, 2, 2)
 	if exit {
 		return err
 	}
@@ -202,9 +232,10 @@ func (c *cmdIncusImageShow) validateArgsAndFlags(cmd *cobra.Command, args []stri
 }
 
 func (c *cmdIncusImageShow) run(cmd *cobra.Command, args []string) error {
-	name := args[0]
+	source := args[0]
+	name := args[1]
 
-	incusImage, err := c.ocClient.GetIncusImage(cmd.Context(), name)
+	incusImage, err := c.ocClient.GetIncusImage(cmd.Context(), source, name)
 	if err != nil {
 		return err
 	}
@@ -268,7 +299,7 @@ func (c *cmdIncusImageAdd) Command() *cobra.Command {
 	cmd.Use = "add [<metadata-tarball>] <file> [<file>...]"
 	cmd.Short = "Add an Incus image version"
 	cmd.Long = `Description:
-  Add an Incus image version
+  Add an Incus image version to the image source "local"
 
   Give the metadata of the version either as a metadata tarball or as flags.
 
@@ -280,12 +311,12 @@ func (c *cmdIncusImageAdd) Command() *cobra.Command {
 
   Operations Center detects the type of each file from its content.
 `
-	cmd.Example = `  operations-center image incus add incus.tar.xz rootfs.squashfs
-  operations-center image incus add rootfs.squashfs --os myos --arch amd64 --image-version 20261215`
+	cmd.Example = `  operations-center image incus image add incus.tar.xz rootfs.squashfs
+  operations-center image incus image add rootfs.squashfs --os myos --arch amd64 --image-version 20261215`
 
 	cmd.Flags().StringVar(&c.flagOS, "os", "", "Operating system of the image. Required without a metadata tarball")
 	cmd.Flags().StringVar(&c.flagRelease, "release", "current", "Release of the image")
-	cmd.Flags().StringVar(&c.flagArchitecture, "arch", "", "Architecture of the image (amd64|arm64|armhf|riscv64). Required without a metadata tarball")
+	cmd.Flags().StringVar(&c.flagArchitecture, "arch", "", "Architecture of the image (amd64|arm64|armhf|loong64|riscv64). Required without a metadata tarball")
 	cmd.Flags().StringVar(&c.flagVariant, "variant", "default", "Variant of the image")
 	cmd.Flags().StringVar(&c.flagVersion, "image-version", "", "Version of the image, starting with a date in the form yyyymmdd. Required without a metadata tarball")
 
@@ -406,12 +437,13 @@ type cmdIncusImageEdit struct {
 
 func (c *cmdIncusImageEdit) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "edit <name>"
+	cmd.Use = "edit <source> <name>"
 	cmd.Short = "Edit an Incus image"
 	cmd.Long = `Description:
   Edit an Incus image
 
-  Edits the aliases and the description of an image.
+  Edits the aliases and the description of an image. Only the images of the
+  source "local" can be changed.
 
   ` + editor.HelpText + `
 `
@@ -436,7 +468,7 @@ func (c *cmdIncusImageEdit) helpTemplate() string {
 
 func (c *cmdIncusImageEdit) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
-	exit, err := validate.Args(cmd, args, 1, 1)
+	exit, err := validate.Args(cmd, args, 2, 2)
 	if exit {
 		return err
 	}
@@ -445,19 +477,20 @@ func (c *cmdIncusImageEdit) validateArgsAndFlags(cmd *cobra.Command, args []stri
 }
 
 func (c *cmdIncusImageEdit) run(cmd *cobra.Command, args []string) error {
-	name := args[0]
+	source := args[0]
+	name := args[1]
 
 	// If stdin isn't a terminal, read text from it.
 	if !termios.IsTerminal(osenv.GetStdinFd()) {
 		return editor.FromReader(
 			os.Stdin,
 			func(newdata api.IncusImagePut) error {
-				return c.ocClient.UpdateIncusImage(cmd.Context(), name, newdata)
+				return c.ocClient.UpdateIncusImage(cmd.Context(), source, name, newdata)
 			},
 		)
 	}
 
-	incusImage, err := c.ocClient.GetIncusImage(cmd.Context(), name)
+	incusImage, err := c.ocClient.GetIncusImage(cmd.Context(), source, name)
 	if err != nil {
 		return err
 	}
@@ -466,7 +499,7 @@ func (c *cmdIncusImageEdit) run(cmd *cobra.Command, args []string) error {
 		c.helpTemplate(),
 		incusImage.IncusImagePut,
 		func(newdata api.IncusImagePut) error {
-			return c.ocClient.UpdateIncusImage(cmd.Context(), name, newdata)
+			return c.ocClient.UpdateIncusImage(cmd.Context(), source, name, newdata)
 		},
 		editor.WithErrorFormatter(client.FormatError),
 	)
@@ -479,12 +512,14 @@ type cmdIncusImageRemove struct {
 
 func (c *cmdIncusImageRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "remove <name>"
+	cmd.Use = "remove <source> <name>"
 	cmd.Short = "Remove an Incus image"
 	cmd.Long = `Description:
   Remove an Incus image
 
-  Removes an Incus image with all its versions and files.
+  Removes an Incus image with all its versions and files. Only the images of
+  the source "local" can be removed. For the other sources, change the filter
+  expression of the source.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -495,7 +530,7 @@ func (c *cmdIncusImageRemove) Command() *cobra.Command {
 
 func (c *cmdIncusImageRemove) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
-	exit, err := validate.Args(cmd, args, 1, 1)
+	exit, err := validate.Args(cmd, args, 2, 2)
 	if exit {
 		return err
 	}
@@ -504,9 +539,10 @@ func (c *cmdIncusImageRemove) validateArgsAndFlags(cmd *cobra.Command, args []st
 }
 
 func (c *cmdIncusImageRemove) run(cmd *cobra.Command, args []string) error {
-	name := args[0]
+	source := args[0]
+	name := args[1]
 
-	err := c.ocClient.DeleteIncusImage(cmd.Context(), name)
+	err := c.ocClient.DeleteIncusImage(cmd.Context(), source, name)
 	if err != nil {
 		return err
 	}
@@ -521,12 +557,14 @@ type cmdIncusImageVersionRemove struct {
 
 func (c *cmdIncusImageVersionRemove) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "remove-version <name> <version>"
+	cmd.Use = "remove-version <source> <name> <version>"
 	cmd.Short = "Remove an Incus image version"
 	cmd.Long = `Description:
   Remove an Incus image version
 
-  Removes a version of an Incus image with its files.
+  Removes a version of an Incus image with its files. Only the versions of
+  images of the source "local" can be removed. For the other sources, change
+  the filter expression of the source.
 `
 
 	cmd.PreRunE = c.validateArgsAndFlags
@@ -537,7 +575,7 @@ func (c *cmdIncusImageVersionRemove) Command() *cobra.Command {
 
 func (c *cmdIncusImageVersionRemove) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
-	exit, err := validate.Args(cmd, args, 2, 2)
+	exit, err := validate.Args(cmd, args, 3, 3)
 	if exit {
 		return err
 	}
@@ -546,10 +584,11 @@ func (c *cmdIncusImageVersionRemove) validateArgsAndFlags(cmd *cobra.Command, ar
 }
 
 func (c *cmdIncusImageVersionRemove) run(cmd *cobra.Command, args []string) error {
-	name := args[0]
-	version := args[1]
+	source := args[0]
+	name := args[1]
+	version := args[2]
 
-	err := c.ocClient.DeleteIncusImageVersion(cmd.Context(), name, version)
+	err := c.ocClient.DeleteIncusImageVersion(cmd.Context(), source, name, version)
 	if err != nil {
 		return err
 	}
@@ -564,15 +603,15 @@ type cmdIncusImageVersionGetFile struct {
 
 func (c *cmdIncusImageVersionGetFile) Command() *cobra.Command {
 	cmd := &cobra.Command{}
-	cmd.Use = "file <name> <version> <filename> <target-file>"
+	cmd.Use = "file <source> <name> <version> <filename> <target-file>"
 	cmd.Short = "Download a file of an Incus image version"
 	cmd.Long = `Description:
   Download a file of an Incus image version
 
   Writes the file to <target-file>. The target file must not exist. Get the
-  versions and their file names with "operations-center image incus show".
+  versions and their file names with "operations-center image incus image show".
 `
-	cmd.Example = `  operations-center image incus file almalinux:10:amd64:cloud 20261215_05:24 rootfs.squashfs ./rootfs.squashfs`
+	cmd.Example = `  operations-center image incus image file images almalinux:10:amd64:cloud 20261215_05:24 rootfs.squashfs ./rootfs.squashfs`
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run
@@ -582,7 +621,7 @@ func (c *cmdIncusImageVersionGetFile) Command() *cobra.Command {
 
 func (c *cmdIncusImageVersionGetFile) validateArgsAndFlags(cmd *cobra.Command, args []string) error {
 	// Quick checks.
-	exit, err := validate.Args(cmd, args, 4, 4)
+	exit, err := validate.Args(cmd, args, 5, 5)
 	if exit {
 		return err
 	}
@@ -591,10 +630,11 @@ func (c *cmdIncusImageVersionGetFile) validateArgsAndFlags(cmd *cobra.Command, a
 }
 
 func (c *cmdIncusImageVersionGetFile) run(cmd *cobra.Command, args []string) error {
-	name := args[0]
-	version := args[1]
-	filename := args[2]
-	targetFilename := args[3]
+	source := args[0]
+	name := args[1]
+	version := args[2]
+	filename := args[3]
+	targetFilename := args[4]
 
 	if file.PathExists(targetFilename) {
 		return fmt.Errorf("target file %q already exists", targetFilename)
@@ -607,7 +647,7 @@ func (c *cmdIncusImageVersionGetFile) run(cmd *cobra.Command, args []string) err
 
 	defer targetFile.Close()
 
-	fileReader, err := c.ocClient.GetIncusImageVersionFile(cmd.Context(), name, version, filename)
+	fileReader, err := c.ocClient.GetIncusImageVersionFile(cmd.Context(), source, name, version, filename)
 	if err != nil {
 		return err
 	}

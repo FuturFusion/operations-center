@@ -36,7 +36,7 @@ func TestDatabase_SnapshotAndSchemaVersion(t *testing.T) {
 		_ = db.Close()
 	})
 
-	_, err = db.ExecContext(t.Context(), `INSERT INTO incus_images (member_id, name, description, operating_system, release, architecture, variant, versions, last_updated) VALUES (1, 'os:release:amd64:variant', '', 'os', 'release', 'amd64', 'variant', '{}', CURRENT_TIMESTAMP)`)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO incus_images (member_id, incus_image_source_id, name, description, operating_system, release, architecture, variant, versions, last_updated) VALUES (1, (SELECT id FROM incus_image_sources WHERE name = 'local'), 'os:release:amd64:variant', '', 'os', 'release', 'amd64', 'variant', '{}', CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 
 	repo := NewDatabase(dump)

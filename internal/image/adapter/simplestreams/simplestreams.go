@@ -106,7 +106,7 @@ func (s *simplestreams) getImageList(source image.IncusImageSource) (image.Incus
 			Release:         product.Release,
 			Architecture:    product.Architecture,
 			Variant:         product.Variant,
-			Source:          &source.Name,
+			Source:          source.Name,
 			Versions:        product.Versions,
 		}
 

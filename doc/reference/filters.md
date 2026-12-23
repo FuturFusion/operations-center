@@ -14,6 +14,8 @@ You can use filters in these places:
   `operations-center provisioning cluster list --filter`
 * [Updates and update files](#update-filters): the update settings
   `filter_expression` and `file_filter_expression`
+* [Incus images](#incus-image-filters): the filter expression of an image
+  source
 
 The expressions use a syntax like Go with some operators that are easier to
 read, for example `and`, `or`, `not` and `in`. The
@@ -123,3 +125,25 @@ Center downloads. If a filter is empty, Operations Center does not filter.
 | `applies_to_architecture(architecture, "x86_64")` | Only download update files for the `x86_64` architecture |
 
 The [update](update.md#filters) page lists the fields of both update filters.
+
+## Incus image filters
+
+The filter expression of an image source selects the files of the images,
+Operations Center fetches from the image source. The filter expression is
+evaluated for each file. A file is fetched, if the expression returns `true`.
+See [Incus image server](image-server.md#filtering) for the available properties.
+
+| Expression                                                              | Description                                                      |
+| :---                                                                    | :---                                                             |
+| `true`                                                                  | Fetch all images of the image source                             |
+| `architecture == "amd64"`                                               | Only fetch images for the `amd64` architecture                   |
+| `architecture == "amd64" and file_type in ["incus.tar.xz", "squashfs"]` | Only fetch the files for containers on the `amd64` architecture  |
+| `lower(operating_system) == "debian" and release == "trixie"`           | Only fetch the images of Debian `trixie`                         |
+| `variant == "cloud"`                                                    | Only fetch the `cloud` variant of the images                     |
+| `size < 1024 * 1024 * 1024`                                             | Only fetch files smaller than 1 GiB                              |
+
+```{note}
+An image source does not accept an empty filter expression. Use `true` to
+fetch all images. For updates, an empty filter expression has the same effect
+as `true`.
+```

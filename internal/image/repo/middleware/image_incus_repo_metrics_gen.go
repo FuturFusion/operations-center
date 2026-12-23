@@ -43,9 +43,9 @@ func (_d ImageIncusRepoWithMetrics) Create(ctx context.Context, newIncusImage im
 }
 
 // DeleteByName implements image.ImageIncusRepo.
-func (_d ImageIncusRepoWithMetrics) DeleteByName(ctx context.Context, name string) (err error) {
+func (_d ImageIncusRepoWithMetrics) DeleteByName(ctx context.Context, source string, name string) (err error) {
 	if !metricsComponentImageIncusRepo.Enabled() {
-		return _d.base.DeleteByName(ctx, name)
+		return _d.base.DeleteByName(ctx, source, name)
 	}
 
 	_since := time.Now()
@@ -53,13 +53,13 @@ func (_d ImageIncusRepoWithMetrics) DeleteByName(ctx context.Context, name strin
 		metrics.ObserveCall(metricsComponentImageIncusRepo, "DeleteByName", _since, err)
 	}()
 
-	return _d.base.DeleteByName(ctx, name)
+	return _d.base.DeleteByName(ctx, source, name)
 }
 
 // ExistsByName implements image.ImageIncusRepo.
-func (_d ImageIncusRepoWithMetrics) ExistsByName(ctx context.Context, name string) (b bool, err error) {
+func (_d ImageIncusRepoWithMetrics) ExistsByName(ctx context.Context, source string, name string) (b bool, err error) {
 	if !metricsComponentImageIncusRepo.Enabled() {
-		return _d.base.ExistsByName(ctx, name)
+		return _d.base.ExistsByName(ctx, source, name)
 	}
 
 	_since := time.Now()
@@ -67,7 +67,7 @@ func (_d ImageIncusRepoWithMetrics) ExistsByName(ctx context.Context, name strin
 		metrics.ObserveCall(metricsComponentImageIncusRepo, "ExistsByName", _since, err)
 	}()
 
-	return _d.base.ExistsByName(ctx, name)
+	return _d.base.ExistsByName(ctx, source, name)
 }
 
 // GetAll implements image.ImageIncusRepo.
@@ -82,20 +82,6 @@ func (_d ImageIncusRepoWithMetrics) GetAll(ctx context.Context) (incusImages ima
 	}()
 
 	return _d.base.GetAll(ctx)
-}
-
-// GetAllNames implements image.ImageIncusRepo.
-func (_d ImageIncusRepoWithMetrics) GetAllNames(ctx context.Context) (strings []string, err error) {
-	if !metricsComponentImageIncusRepo.Enabled() {
-		return _d.base.GetAllNames(ctx)
-	}
-
-	_since := time.Now()
-	defer func() {
-		metrics.ObserveCall(metricsComponentImageIncusRepo, "GetAllNames", _since, err)
-	}()
-
-	return _d.base.GetAllNames(ctx)
 }
 
 // GetAllWithFilter implements image.ImageIncusRepo.
@@ -113,9 +99,9 @@ func (_d ImageIncusRepoWithMetrics) GetAllWithFilter(ctx context.Context, filter
 }
 
 // GetByName implements image.ImageIncusRepo.
-func (_d ImageIncusRepoWithMetrics) GetByName(ctx context.Context, name string) (incusImage *image.IncusImage, err error) {
+func (_d ImageIncusRepoWithMetrics) GetByName(ctx context.Context, source string, name string) (incusImage *image.IncusImage, err error) {
 	if !metricsComponentImageIncusRepo.Enabled() {
-		return _d.base.GetByName(ctx, name)
+		return _d.base.GetByName(ctx, source, name)
 	}
 
 	_since := time.Now()
@@ -123,7 +109,7 @@ func (_d ImageIncusRepoWithMetrics) GetByName(ctx context.Context, name string) 
 		metrics.ObserveCall(metricsComponentImageIncusRepo, "GetByName", _since, err)
 	}()
 
-	return _d.base.GetByName(ctx, name)
+	return _d.base.GetByName(ctx, source, name)
 }
 
 // Update implements image.ImageIncusRepo.

@@ -72,7 +72,9 @@ func TestRetryTransport_RoundTrip(t *testing.T) {
 		body     string
 		header   http.Header
 		statuses []int
-		deadline time.Duration
+
+		// timeLeft is the time until the deadline, as the transport sees it.
+		timeLeft time.Duration
 
 		// now is the time the transport sees. A fixed time gives an exact wait
 		// for a Retry-After date, which has a precision of one second.
@@ -171,7 +173,7 @@ func TestRetryTransport_RoundTrip(t *testing.T) {
 			name:     "the answer of the BMC is preferred over running into the deadline",
 			method:   http.MethodGet,
 			statuses: []int{http.StatusServiceUnavailable},
-			deadline: 50 * time.Millisecond,
+			timeLeft: 50 * time.Millisecond,
 
 			wantRequests: 1,
 			wantStatus:   http.StatusServiceUnavailable,
@@ -192,11 +194,16 @@ func TestRetryTransport_RoundTrip(t *testing.T) {
 
 			ctx := t.Context()
 
-			if tc.deadline > 0 {
+			if tc.timeLeft > 0 {
+				// The real deadline is far away, so a slow request does not exceed it.
+				deadline := time.Now().Add(time.Minute)
+
 				var cancel context.CancelFunc
 
-				ctx, cancel = context.WithTimeout(ctx, tc.deadline)
+				ctx, cancel = context.WithDeadline(ctx, deadline)
 				defer cancel()
+
+				transport.now = func() time.Time { return deadline.Add(-tc.timeLeft) }
 			}
 
 			var body io.Reader

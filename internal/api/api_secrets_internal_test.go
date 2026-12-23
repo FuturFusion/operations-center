@@ -82,14 +82,14 @@ func Test_secretsInResponses(t *testing.T) {
 	}
 
 	registerImageSource := func(router Router, authorizer *authz.Authorizer) {
-		registerImageSourceHandler(router, authorizer, &imageMock.IncusImageSourceServiceMock{
+		registerIncusImageSourcesAndImagesHandler(router, newRouter(http.NewServeMux()), authorizer, &imageMock.IncusImageSourceServiceMock{
 			GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
 				return &imageSource, nil
 			},
 			GetAllFunc: func(ctx context.Context) (image.IncusImageSources, error) {
 				return image.IncusImageSources{imageSource}, nil
 			},
-		})
+		}, nil, forwarder{})
 	}
 
 	instance := inventory.Instance{
@@ -416,11 +416,11 @@ func Test_secretsInETag(t *testing.T) {
 	}
 
 	registerImageSource := func(router Router, authorizer *authz.Authorizer, secret string) {
-		registerImageSourceHandler(router, authorizer, &imageMock.IncusImageSourceServiceMock{
+		registerIncusImageSourcesAndImagesHandler(router, newRouter(http.NewServeMux()), authorizer, &imageMock.IncusImageSourceServiceMock{
 			GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImageSource, error) {
 				return &image.IncusImageSource{Name: "one", URL: "https://images.example.com?token=" + secret}, nil
 			},
-		})
+		}, nil, forwarder{})
 	}
 
 	tests := []struct {
