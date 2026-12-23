@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 	"github.com/FuturFusion/operations-center/internal/util/testing/fsroot"
 )
 
@@ -55,7 +56,7 @@ func Test_patchRemoveVarLibOperationCenterTerraformDirs(t *testing.T) {
 			tc.setup(t, tmpDir)
 
 			// Run test
-			err := patchRemoveVarLibOperationCenterTerraformDirs(t.Context(), "test", fsroot.Open(t, tmpDir), nil)
+			err := patchRemoveVarLibOperationCenterTerraformDirs(t.Context(), "test", nil, fsroot.Open(t, tmpDir), nil)
 
 			// Assert
 			require.NoError(t, err)
@@ -130,7 +131,7 @@ func Test_patchRemoveVarCacheOperationsCenterACMEDir(t *testing.T) {
 			tc.setup(t, cacheDir, outsideDir)
 
 			// Run test
-			err := patchRemoveVarCacheOperationsCenterACMEDir(t.Context(), "test", nil, fsroot.Open(t, cacheDir))
+			err := patchRemoveVarCacheOperationsCenterACMEDir(t.Context(), "test", nil, nil, fsroot.Open(t, cacheDir))
 
 			// Assert
 			require.NoError(t, err)
@@ -146,4 +147,125 @@ func Test_patchRemoveVarCacheOperationsCenterACMEDir(t *testing.T) {
 			require.FileExists(t, outsideFile, "files outside of the cache directory must not be removed")
 		})
 	}
+}
+
+func Test_patchRemoveRollingUpdateWarningsWithProgressScope(t *testing.T) {
+	t.Parallel()
+
+	const (
+		nextActionFailed = "Cluster update next action failed"
+		progressScope    = `[ 5/12] evacuating server "one"`
+	)
+
+	tests := []struct {
+		name       string
+		warnType   string
+		scope      string
+		entityType string
+
+		wantCount int
+	}{
+		{
+			name:       "progress scope is removed",
+			warnType:   nextActionFailed,
+			scope:      progressScope,
+			entityType: "cluster",
+
+			wantCount: 0,
+		},
+		{
+			name:       "empty progress scope is removed",
+			warnType:   nextActionFailed,
+			scope:      "",
+			entityType: "cluster",
+
+			wantCount: 0,
+		},
+		{
+			name:       "poll_servers is kept",
+			warnType:   nextActionFailed,
+			scope:      "poll_servers",
+			entityType: "cluster",
+
+			wantCount: 1,
+		},
+		{
+			name:       "rolling_update is kept",
+			warnType:   nextActionFailed,
+			scope:      "rolling_update",
+			entityType: "cluster",
+
+			wantCount: 1,
+		},
+		{
+			name:       "other type is kept",
+			warnType:   "Inventory resync failed",
+			scope:      "inventory_resync",
+			entityType: "cluster",
+
+			wantCount: 1,
+		},
+		{
+			name:       "other entity type is kept",
+			warnType:   nextActionFailed,
+			scope:      progressScope,
+			entityType: "server",
+
+			wantCount: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			db, err := dbdriver.Open(t.TempDir())
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+
+			_, err = db.ExecContext(t.Context(), `CREATE TABLE warnings (type TEXT NOT NULL, scope TEXT NOT NULL, entity_type TEXT NOT NULL)`)
+			require.NoError(t, err)
+			_, err = db.ExecContext(t.Context(), `INSERT INTO warnings (type, scope, entity_type) VALUES (?, ?, ?)`, tc.warnType, tc.scope, tc.entityType)
+			require.NoError(t, err)
+
+			// Run test
+			err = patchRemoveRollingUpdateWarningsWithProgressScope(t.Context(), "test", db, nil, nil)
+
+			// Assert
+			require.NoError(t, err)
+
+			var count int
+			err = db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM warnings`).Scan(&count)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantCount, count, "only warnings with the progress as scope are removed")
+		})
+	}
+}
+
+func TestApply_removesRollingUpdateWarningsWithProgressScope(t *testing.T) {
+	// Not parallel, other tests replace the list of patches.
+
+	// Setup
+	db := openPatchesDB(t)
+	localDB := openPatchesDB(t)
+
+	_, err := db.ExecContext(t.Context(), `CREATE TABLE warnings (type TEXT NOT NULL, scope TEXT NOT NULL, entity_type TEXT NOT NULL)`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO warnings (type, scope, entity_type) VALUES ("Cluster update next action failed", "[ 5/12] evacuating", "cluster")`)
+	require.NoError(t, err)
+
+	// The other cluster patches need the daemon config.
+	require.NoError(t, MarkApplied(t.Context(), db, "rename_channels_to_upstream_channels"))
+
+	// Run test
+	err = Apply(t.Context(), db, localDB, fsroot.Open(t, t.TempDir()), fsroot.Open(t, t.TempDir()), PreSecurityInfrastructure)
+
+	// Assert
+	require.NoError(t, err)
+
+	var count int
+	err = db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM warnings`).Scan(&count)
+	require.NoError(t, err)
+	require.Equal(t, 0, count, "the patch is part of the list of patches")
 }

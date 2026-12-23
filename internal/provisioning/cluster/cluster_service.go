@@ -40,6 +40,12 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
+// Scopes of the warnings of a rolling update.
+const (
+	warningScopePollServers   = "poll_servers"
+	warningScopeRollingUpdate = "rolling_update"
+)
+
 type clusterService struct {
 	deployableApplications []string
 
@@ -3127,7 +3133,24 @@ func (s *clusterService) LaunchClusterUpdate(ctx context.Context, name string, r
 
 	reverter.Success()
 
+	s.removeRollingUpdateWarnings(ctx, name)
+
 	return nil
+}
+
+// removeRollingUpdateWarnings removes the warnings of the previous rolling update.
+// A canceled run keeps its warnings for debugging until the next run starts.
+func (s *clusterService) removeRollingUpdateWarnings(ctx context.Context, clusterName string) {
+	s.warning.RemoveStale(ctx, clusterWarningScope(warningScopePollServers, clusterName), nil)
+	s.warning.RemoveStale(ctx, clusterWarningScope(warningScopeRollingUpdate, clusterName), nil)
+}
+
+func clusterWarningScope(scope string, clusterName string) api.WarningScope {
+	return api.WarningScope{
+		Scope:      scope,
+		EntityType: "cluster",
+		Entity:     clusterName,
+	}
 }
 
 // nothingToUpdateInScopeErr reports, that a restricted update has nothing to update.
@@ -3261,6 +3284,7 @@ func (s *clusterService) LaunchClusterReboot(ctx context.Context, name string) e
 	}
 
 	s.clusterUpdateProgress.reset(name)
+	s.removeRollingUpdateWarnings(ctx, name)
 
 	// Kick the control loop right away instead of waiting for the next tick of the
 	// periodic cluster update control loop.
@@ -3317,6 +3341,8 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 				return nil
 			}
 
+			pollScope := clusterWarningScope(warningScopePollServers, cluster.Name)
+
 			// Refresh all status information for all servers.
 			err := s.serverSvc.PollServers(ctx, provisioning.ServerFilter{
 				Cluster: &cluster.Name,
@@ -3327,11 +3353,7 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 						ctx,
 						warning.NewWarningFromError(
 							api.WarningTypeClusterRollingUpdateNextAction,
-							api.WarningScope{
-								Scope:      "poll_servers",
-								EntityType: "cluster",
-								Entity:     cluster.Name,
-							},
+							pollScope,
 							err,
 							"Rolling cluster update blocked, failed to refresh server state information",
 						),
@@ -3339,6 +3361,8 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 
 					return fmt.Errorf("Failed to refresh server state information for cluster %q: %w", cluster.Name, err)
 				}
+			} else {
+				s.warning.RemoveStale(ctx, pollScope, nil)
 			}
 
 			// Get updated server state information.
@@ -3380,13 +3404,14 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 
 func (s *clusterService) executeRollingUpdate(ctx context.Context, cluster provisioning.Cluster, servers provisioning.Servers) error {
 	log := slog.With(slog.String("cluster", cluster.Name))
+	updateState := clusterUpdateState(cluster.UpdateStatus.InProgressStatus, servers).String()
 
 	// Update the servers one by one, until none of them needs an update for what the run covers.
 	for _, server := range servers {
 		if !serverNeedsUpdateInScope(cluster.UpdateStatus.InProgressStatus, server) {
 			if provisioning.ServerUpdateStepUpdate.OwnsStatusDetail(server.StatusDetail) {
 				// Server status detail needs to be updated first, not yet ready to proceed.
-				return s.awaitRollingUpdateStep(server, provisioning.ServerUpdateStepUpdate, nil)(ctx)
+				return s.runRollingUpdateAction(ctx, cluster, updateState, s.awaitRollingUpdateStep(server, provisioning.ServerUpdateStepUpdate, nil))
 			}
 
 			continue
@@ -3394,26 +3419,17 @@ func (s *clusterService) executeRollingUpdate(ctx context.Context, cluster provi
 
 		// To get a consistent log, print the current state before triggering the next action, since
 		// it will likely update the state.
-		updateState := clusterUpdateState(cluster.UpdateStatus.InProgressStatus, servers).String()
 		if updateState != "" {
 			log.InfoContext(ctx, "Cluster rolling update next step", slog.String("cluster_update_state", updateState))
 		}
 
-		triggerUpdate := s.rollingUpdateStepTrigger(cluster, server, provisioning.ServerUpdateStepUpdate)
-
+		action := s.rollingUpdateStepTrigger(cluster, server, provisioning.ServerUpdateStepUpdate)
 		if provisioning.ServerUpdateStepUpdate.OwnsStatusDetail(server.StatusDetail) {
-			// Update servers one by one, one server already updating, so we have
-			// to wait.
-			return s.awaitRollingUpdateStep(server, provisioning.ServerUpdateStepUpdate, triggerUpdate)(ctx)
-		}
-
-		err := triggerUpdate(ctx)
-		if err != nil {
-			return fmt.Errorf("Failed to trigger server update on %q (%s): %w", server.Name, server.ConnectionURL, err)
+			action = s.awaitRollingUpdateStep(server, provisioning.ServerUpdateStepUpdate, action)
 		}
 
 		// Update servers one by one, so we have to wait.
-		return nil
+		return s.runRollingUpdateAction(ctx, cluster, updateState, action)
 	}
 
 	log.InfoContext(ctx, "Cluster rolling update, all servers are updated")
@@ -3447,6 +3463,8 @@ func (s *clusterService) executeRollingUpdate(ctx context.Context, cluster provi
 	if err != nil {
 		return fmt.Errorf("Failed to update cluster update state after successfully updating all servers: %w", err)
 	}
+
+	s.warning.RemoveStale(ctx, clusterWarningScope(warningScopeRollingUpdate, cluster.Name), nil)
 
 	if runDone {
 		err = s.serverSvc.EndUpdateRunByCluster(ctx, cluster.Name)
@@ -3505,7 +3523,6 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 
 	// Calculate, if we are done based on the current state of all servers and the desired target state and
 	// calculate next action if we are not done yet.
-	var err error
 	var nextAction func(context.Context) error
 
 	for _, server := range servers {
@@ -3599,53 +3616,11 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		log.InfoContext(ctx, "Cluster rolling update next step", slog.String("cluster_update_state", updateState))
 	}
 
-	done := nextAction == nil
-	if !done {
-		scope := api.WarningScope{
-			Scope:      updateState,
-			EntityType: "cluster",
-			Entity:     cluster.Name,
-		}
-		// Trigger next update action on the target server
-		err = nextAction(ctx)
-		if err != nil {
-			if domain.IsRetryableError(err) {
-				s.warning.Emit(
-					ctx,
-					warning.NewWarningFromError(
-						api.WarningTypeClusterRollingUpdateNextAction,
-						scope,
-						err,
-						"Rolling cluster update next action",
-					),
-				)
-				return nil
-			}
-
-			if errors.Is(err, domain.ErrTerminal) {
-				inProgressStatus := cluster.UpdateStatus.InProgressStatus
-				inProgressStatus.InProgress = api.ClusterUpdateInProgressError
-				inProgressStatus.Error = domain.UserMessage(err)
-
-				// The caller can log the joined errors of all clusters at info
-				// level. Log the terminal error here, so it is reported as error.
-				log.ErrorContext(ctx, "Rolling update of cluster failed", logger.Err(err))
-
-				updateErr := s.updateInProgressStatus(ctx, cluster.Name, inProgressStatus)
-				if updateErr != nil {
-					err = errors.Join(err, updateErr)
-				}
-			}
-
-			return fmt.Errorf("Failed to trigger next action for rolling update of cluster %q: %w", cluster.Name, err)
-		}
-
-		s.warning.RemoveStale(ctx, scope, nil)
-
-		return nil
+	if nextAction != nil {
+		return s.runRollingUpdateAction(ctx, cluster, updateState, nextAction)
 	}
 
-	err = s.serverSvc.EndUpdateRunByCluster(ctx, cluster.Name)
+	err := s.serverSvc.EndUpdateRunByCluster(ctx, cluster.Name)
 	if err != nil {
 		return fmt.Errorf("Failed to end the update run for cluster %q: %w", cluster.Name, err)
 	}
@@ -3656,7 +3631,53 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		return err
 	}
 
+	s.warning.RemoveStale(ctx, clusterWarningScope(warningScopeRollingUpdate, cluster.Name), nil)
+
 	return nil
+}
+
+// runRollingUpdateAction runs the next action of a rolling update. A retryable
+// error is reported as warning, a terminal error ends the run.
+func (s *clusterService) runRollingUpdateAction(ctx context.Context, cluster provisioning.Cluster, updateState string, action func(context.Context) error) error {
+	scope := clusterWarningScope(warningScopeRollingUpdate, cluster.Name)
+
+	err := action(ctx)
+	if err == nil {
+		s.warning.RemoveStale(ctx, scope, nil)
+
+		return nil
+	}
+
+	if domain.IsRetryableError(err) {
+		s.warning.Emit(
+			ctx,
+			warning.NewWarningFromError(
+				api.WarningTypeClusterRollingUpdateNextAction,
+				scope,
+				err,
+				"Rolling cluster update next action %s", updateState,
+			),
+		)
+
+		return nil
+	}
+
+	if errors.Is(err, domain.ErrTerminal) {
+		inProgressStatus := cluster.UpdateStatus.InProgressStatus
+		inProgressStatus.InProgress = api.ClusterUpdateInProgressError
+		inProgressStatus.Error = domain.UserMessage(err)
+
+		// The caller can log the joined errors of all clusters at info
+		// level. Log the terminal error here, so it is reported as error.
+		slog.ErrorContext(ctx, "Rolling update of cluster failed", slog.String("cluster", cluster.Name), logger.Err(err))
+
+		updateErr := s.updateInProgressStatus(ctx, cluster.Name, inProgressStatus)
+		if updateErr != nil {
+			err = errors.Join(err, updateErr)
+		}
+	}
+
+	return fmt.Errorf("Failed to trigger next action for rolling update of cluster %q: %w", cluster.Name, err)
 }
 
 func (s *clusterService) updateInProgressStatus(ctx context.Context, clusterName string, inProgressStatus api.ClusterUpdateInProgressStatus) error {

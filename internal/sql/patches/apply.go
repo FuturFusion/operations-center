@@ -11,7 +11,7 @@ import (
 	dbdriver "github.com/FuturFusion/operations-center/internal/sql/sqlite"
 )
 
-type patchRun func(ctx context.Context, name string, varRoot *os.Root, cacheRoot *os.Root) error
+type patchRun func(ctx context.Context, name string, db dbdriver.DBTX, varRoot *os.Root, cacheRoot *os.Root) error
 
 type patch struct {
 	name  string
@@ -24,7 +24,7 @@ type patch struct {
 func (p *patch) apply(ctx context.Context, db dbdriver.DBTX, varRoot *os.Root, cacheRoot *os.Root) error {
 	slog.InfoContext(ctx, "Applying patch", slog.String("name", p.name))
 
-	err := p.run(ctx, p.name, varRoot, cacheRoot)
+	err := p.run(ctx, p.name, db, varRoot, cacheRoot)
 	if err != nil {
 		return fmt.Errorf("Failed applying patch %q: %w", p.name, err)
 	}
@@ -55,7 +55,7 @@ func (p *patch) applyOnce(ctx context.Context, db dbdriver.DBTX, varRoot *os.Roo
 
 	slog.InfoContext(ctx, "Applying patch", slog.String("name", p.name))
 
-	err = p.run(ctx, p.name, varRoot, cacheRoot)
+	err = p.run(ctx, p.name, db, varRoot, cacheRoot)
 	if err != nil {
 		// The next start runs the patch again.
 		_, releaseErr := db.ExecContext(ctx, `DELETE FROM patches WHERE name = ?`, p.name)
