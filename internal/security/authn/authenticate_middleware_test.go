@@ -597,3 +597,143 @@ func TestAuthenticator_Middleware_authFailureLogLevel(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthenticator_Middleware_redactsRequestURI(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	const (
+		queryURI = "/1.0/provisioning/servers?token=" + token
+		pathURI  = "/1.0/provisioning/tokens/" + token + "/seeds/default"
+
+		redactedQueryURI = "/1.0/provisioning/servers?token=[REDACTED]"
+		redactedPathURI  = "/1.0/provisioning/tokens/[REDACTED]/seeds/default"
+	)
+
+	refuseWhileStarting := []authn.MiddlewareOption{authn.WithRefuseWhileStarting()}
+
+	tests := []struct {
+		name           string
+		authers        []authn.Auther
+		opts           []authn.Option
+		middlewareOpts []authn.MiddlewareOption
+		method         string
+		uri            string
+		headers        map[string]string
+
+		wantMessage string
+		wantURI     string
+	}{
+		{
+			name:           "cross-origin request",
+			authers:        []authn.Auther{trustedAuther{}},
+			opts:           nil,
+			middlewareOpts: nil,
+			method:         http.MethodPost,
+			uri:            queryURI,
+			headers:        map[string]string{"Sec-Fetch-Site": "cross-site"},
+
+			wantMessage: "Rejecting cross-origin request",
+			wantURI:     redactedQueryURI,
+		},
+		{
+			name:           "unsupported content type",
+			authers:        []authn.Auther{trustedAuther{}},
+			opts:           nil,
+			middlewareOpts: nil,
+			method:         http.MethodPost,
+			uri:            queryURI,
+			headers:        map[string]string{"Content-Type": "text/plain"},
+
+			wantMessage: "Rejecting request with unsupported content type",
+			wantURI:     redactedQueryURI,
+		},
+		{
+			name:           "authentication failed - token in query",
+			authers:        []authn.Auther{errAuther{err: errors.New("credentials rejected")}},
+			opts:           nil,
+			middlewareOpts: nil,
+			method:         http.MethodGet,
+			uri:            queryURI,
+			headers:        nil,
+
+			wantMessage: "Authentication failed",
+			wantURI:     redactedQueryURI,
+		},
+		{
+			name:           "authentication failed - token in path",
+			authers:        []authn.Auther{errAuther{err: errors.New("credentials rejected")}},
+			opts:           nil,
+			middlewareOpts: nil,
+			method:         http.MethodGet,
+			uri:            pathURI,
+			headers:        nil,
+
+			wantMessage: "Authentication failed",
+			wantURI:     redactedPathURI,
+		},
+		{
+			name:           "untrusted client",
+			authers:        nil,
+			opts:           nil,
+			middlewareOpts: nil,
+			method:         http.MethodGet,
+			uri:            pathURI,
+			headers:        nil,
+
+			wantMessage: "Rejecting request from untrusted client",
+			wantURI:     redactedPathURI,
+		},
+		{
+			name:           "handled request",
+			authers:        []authn.Auther{trustedAuther{}},
+			opts:           nil,
+			middlewareOpts: nil,
+			method:         http.MethodGet,
+			uri:            pathURI,
+			headers:        nil,
+
+			wantMessage: "Handling API request",
+			wantURI:     redactedPathURI,
+		},
+		{
+			name:           "starting",
+			authers:        nil,
+			opts:           []authn.Option{authn.WithStarting()},
+			middlewareOpts: refuseWhileStarting,
+			method:         http.MethodGet,
+			uri:            pathURI,
+			headers:        nil,
+
+			wantMessage: "Rejecting request while starting",
+			wantURI:     redactedPathURI,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, true)
+
+			authenticator := authn.New(tc.authers, tc.opts...)
+			handler := authenticator.Middleware(tc.middlewareOpts...)(func(http.ResponseWriter, *http.Request) {})
+
+			r := httptest.NewRequestWithContext(ctx, tc.method, tc.uri, http.NoBody)
+			for name, value := range tc.headers {
+				r.Header.Set(name, value)
+			}
+
+			// Run test
+			handler(httptest.NewRecorder(), r)
+
+			// Assert
+			require.Contains(t, logBuf.String(), tc.wantMessage)
+			require.Contains(t, logBuf.String(), tc.wantURI)
+			require.NotContains(t, logBuf.String(), token)
+		})
+	}
+}

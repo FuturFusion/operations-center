@@ -59,6 +59,19 @@ func RedactedUUID[T uuid.UUID | *uuid.UUID | []uuid.UUID](name string, v T) slog
 	return redacted{value: v}
 }
 
+type redactedURL string
+
+// RedactedURL returns a log value that renders url with its secrets replaced.
+// It limits the length, since clients can send long URLs without authentication.
+func RedactedURL(url string) slog.LogValuer {
+	return redactedURL(url)
+}
+
+// LogValue implements the slog.LogValuer interface.
+func (r redactedURL) LogValue() slog.Value {
+	return slog.StringValue(RedactedString("url", truncate(string(r), MaximumValueLength)))
+}
+
 // LogValue implements the slog.LogValuer interface.
 func (r redacted) LogValue() slog.Value {
 	content := r.value

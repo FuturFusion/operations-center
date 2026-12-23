@@ -95,7 +95,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 
 			err = crossOriginProtection.Check(r)
 			if err != nil {
-				slog.WarnContext(logCtx, "Rejecting cross-origin request", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+				slog.WarnContext(logCtx, "Rejecting cross-origin request", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.Any("path", logger.RedactedURL(r.RequestURI)), slog.String("method", r.Method))
 
 				err = response.Forbidden(err).Render(w)
 				if err != nil {
@@ -108,7 +108,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 			if !cfg.isContentTypeCheckExempt(r) {
 				err = checkContentType(r)
 				if err != nil {
-					slog.WarnContext(logCtx, "Rejecting request with unsupported content type", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+					slog.WarnContext(logCtx, "Rejecting request with unsupported content type", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.Any("path", logger.RedactedURL(r.RequestURI)), slog.String("method", r.Method))
 
 					err = response.UnsupportedMediaType(err).Render(w)
 					if err != nil {
@@ -123,7 +123,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 			for _, auther := range current.authers {
 				trusted, username, protocol, err = auther.Auth(w, r)
 				if err != nil {
-					slog.Log(logCtx, authFailureLogLevel(ctx, err), "Authentication failed", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+					slog.Log(logCtx, authFailureLogLevel(ctx, err), "Authentication failed", logger.Err(err), slog.String("ip", r.RemoteAddr), slog.Any("path", logger.RedactedURL(r.RequestURI)), slog.String("method", r.Method))
 
 					resp := response.Unauthorized(err)
 					if errors.Is(err, domain.ErrUnavailable) {
@@ -178,7 +178,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 			}
 
 			if cfg.isAuthenticationRequired(r) && !trusted {
-				slog.WarnContext(logCtx, "Rejecting request from untrusted client", slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+				slog.WarnContext(logCtx, "Rejecting request from untrusted client", slog.String("ip", r.RemoteAddr), slog.Any("path", logger.RedactedURL(r.RequestURI)), slog.String("method", r.Method))
 				err = response.Unauthorized(nil).Render(w)
 				if err != nil {
 					slog.WarnContext(logCtx, "Render forbidden response failed", logger.Err(err))
@@ -187,7 +187,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 				return
 			}
 
-			slog.DebugContext(logCtx, "Handling API request", slog.String("method", r.Method), slog.String("url", r.URL.RequestURI()), slog.String("ip", r.RemoteAddr))
+			slog.DebugContext(logCtx, "Handling API request", slog.String("method", r.Method), slog.Any("url", logger.RedactedURL(r.URL.RequestURI())), slog.String("ip", r.RemoteAddr))
 
 			// Add authentication/authorization context data.
 			ctx = context.WithValue(ctx, CtxAuthenticated, trusted)
@@ -206,7 +206,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 
 // renderStarting answers a request, which can not be authenticated before the security configuration is loaded, as unavailable.
 func renderStarting(ctx context.Context, w http.ResponseWriter, r *http.Request) {
-	slog.DebugContext(ctx, "Rejecting request while starting", slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+	slog.DebugContext(ctx, "Rejecting request while starting", slog.String("ip", r.RemoteAddr), slog.Any("path", logger.RedactedURL(r.RequestURI)), slog.String("method", r.Method))
 
 	err := response.SmartError(api.StatusErrorf(http.StatusServiceUnavailable, "Operations Center is starting up")).Render(w)
 	if err != nil {

@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 )
 
 func TestRequireLeader(t *testing.T) {
@@ -219,4 +222,38 @@ func TestRequireLeader(t *testing.T) {
 			require.Contains(t, rec.Body.String(), tc.wantBody, "the response body shows who handled the request")
 		})
 	}
+}
+
+type failingWriter struct {
+	http.ResponseWriter
+}
+
+func (failingWriter) Write([]byte) (int, error) {
+	return 0, errors.New("connection closed")
+}
+
+func TestRequireLeader_redactsPath(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	forward := forwarder{
+		clustered:  func() bool { return true },
+		membership: leaderStub{leaderErr: errors.New("No leader")},
+	}
+
+	logBuf := &log.SyncBuffer{}
+	ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+	r := httptest.NewRequestWithContext(ctx, http.MethodDelete, "/1.0/provisioning/tokens/"+token, http.NoBody)
+
+	// Run test
+	serve := func() {
+		requireLeader(forward)(func(http.ResponseWriter, *http.Request) {})(failingWriter{ResponseWriter: httptest.NewRecorder()}, r)
+	}
+
+	// Assert
+	require.PanicsWithValue(t, http.ErrAbortHandler, serve, "the response can not be written")
+	require.Contains(t, logBuf.String(), "/1.0/provisioning/tokens/[REDACTED]")
+	require.NotContains(t, logBuf.String(), token)
 }

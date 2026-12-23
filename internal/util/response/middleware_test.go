@@ -15,7 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/response"
+	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 )
 
 func TestWith_abortsStartedResponse(t *testing.T) {
@@ -150,6 +152,53 @@ func TestWith_clientClosedRequest(t *testing.T) {
 
 			// Assert
 			require.Equal(t, tc.wantStatusCode, rec.Code, "status code of the response")
+		})
+	}
+}
+
+func TestWith_redactsRequestURI(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	tests := []struct {
+		name string
+		uri  string
+
+		wantLog string
+	}{
+		{
+			name: "token in query",
+			uri:  "/1.0/provisioning/servers?token=" + token,
+
+			wantLog: "/1.0/provisioning/servers?token=[REDACTED]",
+		},
+		{
+			name: "token in path",
+			uri:  "/1.0/provisioning/tokens/" + token + "/seeds/default",
+
+			wantLog: "/1.0/provisioning/tokens/[REDACTED]/seeds/default",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, true, true)
+
+			handler := response.With(func(*http.Request) response.Response {
+				return response.SmartError(errors.New("boom"))
+			})
+
+			// Run test
+			handler(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, tc.uri, http.NoBody))
+
+			// Assert
+			require.Contains(t, logBuf.String(), tc.wantLog)
+			require.NotContains(t, logBuf.String(), token)
 		})
 	}
 }

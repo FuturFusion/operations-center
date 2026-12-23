@@ -12,7 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/response"
+	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 )
 
 func TestNewSanitizingProxy(t *testing.T) {
@@ -333,4 +335,58 @@ func filterHeader(header http.Header, names ...http.Header) http.Header {
 	}
 
 	return filtered
+}
+
+func TestNewSanitizingProxy_redactsPath(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	tests := []struct {
+		name      string
+		transport roundTripFunc
+
+		wantMessage string
+	}{
+		{
+			name: "upstream fails",
+			transport: func(*http.Request) (*http.Response, error) {
+				return nil, errors.New("connection refused")
+			},
+
+			wantMessage: "Proxied request failed",
+		},
+		{
+			name: "content type is replaced",
+			transport: func(r *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"text/html"}},
+					Body:       http.NoBody,
+					Request:    r,
+				}, nil
+			},
+
+			wantMessage: "Replace content type of proxied response",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+			proxy := newSanitizingProxy(tc.transport, "https", "incusos.example")
+
+			// Run test
+			proxy.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/1.0/provisioning/tokens/"+token+"/seeds/default", http.NoBody))
+
+			// Assert
+			require.Contains(t, logBuf.String(), tc.wantMessage)
+			require.Contains(t, logBuf.String(), "/1.0/provisioning/tokens/[REDACTED]/seeds/default")
+			require.NotContains(t, logBuf.String(), token)
+		})
+	}
 }

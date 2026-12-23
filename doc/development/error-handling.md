@@ -157,6 +157,8 @@ client from the reason. Prose is never duplicated there.
   see `internal/util/redact`. Name a `uuid.UUID` argument that is a registration
   token `tokenID`, otherwise the token is not replaced. Errors and
   secrets with an unknown key are not replaced.
+* Log a URL of a request with `logger.RedactedURL`. It limits the length of the
+  URL.
 
 A record of a failed request carries the message reported to the user
 (`response`), the reason, the details and the complete chain (`err`):

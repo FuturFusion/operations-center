@@ -22,7 +22,7 @@ func AccessLogMiddleware(next http.Handler) http.Handler {
 				"access log",
 				slog.String("ip", r.RemoteAddr),
 				slog.String("method", r.Method),
-				slog.String("request_uri", r.RequestURI),
+				slog.Any("request_uri", RedactedURL(r.RequestURI)),
 				slog.Int("status_code", rw.statusCode),
 				slog.Int("response_size", rw.responseSize),
 			)

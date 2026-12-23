@@ -2241,7 +2241,7 @@ func requireLeader(forward forwarder) func(next http.HandlerFunc) http.HandlerFu
 			if !slices.Contains([]string{http.MethodGet, http.MethodHead}, r.Method) && !slices.Contains(memberLocalPaths, r.URL.Path) && !localSelfUpdate {
 				resp := forward.toLeader(r)
 				if resp != nil {
-					response.Render(r.Context(), slog.With(slog.String("method", r.Method), slog.String("path", r.URL.Path)), w, resp)
+					response.Render(r.Context(), slog.With(slog.String("method", r.Method), slog.Any("path", logger.RedactedURL(r.URL.Path))), w, resp)
 					return
 				}
 			}

@@ -18,7 +18,7 @@ const StatusClientClosedRequest = 499
 
 func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		log := slog.With(slog.String("method", r.Method), slog.String("request_uri", r.URL.RequestURI()), slog.String("ip", r.RemoteAddr))
+		log := slog.With(slog.String("method", r.Method), slog.Any("request_uri", logger.RedactedURL(r.URL.RequestURI())), slog.String("ip", r.RemoteAddr))
 
 		next := handler
 		for _, middleware := range slices.Backward(middlewares) {

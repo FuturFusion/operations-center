@@ -2,6 +2,7 @@ package logger_test
 
 import (
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -243,6 +244,38 @@ func TestRedactedUUID(t *testing.T) {
 
 			// Run test
 			got := tc.value.LogValue()
+
+			// Assert
+			require.Equal(t, tc.want, got.String())
+		})
+	}
+}
+
+func TestRedactedURL(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	// The limit cuts the token in the middle.
+	prefix := "/" + strings.Repeat("a", logger.MaximumValueLength-len("/?token=")-10) + "?token="
+
+	tests := []struct {
+		name string
+		url  string
+
+		want string
+	}{
+		{name: "short", url: "/1.0/provisioning/tokens/" + token, want: "/1.0/provisioning/tokens/[REDACTED]"},
+		{name: "long", url: strings.Repeat("a", 1<<20), want: strings.Repeat("a", logger.MaximumValueLength) + "... (truncated)"},
+		{name: "cut in the token", url: prefix + token, want: prefix + "[REDACTED] (truncated)"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := logger.RedactedURL(tc.url).LogValue()
 
 			// Assert
 			require.Equal(t, tc.want, got.String())

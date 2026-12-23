@@ -25,8 +25,10 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/bmc/redfish"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/securebootcerts"
+	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
+	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -6828,6 +6830,105 @@ func TestRedfish_AttachMedia(t *testing.T) {
 	}
 }
 
+func TestRedfish_AttachMedia_logsNoToken(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	mediaURL := "https://localhost/1.0/provisioning/tokens/" + token + "/seeds/default/install.iso"
+
+	tests := []struct {
+		name          string
+		setBootDevice bool
+
+		systemBody         string
+		systemVMMemberBody string
+		insertMedia        mockResponses
+		ejectMedia         mockResponses
+		systemPatch        mockResponses
+
+		wantLog   string
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name:          "media already attached",
+			setBootDevice: false,
+
+			systemBody:         mediaSystemBody,
+			systemVMMemberBody: strings.ReplaceAll(mediaSystemVMSameImageInsertedBody, mediaAttachURL, mediaURL),
+			insertMedia:        mockResponses{},
+			ejectMedia:         mockResponses{},
+			systemPatch:        mockResponses{},
+
+			wantLog:   "Virtual media already holds the image to attach",
+			assertErr: require.NoError,
+		},
+		{
+			name:          "insert failed",
+			setBootDevice: false,
+
+			systemBody:         mediaSystemBody,
+			systemVMMemberBody: mediaSystemVMFreeBody,
+			insertMedia:        mockResponses{statusCodes: []int{http.StatusInternalServerError}},
+			ejectMedia:         mockResponses{},
+			systemPatch:        mockResponses{},
+
+			wantLog:   "Attaching virtual media to BMC failed",
+			assertErr: errassert.Contains("Failed to attach media"),
+		},
+		{
+			name:          "setting the boot device failed",
+			setBootDevice: true,
+
+			systemBody:         mediaSystemBootDeclaredBody,
+			systemVMMemberBody: mediaSystemVMFreeBody,
+			insertMedia:        mockResponses{statusCodes: []int{http.StatusNoContent}},
+			ejectMedia:         mockResponses{statusCodes: []int{http.StatusNoContent}},
+			systemPatch:        mockResponses{statusCodes: []int{http.StatusInternalServerError}},
+
+			wantLog:   "Setting the boot device of the BMC to the attached virtual media failed",
+			assertErr: require.Error,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var gotRequests []mockRequest
+			svr := newMockRedfishServer(t, mockRedfishServer{
+				serviceRootStatusCode:              http.StatusOK,
+				systemsStatusCode:                  http.StatusOK,
+				systemsBody:                        mediaSystemsBody,
+				systemStatusCode:                   http.StatusOK,
+				systemBody:                         tc.systemBody,
+				systemVirtualMediaStatusCode:       http.StatusOK,
+				systemVirtualMediaBody:             mediaSystemVMCollectionBody,
+				systemVirtualMediaMemberStatusCode: http.StatusOK,
+				systemVirtualMediaMemberBody:       tc.systemVMMemberBody,
+				insertMedia:                        tc.insertMedia,
+				ejectMedia:                         tc.ejectMedia,
+				systemPatch:                        tc.systemPatch,
+			}, &gotRequests)
+
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, true, true)
+
+			client := redfish.New(redfish.WithRequestRetryDelay(time.Millisecond))
+
+			// Run test
+			_, err := client.AttachMedia(ctx, provisioning.Server{BMCConfig: api.BMCConfig{Endpoint: svr.URL}}, "system:1", mediaURL, tc.setBootDevice)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Contains(t, logBuf.String(), tc.wantLog)
+			require.Contains(t, logBuf.String(), "/provisioning/tokens/[REDACTED]/seeds/default/install.iso")
+			require.NotContains(t, logBuf.String(), token)
+		})
+	}
+}
+
 func TestRedfish_DetachMedia(t *testing.T) {
 	t.Parallel()
 
@@ -7226,6 +7327,82 @@ func TestRedfish_DetachMedia(t *testing.T) {
 			if tc.wantRequests != nil {
 				requireRequestsEqual(t, tc.wantRequests, gotRequests)
 			}
+		})
+	}
+}
+
+func TestRedfish_DetachMedia_logsNoToken(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	errorBody := `{"error": {"code": "Base.1.0.GeneralError", "message": "Failed for https://localhost/1.0/provisioning/tokens/` + token + `/seeds/default/install.iso"}}`
+
+	tests := []struct {
+		name string
+
+		systemBody  string
+		ejectMedia  mockResponses
+		systemPatch mockResponses
+
+		wantLog   string
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name: "eject failed",
+
+			systemBody:  mediaSystemBody,
+			ejectMedia:  mockResponses{statusCodes: []int{http.StatusForbidden}, bodies: []string{errorBody}},
+			systemPatch: mockResponses{},
+
+			wantLog:   "Detaching virtual media from BMC failed",
+			assertErr: errassert.Contains("Failed to detach media"),
+		},
+		{
+			name: "restoring the boot device failed",
+
+			systemBody:  mediaSystemBootCdOnceBody,
+			ejectMedia:  mockResponses{statusCodes: []int{http.StatusNoContent}},
+			systemPatch: mockResponses{statusCodes: []int{http.StatusForbidden}, bodies: []string{errorBody}},
+
+			wantLog:   "Restoring the default boot device of the BMC after detaching virtual media failed",
+			assertErr: errassert.Contains("Failed to restore the default boot device on BMC"),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			var gotRequests []mockRequest
+			svr := newMockRedfishServer(t, mockRedfishServer{
+				serviceRootStatusCode:              http.StatusOK,
+				systemsStatusCode:                  http.StatusOK,
+				systemsBody:                        mediaSystemsBody,
+				systemStatusCode:                   http.StatusOK,
+				systemBody:                         tc.systemBody,
+				systemVirtualMediaStatusCode:       http.StatusOK,
+				systemVirtualMediaBody:             mediaSystemVMCollectionBody,
+				systemVirtualMediaMemberStatusCode: http.StatusOK,
+				systemVirtualMediaMemberBody:       mediaSystemVMInsertedBody,
+				ejectMedia:                         tc.ejectMedia,
+				systemPatch:                        tc.systemPatch,
+			}, &gotRequests)
+
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, true, true)
+
+			client := redfish.New(redfish.WithRequestRetryDelay(time.Millisecond))
+
+			// Run test
+			_, err := client.DetachMedia(ctx, provisioning.Server{BMCConfig: api.BMCConfig{Endpoint: svr.URL}}, "system:1")
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Contains(t, logBuf.String(), tc.wantLog)
+			require.Contains(t, logBuf.String(), "/provisioning/tokens/[REDACTED]/seeds/default/install.iso")
+			require.NotContains(t, logBuf.String(), token)
 		})
 	}
 }

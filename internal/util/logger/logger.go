@@ -280,7 +280,7 @@ func ParseLevel(levelStr string) slog.Level {
 // replaceAttr is a slog.ReplaceAttr function, which renders LevelTrace using
 // the given name and, if debug is enabled, limits the size of logged values.
 func replaceAttr(traceName string, debug bool) func(groups []string, attr slog.Attr) slog.Attr {
-	truncate := logValueMaxSize(MaximumValueLength)
+	limitSize := logValueMaxSize(MaximumValueLength)
 
 	return func(groups []string, attr slog.Attr) slog.Attr {
 		if attr.Key == slog.LevelKey && len(groups) == 0 {
@@ -296,7 +296,7 @@ func replaceAttr(traceName string, debug bool) func(groups []string, attr slog.A
 			return attr
 		}
 
-		return truncate(groups, attr)
+		return limitSize(groups, attr)
 	}
 }
 
@@ -315,15 +315,19 @@ func logValueMaxSize(limit int) func(groups []string, attr slog.Attr) slog.Attr 
 			}
 
 			val := attr.Value.String()
-			if len(val) > limit {
-				val = val[:limit] + "... (truncated)"
-			}
-
-			attr.Value = slog.StringValue(val)
+			attr.Value = slog.StringValue(truncate(val, limit))
 		}
 
 		return attr
 	}
+}
+
+func truncate(value string, limit int) string {
+	if len(value) <= limit {
+		return value
+	}
+
+	return value[:limit] + "... (truncated)"
 }
 
 // contextHandler is a slog.Handler, which extracts slog attributes from
