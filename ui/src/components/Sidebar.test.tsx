@@ -52,6 +52,15 @@ test.each([
   },
 );
 
+test("links the page of the network address sets", () => {
+  renderWithProviders(<Sidebar />, { queryData: [[["os-check"], false]] });
+
+  expect(screen.getByText("Address sets").closest("a")).toHaveAttribute(
+    "href",
+    "/ui/inventory/network_address_sets",
+  );
+});
+
 test("reports a failed logout", async () => {
   mockFetch({ "GET /oidc/logout": raw(502, "Bad Gateway") });
   renderWithProviders(<Sidebar />, { queryData: [[["os-check"], false]] });
