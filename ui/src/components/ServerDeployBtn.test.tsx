@@ -15,6 +15,10 @@ const server = {
   },
 } as unknown as Server;
 
+// A list entry of the server list does not contain the BMC data.
+const listEntry = { name: "server01" } as Server;
+const getServer = "GET /1.0/provisioning/servers/server01";
+
 const deploy = "POST /1.0/provisioning/servers/server01/:deploy";
 
 const openModal = async (deployHandler: Handler = ok()) => {
@@ -27,9 +31,10 @@ const openModal = async (deployHandler: Handler = ok()) => {
       { name: "private-seed", description: "", public: false },
     ]),
     "GET /1.0/provisioning/channels": ok([{ name: "stable" }]),
+    [getServer]: ok(server),
     [deploy]: deployHandler,
   });
-  const view = renderWithProviders(<ServerDeployBtn server={server} />);
+  const view = renderWithProviders(<ServerDeployBtn server={listEntry} />);
 
   await view.user.click(screen.getByTitle("Deploy Hypervisor OS"));
   const dialog = await screen.findByRole("dialog");
@@ -61,7 +66,7 @@ test("lists the tokens, public seeds and virtual media", async () => {
   ).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Token seed")).toBeDisabled();
   expect(
-    within(dialog).getByRole("option", { name: "cd (CD, DVD)" }),
+    await within(dialog).findByRole("option", { name: "cd (CD, DVD)" }),
   ).toBeInTheDocument();
   expect(
     within(dialog).getByRole("option", { name: "usb" }),
@@ -171,4 +176,53 @@ test("resets the selection when closed", async () => {
   expect(
     within(await screen.findByRole("dialog")).getByLabelText("Token"),
   ).toHaveValue("");
+});
+
+const openDialogWith = async (serverHandler: Handler) => {
+  const api = mockFetch({
+    [getServer]: serverHandler,
+    "GET /1.0/provisioning/tokens": ok([]),
+    "GET /1.0/provisioning/channels": ok([]),
+  });
+  const view = renderWithProviders(<ServerDeployBtn server={listEntry} />);
+
+  expect(api.calls(getServer)).toHaveLength(0);
+
+  await view.user.click(screen.getByTitle("Deploy Hypervisor OS"));
+
+  return { api };
+};
+
+test("dialog loads the virtual media of the server", async () => {
+  const { api } = await openDialogWith(
+    ok({
+      name: "server01",
+      bmc_data: {
+        virtual_media: {
+          cd: { id: "cd", media_types: ["CD", "DVD"] },
+        },
+      },
+    }),
+  );
+
+  const select = screen.getByLabelText("Virtual media");
+  expect(
+    await within(select).findByRole("option", { name: "cd (CD, DVD)" }),
+  ).toBeInTheDocument();
+  expect(select).toBeEnabled();
+  expect(api.calls(getServer)).toHaveLength(1);
+});
+
+test("dialog shows an error if the server can not be loaded", async () => {
+  const { api } = await openDialogWith(apiError(500, "Database is down"));
+
+  expect(
+    await screen.findByText(
+      /Failed to load the virtual media:.*Database is down/,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByLabelText("Virtual media")).getAllByRole("option"),
+  ).toHaveLength(1);
+  expect(api.calls(getServer)).toHaveLength(1);
 });

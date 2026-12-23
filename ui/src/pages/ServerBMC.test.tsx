@@ -185,7 +185,7 @@ test("refreshes the BMC data", async () => {
   await expectToast("BMC data for server01 refreshed", "success");
   expect(api.calls(`POST ${base}/bmc/:refresh`)).toHaveLength(1);
   expect(invalidate).toHaveBeenCalledWith({
-    queryKey: ["servers", "server01"],
+    queryKey: ["servers", "detail", "server01"],
   });
 });
 

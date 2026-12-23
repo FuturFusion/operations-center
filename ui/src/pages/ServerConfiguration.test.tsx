@@ -124,7 +124,7 @@ test("updates the configuration", async () => {
     },
   });
   expect(invalidate).toHaveBeenCalledWith({
-    queryKey: ["servers", "server01"],
+    queryKey: ["servers", "detail", "server01"],
   });
 });
 

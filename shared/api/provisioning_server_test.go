@@ -1,12 +1,16 @@
 package api_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/lxc/incus-os/incus-osd/api/images"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -953,38 +957,42 @@ func TestServerStatusDetail_UnmarshalText(t *testing.T) {
 	}
 }
 
-func TestServer_Redacted(t *testing.T) {
+func TestServerFull_Redacted(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name   string
-		server api.Server
+		server api.ServerFull
 
-		want api.Server
+		want api.ServerFull
 	}{
 		{
 			name: "BMC password set",
-			server: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
-					ServerPut: api.ServerPut{
-						BMCConfig: api.BMCConfig{
-							Endpoint: "https://bmc",
-							Username: "admin",
-							Password: "secret",
+			server: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+						ServerPut: api.ServerPut{
+							BMCConfig: api.BMCConfig{
+								Endpoint: "https://bmc",
+								Username: "admin",
+								Password: "secret",
+							},
 						},
 					},
 				},
 			},
 
-			want: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
-					ServerPut: api.ServerPut{
-						BMCConfig: api.BMCConfig{
-							Endpoint: "https://bmc",
-							Username: "admin",
-							Password: api.Redacted,
+			want: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+						ServerPut: api.ServerPut{
+							BMCConfig: api.BMCConfig{
+								Endpoint: "https://bmc",
+								Username: "admin",
+								Password: api.Redacted,
+							},
 						},
 					},
 				},
@@ -992,9 +1000,11 @@ func TestServer_Redacted(t *testing.T) {
 		},
 		{
 			name: "deployment",
-			server: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			server: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 				Deployment: &api.ServerDeploymentStatus{
 					Request: api.ServerDeploymentPost{
@@ -1011,9 +1021,11 @@ func TestServer_Redacted(t *testing.T) {
 				},
 			},
 
-			want: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			want: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 				Deployment: &api.ServerDeploymentStatus{
 					Request: api.ServerDeploymentPost{
@@ -1032,9 +1044,11 @@ func TestServer_Redacted(t *testing.T) {
 		},
 		{
 			name: "deployment without media URL",
-			server: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			server: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 				Deployment: &api.ServerDeploymentStatus{
 					Request: api.ServerDeploymentPost{
@@ -1048,9 +1062,11 @@ func TestServer_Redacted(t *testing.T) {
 				},
 			},
 
-			want: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			want: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 				Deployment: &api.ServerDeploymentStatus{
 					Request: api.ServerDeploymentPost{
@@ -1067,9 +1083,11 @@ func TestServer_Redacted(t *testing.T) {
 		},
 		{
 			name: "virtual media",
-			server: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			server: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 				BMCData: api.BMCData{
 					VirtualMedia: map[string]api.BMCVirtualMedia{
@@ -1079,9 +1097,11 @@ func TestServer_Redacted(t *testing.T) {
 				},
 			},
 
-			want: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			want: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 				BMCData: api.BMCData{
 					VirtualMedia: map[string]api.BMCVirtualMedia{
@@ -1093,15 +1113,19 @@ func TestServer_Redacted(t *testing.T) {
 		},
 		{
 			name: "BMC password empty",
-			server: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			server: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 			},
 
-			want: api.Server{
-				ServerPost: api.ServerPost{
-					Name: "one",
+			want: api.ServerFull{
+				Server: api.Server{
+					ServerPost: api.ServerPost{
+						Name: "one",
+					},
 				},
 			},
 		},
@@ -1120,14 +1144,16 @@ func TestServer_Redacted(t *testing.T) {
 	}
 }
 
-func TestServer_Redacted_keepsOriginal(t *testing.T) {
+func TestServerFull_Redacted_keepsOriginal(t *testing.T) {
 	t.Parallel()
 
 	// Setup
-	newServer := func() api.Server {
-		return api.Server{
-			ServerPost: api.ServerPost{
-				Name: "one",
+	newServer := func() api.ServerFull {
+		return api.ServerFull{
+			Server: api.Server{
+				ServerPost: api.ServerPost{
+					Name: "one",
+				},
 			},
 			BMCData: api.BMCData{
 				VirtualMedia: map[string]api.BMCVirtualMedia{
@@ -1153,4 +1179,73 @@ func TestServer_Redacted_keepsOriginal(t *testing.T) {
 
 	// Assert
 	require.Equal(t, newServer(), server, "The original keeps its secrets")
+}
+
+func TestServerFull_keys(t *testing.T) {
+	t.Parallel()
+
+	// The keys of the server before the split into Server and ServerFull, plus
+	// "deployment_state".
+	wantKeys := []string{
+		"bmc_config",
+		"bmc_data",
+		"certificate",
+		"channel",
+		"cluster",
+		"connection_url",
+		"deployment",
+		"deployment_state",
+		"description",
+		"fingerprint",
+		"hardware_data",
+		"last_seen",
+		"last_updated",
+		"machine_id",
+		"name",
+		"os_data",
+		"properties",
+		"public_connection_url",
+		"server_status",
+		"server_status_detail",
+		"server_type",
+		"system_state_is_trusted",
+		"system_uuid",
+		"version_data",
+	}
+
+	server := api.ServerFull{
+		Deployment: &api.ServerDeploymentStatus{},
+	}
+
+	tests := []struct {
+		name      string
+		marshal   func(any) ([]byte, error)
+		unmarshal func([]byte, any) error
+	}{
+		{
+			name:      "json",
+			marshal:   json.Marshal,
+			unmarshal: json.Unmarshal,
+		},
+		{
+			name:      "yaml",
+			marshal:   yaml.Marshal,
+			unmarshal: yaml.Unmarshal,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := tc.marshal(server)
+			require.NoError(t, err, "marshal the full server")
+
+			got := map[string]any{}
+			err = tc.unmarshal(data, &got)
+			require.NoError(t, err, "unmarshal the marshaled full server into a map")
+
+			require.Equal(t, wantKeys, slices.Sorted(maps.Keys(got)), "the full server keeps all keys of the former server type")
+		})
+	}
 }
