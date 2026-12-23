@@ -12033,6 +12033,7 @@ paths:
                         - instance
                         - network
                         - network_acl
+                        - network_address_set
                         - network_forward
                         - network_integration
                         - network_load_balancer

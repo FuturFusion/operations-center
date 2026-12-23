@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -58,6 +59,7 @@ func TestInventoryAggregateDatabaseActions(t *testing.T) {
 	require.NotEmpty(t, aggregate.Instances)
 	require.NotEmpty(t, aggregate.Networks)
 	require.NotEmpty(t, aggregate.NetworkACLs)
+	require.NotEmpty(t, aggregate.NetworkAddressSets)
 	require.NotEmpty(t, aggregate.NetworkForwards)
 	require.NotEmpty(t, aggregate.NetworkIntegrations)
 	require.NotEmpty(t, aggregate.NetworkLoadBalancers)
@@ -81,6 +83,19 @@ func TestInventoryAggregateDatabaseActions(t *testing.T) {
 
 	require.ElementsMatch(t, wantInstanceUUIDs, gotInstanceUUIDs, "instance UUIDs match the per kind repository")
 
+	wantNetworkAddressSets, err := inventorySqlite.NewNetworkAddressSet(db).GetAllWithFilter(ctx, inventory.NetworkAddressSetFilter{
+		Cluster: new("cluster-00000001"),
+	})
+	require.NoError(t, err)
+
+	// The aggregate does not contain the database ID and the time of the last update.
+	for i := range wantNetworkAddressSets {
+		wantNetworkAddressSets[i].ID = 0
+		wantNetworkAddressSets[i].LastUpdated = time.Time{}
+	}
+
+	require.ElementsMatch(t, wantNetworkAddressSets, aggregate.NetworkAddressSets, "network address sets match the per kind repository")
+
 	for _, item := range aggregate.Images {
 		require.NotEqual(t, uuid.Nil, item.UUID, "image %q has a UUID", item.Name)
 	}
@@ -95,6 +110,10 @@ func TestInventoryAggregateDatabaseActions(t *testing.T) {
 
 	for _, item := range aggregate.NetworkACLs {
 		require.NotEqual(t, uuid.Nil, item.UUID, "network ACL %q has a UUID", item.Name)
+	}
+
+	for _, item := range aggregate.NetworkAddressSets {
+		require.NotEqual(t, uuid.Nil, item.UUID, "network address set %q has a UUID", item.Name)
 	}
 
 	for _, item := range aggregate.NetworkForwards {

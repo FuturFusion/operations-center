@@ -283,6 +283,25 @@ ORDER BY cluster_name, project_name, parent_name, name, server_name
 
 				inventoryAggregate.NetworkACLs = append(inventoryAggregate.NetworkACLs, networkACL)
 
+			case "network_address_set":
+				var object incusapi.NetworkAddressSet
+				err := json.Unmarshal(inventoryResource.Object, &object)
+				if err != nil {
+					return nil, err
+				}
+
+				networkAddressSet := inventory.NetworkAddressSet{
+					UUID:        inventoryResource.UUID,
+					Cluster:     inventoryResource.ClusterName,
+					ProjectName: ptr.From(inventoryResource.ProjectName),
+					Name:        inventoryResource.Name,
+					Object: inventory.IncusNetworkAddressSetWrapper{
+						NetworkAddressSet: object,
+					},
+				}
+
+				inventoryAggregate.NetworkAddressSets = append(inventoryAggregate.NetworkAddressSets, networkAddressSet)
+
 			case "network_forward":
 				var object incusapi.NetworkForward
 				err := json.Unmarshal(inventoryResource.Object, &object)

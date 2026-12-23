@@ -473,6 +473,10 @@ CREATE VIEW resources AS
     FROM network_acls
     INNER JOIN clusters ON network_acls.cluster_id = clusters.id
   UNION
+    SELECT 'network_address_set' AS kind, network_address_sets.id, network_address_sets.uuid, clusters.name AS cluster_name, NULL AS server_name, network_address_sets.project_name, NULL AS parent_name, network_address_sets.name, network_address_sets.object, network_address_sets.last_updated
+    FROM network_address_sets
+    INNER JOIN clusters ON network_address_sets.cluster_id = clusters.id
+  UNION
     SELECT 'network_forward' AS kind, network_forwards.id, network_forwards.uuid, clusters.name AS cluster_name, NULL AS server_name, networks.project_name, network_forwards.network_name AS parent_name, network_forwards.name, network_forwards.object, network_forwards.last_updated
     FROM network_forwards
     INNER JOIN clusters ON network_forwards.cluster_id = clusters.id
@@ -519,4 +523,4 @@ CREATE VIEW resources AS
     LEFT JOIN servers ON storage_volumes.server_id = servers.id
 ;
 
-INSERT INTO schema (version, updated_at) VALUES (47, strftime("%s"));
+INSERT INTO schema (version, updated_at) VALUES (48, strftime("%s"));

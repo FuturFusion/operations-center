@@ -305,6 +305,39 @@ INSERT INTO tokens_seeds (id, token_id, name, description, public, seeds, last_u
 	require.NotEqual(t, one, two, "each existing token seed gets its own image revision")
 }
 
+func TestSchemaEnsure_networkAddressSetsInResourcesView(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	db, err := sqlite.Open(tmpDir)
+	require.NoError(t, err)
+
+	err = dbschema.SetupVersion(db.DB, 47)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`
+INSERT INTO clusters (id, uuid, name, connection_url, status, last_updated, channel_id) VALUES
+  (1, 'b32d0079-c48b-4957-b1cb-bef54125c861', 'one', '', 'ready', '2025-03-12 10:57:43+00:00', 1);
+INSERT INTO network_address_sets (uuid, cluster_id, project_name, name, object, last_updated) VALUES
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d6e', 1, 'default', 'set', '{}', '2025-03-12 10:57:43+00:00');
+`)
+	require.NoError(t, err)
+
+	const countStmt = `SELECT count(*) FROM resources WHERE kind = 'network_address_set'`
+
+	var count int
+	err = db.QueryRow(countStmt).Scan(&count)
+	require.NoError(t, err)
+	require.Equal(t, 0, count, "the resources view has no network address sets before v48")
+
+	_, err = dbschema.EnsureLocal(context.Background(), db.DB, tmpDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	err = db.QueryRow(countStmt).Scan(&count)
+	require.NoError(t, err)
+	require.Equal(t, 1, count, "the resources view has the network address sets from v48 onwards")
+}
+
 func TestSchemaEnsure_patchFile(t *testing.T) {
 	t.Parallel()
 

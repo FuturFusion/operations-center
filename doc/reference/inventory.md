@@ -9,8 +9,7 @@ The inventory is read only. To change an object, connect to its cluster.
 ## Inventory objects
 
 The inventory has these kinds of Incus objects. The CLI command is
-`operations-center inventory <command>`. A `-` means that `inventory query`
-does not support the kind.
+`operations-center inventory <command>`.
 
 | Object                | CLI command             | Kind in `inventory query` |
 | ---                   | ---                     | ---                       |
@@ -18,7 +17,7 @@ does not support the kind.
 | Instance              | `instance`              | `instance`                |
 | Network               | `network`               | `network`                 |
 | Network ACL           | `network-acl`           | `network_acl`             |
-| Network address set   | `network-address-set`   | -                         |
+| Network address set   | `network-address-set`   | `network_address_set`     |
 | Network forward       | `network-forward`       | `network_forward`         |
 | Network integration   | `network-integration`   | `network_integration`     |
 | Network load balancer | `network-load-balancer` | `network_load_balancer`   |

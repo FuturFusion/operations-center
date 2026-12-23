@@ -89,7 +89,7 @@ func registerInventoryQueryHandler(router Router, authorizer *authz.Authorizer, 
 //	    type: array
 //	    items:
 //	      type: string
-//	      enum: [image, instance, network, network_acl, network_forward, network_integration, network_load_balancer, network_peer, network_zone, profile, project, storage_bucket, storage_pool, storage_volume]
+//	      enum: [image, instance, network, network_acl, network_address_set, network_forward, network_integration, network_load_balancer, network_peer, network_zone, profile, project, storage_bucket, storage_pool, storage_volume]
 //	    collectionFormat: multi
 //	    x-example: project
 //	  - in: query

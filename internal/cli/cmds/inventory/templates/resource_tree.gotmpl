@@ -68,6 +68,19 @@ Resource Tree:
   {{- end }}
   {{- end }}
 
+  {{- with $networkAddressSets := .NetworkAddressSets }}
+
+  Network Address Sets:
+  {{- $lastProjectName := "" }}
+  {{- range $networkAddressSets }}
+    {{- if ne .ProjectName $lastProjectName }}
+    {{- $lastProjectName = .ProjectName }}
+    {{ .ProjectName }}:
+    {{- end }}
+      - {{ .Name }}
+  {{- end }}
+  {{- end }}
+
   {{- with $networkForwards := .NetworkForwards }}
 
   Network Forwards:
