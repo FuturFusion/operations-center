@@ -142,5 +142,7 @@ system:
 
 warning:
 
+- `warning.statistics_repo`
+- `warning.statistics_service`
 - `warning.warning_repo`
 - `warning.warning_service`
