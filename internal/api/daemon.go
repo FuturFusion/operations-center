@@ -2000,8 +2000,6 @@ func (d *Daemon) setupAPIRoutes(
 	api10router := api10PreInitAuth.AddMiddlewares(requireDatabase, requireLeader(forward))
 
 	imageRouter := api10router.SubGroup("/images")
-	imageSourceRouter := imageRouter.SubGroup("/sources")
-	registerImageSourceHandler(imageSourceRouter, d.authorizer, imageSourceSvc)
 	imageIncusRouter := imageRouter.SubGroup("/incus")
 	registerImageIncusHandler(imageIncusRouter, simplestreamsRouter, d.authorizer, incusImageSvc, forward)
 	imageIncusSourceRouter := imageIncusRouter.SubGroup("/sources")
