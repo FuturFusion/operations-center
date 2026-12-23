@@ -82,6 +82,7 @@ settings:
     - runtime
     - api
     - daemon.task
+    - state
 
 updates:
   # URL of the server providing updates for incus-os.
