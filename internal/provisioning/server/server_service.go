@@ -43,6 +43,13 @@ import (
 
 const rebootStatusUpdateGracePeriod = 30 * time.Second
 
+// Scopes of the warnings that [serverService.PollServer] emits.
+const (
+	pollScope            = "poll_server"
+	pollReadyScope       = "poll_server_ready"
+	certificateSyncScope = "server_certificate_sync"
+)
+
 type serverService struct {
 	deployableApplications []string
 
@@ -1463,8 +1470,20 @@ func (s *serverService) Rename(ctx context.Context, oldName string, newName stri
 
 		return nil
 	})
+	if err != nil {
+		return err
+	}
 
-	return err
+	s.removePollWarnings(ctx, oldName)
+
+	return nil
+}
+
+// removePollWarnings removes the warnings of a server name that is not polled anymore.
+func (s *serverService) removePollWarnings(ctx context.Context, name string) {
+	for _, scope := range []string{pollScope, pollReadyScope, certificateSyncScope} {
+		s.warning.RemoveStale(ctx, api.WarningScope{Scope: scope, EntityType: "server", Entity: name}, nil)
+	}
 }
 
 func (s *serverService) DeleteByName(ctx context.Context, name string) error {
@@ -1495,6 +1514,8 @@ func (s *serverService) DeleteByName(ctx context.Context, name string) error {
 	if err != nil {
 		return fmt.Errorf("Failed to delete server %q: %w", name, err)
 	}
+
+	s.removePollWarnings(ctx, name)
 
 	return nil
 }
@@ -2244,6 +2265,8 @@ func (s *serverService) FactoryResetByName(ctx context.Context, name string, tok
 		return fmt.Errorf("Factory reset failed to remove server from inventory: %w", err)
 	}
 
+	s.removePollWarnings(ctx, name)
+
 	return nil
 }
 
@@ -2475,13 +2498,22 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 	signalLifecycle := false
 
 	scope := api.WarningScope{
-		Scope:      "poll_server",
+		Scope:      pollScope,
+		EntityType: "server",
+		Entity:     server.Name,
+	}
+
+	readyScope := api.WarningScope{
+		Scope:      pollReadyScope,
 		EntityType: "server",
 		Entity:     server.Name,
 	}
 
 	connTestErr := s.connectionTestWithCertificateUpdate(ctx, server, log)
 	if connTestErr != nil {
+		// The warning states that the server is connected.
+		s.warning.RemoveStale(ctx, readyScope, nil)
+
 		var retryableErr domain.ErrRetryable
 		if errors.As(connTestErr, &retryableErr) {
 			// Query the server again for updating in a transaction.
@@ -2580,8 +2612,19 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 
 	err = s.client.IsReady(ctx, server)
 	if err != nil {
+		// A server that is rebooting or updating is expected to be not ready.
+		if ctx.Err() == nil && domain.IsRetryableError(err) && server.Status == api.ServerStatusReady && server.StatusDetail == api.ServerStatusDetailNone {
+			// The error can differ on every poll, so it is not part of the message.
+			notReadyWarning := warning.NewWarning(api.WarningTypeUnreachable, readyScope, "Server is connected, but Hypervisor OS is not ready")
+			notReadyWarning.Cause = err
+
+			s.warning.Emit(ctx, notReadyWarning)
+		}
+
 		return err
 	}
+
+	s.warning.RemoveStale(ctx, readyScope, nil)
 
 	if server.Status == api.ServerStatusOffline &&
 		server.StatusDetail == api.ServerStatusDetailOfflineRebooting &&
@@ -2645,7 +2688,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 
 		if server.Type != api.ServerTypeOperationsCenter && serverType != api.ServerTypeOperationsCenter {
 			certificateScope := api.WarningScope{
-				Scope:      "server_certificate_sync",
+				Scope:      certificateSyncScope,
 				EntityType: "server",
 				Entity:     server.Name,
 			}
@@ -3012,7 +3055,7 @@ func (s *serverService) endServerRegistration(name string) {
 
 func (s *serverService) runServerRegistrationScriptlet(ctx context.Context, server provisioning.Server) provisioning.Server {
 	scope := api.WarningScope{
-		Scope:      "poll_server",
+		Scope:      pollScope,
 		EntityType: "server",
 		Entity:     server.Name,
 	}

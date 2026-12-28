@@ -3730,6 +3730,7 @@ func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
 		assertErr                   require.ErrorAssertionFunc
 		wantSystemFactoryResetCalls int
 		wantApplications            []api.SeedApplication
+		wantRemovedWarnings         []string
 	}{
 		{
 			name:                   "success - default application on HypervisorOS",
@@ -3739,6 +3740,7 @@ func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
 			assertErr:                   require.NoError,
 			wantSystemFactoryResetCalls: 1,
 			wantApplications:            []api.SeedApplication{{Name: "incus-lts-7.0"}},
+			wantRemovedWarnings:         []string{"poll_server", "poll_server_ready", "server_certificate_sync"},
 		},
 		{
 			name:                   "success - incus if not on HypervisorOS",
@@ -3748,6 +3750,7 @@ func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
 			assertErr:                   require.NoError,
 			wantSystemFactoryResetCalls: 1,
 			wantApplications:            []api.SeedApplication{{Name: "incus"}},
+			wantRemovedWarnings:         []string{"poll_server", "poll_server_ready", "server_certificate_sync"},
 		},
 		{
 			name:                   "error - stored token seed with incus on HypervisorOS",
@@ -3760,6 +3763,7 @@ func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
 			},
 			wantSystemFactoryResetCalls: 0,
 			wantApplications:            nil,
+			wantRemovedWarnings:         nil,
 		},
 	}
 
@@ -3802,7 +3806,18 @@ func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
 				},
 			}
 
-			serverSvc := provisioningServer.New(repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{}, provisioningServer.WithDeployableApplications(tc.deployableApplications))
+			var gotRemovedWarnings []string
+			warningSvc := &adapterMock.WarningServicePortMock{
+				RemoveStaleFunc: func(_ context.Context, scope api.WarningScope, _ warning.Warnings) {
+					gotRemovedWarnings = append(gotRemovedWarnings, scope.Scope)
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, client, nil, tokenSvc, nil, nil, nil, tls.Certificate{},
+				provisioningServer.WithDeployableApplications(tc.deployableApplications),
+				provisioningServer.WithWarningEmitter(warningSvc),
+			)
 
 			// Run test
 			err := serverSvc.FactoryResetByName(t.Context(), "server01", new(uuidgen.FromPattern(t, "1")), new("some_seed"), false)
@@ -3814,6 +3829,8 @@ func TestServerService_FactoryResetByName_deployableApplications(t *testing.T) {
 			for _, call := range calls {
 				require.Equal(t, tc.wantApplications, call.Seeds.Applications.Applications, "applications sent to the factory reset")
 			}
+
+			require.Equal(t, tc.wantRemovedWarnings, gotRemovedWarnings, "scopes of the warnings removed with the server")
 		})
 	}
 }
