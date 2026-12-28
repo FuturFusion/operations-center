@@ -177,15 +177,15 @@ func operationsCenterSelfUpdate(ctx context.Context, t *testing.T, tmpDir string
 	t.Logf("Operations Center server version before the update: %q, after the update: %q", serverVersionBefore, serverVersionAfter)
 }
 
-// previousStableVersion returns the second newest version of the stable channel
-// of the official image server.
+// previousStableVersion returns the newest version of the stable channel of the
+// official image server, which is older than the current one and has a working ISO.
 func previousStableVersion(t *testing.T) string {
 	t.Helper()
 
-	resp := mustRunWithTimeout(t, `curl -fsSL https://images.linuxcontainers.org/os/index.json | jq -r '[ .updates[] | select(.channels | index("stable")) | .version ] | sort | reverse | .[1] // empty'`, time.Minute)
+	resp := mustRunWithTimeout(t, `curl -fsSL https://images.linuxcontainers.org/os/index.json | jq -r '[ .updates[] | select(.channels | index("stable")) | .version ] | sort | reverse | .[1:] - %s | first // empty'`, time.Minute, jqStringArray(brokenISOVersions))
 	version := resp.OutputTrimmed()
 	if version == "" {
-		t.Skip("The stable channel of the image server provides less than 2 versions")
+		t.Skip("The stable channel of the image server provides no older version with a working ISO")
 	}
 
 	return version

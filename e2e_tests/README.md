@@ -37,7 +37,7 @@ Other environment variables that can be set to control the tests:
 * `OPERATIONS_CENTER_E2E_TEST_HOST_ADDRESS`: Address of the end 2 end test host. The Operations Center VM reaches the services of the tests at this address (the Redfish proxy, the fake OIDC provider, and the OpenFGA server). If not set, the address is derived from the network the Operations Center VM is attached to (default: "")
 * `OPERATIONS_CENTER_E2E_TEST_BMC_PROXY_ADDRESS`: Same as `OPERATIONS_CENTER_E2E_TEST_HOST_ADDRESS`, but only for the in-process Redfish proxy used by the BMC tests. Takes precedence over `OPERATIONS_CENTER_E2E_TEST_HOST_ADDRESS` (default: "")
 * `OPERATIONS_CENTER_E2E_TEST_OC_CLUSTER`: Run the tests against a cluster of three Operations Center VMs instead of a single one. `make e2e-cluster-test` sets this. See [Clustered Operations Center](#clustered-operations-center) (default: "false")
-* `OPERATIONS_CENTER_E2E_TEST_SELF_UPDATE_FROM_VERSION`: Version of IncusOS and Operations Center, which `TestE2E_OperationsCenterSelfUpdate` installs before the update. If not set, the second newest version of the stable channel of the image server is used (default: "")
+* `OPERATIONS_CENTER_E2E_TEST_SELF_UPDATE_FROM_VERSION`: Version of IncusOS and Operations Center, which `TestE2E_OperationsCenterSelfUpdate` installs before the update. If not set, the newest older version of the stable channel of the image server with a working ISO is used (default: "")
 * `OPERATIONS_CENTER_E2E_TEST_SELF_UPDATE_REPLACE_DAEMON`: Replace the daemon of the old version with the local build before `TestE2E_OperationsCenterSelfUpdate` triggers the update. See [`TestE2E_OperationsCenterSelfUpdate`](#teste2e_operationscenterselfupdate) (default: "false")
 
 ## Test structure
@@ -176,8 +176,9 @@ restores the address through a third member.
 ### `TestE2E_UpdateChannel`
 
 The servers register with a token of the prod channel. The prod channel holds
-the oldest update, so the servers have updates pending. Every scenario updates
-its servers, so the pool installs them again before their next use.
+the oldest update with a working ISO, so the servers have updates pending. Every
+scenario updates its servers, so the pool installs them again before their next
+use.
 
 | Scenario                    | Standalone servers | Cluster members        | Content                      |
 |-----------------------------|--------------------|------------------------|------------------------------|
@@ -546,7 +547,9 @@ once.
 The pool caches the ISOs of the stable token in
 `OPERATIONS_CENTER_E2E_TEST_TMP_DIR` and as storage volumes. The cached ISOs
 of an earlier run lack the change of `prepare`. So `prepare` also removes the
-cached ISOs. The pool generates them again with the current seed.
+cached ISOs. The pool generates them again with the current seed. The tests also
+generate a cached ISO again if the certificate of Operations Center or the
+newest update of the channel has changed.
 
 The pool only installs servers, which a selected scenario requires, so a single
 scenario only pays for its own servers. If it installs, it also installs all
