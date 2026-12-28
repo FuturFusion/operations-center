@@ -626,3 +626,51 @@ func Test_cappedTestTimeout(t *testing.T) {
 		})
 	}
 }
+
+func Test_jqStringArray(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		values []string
+
+		want string
+	}{
+		{
+			name:   "nil",
+			values: nil,
+
+			want: `[]`,
+		},
+		{
+			name:   "empty",
+			values: []string{},
+
+			want: `[]`,
+		},
+		{
+			name:   "one value",
+			values: []string{"202612182214"},
+
+			want: `["202612182214"]`,
+		},
+		{
+			name:   "multiple values",
+			values: []string{"202612182214", "202612192303"},
+
+			want: `["202612182214", "202612192303"]`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := jqStringArray(tc.values)
+
+			// Assert
+			require.Equal(t, tc.want, got)
+		})
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -175,8 +176,8 @@ func prepareStableTokenISOs(fromTokenSeed string) func(ctx context.Context, t *t
 }
 
 // prepareProdChannelISOs returns the ISO storage volume, which installs servers
-// with a token of the prod channel. The prod channel holds the oldest update,
-// so the servers have updates pending.
+// with a token of the prod channel. The prod channel holds the oldest update
+// with a working ISO, so the servers have updates pending.
 func prepareProdChannelISOs(ctx context.Context, t *testing.T, tmpDir string, names []string) map[string]string {
 	t.Helper()
 
@@ -206,8 +207,7 @@ func setupIncusOSFromManualUpload(names []string) func(ctx context.Context, t *t
 		stop := timeTrack(t)
 		defer stop()
 
-		manualUpdateUUIDExistsResp := run(t, `../bin/operations-center.linux.%s provisioning update list -f json | jq -r -e '[ .[] | select(.update_status == "ready" and (.origin | contains("(local)") ) and (.upstream_channels | index("stable")) ) ] | length > 0'`, cpuArch)
-		if !manualUpdateUUIDExistsResp.Success() {
+		if oldestWorkingUpdateUUID(t, "(local)") == "" {
 			err := os.WriteFile(filepath.Join(tmpDir, "create_manual_update.sh"), createManualUpdateScript, 0o700)
 			require.NoError(t, err)
 
@@ -840,6 +840,37 @@ func createProvisioningToken(t *testing.T) string {
 	return token
 }
 
+// brokenISOVersions are the IncusOS releases, whose ISO does not boot. The
+// tests, that install an older release, skip them. The list can be empty.
+//
+// With the normal release cadence of IncusOS, an entry can be removed after 3
+// months. The image server normally no longer provides the release by then.
+var brokenISOVersions = []string{
+	"202612182214", // https://github.com/lxc/incus-os/issues/1588
+}
+
+// jqStringArray returns the values as jq array literal. Without values, it
+// returns an empty array.
+func jqStringArray(values []string) string {
+	quoted := make([]string, 0, len(values))
+	for _, value := range values {
+		quoted = append(quoted, strconv.Quote(value))
+	}
+
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// oldestWorkingUpdateUUID returns the UUID of the oldest ready update of the
+// upstream stable channel with a working ISO. Without such an update, it
+// returns an empty string.
+func oldestWorkingUpdateUUID(t *testing.T, originFilter string) string {
+	t.Helper()
+
+	resp := mustRun(t, `../bin/operations-center.linux.%s provisioning update list -f json | jq -r '[ .[] | select(.update_status == "ready" and (.origin | contains("%s") ) and (.upstream_channels | index("stable")) and ([ .version ] - %s | length > 0) ) ] | sort_by(.version) | first | .uuid // empty'`, cpuArch, originFilter, jqStringArray(brokenISOVersions))
+
+	return resp.OutputTrimmed()
+}
+
 func createProvisioningTokenWithUpdateChannel(t *testing.T, channelName string, originFilter string) string {
 	t.Helper()
 
@@ -849,9 +880,10 @@ func createProvisioningTokenWithUpdateChannel(t *testing.T, channelName string, 
 		mustRun(t, `../bin/operations-center.linux.%s provisioning channel add %s`, cpuArch, channelName)
 	}
 
-	oldestUpdateUUIDResp := mustRun(t, `../bin/operations-center.linux.%s provisioning update list -f json | jq -r '[ .[] | select(.update_status == "ready" and (.origin | contains("%s") ) and (.upstream_channels | index("stable")) ) ] | sort_by(.version) | first | .uuid'`, cpuArch, originFilter)
+	oldestUpdateUUID := oldestWorkingUpdateUUID(t, originFilter)
+	require.NotEmpty(t, oldestUpdateUUID, "expect a ready update of the upstream stable channel with a working ISO")
 
-	mustRun(t, `../bin/operations-center.linux.%s provisioning update assign-channels %s --channel stable,%s`, cpuArch, oldestUpdateUUIDResp.OutputTrimmed(), channelName)
+	mustRun(t, `../bin/operations-center.linux.%s provisioning update assign-channels %s --channel stable,%s`, cpuArch, oldestUpdateUUID, channelName)
 
 	tokenResp := mustRun(t, `../bin/operations-center.linux.%s provisioning token list -f json | jq -r '[ .[] | select(.channel == "%s" and .uses_remaining > 20) ] | first | .uuid // empty'`, cpuArch, channelName)
 	token := tokenResp.OutputTrimmed()
@@ -905,7 +937,7 @@ func createIncusOSPreseededISO(t *testing.T, tmpDir string, token string) string
 	t.Helper()
 
 	incusOSPreseededISOFilename := incusOSPreseededISOName(token)
-	fingerprint := mustServedOperationsCenterCertificateFingerprint(t.Context(), t)
+	fingerprint := mustIncusOSISOFingerprint(t, token)
 
 	if !mustReuseIncusOSISO(t, tmpDir, incusOSPreseededISOFilename, fingerprint) {
 		generateIncusOSPreseededISO(t, tmpDir, token, incusOSPreseededISOFilename)
@@ -937,7 +969,7 @@ func createIncusOSPreseededISOFromTokenSeed(t *testing.T, tmpDir string, token s
 	const tokenSeedName = "incus-os-cluster"
 
 	incusOSPreseededISOFilename := incusOSPreseededISOFromTokenSeedName(token)
-	fingerprint := mustServedOperationsCenterCertificateFingerprint(t.Context(), t)
+	fingerprint := mustIncusOSISOFingerprint(t, token)
 
 	if !mustReuseIncusOSISO(t, tmpDir, incusOSPreseededISOFilename, fingerprint) {
 		stop := timeTrack(t)
@@ -963,19 +995,30 @@ func incusOSPreseededISOFromTokenSeedName(token string) string {
 	return fmt.Sprintf("IncusOS-preseeded-from-token-seed-%s.iso", token[:8])
 }
 
+// mustIncusOSISOFingerprint returns the certificate fingerprint of Operations
+// Center and the version of the update, from which an ISO for token is
+// generated.
+func mustIncusOSISOFingerprint(t *testing.T, token string) string {
+	t.Helper()
+
+	channel := mustRun(t, `../bin/operations-center.linux.%s provisioning token list -f json | jq -r -e '.[] | select(.uuid == "%s") | .channel'`, cpuArch, token).OutputTrimmed()
+	version := mustRun(t, `../bin/operations-center.linux.%s provisioning update list -f json | jq -r -e '[ .[] | select(.update_status == "ready" and (.channels | index("%s"))) ] | sort_by(.version) | last | .version'`, cpuArch, channel).OutputTrimmed()
+
+	return mustServedOperationsCenterCertificateFingerprint(t.Context(), t) + "\n" + version
+}
+
 // incusOSISOFingerprintName returns the name of the file, which holds the
-// fingerprint of the certificate of Operations Center pinned by the seed of
-// the ISO.
+// result of mustIncusOSISOFingerprint for the ISO.
 func incusOSISOFingerprintName(incusOSPreseededISOFilename string) string {
 	return incusOSPreseededISOFilename + ".fingerprint"
 }
 
-// mustReuseIncusOSISO reports, whether the cached ISO pins the certificate
-// with fingerprint. The seed pins the certificate, which Operations Center
-// serves during the generation. The certificate changes, e.g. if Operations
-// Center becomes clustered. A server installed from an ISO with another
-// certificate can not register. Such an ISO and its storage volume are
-// removed.
+// mustReuseIncusOSISO reports, whether the cached ISO has been generated with
+// fingerprint. The seed pins the certificate, which Operations Center serves
+// during the generation. The certificate changes, e.g. if Operations Center
+// becomes clustered. A server installed from an ISO with another certificate
+// can not register. An ISO of another update might not boot. An ISO with
+// another fingerprint and its storage volume are removed.
 func mustReuseIncusOSISO(t *testing.T, tmpDir string, incusOSPreseededISOFilename string, fingerprint string) bool {
 	t.Helper()
 
@@ -985,7 +1028,7 @@ func mustReuseIncusOSISO(t *testing.T, tmpDir string, incusOSPreseededISOFilenam
 	}
 
 	err = removeIncusOSISOWithContext(t.Context(), t, tmpDir, incusOSPreseededISOFilename)
-	require.NoError(t, err, "Failed to remove the cached ISO %q, which pins another certificate", incusOSPreseededISOFilename)
+	require.NoError(t, err, "Failed to remove the cached ISO %q, which has another fingerprint", incusOSPreseededISOFilename)
 
 	return false
 }

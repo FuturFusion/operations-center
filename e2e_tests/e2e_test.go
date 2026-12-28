@@ -179,9 +179,9 @@ func TestE2E_StableServers(t *testing.T) {
 	})
 }
 
-// TestE2E_UpdateChannel installs the servers with the oldest update. Every
-// scenario updates its servers, so the pool installs them again before their
-// next use.
+// TestE2E_UpdateChannel installs the servers with the oldest update with a
+// working ISO. Every scenario updates its servers, so the pool installs them
+// again before their next use.
 func TestE2E_UpdateChannel(t *testing.T) {
 	names := []string{"IncusOS01", "IncusOS02", "IncusOS03"}
 
