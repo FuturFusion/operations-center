@@ -24,163 +24,223 @@ func registerInventoryRoutes(
 	// Service
 
 	inventoryImageSvc := inventoryServiceMiddleware.NewImageServiceWithSlog(
-		inventory.NewImageService(
-			inventoryRepoMiddleware.NewImageRepoWithSlog(
-				inventorySqlite.NewImage(db),
+		inventoryServiceMiddleware.NewImageServiceWithMetrics(
+			inventory.NewImageService(
+				inventoryRepoMiddleware.NewImageRepoWithSlog(
+					inventoryRepoMiddleware.NewImageRepoWithMetrics(
+						inventorySqlite.NewImage(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryInstanceSvc := inventoryServiceMiddleware.NewInstanceServiceWithSlog(
-		inventory.NewInstanceService(
-			inventoryRepoMiddleware.NewInstanceRepoWithSlog(
-				inventorySqlite.NewInstance(db),
+		inventoryServiceMiddleware.NewInstanceServiceWithMetrics(
+			inventory.NewInstanceService(
+				inventoryRepoMiddleware.NewInstanceRepoWithSlog(
+					inventoryRepoMiddleware.NewInstanceRepoWithMetrics(
+						inventorySqlite.NewInstance(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryNetworkSvc := inventoryServiceMiddleware.NewNetworkServiceWithSlog(
-		inventory.NewNetworkService(
-			inventoryRepoMiddleware.NewNetworkRepoWithSlog(
-				inventorySqlite.NewNetwork(db),
+		inventoryServiceMiddleware.NewNetworkServiceWithMetrics(
+			inventory.NewNetworkService(
+				inventoryRepoMiddleware.NewNetworkRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkRepoWithMetrics(
+						inventorySqlite.NewNetwork(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
+				inventory.NetworkWithSyncFilter(networkWithSyncFilter),
 			),
-			clusterSvc,
-			serverClient,
-			inventory.NetworkWithSyncFilter(networkWithSyncFilter),
 		),
 	)
 
 	inventoryNetworkACLSvc := inventoryServiceMiddleware.NewNetworkACLServiceWithSlog(
-		inventory.NewNetworkACLService(
-			inventoryRepoMiddleware.NewNetworkACLRepoWithSlog(
-				inventorySqlite.NewNetworkACL(db),
+		inventoryServiceMiddleware.NewNetworkACLServiceWithMetrics(
+			inventory.NewNetworkACLService(
+				inventoryRepoMiddleware.NewNetworkACLRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkACLRepoWithMetrics(
+						inventorySqlite.NewNetworkACL(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryNetworkAddressSetSvc := inventoryServiceMiddleware.NewNetworkAddressSetServiceWithSlog(
-		inventory.NewNetworkAddressSetService(
-			inventoryRepoMiddleware.NewNetworkAddressSetRepoWithSlog(
-				inventorySqlite.NewNetworkAddressSet(db),
+		inventoryServiceMiddleware.NewNetworkAddressSetServiceWithMetrics(
+			inventory.NewNetworkAddressSetService(
+				inventoryRepoMiddleware.NewNetworkAddressSetRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkAddressSetRepoWithMetrics(
+						inventorySqlite.NewNetworkAddressSet(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryNetworkForwardSvc := inventoryServiceMiddleware.NewNetworkForwardServiceWithSlog(
-		inventory.NewNetworkForwardService(
-			inventoryRepoMiddleware.NewNetworkForwardRepoWithSlog(
-				inventorySqlite.NewNetworkForward(db),
+		inventoryServiceMiddleware.NewNetworkForwardServiceWithMetrics(
+			inventory.NewNetworkForwardService(
+				inventoryRepoMiddleware.NewNetworkForwardRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkForwardRepoWithMetrics(
+						inventorySqlite.NewNetworkForward(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
+				serverClient,
+				inventory.NetworkForwardWithParentFilter(networkForwardWithParentFilter),
 			),
-			clusterSvc,
-			serverClient,
-			serverClient,
-			inventory.NetworkForwardWithParentFilter(networkForwardWithParentFilter),
 		),
 	)
 
 	inventoryNetworkIntegrationSvc := inventoryServiceMiddleware.NewNetworkIntegrationServiceWithSlog(
-		inventory.NewNetworkIntegrationService(
-			inventoryRepoMiddleware.NewNetworkIntegrationRepoWithSlog(
-				inventorySqlite.NewNetworkIntegration(db),
+		inventoryServiceMiddleware.NewNetworkIntegrationServiceWithMetrics(
+			inventory.NewNetworkIntegrationService(
+				inventoryRepoMiddleware.NewNetworkIntegrationRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkIntegrationRepoWithMetrics(
+						inventorySqlite.NewNetworkIntegration(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryNetworkLoadBalancerSvc := inventoryServiceMiddleware.NewNetworkLoadBalancerServiceWithSlog(
-		inventory.NewNetworkLoadBalancerService(
-			inventoryRepoMiddleware.NewNetworkLoadBalancerRepoWithSlog(
-				inventorySqlite.NewNetworkLoadBalancer(db),
+		inventoryServiceMiddleware.NewNetworkLoadBalancerServiceWithMetrics(
+			inventory.NewNetworkLoadBalancerService(
+				inventoryRepoMiddleware.NewNetworkLoadBalancerRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkLoadBalancerRepoWithMetrics(
+						inventorySqlite.NewNetworkLoadBalancer(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
+				serverClient,
+				inventory.NetworkLoadBalancerWithParentFilter(networkLoadBalancerWithParentFilter),
 			),
-			clusterSvc,
-			serverClient,
-			serverClient,
-			inventory.NetworkLoadBalancerWithParentFilter(networkLoadBalancerWithParentFilter),
 		),
 	)
 
 	inventoryNetworkPeerSvc := inventoryServiceMiddleware.NewNetworkPeerServiceWithSlog(
-		inventory.NewNetworkPeerService(
-			inventoryRepoMiddleware.NewNetworkPeerRepoWithSlog(
-				inventorySqlite.NewNetworkPeer(db),
+		inventoryServiceMiddleware.NewNetworkPeerServiceWithMetrics(
+			inventory.NewNetworkPeerService(
+				inventoryRepoMiddleware.NewNetworkPeerRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkPeerRepoWithMetrics(
+						inventorySqlite.NewNetworkPeer(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
+				serverClient,
+				inventory.NetworkPeerWithParentFilter(networkPeerWithParentFilter),
 			),
-			clusterSvc,
-			serverClient,
-			serverClient,
-			inventory.NetworkPeerWithParentFilter(networkPeerWithParentFilter),
 		),
 	)
 
 	inventoryNetworkZoneSvc := inventoryServiceMiddleware.NewNetworkZoneServiceWithSlog(
-		inventory.NewNetworkZoneService(
-			inventoryRepoMiddleware.NewNetworkZoneRepoWithSlog(
-				inventorySqlite.NewNetworkZone(db),
+		inventoryServiceMiddleware.NewNetworkZoneServiceWithMetrics(
+			inventory.NewNetworkZoneService(
+				inventoryRepoMiddleware.NewNetworkZoneRepoWithSlog(
+					inventoryRepoMiddleware.NewNetworkZoneRepoWithMetrics(
+						inventorySqlite.NewNetworkZone(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryProfileSvc := inventoryServiceMiddleware.NewProfileServiceWithSlog(
-		inventory.NewProfileService(
-			inventoryRepoMiddleware.NewProfileRepoWithSlog(
-				inventorySqlite.NewProfile(db),
+		inventoryServiceMiddleware.NewProfileServiceWithMetrics(
+			inventory.NewProfileService(
+				inventoryRepoMiddleware.NewProfileRepoWithSlog(
+					inventoryRepoMiddleware.NewProfileRepoWithMetrics(
+						inventorySqlite.NewProfile(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryProjectSvc := inventoryServiceMiddleware.NewProjectServiceWithSlog(
-		inventory.NewProjectService(
-			inventoryRepoMiddleware.NewProjectRepoWithSlog(
-				inventorySqlite.NewProject(db),
+		inventoryServiceMiddleware.NewProjectServiceWithMetrics(
+			inventory.NewProjectService(
+				inventoryRepoMiddleware.NewProjectRepoWithSlog(
+					inventoryRepoMiddleware.NewProjectRepoWithMetrics(
+						inventorySqlite.NewProject(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryStorageBucketSvc := inventoryServiceMiddleware.NewStorageBucketServiceWithSlog(
-		inventory.NewStorageBucketService(
-			inventoryRepoMiddleware.NewStorageBucketRepoWithSlog(
-				inventorySqlite.NewStorageBucket(db),
+		inventoryServiceMiddleware.NewStorageBucketServiceWithMetrics(
+			inventory.NewStorageBucketService(
+				inventoryRepoMiddleware.NewStorageBucketRepoWithSlog(
+					inventoryRepoMiddleware.NewStorageBucketRepoWithMetrics(
+						inventorySqlite.NewStorageBucket(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
+				serverClient,
+				inventory.StorageBucketWithParentFilter(storageBucketWithParentFilter),
 			),
-			clusterSvc,
-			serverClient,
-			serverClient,
-			inventory.StorageBucketWithParentFilter(storageBucketWithParentFilter),
 		),
 	)
 
 	inventoryStoragePoolSvc := inventoryServiceMiddleware.NewStoragePoolServiceWithSlog(
-		inventory.NewStoragePoolService(
-			inventoryRepoMiddleware.NewStoragePoolRepoWithSlog(
-				inventorySqlite.NewStoragePool(db),
+		inventoryServiceMiddleware.NewStoragePoolServiceWithMetrics(
+			inventory.NewStoragePoolService(
+				inventoryRepoMiddleware.NewStoragePoolRepoWithSlog(
+					inventoryRepoMiddleware.NewStoragePoolRepoWithMetrics(
+						inventorySqlite.NewStoragePool(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
 			),
-			clusterSvc,
-			serverClient,
 		),
 	)
 
 	inventoryStorageVolumeSvc := inventoryServiceMiddleware.NewStorageVolumeServiceWithSlog(
-		inventory.NewStorageVolumeService(
-			inventoryRepoMiddleware.NewStorageVolumeRepoWithSlog(
-				inventorySqlite.NewStorageVolume(db),
+		inventoryServiceMiddleware.NewStorageVolumeServiceWithMetrics(
+			inventory.NewStorageVolumeService(
+				inventoryRepoMiddleware.NewStorageVolumeRepoWithSlog(
+					inventoryRepoMiddleware.NewStorageVolumeRepoWithMetrics(
+						inventorySqlite.NewStorageVolume(db),
+					),
+				),
+				clusterSvc,
+				serverClient,
+				serverClient,
+				inventory.StorageVolumeWithParentFilter(storageVolumeWithParentFilter),
 			),
-			clusterSvc,
-			serverClient,
-			serverClient,
-			inventory.StorageVolumeWithParentFilter(storageVolumeWithParentFilter),
 		),
 	)
 

@@ -59,6 +59,12 @@ type ImageIncusRepo interface {
 	Update(ctx context.Context, incusImage IncusImage) error
 	Upsert(ctx context.Context, incusImage IncusImage) error
 	DeleteByName(ctx context.Context, name string) error
+
+	// GetUnitsByTarget returns the units stored on the cluster member memberID.
+	GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
+
+	// SetUnitTarget records that the cluster member memberID stores unit.
+	SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error
 }
 
 type (

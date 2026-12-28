@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
@@ -211,4 +212,68 @@ func (_d ClusterArtifactRepoWithSlog) GetClusterArtifactByName(ctx context.Conte
 		}
 	}()
 	return _d._base.GetClusterArtifactByName(ctx, clusterName, artifactName)
+}
+
+// GetUnitsByTarget implements provisioning.ClusterArtifactRepo.
+func (_d ClusterArtifactRepoWithSlog) GetUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Int64("memberID", memberID),
+		)
+	}
+	log.DebugContext(ctx, "=> calling GetUnitsByTarget")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("fileUnits", fileUnits),
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method GetUnitsByTarget returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method GetUnitsByTarget finished")
+		}
+	}()
+	return _d._base.GetUnitsByTarget(ctx, memberID)
+}
+
+// SetUnitTarget implements provisioning.ClusterArtifactRepo.
+func (_d ClusterArtifactRepoWithSlog) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Any("unit", unit),
+			slog.Int64("memberID", memberID),
+		)
+	}
+	log.DebugContext(ctx, "=> calling SetUnitTarget")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method SetUnitTarget returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method SetUnitTarget finished")
+		}
+	}()
+	return _d._base.SetUnitTarget(ctx, unit, memberID)
 }

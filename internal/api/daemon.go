@@ -110,6 +110,7 @@ import (
 	supportBundleServiceMiddleware "github.com/FuturFusion/operations-center/internal/supportbundle/middleware"
 	"github.com/FuturFusion/operations-center/internal/system"
 	systemACME "github.com/FuturFusion/operations-center/internal/system/adapter/acme"
+	systemAdapterMiddleware "github.com/FuturFusion/operations-center/internal/system/adapter/middleware"
 	systemServiceMiddleware "github.com/FuturFusion/operations-center/internal/system/middleware"
 	systemLocalfs "github.com/FuturFusion/operations-center/internal/system/repo/localfs"
 	systemMemberfiles "github.com/FuturFusion/operations-center/internal/system/repo/memberfiles"
@@ -206,6 +207,9 @@ type Daemon struct {
 	restarting   atomic.Bool
 	shuttingDown atomic.Bool
 }
+
+// The file mover detects PendingFileTargetRepo at runtime. The decorators only implement it if UpdateRepo has its methods.
+var _ memberfiles.PendingFileTargetRepo = provisioning.UpdateRepo(nil)
 
 // dbtxWrapper is the global database of the services. It is registered once the database is open, while requests already check for it.
 type dbtxWrapper struct {
@@ -402,7 +406,12 @@ func (d *Daemon) Start(ctx context.Context) error {
 	runner, err := scriptlet.New(
 		loader,
 		provisioningAdapterMiddleware.NewScriptletClientPortWithSlog(
-			client,
+			provisioningAdapterMiddleware.NewScriptletClientPortWithMetrics(
+				provisioningAdapterMiddleware.NewScriptletClientPortWithErrorWrapper(
+					client,
+					domain.RetryableWrapper(),
+				),
+			),
 		),
 	)
 	if err != nil {
@@ -413,7 +422,13 @@ func (d *Daemon) Start(ctx context.Context) error {
 	dbWithTransaction := &dbtxWrapper{}
 
 	// Setup Services
-	incusImageSvc, err := d.setupIncusImageService(ctx, dbWithTransaction)
+	incusImageRepo := imageRepoMiddleware.NewImageIncusRepoWithSlog(
+		imageRepoMiddleware.NewImageIncusRepoWithMetrics(
+			imageSqlite.NewIncusImage(dbWithTransaction),
+		),
+	)
+
+	incusImageSvc, err := d.setupIncusImageService(ctx, incusImageRepo)
 	if err != nil {
 		return err
 	}
@@ -429,14 +444,24 @@ func (d *Daemon) Start(ctx context.Context) error {
 	warningLogEmitter := warningSvc
 
 	inventoryInventoryAggregateSvc := inventoryServiceMiddleware.NewInventoryAggregateServiceWithSlog(
-		inventory.NewInventoryAggregateService(
-			inventoryRepoMiddleware.NewInventoryAggregateRepoWithSlog(
-				inventorySqlite.NewInventoryAggregate(dbWithTransaction),
+		inventoryServiceMiddleware.NewInventoryAggregateServiceWithMetrics(
+			inventory.NewInventoryAggregateService(
+				inventoryRepoMiddleware.NewInventoryAggregateRepoWithSlog(
+					inventoryRepoMiddleware.NewInventoryAggregateRepoWithMetrics(
+						inventorySqlite.NewInventoryAggregate(dbWithTransaction),
+					),
+				),
 			),
 		),
 	)
 
-	updateSvc, err := d.setupUpdatesService(dbWithTransaction)
+	updateRepo := provisioningRepoMiddleware.NewUpdateRepoWithSlog(
+		provisioningRepoMiddleware.NewUpdateRepoWithMetrics(
+			provisioningSqlite.NewUpdate(dbWithTransaction),
+		),
+	)
+
+	updateSvc, err := d.setupUpdatesService(updateRepo)
 	if err != nil {
 		return err
 	}
@@ -449,7 +474,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	seedImageProgress := provisioningAdapterMiddleware.NewSeedImageProgressPortWithSlog(
-		seedprogress.New(),
+		provisioningAdapterMiddleware.NewSeedImageProgressPortWithMetrics(
+			seedprogress.New(),
+		),
 	)
 
 	biosProfileCatalog, err := bios.New()
@@ -458,7 +485,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	biosProfile := provisioningAdapterMiddleware.NewBIOSProfilePortWithSlog(
-		biosProfileCatalog,
+		provisioningAdapterMiddleware.NewBIOSProfilePortWithMetrics(
+			biosProfileCatalog,
+		),
 	)
 
 	secureBootCatalog, err := securebootcerts.New()
@@ -472,7 +501,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	secureBootMedia := provisioningAdapterMiddleware.NewSecureBootMediaPortWithSlog(
-		securebootmedia.New(secureBootMediaRoot, d.mediaRecords(dbWithTransaction, provisioning.MediaTypeSecureBoot, config.SecureBootMediaCacheTTL)),
+		provisioningAdapterMiddleware.NewSecureBootMediaPortWithMetrics(
+			securebootmedia.New(secureBootMediaRoot, d.mediaRecords(dbWithTransaction, provisioning.MediaTypeSecureBoot, config.SecureBootMediaCacheTTL)),
+		),
 	)
 
 	serverSvc := d.setupServerService(dbWithTransaction, client, runner, tokenSvc, nil, channelSvc, updateSvc, warningLogEmitter, biosProfile, seedImageProgress, secureBootMedia, secureBootCatalog)
@@ -481,10 +512,16 @@ func (d *Daemon) Start(ctx context.Context) error {
 		return err
 	}
 
-	clusterArtifactRepo := provisioningClusterArtifactRepo.New(
+	clusterArtifacts := provisioningClusterArtifactRepo.New(
 		dbWithTransaction,
 		artifactsRoot,
 		memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc }),
+	)
+
+	clusterArtifactRepo := provisioningRepoMiddleware.NewClusterArtifactRepoWithSlog(
+		provisioningRepoMiddleware.NewClusterArtifactRepoWithMetrics(
+			clusterArtifacts,
+		),
 	)
 
 	clusterSvc, err := d.setupClusterService(dbWithTransaction, client, serverSvc, tokenSvc, inventoryInventoryAggregateSvc, warningLogEmitter, clusterArtifactRepo)
@@ -503,8 +540,8 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// The mover, the removal checks and the backup reach the membership service once it is set up.
 	fileMover := memberfiles.NewMover(
 		func() memberfiles.Cluster { return d.membershipSvc },
-		provisioningSqlite.NewUpdate(dbWithTransaction),
-		imageSqlite.NewIncusImage(dbWithTransaction),
+		updateRepo,
+		incusImageRepo,
 		clusterArtifactRepo,
 	)
 
@@ -622,7 +659,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 		slog.ErrorContext(ctx, "Failed to load security config", logger.Err(err))
 	}
 
-	err = clusterArtifactRepo.MigrateNameLayout(ctx)
+	err = clusterArtifacts.MigrateNameLayout(ctx)
 	if err != nil {
 		return fmt.Errorf("Failed to migrate cluster artifacts: %w", err)
 	}
@@ -630,7 +667,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// File records deleted on other members while this one was offline should be removed.
 	// After a restore, only once it is complete, since a roll back needs the files known to the previous database.
 	pruneLocalFiles := func() {
-		err := d.pruneLocalFiles(ctx, updateSvc, incusImageSvc, clusterArtifactRepo.Prune)
+		err := d.pruneLocalFiles(ctx, updateSvc, incusImageSvc, clusterArtifacts.Prune)
 		if err != nil {
 			slog.WarnContext(ctx, "Failed to prune stale local files", logger.Err(err))
 		}
@@ -848,13 +885,21 @@ func (d *Daemon) setupClusterMembershipService(ctx context.Context, localDB *clu
 		}
 	}
 
-	// The raft repos aren't wrapped with slog, they run every transaction of the daemon.
-	svc, err := clusteringSvc.NewClusterMembershipService(ctx, systemACME.New(), d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
+	acme := systemAdapterMiddleware.NewACMEPortWithMetrics(
+		systemACME.New(),
+	)
+
+	// The raft repos aren't wrapped, they run every transaction of the daemon.
+	svc, err := clusteringSvc.NewClusterMembershipService(ctx, acme, d.varRoot, d.systemSvc, d.listeners, localRepo, clusterCert, localCert, tasks, warnings, opts...)
 	if err != nil {
 		return nil, false, err
 	}
 
-	return clusterServiceMiddleware.NewMembershipServiceWithSlog(svc), isClustered, nil
+	return clusterServiceMiddleware.NewMembershipServiceWithSlog(
+		clusterServiceMiddleware.NewMembershipServiceWithMetrics(
+			svc,
+		),
+	), isClustered, nil
 }
 
 func (d *Daemon) initGlobalDB(ctx context.Context, isClustered bool, membership clusteringSvc.MembershipService, clusterAddress string, localDB *clusterRepo.LocalDB) (dbdriver.DBTX, error) {
@@ -873,7 +918,9 @@ func (d *Daemon) initGlobalDB(ctx context.Context, isClustered bool, membership 
 	slog.InfoContext(ctx, "Cluster database startup completed")
 
 	configRepo := clusterRepoMiddleware.NewConfigRepoWithSlog(
-		clusterRepo.NewConfigRepo(globalRepo),
+		clusterRepoMiddleware.NewConfigRepoWithMetrics(
+			clusterRepo.NewConfigRepo(globalRepo),
+		),
 	)
 	err = membership.Enable(ctx, clusterAddress, clusterRepo.NewJoinTokenRepo(globalRepo), configRepo, globalRepo)
 	if err != nil {
@@ -1130,7 +1177,7 @@ func (d *Daemon) securityConfigReload(ctx context.Context, cfg apisystem.Securit
 	return errors.Join(errs...)
 }
 
-func (d *Daemon) setupIncusImageService(ctx context.Context, db dbdriver.DBTX) (image.ImageIncusService, error) {
+func (d *Daemon) setupIncusImageService(ctx context.Context, imageRepo image.ImageIncusRepo) (image.ImageIncusService, error) {
 	imagesRoot, err := d.openSubRoot(d.varRoot, "images")
 	if err != nil {
 		return nil, err
@@ -1145,22 +1192,30 @@ func (d *Daemon) setupIncusImageService(ctx context.Context, db dbdriver.DBTX) (
 	}
 
 	imageIncusSvc := imageServiceMiddleware.NewImageIncusServiceWithSlog(
-		image.NewIncusImage(
-			imageRepoMiddleware.NewImageIncusRepoWithSlog(
-				imageSqlite.NewIncusImage(db),
-			),
-			imageRepoMiddleware.NewImageIncusFileRepoWithSlog(
-				imageFilesRepo,
-			),
-			imageAdapterMiddleware.NewSimplestreamsPortWithSlog(
-				simplestreams.New(),
-			),
-			imageAdapterMiddleware.NewXZPortWithSlog(
-				imageXZ.New(),
-			),
-			image.WithFileTargets(
-				imageAdapterMiddleware.NewImageFileTargetPortWithSlog(
-					imagefiletarget.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
+		imageServiceMiddleware.NewImageIncusServiceWithMetrics(
+			image.NewIncusImage(
+				imageRepo,
+				imageRepoMiddleware.NewImageIncusFileRepoWithSlog(
+					imageRepoMiddleware.NewImageIncusFileRepoWithMetrics(
+						imageFilesRepo,
+					),
+				),
+				imageAdapterMiddleware.NewSimplestreamsPortWithSlog(
+					imageAdapterMiddleware.NewSimplestreamsPortWithMetrics(
+						simplestreams.New(),
+					),
+				),
+				imageAdapterMiddleware.NewXZPortWithSlog(
+					imageAdapterMiddleware.NewXZPortWithMetrics(
+						imageXZ.New(),
+					),
+				),
+				image.WithFileTargets(
+					imageAdapterMiddleware.NewImageFileTargetPortWithSlog(
+						imageAdapterMiddleware.NewImageFileTargetPortWithMetrics(
+							imagefiletarget.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
+						),
+					),
 				),
 			),
 		),
@@ -1171,11 +1226,15 @@ func (d *Daemon) setupIncusImageService(ctx context.Context, db dbdriver.DBTX) (
 
 func (d *Daemon) setupImageSourceService(db dbdriver.DBTX, incusImageSourcer image.IncusImageSourcePort) image.IncusImageSourceService {
 	imageSourceSvc := imageServiceMiddleware.NewIncusImageSourceServiceWithSlog(
-		image.NewIncusSource(
-			imageRepoMiddleware.NewIncusImageSourceRepoWithSlog(
-				imageSqlite.NewImageSource(db),
+		imageServiceMiddleware.NewIncusImageSourceServiceWithMetrics(
+			image.NewIncusSource(
+				imageRepoMiddleware.NewIncusImageSourceRepoWithSlog(
+					imageRepoMiddleware.NewIncusImageSourceRepoWithMetrics(
+						imageSqlite.NewImageSource(db),
+					),
+				),
+				incusImageSourcer,
 			),
-			incusImageSourcer,
 		),
 	)
 
@@ -1184,9 +1243,13 @@ func (d *Daemon) setupImageSourceService(db dbdriver.DBTX, incusImageSourcer ima
 
 func (d *Daemon) setupWarningService(db dbdriver.DBTX) warning.WarningService {
 	warningSvc := warningServiceMiddleware.NewWarningServiceWithSlog(
-		warning.NewWarningService(
-			warningRepoMiddleware.NewWarningRepoWithSlog(
-				warningSqlite.NewWarning(db),
+		warningServiceMiddleware.NewWarningServiceWithMetrics(
+			warning.NewWarningService(
+				warningRepoMiddleware.NewWarningRepoWithSlog(
+					warningRepoMiddleware.NewWarningRepoWithMetrics(
+						warningSqlite.NewWarning(db),
+					),
+				),
 			),
 		),
 	)
@@ -1194,7 +1257,7 @@ func (d *Daemon) setupWarningService(db dbdriver.DBTX) warning.WarningService {
 	return warningSvc
 }
 
-func (d *Daemon) setupUpdatesService(db dbdriver.DBTX) (provisioning.UpdateService, error) {
+func (d *Daemon) setupUpdatesService(updateRepo provisioning.UpdateRepo) (provisioning.UpdateService, error) {
 	updatesRoot, err := d.openSubRoot(d.varRoot, "updates")
 	if err != nil {
 		return nil, err
@@ -1214,7 +1277,9 @@ func (d *Daemon) setupUpdatesService(db dbdriver.DBTX) (provisioning.UpdateServi
 		provisioningUpdate.WithLatestLimit(3),
 		provisioningUpdate.WithFileTargets(
 			provisioningAdapterMiddleware.NewUpdateFileTargetPortWithSlog(
-				updatefiletarget.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
+				provisioningAdapterMiddleware.NewUpdateFileTargetPortWithMetrics(
+					updatefiletarget.New(memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc })),
+				),
 			),
 		),
 	}
@@ -1238,21 +1303,25 @@ func (d *Daemon) setupUpdatesService(db dbdriver.DBTX) (provisioning.UpdateServi
 	}, listenerKey)
 
 	updateSvcBase := provisioningUpdate.New(
-		provisioningRepoMiddleware.NewUpdateRepoWithSlog(
-			provisioningSqlite.NewUpdate(db),
-		),
+		updateRepo,
 		provisioningRepoMiddleware.NewUpdateFilesRepoWithSlog(
-			repoUpdateFiles,
+			provisioningRepoMiddleware.NewUpdateFilesRepoWithMetrics(
+				repoUpdateFiles,
+			),
 		),
 		provisioningAdapterMiddleware.NewUpdateSourcePortWithSlog(
-			updateServer,
+			provisioningAdapterMiddleware.NewUpdateSourcePortWithMetrics(
+				updateServer,
+			),
 		),
 		nil,
 		updateServiceOptions...,
 	)
 
 	return provisioningServiceMiddleware.NewUpdateServiceWithSlog(
-		updateSvcBase,
+		provisioningServiceMiddleware.NewUpdateServiceWithMetrics(
+			updateSvcBase,
+		),
 	), nil
 }
 
@@ -1349,15 +1418,26 @@ func (d *Daemon) setupTokenService(db dbdriver.DBTX, client provisioning.TokenCl
 	})
 
 	tokenSvc := provisioningServiceMiddleware.NewTokenServiceWithSlog(
-		provisioningToken.New(
-			provisioningRepoMiddleware.NewTokenRepoWithSlog(
-				provisioningSqlite.NewToken(db),
+		provisioningServiceMiddleware.NewTokenServiceWithMetrics(
+			provisioningToken.New(
+				provisioningRepoMiddleware.NewTokenRepoWithSlog(
+					provisioningRepoMiddleware.NewTokenRepoWithMetrics(
+						provisioningSqlite.NewToken(db),
+					),
+				),
+				updateSvc,
+				channelSvc,
+				provisioningAdapterMiddleware.NewFlasherPortWithMetrics(
+					imageFlasher,
+				),
+				provisioningAdapterMiddleware.NewTokenClientPortWithMetrics(
+					provisioningAdapterMiddleware.NewTokenClientPortWithErrorWrapper(
+						client,
+						domain.RetryableWrapper(),
+					),
+				),
+				provisioningToken.WithDeployableApplications(d.deployableApplications),
 			),
-			updateSvc,
-			channelSvc,
-			imageFlasher,
-			client,
-			provisioningToken.WithDeployableApplications(d.deployableApplications),
 		),
 	)
 
@@ -1393,15 +1473,21 @@ func (d *Daemon) setupServerService(
 ) provisioning.ServerService {
 	serverSvc := provisioningServer.New(
 		provisioningRepoMiddleware.NewServerRepoWithSlog(
-			provisioningSqlite.NewServer(db),
-		),
-		provisioningAdapterMiddleware.NewServerClientPortWithSlog(
-			provisioningAdapterMiddleware.NewServerClientPortWithErrorWrapper(
-				client,
-				domain.RetryableWrapper(),
+			provisioningRepoMiddleware.NewServerRepoWithMetrics(
+				provisioningSqlite.NewServer(db),
 			),
 		),
-		runner,
+		provisioningAdapterMiddleware.NewServerClientPortWithSlog(
+			provisioningAdapterMiddleware.NewServerClientPortWithMetrics(
+				provisioningAdapterMiddleware.NewServerClientPortWithErrorWrapper(
+					client,
+					domain.RetryableWrapper(),
+				),
+			),
+		),
+		provisioningAdapterMiddleware.NewServerScriptletPortWithMetrics(
+			runner,
+		),
 		tokenSvc,
 		clusterSvc,
 		channelSvc,
@@ -1416,15 +1502,25 @@ func (d *Daemon) setupServerService(
 		provisioningServer.WithDeployableApplications(d.deployableApplications),
 		provisioningServer.WithBIOSProfilePort(biosProfile),
 		provisioningServer.WithSeedImageProgressPort(seedImageProgress),
-		provisioningServer.WithSecureBootMediaPort(secureBootMedia, d.env, secureBootCatalog),
+		provisioningServer.WithSecureBootMediaPort(
+			secureBootMedia,
+			provisioningAdapterMiddleware.NewSecureBootCertificateSourcePortWithMetrics(
+				d.env,
+			),
+			provisioningAdapterMiddleware.NewSecureBootCertificateCatalogPortWithMetrics(
+				secureBootCatalog,
+			),
+		),
 		provisioningServer.AddBMCServerClient(
 			api.BMCAPITypeRedfishV1Generic,
 			provisioningAdapterMiddleware.NewBMCServerClientPortWithSlog(
-				provisioningAdapterMiddleware.NewBMCServerClientPortWithErrorWrapper(
-					redfish.New(
-						redfish.WithSecureBootCertificates(d.env),
+				provisioningAdapterMiddleware.NewBMCServerClientPortWithMetrics(
+					provisioningAdapterMiddleware.NewBMCServerClientPortWithErrorWrapper(
+						redfish.New(
+							redfish.WithSecureBootCertificates(d.env),
+						),
+						redfish.ErrorWrapper(),
 					),
-					redfish.ErrorWrapper(),
 				),
 			),
 		),
@@ -1453,7 +1549,9 @@ func (d *Daemon) setupServerService(
 	})
 
 	return provisioningServiceMiddleware.NewServerServiceWithSlog(
-		serverSvc,
+		provisioningServiceMiddleware.NewServerServiceWithMetrics(
+			serverSvc,
+		),
 	)
 }
 
@@ -1489,35 +1587,45 @@ func (d *Daemon) setupClusterService(
 	}
 
 	return provisioningServiceMiddleware.NewClusterServiceWithSlog(
-		provisioningCluster.New(
-			provisioningRepoMiddleware.NewClusterRepoWithSlog(
-				provisioningSqlite.NewCluster(db),
-			),
-			provisioningRepoMiddleware.NewClusterArtifactRepoWithSlog(
-				clusterArtifactRepo,
-			),
-			provisioningAdapterMiddleware.NewClusterClientPortWithSlog(
-				provisioningAdapterMiddleware.NewClusterClientPortWithErrorWrapper(
-					client,
-					domain.RetryableWrapper(),
+		provisioningServiceMiddleware.NewClusterServiceWithMetrics(
+			provisioningCluster.New(
+				provisioningRepoMiddleware.NewClusterRepoWithSlog(
+					provisioningRepoMiddleware.NewClusterRepoWithMetrics(
+						provisioningSqlite.NewCluster(db),
+					),
 				),
+				clusterArtifactRepo,
+				provisioningAdapterMiddleware.NewClusterClientPortWithSlog(
+					provisioningAdapterMiddleware.NewClusterClientPortWithMetrics(
+						provisioningAdapterMiddleware.NewClusterClientPortWithErrorWrapper(
+							client,
+							domain.RetryableWrapper(),
+						),
+					),
+				),
+				serverSvc,
+				tokenSvc,
+				nil,
+				provisioningAdapterMiddleware.NewClusterProvisioningPortWithMetrics(
+					terraformProvisioner,
+				),
+				inventoryAggregateSvc,
+				provisioningCluster.WithWarningEmitter(warningSvc),
+				provisioningCluster.WithDeployableApplications(d.deployableApplications),
 			),
-			serverSvc,
-			tokenSvc,
-			nil,
-			terraformProvisioner,
-			inventoryAggregateSvc,
-			provisioningCluster.WithWarningEmitter(warningSvc),
-			provisioningCluster.WithDeployableApplications(d.deployableApplications),
 		),
 	), nil
 }
 
 func (d *Daemon) setupClusterTemplateService(db dbdriver.DBTX) provisioning.ClusterTemplateService {
 	return provisioningServiceMiddleware.NewClusterTemplateServiceWithSlog(
-		provisioningClusterTemplate.New(
-			provisioningRepoMiddleware.NewClusterTemplateRepoWithSlog(
-				provisioningSqlite.NewClusterTemplate(db),
+		provisioningServiceMiddleware.NewClusterTemplateServiceWithMetrics(
+			provisioningClusterTemplate.New(
+				provisioningRepoMiddleware.NewClusterTemplateRepoWithSlog(
+					provisioningRepoMiddleware.NewClusterTemplateRepoWithMetrics(
+						provisioningSqlite.NewClusterTemplate(db),
+					),
+				),
 			),
 		),
 	)
@@ -1525,45 +1633,69 @@ func (d *Daemon) setupClusterTemplateService(db dbdriver.DBTX) provisioning.Clus
 
 func (d *Daemon) setupChannelService(db dbdriver.DBTX, updateSvc provisioning.UpdateService) provisioning.ChannelService {
 	return provisioningServiceMiddleware.NewChannelServiceWithSlog(
-		provisioningChannel.New(
-			provisioningRepoMiddleware.NewChannelRepoWithSlog(
-				provisioningSqlite.NewChannel(db),
+		provisioningServiceMiddleware.NewChannelServiceWithMetrics(
+			provisioningChannel.New(
+				provisioningRepoMiddleware.NewChannelRepoWithSlog(
+					provisioningRepoMiddleware.NewChannelRepoWithMetrics(
+						provisioningSqlite.NewChannel(db),
+					),
+				),
+				updateSvc,
 			),
-			updateSvc,
 		),
 	)
 }
 
 func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, clusterSvc provisioning.ClusterService, fileMover memberfiles.Mover) system.SystemService {
 	return systemServiceMiddleware.NewSystemServiceWithSlog(
-		system.NewSystemService(
-			d.env, serverSvc,
-			systemRepoMiddleware.NewCacheRepoWithSlog(
-				systemLocalfs.New(d.cacheRoot, seedImageCacheDir),
-			),
-			// Do not wrap with slog. This repo handles the private key of the server.
-			systemLocalfs.NewCertificate(d.varRoot, systemLocalfs.WithClustered(d.env.Clustered)),
-			// Do not wrap with slog. The port handles the private key of the server and provider credentials.
-			systemACME.New(),
-			system.WithClusterCertificateUpdater(func(ctx context.Context, certificatePEM string, keyPEM string) error {
-				return d.membershipSvc.UpdateClusterCertificate(ctx, certificatePEM, keyPEM)
-			}),
-			system.WithClusterMemberCertificates(d.isClusterMemberCertificate),
-			system.WithClusterMembersOnlineCheck(func(ctx context.Context) error {
-				if !d.env.Clustered() || d.membershipSvc == nil {
-					return nil
-				}
+		systemServiceMiddleware.NewSystemServiceWithMetrics(
+			system.NewSystemService(
+				d.env, serverSvc,
+				systemRepoMiddleware.NewCacheRepoWithSlog(
+					systemRepoMiddleware.NewCacheRepoWithMetrics(
+						systemLocalfs.New(d.cacheRoot, seedImageCacheDir),
+					),
+				),
+				// Do not wrap with slog. This repo handles the private key of the server.
+				systemRepoMiddleware.NewCertificateRepoWithMetrics(
+					systemLocalfs.NewCertificate(d.varRoot, systemLocalfs.WithClustered(d.env.Clustered)),
+				),
+				// Do not wrap with slog. The port handles the private key of the server and provider credentials.
+				systemAdapterMiddleware.NewACMEPortWithMetrics(
+					systemACME.New(),
+				),
+				system.WithClusterCertificateUpdater(func(ctx context.Context, certificatePEM string, keyPEM string) error {
+					return d.membershipSvc.UpdateClusterCertificate(ctx, certificatePEM, keyPEM)
+				}),
+				system.WithClusterMemberCertificates(d.isClusterMemberCertificate),
+				system.WithClusterMembersOnlineCheck(func(ctx context.Context) error {
+					if !d.env.Clustered() || d.membershipSvc == nil {
+						return nil
+					}
 
-				return d.membershipSvc.CheckMembersOnline(ctx)
-			}),
-			system.WithBackup(
-				clusterSvc,
-				systemRepoMiddleware.NewDatabaseRepoWithSlog(systemSqlite.NewDatabase(func(ctx context.Context) (map[string][]byte, error) {
-					return d.membershipSvc.DumpGlobalDatabase(ctx)
-				})),
-				systemRepoMiddleware.NewBackupRepoWithSlog(systemLocalfs.NewBackup(d.varRoot)),
-				systemRepoMiddleware.NewMemberFilesRepoWithSlog(systemMemberfiles.New(fileMover)),
-				d.requestRestart,
+					return d.membershipSvc.CheckMembersOnline(ctx)
+				}),
+				system.WithBackup(
+					clusterSvc,
+					systemRepoMiddleware.NewDatabaseRepoWithSlog(
+						systemRepoMiddleware.NewDatabaseRepoWithMetrics(
+							systemSqlite.NewDatabase(func(ctx context.Context) (map[string][]byte, error) {
+								return d.membershipSvc.DumpGlobalDatabase(ctx)
+							}),
+						),
+					),
+					systemRepoMiddleware.NewBackupRepoWithSlog(
+						systemRepoMiddleware.NewBackupRepoWithMetrics(
+							systemLocalfs.NewBackup(d.varRoot),
+						),
+					),
+					systemRepoMiddleware.NewMemberFilesRepoWithSlog(
+						systemRepoMiddleware.NewMemberFilesRepoWithMetrics(
+							systemMemberfiles.New(fileMover),
+						),
+					),
+					d.requestRestart,
+				),
 			),
 		),
 	)
@@ -1571,16 +1703,20 @@ func (d *Daemon) setupSystemService(serverSvc provisioning.ServerService, cluste
 
 func setupSupportBundleService(serverSvc provisioning.ServerService, clusterSvc provisioning.ClusterService, client supportbundle.SupportBundleClientPort, tasks *task.Detached) supportbundle.SupportBundleService {
 	return supportBundleServiceMiddleware.NewSupportBundleServiceWithSlog(
-		supportbundle.New(
-			clusterSvc,
-			serverSvc,
-			supportBundleAdapterMiddleware.NewSupportBundleClientPortWithSlog(
-				supportBundleAdapterMiddleware.NewSupportBundleClientPortWithErrorWrapper(
-					client,
-					domain.RetryableWrapper(),
+		supportBundleServiceMiddleware.NewSupportBundleServiceWithMetrics(
+			supportbundle.New(
+				clusterSvc,
+				serverSvc,
+				supportBundleAdapterMiddleware.NewSupportBundleClientPortWithSlog(
+					supportBundleAdapterMiddleware.NewSupportBundleClientPortWithMetrics(
+						supportBundleAdapterMiddleware.NewSupportBundleClientPortWithErrorWrapper(
+							client,
+							domain.RetryableWrapper(),
+						),
+					),
 				),
+				tasks,
 			),
-			tasks,
 		),
 	)
 }
@@ -1622,11 +1758,13 @@ func (d *Daemon) setupAPIRoutes(
 	// serverClientProvider is a provider of a client to access (Incus) servers
 	// or clusters.
 	serverClientProvider := serverMiddleware.NewServerClientWithSlog(
-		serverMiddleware.NewServerClientWithErrorWrapper(
-			incusAdapter.New(
-				d.clientKeypair,
+		serverMiddleware.NewServerClientWithMetrics(
+			serverMiddleware.NewServerClientWithErrorWrapper(
+				incusAdapter.New(
+					d.clientKeypair,
+				),
+				domain.RetryableWrapper(),
 			),
-			domain.RetryableWrapper(),
 		),
 	)
 
@@ -1975,7 +2113,11 @@ func (d *Daemon) selfRegisterClusterMember(ctx context.Context, serverSvc provis
 // mediaRecords returns the records of the generated media of mediaType, whose lease lasts for ttl.
 func (d *Daemon) mediaRecords(db dbdriver.DBTX, mediaType provisioning.MediaType, ttl time.Duration) mediarecord.Records {
 	return mediarecord.New(
-		provisioningRepoMiddleware.NewMediaRepoWithSlog(provisioningSqlite.NewMedia(db)),
+		provisioningRepoMiddleware.NewMediaRepoWithSlog(
+			provisioningRepoMiddleware.NewMediaRepoWithMetrics(
+				provisioningSqlite.NewMedia(db),
+			),
+		),
 		memberfiles.NewTargets(func() memberfiles.Cluster { return d.membershipSvc }),
 		mediaType,
 		ttl,

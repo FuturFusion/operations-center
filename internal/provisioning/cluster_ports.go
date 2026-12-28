@@ -77,6 +77,12 @@ type ClusterArtifactRepo interface {
 	GetClusterArtifactAllNames(ctx context.Context, clusterName string) ([]string, error)
 	GetClusterArtifactByName(ctx context.Context, clusterName string, artifactName string) (*ClusterArtifact, error)
 	GetClusterArtifactArchiveByName(ctx context.Context, clusterName string, artifactName string, archiveType ClusterArtifactArchiveType) (_ io.ReadCloser, size int, _ error)
+
+	// GetUnitsByTarget returns the units stored on the cluster member memberID.
+	GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
+
+	// SetUnitTarget records that the cluster member memberID stores unit.
+	SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error
 }
 
 type InventorySyncer interface {

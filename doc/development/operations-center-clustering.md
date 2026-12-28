@@ -372,8 +372,10 @@ standalone Operations Center uses `memberfiles.StandaloneMemberID`.
    service stays pure.
 1. Map an unreachable member to `domain.ErrUnavailable`. Do not return "not
    found" for files on an unreachable member.
-1. Implement `memberfiles.FileTargetRepo` and register it in `NewMover`. Then
-   moving files and removing members works for the new entity.
+1. Add the methods of `memberfiles.FileTargetRepo` to the repository port.
+   Implement them and register the decorated repository in `NewMover`. Do the
+   same for `memberfiles.PendingFileTargetRepo` if the entity has pending files.
+   Then moving files and removing members works for the new entity.
 1. Add the store to `DeleteStores`. Add the known files to `pruneLocalFiles`.
 1. Create, copy and delete files outside of the transaction, or with
    `transaction.AfterCommit`.
@@ -458,8 +460,8 @@ reverter.Add(func() {
   member serves requests.
 * Package level response values must not change. `Render` must not change its
   receiver.
-* Do not add logging middleware to the transactor or the Raft repositories. They
-  run for every transaction.
+* Do not add logging or metrics decorators to the transactor or the Raft
+  repositories. They run for every transaction.
 
 ## Build and dependencies
 

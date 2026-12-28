@@ -944,6 +944,73 @@ func Test_validateDelegated(t *testing.T) {
 	}
 }
 
+func Test_validateLocalDelegated(t *testing.T) {
+	stored := localConfig{Settings: system.SettingsLocal{SettingsLocalPut: system.SettingsLocalPut{MetricsComponents: []string{"removed"}}}}
+
+	tests := []struct {
+		name        string
+		newCfg      localConfig
+		listenerErr error
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name: "success - settings changed",
+			newCfg: localConfig{Settings: system.SettingsLocal{
+				SettingsLocalPut: system.SettingsLocalPut{MetricsComponents: []string{"runtime"}},
+			}},
+			listenerErr: nil,
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "success - unchanged settings are not validated",
+			newCfg: localConfig{
+				Network:  system.NetworkLocal{NetworkLocalPut: system.NetworkLocalPut{RestServerAddress: "[::]:8443"}},
+				Settings: stored.Settings,
+			},
+			listenerErr: boom.Error,
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "error - settings changed",
+			newCfg: localConfig{Settings: system.SettingsLocal{
+				SettingsLocalPut: system.SettingsLocalPut{MetricsComponents: []string{"removed", "runtime"}},
+			}},
+			listenerErr: boom.Error,
+
+			assertErr: boom.ErrorIs,
+		},
+		{
+			name: "error - only log levels changed",
+			newCfg: localConfig{Settings: system.SettingsLocal{SettingsLocalPut: system.SettingsLocalPut{
+				LogLevels:         map[string]string{"unknown": "DEBUG"},
+				MetricsComponents: stored.Settings.MetricsComponents,
+			}}},
+			listenerErr: boom.Error,
+
+			assertErr: boom.ErrorIs,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			lifecycle.SettingsValidateSignal.AddListenerWithErr(func(_ context.Context, _ system.SettingsLocal) error {
+				return tc.listenerErr
+			}, tc.name)
+			defer lifecycle.SettingsValidateSignal.RemoveListener(tc.name)
+
+			// Run test
+			err := validateLocalDelegated(t.Context(), stored, tc.newCfg)
+
+			// Assert
+			tc.assertErr(t, err)
+		})
+	}
+}
+
 var defaultUpdates = system.Updates{
 	UpdatesPut: system.UpdatesPut{
 		SignatureVerificationRootCA: signatureVerificationRootCA,

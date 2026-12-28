@@ -11,9 +11,6 @@ api:
 cluster:
 
 - `cluster.config_repo`
-- `cluster.global_raft_repo`
-- `cluster.join_token_repo`
-- `cluster.local_raft_repo`
 - `cluster.membership_service`
 
 daemon:
@@ -44,7 +41,6 @@ image:
 - `image.image_incus_file_repo`
 - `image.image_incus_repo`
 - `image.image_incus_service`
-- `image.incus_image_source_port`
 - `image.incus_image_source_repo`
 - `image.incus_image_source_service`
 - `image.simplestreams_port`
@@ -53,52 +49,37 @@ image:
 inventory:
 
 - `inventory.image_repo`
-- `inventory.image_server_client`
 - `inventory.image_service`
 - `inventory.instance_repo`
-- `inventory.instance_server_client`
 - `inventory.instance_service`
 - `inventory.inventory_aggregate_repo`
 - `inventory.inventory_aggregate_service`
 - `inventory.network_acl_repo`
-- `inventory.network_acl_server_client`
 - `inventory.network_acl_service`
 - `inventory.network_address_set_repo`
-- `inventory.network_address_set_server_client`
 - `inventory.network_address_set_service`
 - `inventory.network_forward_repo`
-- `inventory.network_forward_server_client`
 - `inventory.network_forward_service`
 - `inventory.network_integration_repo`
-- `inventory.network_integration_server_client`
 - `inventory.network_integration_service`
 - `inventory.network_load_balancer_repo`
-- `inventory.network_load_balancer_server_client`
 - `inventory.network_load_balancer_service`
 - `inventory.network_peer_repo`
-- `inventory.network_peer_server_client`
 - `inventory.network_peer_service`
 - `inventory.network_repo`
-- `inventory.network_server_client`
 - `inventory.network_service`
 - `inventory.network_zone_repo`
-- `inventory.network_zone_server_client`
 - `inventory.network_zone_service`
 - `inventory.profile_repo`
-- `inventory.profile_server_client`
 - `inventory.profile_service`
 - `inventory.project_repo`
-- `inventory.project_server_client`
 - `inventory.project_service`
 - `inventory.server_client`
 - `inventory.storage_bucket_repo`
-- `inventory.storage_bucket_server_client`
 - `inventory.storage_bucket_service`
 - `inventory.storage_pool_repo`
-- `inventory.storage_pool_server_client`
 - `inventory.storage_pool_service`
 - `inventory.storage_volume_repo`
-- `inventory.storage_volume_server_client`
 - `inventory.storage_volume_service`
 
 provisioning:
@@ -133,7 +114,6 @@ provisioning:
 - `provisioning.update_repo`
 - `provisioning.update_service`
 - `provisioning.update_source_port`
-- `provisioning.warning_service_port`
 
 runtime:
 

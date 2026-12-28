@@ -13,31 +13,20 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 )
 
-// Unit is a directory of a store whose files are stored by a single member.
-type Unit struct {
-	Store string
-
-	// Name is the slash separated path of the directory in the store.
-	Name string
-
-	// ID identifies the unit in the repository providing it.
-	ID int64
-}
-
 // FileTargetRepo lists the units of one kind of files and records which member stores them.
 type FileTargetRepo interface {
 	// GetUnitsByTarget returns the units stored on the member memberID.
-	GetUnitsByTarget(ctx context.Context, memberID int64) ([]Unit, error)
+	GetUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
 
 	// SetUnitTarget records that the member memberID stores unit.
-	SetUnitTarget(ctx context.Context, unit Unit, memberID int64) error
+	SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) error
 }
 
 // PendingFileTargetRepo is a FileTargetRepo with units, which are still being written.
 type PendingFileTargetRepo interface {
 	// DeletePendingUnitsByTarget deletes the units still being written on the member memberID and returns them.
 	// The writer of such a unit stops and writes it again later.
-	DeletePendingUnitsByTarget(ctx context.Context, memberID int64) ([]Unit, error)
+	DeletePendingUnitsByTarget(ctx context.Context, memberID int64) ([]domain.FileUnit, error)
 }
 
 // Mover moves the files of a member to another one.

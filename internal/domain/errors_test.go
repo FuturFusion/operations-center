@@ -143,6 +143,12 @@ func TestRetryableWrapper(t *testing.T) {
 
 			want: true,
 		},
+		{
+			name:  "IncusOS down behind a reachable Incus",
+			inErr: fmt.Errorf("any error: %w", errors.New("Failed to fetch https://127.0.0.1:8443/os/1.0: 502 Bad Gateway")),
+
+			want: false,
+		},
 	}
 
 	for _, tc := range tests {

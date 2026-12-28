@@ -113,8 +113,16 @@ func TestUpdateDatabaseActions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1), movedUpdateB.MemberID)
 
-	err = update.SetUnitTarget(ctx, memberfiles.Unit{ID: int64(movedUpdateB.ID)}, 2)
+	units, err := update.GetUnitsByTarget(ctx, 2)
 	require.NoError(t, err)
+	require.Empty(t, units, "member 2 stores no update before the move")
+
+	err = update.SetUnitTarget(ctx, domain.FileUnit{ID: int64(movedUpdateB.ID)}, 2)
+	require.NoError(t, err)
+
+	units, err = update.GetUnitsByTarget(ctx, 2)
+	require.NoError(t, err)
+	require.Equal(t, []domain.FileUnit{{ID: int64(movedUpdateB.ID), Store: memberfiles.StoreUpdates, Name: updateB.UUID.String()}}, units, "member 2 stores the moved ready update")
 
 	err = update.Upsert(ctx, updateB)
 	require.NoError(t, err)

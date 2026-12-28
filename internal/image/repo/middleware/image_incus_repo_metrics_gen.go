@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/image"
 	"github.com/FuturFusion/operations-center/internal/util/metrics"
 )
@@ -124,6 +125,34 @@ func (_d ImageIncusRepoWithMetrics) GetByName(ctx context.Context, name string) 
 	}()
 
 	return _d.base.GetByName(ctx, name)
+}
+
+// GetUnitsByTarget implements image.ImageIncusRepo.
+func (_d ImageIncusRepoWithMetrics) GetUnitsByTarget(ctx context.Context, memberID int64) (fileUnits []domain.FileUnit, err error) {
+	if !metricsComponentImageIncusRepo.Enabled() {
+		return _d.base.GetUnitsByTarget(ctx, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentImageIncusRepo, "GetUnitsByTarget", _since, err)
+	}()
+
+	return _d.base.GetUnitsByTarget(ctx, memberID)
+}
+
+// SetUnitTarget implements image.ImageIncusRepo.
+func (_d ImageIncusRepoWithMetrics) SetUnitTarget(ctx context.Context, unit domain.FileUnit, memberID int64) (err error) {
+	if !metricsComponentImageIncusRepo.Enabled() {
+		return _d.base.SetUnitTarget(ctx, unit, memberID)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentImageIncusRepo, "SetUnitTarget", _since, err)
+	}()
+
+	return _d.base.SetUnitTarget(ctx, unit, memberID)
 }
 
 // Update implements image.ImageIncusRepo.

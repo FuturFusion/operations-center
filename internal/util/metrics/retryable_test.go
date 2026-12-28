@@ -1,6 +1,7 @@
 package metrics_test
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -37,6 +38,18 @@ func TestRetryableLabel(t *testing.T) {
 			err:  fmt.Errorf("outer: %w", domain.NewRetryableErr(boom.Error)),
 
 			want: "true",
+		},
+		{
+			name: "joined retryable errors",
+			err:  errors.Join(domain.NewRetryableErr(boom.Error), domain.NewRetryableErr(boom.Error)),
+
+			want: "true",
+		},
+		{
+			name: "joined retryable and hard error",
+			err:  errors.Join(domain.NewRetryableErr(boom.Error), boom.Error),
+
+			want: "false",
 		},
 	}
 
