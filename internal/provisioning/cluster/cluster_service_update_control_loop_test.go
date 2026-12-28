@@ -28,6 +28,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
 	"github.com/FuturFusion/operations-center/internal/util/testing/uuidgen"
@@ -731,6 +732,35 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 
 			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
+		},
+		{
+			name: "error - serverSvc.GetAllWithFilter after a retryable error of serverSvc.PollServers",
+			repoGetAll: []queue.Item[provisioning.Clusters]{
+				{
+					Value: provisioning.Clusters{
+						{
+							Name: "one",
+							UpdateStatus: api.ClusterUpdateStatus{
+								InProgressStatus: api.ClusterUpdateInProgressStatus{
+									InProgress: api.ClusterUpdateInProgressRollingRestart,
+								},
+							},
+						},
+					},
+				},
+			},
+			serverSvcPollServersErr: domain.NewRetryableErr(boom.Error),
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// cluster GetAllWithFilter
+				{},
+				// server details of the cluster
+				{
+					Err: errors.New("get servers"),
+				},
+			},
+
+			assertLog: log.Match("Cluster rolling update continues with the last known server state.*err=.*boom!"),
+			assertErr: errassert.Contains("get servers"),
 		},
 		{
 			name: "error - serverSvc.GetAllWithFilter",

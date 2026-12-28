@@ -3339,6 +3339,9 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 
 					return fmt.Errorf("Failed to refresh server state information for cluster %q: %w", cluster.Name, err)
 				}
+
+				// A rebooting server is not reachable. The step timeouts handle a server that does not come back.
+				log.InfoContext(ctx, "Cluster rolling update continues with the last known server state", logger.Err(err))
 			}
 
 			// Get updated server state information.
