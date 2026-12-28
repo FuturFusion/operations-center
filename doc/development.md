@@ -7,6 +7,7 @@ development of Operations Center.
 :maxdepth: 1
 Architecture rules </development/architecture-rules>
 Cluster rolling update </development/cluster-rolling-update>
+Database schema </development/database-schema>
 Error handling </development/error-handling>
 Operations Center clustering </development/operations-center-clustering>
 Server deployment </development/server-deployment>
