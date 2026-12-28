@@ -1386,7 +1386,7 @@ func (s *clusterService) copyServicesConfigFromClusterMember(ctx context.Context
 			reverter.Add(func() {
 				revertErr := s.client.UpdateOSService(revertCtx, server, serviceConfig.name, serviceConfig.currentConfig)
 				if revertErr != nil {
-					slog.ErrorContext(revertCtx, "Failed to revert previously copied service config", logger.Err(revertErr), slog.String("service", serviceConfig.name), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("service_config", serviceConfig.currentConfig))
+					slog.ErrorContext(revertCtx, "Failed to revert previously copied service config", logger.Err(revertErr), slog.String("service", serviceConfig.name), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("service_config", logger.Redacted(serviceConfig.currentConfig)))
 				}
 			})
 		}
@@ -1599,7 +1599,7 @@ func (s *clusterService) checkClusteringServerConsistency(ctx context.Context, s
 			reverter.Add(func() {
 				revertErr := s.client.UpdateOSService(revertCtx, server, "lvm", previousLVMConfig)
 				if revertErr != nil {
-					slog.ErrorContext(revertCtx, "Failed to revert previously enabled lvm service", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("service_config", previousLVMConfig))
+					slog.ErrorContext(revertCtx, "Failed to revert previously enabled lvm service", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("service_config", logger.Redacted(previousLVMConfig)))
 				}
 			})
 
@@ -3900,7 +3900,7 @@ func (s *clusterService) UpdateSystemLogging(ctx context.Context, clusterName st
 		reverter.Add(func() {
 			revertErr := s.serverSvc.UpdateSystemLogging(revertCtx, server.Name, currentLoggingConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated logging config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("logging_config", currentLoggingConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated logging config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("logging_config", logger.Redacted(currentLoggingConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
@@ -4029,7 +4029,7 @@ func (s *clusterService) AddStorageTargetISCSI(ctx context.Context, clusterName 
 		reverter.Add(func() {
 			revertErr := s.client.UpdateOSService(revertCtx, server, "iscsi", currentISCSIConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated iscsi service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", currentISCSIConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated iscsi service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", logger.Redacted(currentISCSIConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
@@ -4094,7 +4094,7 @@ func (s *clusterService) RemoveStorageTargetISCSI(ctx context.Context, clusterNa
 		reverter.Add(func() {
 			revertErr := s.client.UpdateOSService(revertCtx, server, "iscsi", currentISCSIConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated iscsi service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", currentISCSIConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated iscsi service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", logger.Redacted(currentISCSIConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
@@ -4157,7 +4157,7 @@ func (s *clusterService) AddStorageTargetMultipath(ctx context.Context, clusterN
 		reverter.Add(func() {
 			revertErr := s.client.UpdateOSService(revertCtx, server, "multipath", currentMultipathConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated multipath service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", currentMultipathConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated multipath service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", logger.Redacted(currentMultipathConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
@@ -4222,7 +4222,7 @@ func (s *clusterService) RemoveStorageTargetMultipath(ctx context.Context, clust
 		reverter.Add(func() {
 			revertErr := s.client.UpdateOSService(revertCtx, server, "multipath", currentMultipathConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated multipath service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", currentMultipathConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated multipath service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", logger.Redacted(currentMultipathConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
@@ -4285,7 +4285,7 @@ func (s *clusterService) AddStorageTargetNVME(ctx context.Context, clusterName s
 		reverter.Add(func() {
 			revertErr := s.client.UpdateOSService(revertCtx, server, "nvme", currentNVMEConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated nvme service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", currentNVMEConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated nvme service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", logger.Redacted(currentNVMEConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
@@ -4350,7 +4350,7 @@ func (s *clusterService) RemoveStorageTargetNVME(ctx context.Context, clusterNam
 		reverter.Add(func() {
 			revertErr := s.client.UpdateOSService(revertCtx, server, "nvme", currentNVMEConfig)
 			if revertErr != nil {
-				slog.ErrorContext(revertCtx, "Failed to revert previously updated nvme service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", currentNVMEConfig), slog.Any("root_cause", err))
+				slog.ErrorContext(revertCtx, "Failed to revert previously updated nvme service config", logger.Err(revertErr), slog.String("server", server.Name), slog.String("connection_url", server.GetConnectionURL()), slog.Any("target", target), slog.Any("service_config", logger.Redacted(currentNVMEConfig)), slog.Any("root_cause", err))
 			}
 		})
 	}
