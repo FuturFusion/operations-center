@@ -109,6 +109,7 @@ components:
       - internal/provisioning/cluster/**
       - internal/provisioning/cluster_template/**
       - internal/provisioning/server/**
+      - internal/provisioning/statistics/**
       - internal/provisioning/token/**
       - internal/provisioning/update/**
 

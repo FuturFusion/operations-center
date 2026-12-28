@@ -31,7 +31,8 @@ const (
 	ServerTypeOperationsCenter ServerType = "operations-center"
 )
 
-var serverTypes = map[ServerType]struct{}{
+// ServerTypes are the known server types.
+var ServerTypes = map[ServerType]struct{}{
 	ServerTypeUnknown:          {},
 	ServerTypeIncus:            {},
 	ServerTypeIncusLTS70:       {},
@@ -60,7 +61,7 @@ func (s *ServerType) UnmarshalText(text []byte) error {
 		return nil
 	}
 
-	_, ok := serverTypes[ServerType(text)]
+	_, ok := ServerTypes[ServerType(text)]
 	if !ok {
 		return fmt.Errorf("%q is not a valid server type", string(text))
 	}
@@ -105,7 +106,8 @@ const (
 	ServerStatusOffline      ServerStatus = "offline"
 )
 
-var serverStatuses = map[ServerStatus]struct{}{
+// ServerStatuses are the known server statuses.
+var ServerStatuses = map[ServerStatus]struct{}{
 	ServerStatusUnknown:      {},
 	ServerStatusUnregistered: {},
 	ServerStatusDeploying:    {},
@@ -130,7 +132,7 @@ func (s *ServerStatus) UnmarshalText(text []byte) error {
 		return nil
 	}
 
-	_, ok := serverStatuses[ServerStatus(text)]
+	_, ok := ServerStatuses[ServerStatus(text)]
 	if !ok {
 		return fmt.Errorf("%q is not a valid server status", string(text))
 	}

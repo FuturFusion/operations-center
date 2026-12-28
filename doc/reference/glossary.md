@@ -197,7 +197,8 @@ the terms to the commands and fields.
 
 **inventory object**
 : One entry in the inventory, for example one instance. The type of an
-  inventory object is its kind, for example `instance` or `network_acl`.
+  inventory object is its kind, for example `instance` or `network_acl`. The
+  metric is `operations_center_inventory_resources`.
 
 **Incus image server**
 : A feature of Operations Center that provides Incus images to Incus clusters
@@ -223,6 +224,10 @@ the terms to the commands and fields.
 
 **member**
 : One Operations Center instance in an Operations Center cluster.
+
+**file set**
+: The files of one update, one Incus image or one cluster artifact. In an
+  Operations Center cluster, a single member stores each file set.
 
 **standalone Operations Center**
 : An Operations Center instance that is not part of an Operations Center

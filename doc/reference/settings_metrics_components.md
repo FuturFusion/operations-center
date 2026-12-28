@@ -44,6 +44,8 @@ image:
 - `image.incus_image_source_repo`
 - `image.incus_image_source_service`
 - `image.simplestreams_port`
+- `image.statistics_repo`
+- `image.statistics_service`
 - `image.xz_port`
 
 inventory:
@@ -75,6 +77,8 @@ inventory:
 - `inventory.project_repo`
 - `inventory.project_service`
 - `inventory.server_client`
+- `inventory.statistics_repo`
+- `inventory.statistics_service`
 - `inventory.storage_bucket_repo`
 - `inventory.storage_bucket_service`
 - `inventory.storage_pool_repo`
@@ -106,6 +110,8 @@ provisioning:
 - `provisioning.server_repo`
 - `provisioning.server_scriptlet_port`
 - `provisioning.server_service`
+- `provisioning.statistics_repo`
+- `provisioning.statistics_service`
 - `provisioning.token_client_port`
 - `provisioning.token_repo`
 - `provisioning.token_service`
@@ -118,6 +124,14 @@ provisioning:
 runtime:
 
 - `runtime`
+
+state:
+
+- `state.image`
+- `state.inventory`
+- `state.provisioning`
+- `state.system`
+- `state.warning`
 
 supportbundle:
 
@@ -136,5 +150,7 @@ system:
 
 warning:
 
+- `warning.statistics_repo`
+- `warning.statistics_service`
 - `warning.warning_repo`
 - `warning.warning_service`

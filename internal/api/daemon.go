@@ -86,6 +86,7 @@ import (
 	provisioningSqlite "github.com/FuturFusion/operations-center/internal/provisioning/repo/sqlite"
 	provisioningEntities "github.com/FuturFusion/operations-center/internal/provisioning/repo/sqlite/entities"
 	provisioningServer "github.com/FuturFusion/operations-center/internal/provisioning/server"
+	provisioningStatistics "github.com/FuturFusion/operations-center/internal/provisioning/statistics"
 	provisioningToken "github.com/FuturFusion/operations-center/internal/provisioning/token"
 	provisioningUpdate "github.com/FuturFusion/operations-center/internal/provisioning/update"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
@@ -652,6 +653,13 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	dbWithTransaction.Register(globalDBTX)
+
+	unregisterStateMetrics, err := registerStateCollectors(metrics.Registerer(), d.stateCollectors(dbWithTransaction, isClustered, fileMover))
+	if err != nil {
+		return err
+	}
+
+	d.shutdownFuncs = append(d.shutdownFuncs, unregisterStateMetrics)
 
 	// Load the shared security configuration from the database.
 	err = d.securityConfigReload(ctx, config.GetSecurity())
@@ -1255,6 +1263,75 @@ func (d *Daemon) setupWarningService(db dbdriver.DBTX) warning.WarningService {
 	)
 
 	return warningSvc
+}
+
+// stateCollectors returns the collectors for the state of the entities in the global database.
+func (d *Daemon) stateCollectors(db dbdriver.DBTX, isClustered bool, fileMover memberfiles.Mover) map[*metrics.Component]stateCollector {
+	isLeader := func(ctx context.Context) (bool, error) {
+		return d.membershipSvc.Gateway().IsLeader(ctx)
+	}
+
+	collectors := map[*metrics.Component]stateCollector{
+		componentStateProvisioning: newProvisioningStateCollector(isLeader,
+			provisioningServiceMiddleware.NewStatisticsServiceWithSlog(
+				provisioningServiceMiddleware.NewStatisticsServiceWithMetrics(
+					provisioningStatistics.New(
+						provisioningRepoMiddleware.NewStatisticsRepoWithSlog(
+							provisioningRepoMiddleware.NewStatisticsRepoWithMetrics(
+								provisioningSqlite.NewStatistics(db),
+							),
+						),
+					),
+				),
+			),
+		),
+		componentStateInventory: newInventoryStateCollector(isLeader,
+			inventoryServiceMiddleware.NewStatisticsServiceWithSlog(
+				inventoryServiceMiddleware.NewStatisticsServiceWithMetrics(
+					inventory.NewStatisticsService(
+						inventoryRepoMiddleware.NewStatisticsRepoWithSlog(
+							inventoryRepoMiddleware.NewStatisticsRepoWithMetrics(
+								inventorySqlite.NewStatistics(db),
+							),
+						),
+					),
+				),
+			),
+		),
+		componentStateImage: newImageStateCollector(isLeader,
+			imageServiceMiddleware.NewStatisticsServiceWithSlog(
+				imageServiceMiddleware.NewStatisticsServiceWithMetrics(
+					image.NewStatisticsService(
+						imageRepoMiddleware.NewStatisticsRepoWithSlog(
+							imageRepoMiddleware.NewStatisticsRepoWithMetrics(
+								imageSqlite.NewStatistics(db),
+							),
+						),
+					),
+				),
+			),
+		),
+		componentStateWarning: newWarningStateCollector(isLeader,
+			warningServiceMiddleware.NewStatisticsServiceWithSlog(
+				warningServiceMiddleware.NewStatisticsServiceWithMetrics(
+					warning.NewStatisticsService(
+						warningRepoMiddleware.NewStatisticsRepoWithSlog(
+							warningRepoMiddleware.NewStatisticsRepoWithMetrics(
+								warningSqlite.NewStatistics(db),
+							),
+						),
+					),
+				),
+			),
+		),
+	}
+
+	// A standalone Operations Center has no members. Enabling clustering restarts the daemon.
+	if isClustered {
+		collectors[componentStateSystem] = newSystemStateCollector(isLeader, d.membershipSvc, fileMover.CountByTarget)
+	}
+
+	return collectors
 }
 
 func (d *Daemon) setupUpdatesService(updateRepo provisioning.UpdateRepo) (provisioning.UpdateService, error) {

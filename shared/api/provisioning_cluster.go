@@ -141,6 +141,15 @@ const (
 	ClusterUpdateInProgressError                 ClusterUpdateInProgress = "error"
 )
 
+// ClusterUpdatesInProgress are the known values except ClusterUpdateInProgressInactive.
+var ClusterUpdatesInProgress = map[ClusterUpdateInProgress]struct{}{
+	ClusterUpdateInProgressApplyUpdate:           {},
+	ClusterUpdateInProgressApplyUpdateWithReboot: {},
+	ClusterUpdateInProgressRollingRestart:        {},
+	ClusterUpdateInProgressRollingReboot:         {},
+	ClusterUpdateInProgressError:                 {},
+}
+
 // ClusterUpdateStatus contains the update status of each server of the cluster
 // as well as an aggregated cluster update status.
 type ClusterUpdateStatus struct {

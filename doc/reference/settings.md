@@ -293,7 +293,7 @@ operations-center admin os system security edit
 | `server_registration_scriptlet` | Scriptlet which is executed during server registration, see *Server registration scriptlet* below for details | string               |                                 |
 | `pprof_enabled`                 | Enable the pprof debug endpoints, see *pprof debug endpoints* below for details                               | `true` or `false`    | `false`                         |
 | `metrics_enabled`               | Enable the metrics endpoint, see *Metrics components* below for details                                       | `true` or `false`    | `true`                          |
-| `metrics_components`            | Components that expose metrics, see *Metrics components* below for details                                    | list of strings      | `runtime`, `api`, `daemon.task` |
+| `metrics_components`            | Components that expose metrics, see *Metrics components* below for details                                    | list of strings      | `runtime`, `api`, `daemon.task`, `state` |
 
 The supported log levels are `TRACE`, `DEBUG`, `INFO`, `WARN` and `ERROR`.
 
@@ -380,6 +380,7 @@ settings:
     - runtime
     - api
     - daemon.task
+    - state
 ```
 
 Operations Center rejects a change of the settings that contains an unknown
