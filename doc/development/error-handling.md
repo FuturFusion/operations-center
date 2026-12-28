@@ -154,9 +154,15 @@ client from the reason. Prose is never duplicated there.
   them, see `settings.log_levels`.
 * At trace level, the logging decorators log all arguments and return values.
   They replace the values of secret keys, private keys and registration tokens,
-  see `internal/util/redact`. Name a `uuid.UUID` argument that is a registration
-  token `tokenID`, otherwise the token is not replaced. Errors and
-  secrets with an unknown key are not replaced.
+  see `internal/util/redact`. The name of a `uuid.UUID` argument or return value
+  that is a registration token must contain `token`, for example `tokenID`.
+  Otherwise the token is not replaced. Secrets with an unknown key are not
+  replaced. For a type with such secrets, implement `logger.SecretHider` on the
+  type and on its slice type.
+* The logger replaces private keys and registration tokens in errors. It finds a
+  token in a URL, or as a UUID after the word `token` with at most two words in
+  between, for example in `Failed to get token %q`. It does not find
+  `token: <uuid>`.
 * Log a URL of a request with `logger.RedactedURL`. It limits the length of the
   URL.
 

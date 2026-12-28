@@ -1,6 +1,10 @@
 package logger_test
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"strings"
 	"testing"
@@ -281,4 +285,74 @@ func TestRedactedURL(t *testing.T) {
 			require.Equal(t, tc.want, got.String())
 		})
 	}
+}
+
+func TestErr_redactsToken(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	tests := []struct {
+		name  string
+		err   error
+		debug bool
+
+		wantLog string
+	}{
+		{
+			name:  "token in message",
+			err:   fmt.Errorf("Failed to get token %q: %w", token, errors.New("Not found")),
+			debug: false,
+
+			wantLog: "Failed to get token",
+		},
+		{
+			name:  "token in message with debug",
+			err:   fmt.Errorf("Failed to get token %q: %w", token, errors.New("Not found")),
+			debug: true,
+
+			wantLog: "Failed to get token",
+		},
+		{
+			name:  "token in URL",
+			err:   fmt.Errorf("Get %q: EOF", "https://localhost/1.0/provisioning/tokens/"+token+"/seeds/default"),
+			debug: false,
+
+			wantLog: "/1.0/provisioning/tokens/[REDACTED]/seeds/default",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &bytes.Buffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, true, tc.debug)
+
+			// Run test
+			slog.ErrorContext(ctx, "Failed", logger.Err(tc.err))
+			slog.With(logger.Err(tc.err)).ErrorContext(ctx, "Failed with")
+
+			// Assert
+			require.Equal(t, 2, strings.Count(logBuf.String(), tc.wantLog), "both records contain the error")
+			require.Equal(t, 2, strings.Count(logBuf.String(), "[REDACTED]"))
+			require.NotContains(t, logBuf.String(), token)
+		})
+	}
+}
+
+func TestErr_typedNil(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	var err *fs.PathError
+	logBuf := &bytes.Buffer{}
+	ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+
+	// Run test
+	require.NotPanics(t, func() { slog.ErrorContext(ctx, "Failed", logger.Err(err)) })
+
+	// Assert
+	require.Contains(t, logBuf.String(), "Failed")
 }

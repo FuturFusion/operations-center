@@ -202,3 +202,48 @@ func TestWith_redactsRequestURI(t *testing.T) {
 		})
 	}
 }
+
+func TestWith_redactsTokenInError(t *testing.T) {
+	t.Parallel()
+
+	const token = "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"
+
+	tests := []struct {
+		name string
+		err  error
+
+		wantLog string
+	}{
+		{
+			name: "wrapped error",
+			err:  fmt.Errorf("Failed to get token seed %q for token %q: %w", "typo", token, domain.ErrNotFound),
+
+			wantLog: "Failed to get token seed",
+		},
+		{
+			name: "domain error with detail",
+			err:  domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Token %q has no uses remaining", token).WithDetail("token", token),
+
+			wantLog: "has no uses remaining",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/", http.NoBody)
+
+			// Run test
+			response.With(func(_ *http.Request) response.Response { return response.SmartError(tc.err) })(httptest.NewRecorder(), req)
+
+			// Assert
+			require.Contains(t, logBuf.String(), tc.wantLog)
+			require.Contains(t, logBuf.String(), "[REDACTED]")
+			require.NotContains(t, logBuf.String(), token)
+		})
+	}
+}

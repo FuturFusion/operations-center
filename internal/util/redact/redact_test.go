@@ -278,6 +278,14 @@ func TestConfigValue_tokenURL(t *testing.T) {
 		{name: "pre-seeded image", value: "/1.0/provisioning/tokens/image/" + token, want: "/1.0/provisioning/tokens/image/" + token},
 		{name: "list of tokens", value: "/1.0/provisioning/tokens/?recursion=1", want: "/1.0/provisioning/tokens/?recursion=1"},
 		{name: "raw query", value: "token=" + token + "&a=b", want: "token=[REDACTED]&a=b"},
+		{name: "message with quoted token", value: `Failed to get token "` + token + `": Not found`, want: `Failed to get token "[REDACTED]": Not found`},
+		{name: "message with escaped quotes", value: `Failed to get token \"` + token + `\": Not found`, want: `Failed to get token \"[REDACTED]\": Not found`},
+		{name: "message with unquoted token", value: "Unable to get token " + token + ": Not found", want: "Unable to get token [REDACTED]: Not found"},
+		{name: "message with capitalized token", value: `Token "` + token + `" has no uses remaining`, want: `Token "[REDACTED]" has no uses remaining`},
+		{name: "message with token seed config", value: `Failed to get token seed config "` + token + `/default"`, want: `Failed to get token seed config "[REDACTED]/default"`},
+		{name: "message with other UUID", value: `Failed to get update "` + token + `"`, want: `Failed to get update "` + token + `"`},
+		{name: "filename of a pre-seeded image", value: "pre-seed-" + token + ".iso", want: "pre-seed-[REDACTED].iso"},
+		{name: "filename of a token seed image", value: "pre-seed-default.iso", want: "pre-seed-default.iso"},
 		{name: "other query key", value: "/1.0/provisioning/servers?tokenSeedName=default", want: "/1.0/provisioning/servers?tokenSeedName=default"},
 	}
 

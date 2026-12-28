@@ -2,8 +2,10 @@ package middleware_test
 
 import (
 	"context"
+	"io"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/provisioning/middleware"
@@ -39,6 +41,22 @@ func TestServicesWithSlog_redactSecrets(t *testing.T) {
 			},
 
 			wantLog: "LVM_PASS",
+		},
+		{
+			name: "TokenService - filename",
+			call: func(ctx context.Context) error {
+				service := middleware.NewTokenServiceWithSlog(&mock.TokenServiceMock{
+					GetPreSeededImageFunc: func(_ context.Context, tokenID uuid.UUID, _ uuid.UUID) (io.ReadCloser, string, error) {
+						return nil, "pre-seed-" + tokenID.String() + ".iso", nil
+					},
+				})
+
+				_, _, err := service.GetPreSeededImage(ctx, uuid.MustParse(secret), uuid.Nil)
+
+				return err
+			},
+
+			wantLog: "filename=pre-seed-[REDACTED].iso",
 		},
 	}
 

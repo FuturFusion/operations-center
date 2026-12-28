@@ -31,6 +31,9 @@ var tokenURLPattern = regexp.MustCompile(
 		`|((?:^|[?&]|\\u0026)` + percentEncoded("token") + `=)(?:` + uuidPattern + `|[^&#\s"\\]+)`,
 )
 
+// tokenTextPattern matches the UUID of a registration token in a message, e.g. of an error, or in the filename of a pre-seeded image.
+var tokenTextPattern = regexp.MustCompile(`(?i)(\btoken(?: \w+){0,2}[ \\"]+|\bpre-seed-)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+
 // percentEncoded returns a pattern that matches text with any of its characters percent-encoded.
 func percentEncoded(text string) string {
 	var pattern strings.Builder
@@ -101,7 +104,7 @@ func Config[M ~map[string]string](config M) M {
 }
 
 // ConfigValue returns [Placeholder] if value of the config key is a secret.
-// Otherwise it returns value with the tokens in URLs replaced.
+// Otherwise it returns value with the tokens in URLs and messages replaced.
 func ConfigValue(key string, value string) string {
 	if value == "" {
 		return value
@@ -120,6 +123,8 @@ func text(value string) string {
 	if strings.Contains(value, "PRIVATE KEY-----") {
 		return Placeholder
 	}
+
+	value = tokenTextPattern.ReplaceAllString(value, "${1}"+Placeholder)
 
 	return tokenURLPattern.ReplaceAllStringFunc(value, func(match string) string {
 		groups := tokenURLPattern.FindStringSubmatch(match)

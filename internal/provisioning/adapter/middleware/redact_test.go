@@ -2,6 +2,7 @@ package middleware_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/middleware"
 	"github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
 	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -51,7 +53,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 		name string
 		call func(ctx context.Context) error
 
-		wantLog string
+		wantLog   string
+		assertErr require.ErrorAssertionFunc
 	}{
 		{
 			name: "FlasherPort - result",
@@ -72,7 +75,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return err
 			},
 
-			wantLog: "operations-center",
+			wantLog:   "operations-center",
+			assertErr: require.NoError,
 		},
 		{
 			name: "FlasherPort - seed config",
@@ -92,7 +96,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return err
 			},
 
-			wantLog: "seed-version",
+			wantLog:   "seed-version",
+			assertErr: require.NoError,
 		},
 		{
 			name: "TokenClientPort",
@@ -108,7 +113,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return err
 			},
 
-			wantLog: "server01",
+			wantLog:   "server01",
+			assertErr: require.NoError,
 		},
 		{
 			name: "BMCServerClientPort - media URL",
@@ -124,7 +130,25 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return err
 			},
 
-			wantLog: "provisioning/tokens/[REDACTED]/seeds/default",
+			wantLog:   "provisioning/tokens/[REDACTED]/seeds/default",
+			assertErr: require.NoError,
+		},
+		{
+			name: "BMCServerClientPort - media URL in error",
+			call: func(ctx context.Context) error {
+				port := middleware.NewBMCServerClientPortWithSlog(&mock.BMCServerClientPortMock{
+					AttachMediaFunc: func(_ context.Context, _ provisioning.Server, _ string, _ string, _ bool) (*provisioning.BMCTaskMonitor, error) {
+						return nil, fmt.Errorf("Rejected image %q: %w", mediaURL, boom.Error)
+					},
+				})
+
+				_, err := port.AttachMedia(ctx, provisioning.Server{Name: "server01"}, "cd", mediaURL, true)
+
+				return err
+			},
+
+			wantLog:   "Rejected image",
+			assertErr: boom.ErrorIs,
 		},
 		{
 			name: "ServerScriptletPort",
@@ -136,7 +160,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return port.ServerRegistrationRun(ctx, &server)
 			},
 
-			wantLog: "server01",
+			wantLog:   "server01",
+			assertErr: require.NoError,
 		},
 		{
 			name: "ClusterProvisioningPort",
@@ -156,7 +181,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return err
 			},
 
-			wantLog: "cluster01",
+			wantLog:   "cluster01",
+			assertErr: require.NoError,
 		},
 		{
 			name: "ClusterProvisioningPort - servers",
@@ -174,7 +200,8 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 				return err
 			},
 
-			wantLog: "cluster01",
+			wantLog:   "cluster01",
+			assertErr: require.NoError,
 		},
 	}
 
@@ -190,7 +217,7 @@ func TestSlogDecorators_redactSecrets(t *testing.T) {
 			err := tc.call(ctx)
 
 			// Assert
-			require.NoError(t, err)
+			tc.assertErr(t, err)
 			require.Contains(t, logBuf.String(), tc.wantLog, "the arguments and results are logged")
 			require.Contains(t, logBuf.String(), "[REDACTED]")
 			require.NotContains(t, logBuf.String(), "secret-")
