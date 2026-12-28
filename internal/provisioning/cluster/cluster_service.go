@@ -3498,6 +3498,13 @@ func (s *clusterService) executeRollingUpdate(ctx context.Context, cluster provi
 
 	log.InfoContext(ctx, "Cluster rolling update, all servers are updated")
 
+	if cluster.UpdateStatus.InProgressStatus.InProgress == api.ClusterUpdateInProgressApplyUpdateWithReboot {
+		err := s.serverSvc.KeepEvacuatedByCluster(ctx, cluster.Name)
+		if err != nil {
+			return fmt.Errorf("Failed to record the evacuated servers of cluster %q: %w", cluster.Name, err)
+		}
+	}
+
 	// All servers are updated, update the clusters update status
 	var emitLifecycleSignal bool
 	var runDone bool

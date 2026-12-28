@@ -193,8 +193,8 @@ func clusterUpdateState(clusterUpdateInProgressStatus api.ClusterUpdateInProgres
 
 		state := serverUpdateStateForRollingUpdate(clusterUpdateInProgressStatus, server)
 
-		// Servers, which the user has evacuated before the update was triggered, are
-		// kept in the evacuated state and therefore have no restore step ahead of them.
+		// Servers, which the user has evacuated before the restart phase, are kept
+		// in the evacuated state and therefore have no restore step ahead of them.
 		if rollingUpdateStates[state].keptEvacuated == rollingUpdateKeptEvacuatedDone &&
 			server.StatusInternal.Update.KeepsEvacuated() {
 			continue

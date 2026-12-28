@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -572,6 +573,7 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 		serverSvcGetAllWithFilter      []queue.Item[provisioning.Servers]
 		serverSvcUpdateByNameErrs      queue.Errs
 		serverSvcRebootSystemByNameErr error
+		serverSvcKeepEvacuatedErr      error
 
 		assertLog log.MatcherFunc
 		assertErr require.ErrorAssertionFunc
@@ -900,6 +902,40 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			serverSvcUpdateByNameErrs: queue.Errs{
 				boom.Error,
 			},
+
+			assertLog: log.NotContains("Rolling update of cluster failed"),
+			assertErr: boom.ErrorIs,
+		},
+		{
+			name: "error - executeRollingUpdate - serverSvc.KeepEvacuatedByCluster",
+			repoGetAll: []queue.Item[provisioning.Clusters]{
+				{
+					Value: provisioning.Clusters{
+						{
+							Name: "one",
+							UpdateStatus: api.ClusterUpdateStatus{
+								InProgressStatus: api.ClusterUpdateInProgressStatus{
+									InProgress: api.ClusterUpdateInProgressApplyUpdateWithReboot,
+								},
+							},
+						},
+					},
+				},
+			},
+			serverSvcGetAllWithFilter: []queue.Item[provisioning.Servers]{
+				// cluster GetAllWithFilter
+				{},
+				// GetAllWithFilter
+				{
+					Value: provisioning.Servers{
+						{
+							Name:   "server",
+							Status: api.ServerStatusReady,
+						},
+					},
+				},
+			},
+			serverSvcKeepEvacuatedErr: boom.Error,
 
 			assertLog: log.NotContains("Rolling update of cluster failed"),
 			assertErr: boom.ErrorIs,
@@ -1558,6 +1594,9 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 				RestoreSystemByNameFunc: func(ctx context.Context, name string, clusterUpdate bool, force bool, restoreModeSkip bool) error {
 					return nil
 				},
+				KeepEvacuatedByClusterFunc: func(ctx context.Context, clusterName string) error {
+					return tc.serverSvcKeepEvacuatedErr
+				},
 				EndUpdateRunByClusterFunc: func(ctx context.Context, clusterName string) error {
 					return nil
 				},
@@ -1973,5 +2012,133 @@ func TestClusterService_ClusterUpdateControlLoopApplicationsOnlyAcrossRestart(t 
 		require.NoError(t, err)
 		require.Empty(t, cluster.UpdateStatus.InProgressStatus.Applications)
 		require.Contains(t, cluster.UpdateStatus.NeedsUpdate, "one")
+	})
+}
+
+func TestClusterService_ClusterUpdateControlLoopServerEvacuatedByUserInUpdatePhase(t *testing.T) {
+	tests := []struct {
+		name string
+
+		// versionDataAfterUpdate is what the servers report after their update.
+		versionDataAfterUpdate map[string]api.ServerVersionData
+
+		wantRestored  []string
+		wantEvacuated []string
+	}{
+		{
+			name: "first server",
+			versionDataAfterUpdate: map[string]api.ServerVersionData{
+				"one": versionDataEvacuated,
+				"two": versionDataUpdated,
+			},
+
+			wantRestored:  []string{"two"},
+			wantEvacuated: []string{"one"},
+		},
+		{
+			name: "second server",
+			versionDataAfterUpdate: map[string]api.ServerVersionData{
+				"one": versionDataUpdated,
+				"two": versionDataEvacuated,
+			},
+
+			wantRestored:  []string{"one"},
+			wantEvacuated: []string{"two"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				world := newServerWorld(map[string]api.ServerVersionData{
+					"one": versionDataInitial,
+					"two": versionDataInitial,
+				})
+
+				serverClient := rollingUpdateServerClient(world)
+				serverClient.UpdateOSFunc = func(ctx context.Context, server provisioning.Server, osOnly bool) error {
+					world.deferTransition(serverWorldTransition{
+						server:      server.Name,
+						versionData: tc.versionDataAfterUpdate[server.Name],
+					})
+
+					return nil
+				}
+
+				env := setupControlLoopEnv(t, ctx, clusterMemberServer(t, "one"), clusterMemberServer(t, "two"))
+				clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "2")
+
+				err := clusterSvc.LaunchClusterUpdate(ctx, "clusterA", api.ClusterUpdatePost{Reboot: true})
+				require.NoError(t, err)
+
+				// Run test
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+				// Assert
+				restored := make([]string, 0, len(serverClient.RestoreCalls()))
+				for _, call := range serverClient.RestoreCalls() {
+					restored = append(restored, call.Server.Name)
+				}
+
+				require.Empty(t, runErr, "the run completes")
+				require.Len(t, serverClient.RebootCalls(), 2, "a server evacuated by the user is rebooted as well")
+				require.Equal(t, tc.wantRestored, restored, "the run only restores the server it has evacuated")
+				require.Equal(t, tc.wantEvacuated, evacuatedServers(t, ctx, serverSvc), "a server evacuated by the user stays evacuated")
+			})
+		})
+	}
+}
+
+func TestClusterService_ClusterUpdateControlLoopServerEvacuatedByUserDuringLastPollOfUpdatePhase(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+		defer cancel()
+
+		// Setup
+		world := newServerWorld(map[string]api.ServerVersionData{
+			"one": versionDataInitial,
+			"two": versionDataInitial,
+		})
+
+		serverClient := rollingUpdateServerClient(world)
+		env := setupControlLoopEnv(t, ctx, clusterMemberServer(t, "one"), clusterMemberServer(t, "two"))
+		clusterSvc, serverSvc := newControlLoopServices(t, env, t.Name(), serverClient, "2")
+
+		evacuate := sync.OnceFunc(func() {
+			env.clock.advance(time.Second)
+			world.set("one", versionDataEvacuated, false)
+
+			err := serverSvc.ResyncByName(ctx, "clusterA", domain.LifecycleEvent{
+				ResourceType: domain.ResourceTypeServer,
+				Operation:    domain.LifecycleOperationEvacuate,
+				Source:       domain.LifecycleSource{Name: "one"},
+			})
+			require.NoError(t, err)
+		})
+
+		// The poll asks for the server type after it has fetched the version data.
+		serverClient.GetServerTypeFunc = func(ctx context.Context, endpoint provisioning.Endpoint) (api.ServerType, error) {
+			if endpoint.GetName() == "one" && world.getVersionData("two").OS.VersionNext == "2" {
+				evacuate()
+			}
+
+			return api.ServerTypeIncus, nil
+		}
+
+		err := clusterSvc.LaunchClusterUpdate(ctx, "clusterA", api.ClusterUpdatePost{Reboot: true})
+		require.NoError(t, err)
+
+		// Run test
+		runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+		// Assert
+		require.Empty(t, runErr, "the run completes")
+		require.Len(t, serverClient.RestoreCalls(), 1, "the run only restores the server it has evacuated")
+		require.Equal(t, "two", serverClient.RestoreCalls()[0].Server.Name)
+		require.Equal(t, []string{"one"}, evacuatedServers(t, ctx, serverSvc), "a server evacuated by the user stays evacuated")
 	})
 }

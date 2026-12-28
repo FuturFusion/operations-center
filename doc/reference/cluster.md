@@ -423,8 +423,12 @@ operation and start it again.
 If the operation fails or you cancel it, a server can stay evacuated. The next
 reboot, or the next update with reboot, continues with this server and restores
 it. If the cluster needs no update and no reboot, an update does nothing. In this
-case, restore the server yourself after you cancel the operation. Operations
-Center does not restore a server that you evacuated yourself.
+case, restore the server yourself after you cancel the operation.
+
+Operations Center does not restore a server that you evacuated yourself, if the
+evacuation finished before Operations Center starts to evacuate the first server.
+Do not evacuate a server after that. The operation can fail or restore the
+server.
 
 ## Cluster certificate
 

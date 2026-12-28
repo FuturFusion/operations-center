@@ -145,9 +145,9 @@ type ServerUpdate struct {
 	// need for a reboot from two different endpoints, which do not flip together.
 	RebootPending bool `json:"reboot_pending,omitempty"`
 
-	// KeepEvacuated records, that the server was already evacuated when the run
-	// was launched, but not by a run, so it is left evacuated afterwards. It
-	// excludes EvacuatedByRun.
+	// KeepEvacuated records, that the server was evacuated by the user before the
+	// restart phase of the run, so it is left evacuated afterwards. It excludes
+	// EvacuatedByRun.
 	KeepEvacuated bool `json:"keep_evacuated,omitempty"`
 
 	// EvacuatedByRun records, that a run has triggered the evacuation of the
@@ -253,8 +253,8 @@ func (u *ServerUpdate) EndRun() {
 	u.StartedAt = time.Time{}
 }
 
-// KeepsEvacuated reports, whether the server was already evacuated when the run
-// was launched, but not by a run, in which case it is left evacuated afterwards.
+// KeepsEvacuated reports, whether the server was evacuated by the user before the
+// restart phase of the run, in which case it is left evacuated afterwards.
 func (u *ServerUpdate) KeepsEvacuated() bool {
 	return u != nil && u.KeepEvacuated
 }

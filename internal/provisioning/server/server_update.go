@@ -342,6 +342,39 @@ func (s *serverService) BeginUpdateRunByCluster(ctx context.Context, clusterName
 	})
 }
 
+// KeepEvacuatedByCluster records the servers, which the user has evacuated since
+// the launch of the run. Call it before the run evacuates the first server.
+func (s *serverService) KeepEvacuatedByCluster(ctx context.Context, clusterName string) error {
+	return transaction.Do(ctx, func(ctx context.Context) error {
+		servers, err := s.repo.GetAllWithFilter(ctx, provisioning.ServerFilter{
+			Cluster: &clusterName,
+		})
+		if err != nil {
+			return fmt.Errorf("Failed to get servers of cluster %q: %w", clusterName, err)
+		}
+
+		for _, server := range servers {
+			// The repository does not store the calculated fields.
+			server.VersionData.Compute("", nil)
+
+			update := server.StatusInternal.Update
+			evacuated := ptr.From(server.VersionData.InMaintenance) == api.InMaintenanceEvacuated
+			if !update.IsActive() || !evacuated || update.WasEvacuatedByRun() || update.KeepsEvacuated() {
+				continue
+			}
+
+			update.KeepEvacuated = true
+
+			err = s.repo.Update(ctx, server)
+			if err != nil {
+				return fmt.Errorf("Failed to keep server %q evacuated: %w", server.Name, err)
+			}
+		}
+
+		return nil
+	})
+}
+
 // EndUpdateRunByCluster drops what the run has recorded about the servers of the
 // cluster.
 func (s *serverService) EndUpdateRunByCluster(ctx context.Context, clusterName string) error {
@@ -380,6 +413,23 @@ func isIncusInService(versionData api.ServerVersionData) bool {
 	return slices.ContainsFunc(versionData.Applications, func(application api.ApplicationVersionData) bool {
 		return domain.IsApplicationNameIncusKind(application.Name) && application.InMaintenance == api.NotInMaintenance
 	})
+}
+
+// keepIncusInMaintenance keeps the recorded maintenance state of Incus in version
+// data, which was fetched before this state was recorded.
+func keepIncusInMaintenance(versionData *api.ServerVersionData, recorded api.ServerVersionData) {
+	isIncus := func(application api.ApplicationVersionData) bool {
+		return domain.IsApplicationNameIncusKind(application.Name)
+	}
+
+	i := slices.IndexFunc(versionData.Applications, isIncus)
+	j := slices.IndexFunc(recorded.Applications, isIncus)
+	if i < 0 || j < 0 {
+		return
+	}
+
+	versionData.Applications = slices.Clone(versionData.Applications)
+	versionData.Applications[i].InMaintenance = recorded.Applications[j].InMaintenance
 }
 
 // serverOwesReboot reports, whether the server has an IncusOS update, that is

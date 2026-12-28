@@ -312,6 +312,13 @@ Servers that were evacuated manually before the launch are rebooted as well.
 They stay in the evacuated state afterward, the same as during a rolling
 update.
 
+A rolling update with reboot checks for manually evacuated servers again at the
+end of the update phase, before it evacuates the first server. So a server that
+the user evacuates during the update phase also stays evacuated. The run does not
+support a manual evacuation during the restart phase, or one that is still
+running when the restart phase starts. The run can then fail or restore the
+server.
+
 A server that an earlier run evacuated is different. If that run failed or was
 canceled, `ServerUpdate.EvacuatedByRun` still marks the server. The next rolling
 reboot, or the restart phase of the next update with reboot, works on this

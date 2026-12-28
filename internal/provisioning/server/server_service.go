@@ -2889,6 +2889,11 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 		if updateServerConfiguration {
 			server.HardwareData = hardwareData
 			server.OSData = osData
+
+			if versionDataOutdated {
+				keepIncusInMaintenance(&versionData, server.VersionData)
+			}
+
 			server.VersionData = versionData
 			server.Type = serverType
 

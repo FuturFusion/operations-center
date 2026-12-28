@@ -136,6 +136,9 @@ var _ provisioning.ServerService = &ServerServiceMock{}
 //			GetSystemUpdateFunc: func(ctx context.Context, name string) (provisioning.ServerSystemUpdate, error) {
 //				panic("mock out the GetSystemUpdate method")
 //			},
+//			KeepEvacuatedByClusterFunc: func(ctx context.Context, clusterName string) error {
+//				panic("mock out the KeepEvacuatedByCluster method")
+//			},
 //			PollServerFunc: func(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) error {
 //				panic("mock out the PollServer method")
 //			},
@@ -331,6 +334,9 @@ type ServerServiceMock struct {
 
 	// GetSystemUpdateFunc mocks the GetSystemUpdate method.
 	GetSystemUpdateFunc func(ctx context.Context, name string) (provisioning.ServerSystemUpdate, error)
+
+	// KeepEvacuatedByClusterFunc mocks the KeepEvacuatedByCluster method.
+	KeepEvacuatedByClusterFunc func(ctx context.Context, clusterName string) error
 
 	// PollServerFunc mocks the PollServer method.
 	PollServerFunc func(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) error
@@ -711,6 +717,13 @@ type ServerServiceMock struct {
 			// Name is the name argument value.
 			Name string
 		}
+		// KeepEvacuatedByCluster holds details about calls to the KeepEvacuatedByCluster method.
+		KeepEvacuatedByCluster []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// ClusterName is the clusterName argument value.
+			ClusterName string
+		}
 		// PollServer holds details about calls to the PollServer method.
 		PollServer []struct {
 			// Ctx is the ctx argument value.
@@ -969,6 +982,7 @@ type ServerServiceMock struct {
 	lockGetSystemLogging                           sync.RWMutex
 	lockGetSystemProvider                          sync.RWMutex
 	lockGetSystemUpdate                            sync.RWMutex
+	lockKeepEvacuatedByCluster                     sync.RWMutex
 	lockPollServer                                 sync.RWMutex
 	lockPollServers                                sync.RWMutex
 	lockPostRestoreSystemDoneByName                sync.RWMutex
@@ -2406,6 +2420,42 @@ func (mock *ServerServiceMock) GetSystemUpdateCalls() []struct {
 	mock.lockGetSystemUpdate.RLock()
 	calls = mock.calls.GetSystemUpdate
 	mock.lockGetSystemUpdate.RUnlock()
+	return calls
+}
+
+// KeepEvacuatedByCluster calls KeepEvacuatedByClusterFunc.
+func (mock *ServerServiceMock) KeepEvacuatedByCluster(ctx context.Context, clusterName string) error {
+	if mock.KeepEvacuatedByClusterFunc == nil {
+		panic("ServerServiceMock.KeepEvacuatedByClusterFunc: method is nil but ServerService.KeepEvacuatedByCluster was just called")
+	}
+	callInfo := struct {
+		Ctx         context.Context
+		ClusterName string
+	}{
+		Ctx:         ctx,
+		ClusterName: clusterName,
+	}
+	mock.lockKeepEvacuatedByCluster.Lock()
+	mock.calls.KeepEvacuatedByCluster = append(mock.calls.KeepEvacuatedByCluster, callInfo)
+	mock.lockKeepEvacuatedByCluster.Unlock()
+	return mock.KeepEvacuatedByClusterFunc(ctx, clusterName)
+}
+
+// KeepEvacuatedByClusterCalls gets all the calls that were made to KeepEvacuatedByCluster.
+// Check the length with:
+//
+//	len(mockedServerService.KeepEvacuatedByClusterCalls())
+func (mock *ServerServiceMock) KeepEvacuatedByClusterCalls() []struct {
+	Ctx         context.Context
+	ClusterName string
+} {
+	var calls []struct {
+		Ctx         context.Context
+		ClusterName string
+	}
+	mock.lockKeepEvacuatedByCluster.RLock()
+	calls = mock.calls.KeepEvacuatedByCluster
+	mock.lockKeepEvacuatedByCluster.RUnlock()
 	return calls
 }
 

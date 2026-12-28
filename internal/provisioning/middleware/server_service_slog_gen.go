@@ -1234,6 +1234,37 @@ func (_d ServerServiceWithSlog) GetSystemUpdate(ctx context.Context, name string
 	return _d._base.GetSystemUpdate(ctx, name)
 }
 
+// KeepEvacuatedByCluster implements provisioning.ServerService.
+func (_d ServerServiceWithSlog) KeepEvacuatedByCluster(ctx context.Context, clusterName string) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.String("clusterName", clusterName),
+		)
+	}
+	log.DebugContext(ctx, "=> calling KeepEvacuatedByCluster")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method KeepEvacuatedByCluster returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method KeepEvacuatedByCluster finished")
+		}
+	}()
+	return _d._base.KeepEvacuatedByCluster(ctx, clusterName)
+}
+
 // PollServer implements provisioning.ServerService.
 func (_d ServerServiceWithSlog) PollServer(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) (err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)
