@@ -43,7 +43,7 @@ const TokenSeedDetail = () => {
     deleteTokenSeed(uuid || "", name || "")
       .then((response) => {
         if (response.error_code == 0) {
-          notify.success(`Token seed ${uuid} deleted`);
+          notify.success(`Token seed ${name} deleted`);
           queryClient.invalidateQueries({
             queryKey: ["tokens", uuid, "seeds"],
           });

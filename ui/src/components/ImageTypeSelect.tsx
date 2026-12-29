@@ -8,10 +8,11 @@ interface Props {
 
 const ImageTypeSelect: FC<Props> = ({ value, onChange }) => {
   return (
-    <Form.Group className="mb-4" controlId="type">
+    <Form.Group className="mb-4">
       <Form.Label>Image type</Form.Label>
       <Form.Check
         type="radio"
+        id="image-type-iso"
         label="ISO (for virtual or physical CD-ROM and DVD drives)"
         name="type"
         value="iso"
@@ -20,6 +21,7 @@ const ImageTypeSelect: FC<Props> = ({ value, onChange }) => {
       />
       <Form.Check
         type="radio"
+        id="image-type-raw"
         label="Raw disk image (for virtual or physical USB sticks)"
         name="type"
         value="raw"
