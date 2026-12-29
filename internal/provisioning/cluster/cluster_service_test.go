@@ -19777,6 +19777,21 @@ func TestDeleteAndFactoryResetByName(t *testing.T) {
 			signalHandler:               requireNoCallSignalHandler,
 		},
 		{
+			name:             "error - tokenSeedName without token",
+			nameArg:          "one",
+			tokenSeedNameArg: new("token-seed-name"),
+
+			serverSvcGetAllWithFilter: provisioning.Servers{
+				{},
+				{},
+			},
+
+			assertErr:                   errassert.ValidationErrorContains("requires a token"),
+			wantApplicationsSeed:        api.SeedApplications{},
+			wantSystemFactoryResetCalls: 0,
+			signalHandler:               requireNoCallSignalHandler,
+		},
+		{
 			name:             "error - tokenSvc.GetTokenSeedByName",
 			nameArg:          "one",
 			tokenArg:         new(uuidgen.FromPattern(t, "1")),

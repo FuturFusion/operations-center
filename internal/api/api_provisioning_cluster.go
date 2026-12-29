@@ -362,7 +362,7 @@ func (c *clusterHandler) clusterPut(r *http.Request) response.Response {
 //	  - in: query
 //	    name: mode
 //	    description: |
-//	      Delete mode. Defaults to `normal`. An unknown mode also means `normal`.
+//	      Delete mode. Defaults to `normal`.
 //
 //	        - normal: removes the cluster from Operations Center. The cluster must have the status `pending` or `unknown` and no servers.
 //	        - force: removes the cluster, its servers and its inventory from Operations Center. It does not change the cluster itself.
@@ -380,7 +380,9 @@ func (c *clusterHandler) clusterPut(r *http.Request) response.Response {
 //	    x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
 //	  - in: query
 //	    name: tokenSeedName
-//	    description: Only with mode `factory-reset`. Token seed of the token, which provides the configuration for the new registration.
+//	    description: |-
+//	      Only with mode `factory-reset`. Token seed of the token, which provides
+//	      the configuration for the new registration. Requires `token`.
 //	    type: string
 //	    x-example: token-seed-name
 //	responses:
@@ -396,12 +398,15 @@ func (c *clusterHandler) clusterPut(r *http.Request) response.Response {
 //	    $ref: "#/responses/InternalServerError"
 func (c *clusterHandler) clusterDelete(r *http.Request) response.Response {
 	name := r.PathValue("name")
-	mode := r.URL.Query().Get("mode")
 
-	deleteMode := api.ClusterDeleteMode(mode)
+	deleteMode := api.ClusterDeleteMode(r.URL.Query().Get("mode"))
+	if deleteMode == "" {
+		deleteMode = api.ClusterDeleteModeNormal
+	}
+
 	_, ok := api.ClusterDeleteModes[deleteMode]
 	if !ok {
-		deleteMode = api.ClusterDeleteModeNormal
+		return response.BadRequest(fmt.Errorf("Delete mode %q is not valid", deleteMode))
 	}
 
 	if deleteMode == api.ClusterDeleteModeFactoryReset {
@@ -415,11 +420,10 @@ func (c *clusterHandler) clusterDelete(r *http.Request) response.Response {
 		if r.URL.Query().Get("token") != "" {
 			token, err := uuid.Parse(r.URL.Query().Get("token"))
 			if err != nil {
-				tokenID = nil
-				tokenSeedName = nil
-			} else {
-				tokenID = &token
+				return response.BadRequest(fmt.Errorf("Token is not valid: %w", err))
 			}
+
+			tokenID = &token
 		}
 
 		err := c.service.DeleteAndFactoryResetByName(r.Context(), name, tokenID, tokenSeedName)

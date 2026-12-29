@@ -1925,13 +1925,14 @@ func (s *serverHandler) serverSystemEvacuatePost(r *http.Request) response.Respo
 //	    name: token
 //	    description: |-
 //	      UUID of the provisioning token that the server uses to register again
-//	      after the reset. Without it, Operations Center creates a new token. An
-//	      invalid UUID is ignored, together with `tokenSeedName`.
+//	      after the reset. Without it, Operations Center creates a new token.
 //	    type: string
 //	    x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
 //	  - in: query
 //	    name: tokenSeedName
-//	    description: Token seed of the token, which provides the configuration for the new registration.
+//	    description: |-
+//	      Token seed of the token, which provides the configuration for the new
+//	      registration. Requires `token`.
 //	    type: string
 //	    x-example: token-seed-name
 //	produces:
@@ -1962,11 +1963,10 @@ func (s *serverHandler) serverSystemFactoryResetPost(r *http.Request) response.R
 	if r.URL.Query().Get("token") != "" {
 		token, err := uuid.Parse(r.URL.Query().Get("token"))
 		if err != nil {
-			tokenID = nil
-			tokenSeedName = nil
-		} else {
-			tokenID = &token
+			return response.BadRequest(fmt.Errorf("Token is not valid: %w", err))
 		}
+
+		tokenID = &token
 	}
 
 	err := s.service.FactoryResetByName(r.Context(), name, tokenID, tokenSeedName, false)

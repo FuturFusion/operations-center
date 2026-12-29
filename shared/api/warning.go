@@ -7,12 +7,22 @@ import (
 )
 
 // WarningStatus is the acknowledgment status of a warning.
+//
+// Enum: ["new","acknowledged"]
+//
+// The status `new` is set again if the problem occurs again.
 type WarningStatus string
 
 const (
 	WarningStatusNew          WarningStatus = "new"
 	WarningStatusAcknowledged WarningStatus = "acknowledged"
 )
+
+// WarningStatuses contains the valid statuses of a warning.
+var WarningStatuses = map[WarningStatus]struct{}{
+	WarningStatusNew:          {},
+	WarningStatusAcknowledged: {},
+}
 
 // WarningType represents a warning message group.
 type WarningType string

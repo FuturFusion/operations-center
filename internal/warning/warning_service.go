@@ -269,6 +269,11 @@ func (w warningService) UpdateStatusByUUID(ctx context.Context, id uuid.UUID, st
 		warning.Status = status
 		warning.LastUpdated = w.now()
 
+		err = warning.Validate()
+		if err != nil {
+			return err
+		}
+
 		return w.repo.Update(ctx, warning.UUID, warning)
 	})
 	if err != nil {

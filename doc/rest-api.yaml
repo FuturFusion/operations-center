@@ -10106,6 +10106,10 @@ definitions:
         type: object
         x-go-package: github.com/FuturFusion/operations-center/shared/api
     WarningStatus:
+        description: The status `new` is set again if the problem occurs again.
+        enum:
+            - new
+            - acknowledged
         title: WarningStatus is the acknowledgment status of a warning.
         type: string
         x-go-package: github.com/FuturFusion/operations-center/shared/api
@@ -12825,6 +12829,9 @@ paths:
                   required: true
                   type: string
                 - description: Architecture the changelog should be generated for. Defaults to `x86_64`.
+                  enum:
+                    - x86_64
+                    - aarch64
                   in: query
                   name: architecture
                   type: string
@@ -13225,7 +13232,7 @@ paths:
                   required: true
                   type: string
                 - description: |
-                    Delete mode. Defaults to `normal`. An unknown mode also means `normal`.
+                    Delete mode. Defaults to `normal`.
 
                       - normal: removes the cluster from Operations Center. The cluster must have the status `pending` or `unknown` and no servers.
                       - force: removes the cluster, its servers and its inventory from Operations Center. It does not change the cluster itself.
@@ -13246,7 +13253,9 @@ paths:
                   name: token
                   type: string
                   x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
-                - description: Only with mode `factory-reset`. Token seed of the token, which provides the configuration for the new registration.
+                - description: |-
+                    Only with mode `factory-reset`. Token seed of the token, which provides
+                    the configuration for the new registration. Requires `token`.
                   in: query
                   name: tokenSeedName
                   type: string
@@ -14715,13 +14724,14 @@ paths:
                   type: string
                 - description: |-
                     UUID of the provisioning token that the server uses to register again
-                    after the reset. Without it, Operations Center creates a new token. An
-                    invalid UUID is ignored, together with `tokenSeedName`.
+                    after the reset. Without it, Operations Center creates a new token.
                   in: query
                   name: token
                   type: string
                   x-example: f1710b8e-cd77-4336-897a-96ff0e0ed529
-                - description: Token seed of the token, which provides the configuration for the new registration.
+                - description: |-
+                    Token seed of the token, which provides the configuration for the new
+                    registration. Requires `token`.
                   in: query
                   name: tokenSeedName
                   type: string
@@ -16017,9 +16027,7 @@ paths:
                   name: uuid
                   required: true
                   type: string
-                - description: |-
-                    Architecture the changelog is generated for. Defaults to `x86_64`. An
-                    unknown architecture also means `x86_64`.
+                - description: Architecture the changelog is generated for. Defaults to `x86_64`.
                   enum:
                     - x86_64
                     - aarch64

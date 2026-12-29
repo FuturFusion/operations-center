@@ -153,6 +153,25 @@ func TestWarning_Validate(t *testing.T) {
 			},
 		},
 		{
+			name: "error - unknown status",
+			warning: warning.Warning{
+				UUID:       uuidgen.FromPattern(t, "1"),
+				Type:       api.WarningTypeUnreachable,
+				Scope:      "scope",
+				EntityType: "entity_type",
+				Entity:     "entity",
+				Status:     api.WarningStatus("unknown"), // invalid status
+				Messages:   []string{"message0"},
+				Count:      1,
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var verr domain.ErrValidation
+				require.ErrorAs(tt, err, &verr, a...)
+				require.ErrorContains(tt, err, `has invalid status "unknown"`)
+			},
+		},
+		{
 			name: "error - invalid messages",
 			warning: warning.Warning{
 				UUID:       uuidgen.FromPattern(t, "1"),

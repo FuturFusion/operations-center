@@ -2145,6 +2145,10 @@ func (s *serverService) FactoryResetByName(ctx context.Context, name string, tok
 		return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server name cannot be empty")
 	}
 
+	if tokenSeedName != nil && tokenID == nil {
+		return domain.NewValidationErrf("Token seed %q requires a token", *tokenSeedName)
+	}
+
 	server, err := s.repo.GetByName(ctx, name)
 	if err != nil {
 		return fmt.Errorf("Failed to get server %q: %w", name, err)
