@@ -116,6 +116,9 @@ func clusterRollingUpdate(ctx context.Context, t *testing.T, tmpDir string) {
 		}
 	}
 
+	// Checked first, because a failed restore also skips steps of the progress.
+	assertNoLifecycleOperationWarnings(t, fmt.Sprintf("../bin/operations-center.linux.%s", cpuArch), "Update cluster", names)
+
 	// The progress has to have reached the last step and the cluster has to be fully
 	// updated.
 	require.NotZero(t, previousTotalSteps, "Update cluster: no progress has been reported at all")
