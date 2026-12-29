@@ -30,6 +30,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           <Form.Label>Installation target</Form.Label>
           <Form.Check
             type="checkbox"
+            id="force-install"
             label="Install even if the target drive contains data"
             name="seeds.install.force_install"
             checked={formik.values.seeds.install.force_install}
@@ -38,6 +39,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           />
           <Form.Check
             type="checkbox"
+            id="force-reboot"
             label="Automatically reboot after installation"
             name="seeds.install.force_reboot"
             checked={formik.values.seeds.install.force_reboot}
@@ -113,6 +115,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           <Form.Label>If more than one drive matches</Form.Label>
           <Form.Check
             type="radio"
+            id="drive-sort-order-single"
             label="Fail the installation"
             name="seeds.install.target.sort_order"
             checked={
@@ -128,6 +131,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           />
           <Form.Check
             type="radio"
+            id="drive-sort-order-smallest"
             label="Use the smallest drive"
             name="seeds.install.target.sort_order"
             checked={
@@ -143,6 +147,7 @@ const TokenImageForm: FC<Props> = ({ formik }) => {
           />
           <Form.Check
             type="radio"
+            id="drive-sort-order-largest"
             label="Use the largest drive"
             name="seeds.install.target.sort_order"
             checked={
