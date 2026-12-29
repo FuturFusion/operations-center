@@ -29,10 +29,10 @@ var _ provisioning.TokenRepo = &TokenRepoMock{}
 //			CreateTokenSeedFunc: func(ctx context.Context, seedConfig provisioning.TokenSeed) (int64, error) {
 //				panic("mock out the CreateTokenSeed method")
 //			},
-//			DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
+//			DeleteByUUIDFunc: func(ctx context.Context, tokenID uuid.UUID) error {
 //				panic("mock out the DeleteByUUID method")
 //			},
-//			DeleteTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) error {
+//			DeleteTokenSeedByNameFunc: func(ctx context.Context, tokenID uuid.UUID, name string) error {
 //				panic("mock out the DeleteTokenSeedByName method")
 //			},
 //			GetAllFunc: func(ctx context.Context) (provisioning.Tokens, error) {
@@ -41,22 +41,22 @@ var _ provisioning.TokenRepo = &TokenRepoMock{}
 //			GetAllUUIDsFunc: func(ctx context.Context) ([]uuid.UUID, error) {
 //				panic("mock out the GetAllUUIDs method")
 //			},
-//			GetByUUIDFunc: func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+//			GetByUUIDFunc: func(ctx context.Context, tokenID uuid.UUID) (*provisioning.Token, error) {
 //				panic("mock out the GetByUUID method")
 //			},
-//			GetTokenSeedAllFunc: func(ctx context.Context, id uuid.UUID) (provisioning.TokenSeeds, error) {
+//			GetTokenSeedAllFunc: func(ctx context.Context, tokenID uuid.UUID) (provisioning.TokenSeeds, error) {
 //				panic("mock out the GetTokenSeedAll method")
 //			},
-//			GetTokenSeedAllNamesFunc: func(ctx context.Context, id uuid.UUID) ([]string, error) {
+//			GetTokenSeedAllNamesFunc: func(ctx context.Context, tokenID uuid.UUID) ([]string, error) {
 //				panic("mock out the GetTokenSeedAllNames method")
 //			},
-//			GetTokenSeedByNameFunc: func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+//			GetTokenSeedByNameFunc: func(ctx context.Context, tokenID uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 //				panic("mock out the GetTokenSeedByName method")
 //			},
-//			GetTokenSeedImageAccessFunc: func(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+//			GetTokenSeedImageAccessFunc: func(ctx context.Context, tokenID uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
 //				panic("mock out the GetTokenSeedImageAccess method")
 //			},
-//			RenameTokenSeedFunc: func(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error {
+//			RenameTokenSeedFunc: func(ctx context.Context, tokenID uuid.UUID, oldName string, newName string, imageRevision string) error {
 //				panic("mock out the RenameTokenSeed method")
 //			},
 //			UpdateFunc: func(ctx context.Context, token provisioning.Token) error {
@@ -79,10 +79,10 @@ type TokenRepoMock struct {
 	CreateTokenSeedFunc func(ctx context.Context, seedConfig provisioning.TokenSeed) (int64, error)
 
 	// DeleteByUUIDFunc mocks the DeleteByUUID method.
-	DeleteByUUIDFunc func(ctx context.Context, id uuid.UUID) error
+	DeleteByUUIDFunc func(ctx context.Context, tokenID uuid.UUID) error
 
 	// DeleteTokenSeedByNameFunc mocks the DeleteTokenSeedByName method.
-	DeleteTokenSeedByNameFunc func(ctx context.Context, id uuid.UUID, name string) error
+	DeleteTokenSeedByNameFunc func(ctx context.Context, tokenID uuid.UUID, name string) error
 
 	// GetAllFunc mocks the GetAll method.
 	GetAllFunc func(ctx context.Context) (provisioning.Tokens, error)
@@ -91,22 +91,22 @@ type TokenRepoMock struct {
 	GetAllUUIDsFunc func(ctx context.Context) ([]uuid.UUID, error)
 
 	// GetByUUIDFunc mocks the GetByUUID method.
-	GetByUUIDFunc func(ctx context.Context, id uuid.UUID) (*provisioning.Token, error)
+	GetByUUIDFunc func(ctx context.Context, tokenID uuid.UUID) (*provisioning.Token, error)
 
 	// GetTokenSeedAllFunc mocks the GetTokenSeedAll method.
-	GetTokenSeedAllFunc func(ctx context.Context, id uuid.UUID) (provisioning.TokenSeeds, error)
+	GetTokenSeedAllFunc func(ctx context.Context, tokenID uuid.UUID) (provisioning.TokenSeeds, error)
 
 	// GetTokenSeedAllNamesFunc mocks the GetTokenSeedAllNames method.
-	GetTokenSeedAllNamesFunc func(ctx context.Context, id uuid.UUID) ([]string, error)
+	GetTokenSeedAllNamesFunc func(ctx context.Context, tokenID uuid.UUID) ([]string, error)
 
 	// GetTokenSeedByNameFunc mocks the GetTokenSeedByName method.
-	GetTokenSeedByNameFunc func(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error)
+	GetTokenSeedByNameFunc func(ctx context.Context, tokenID uuid.UUID, name string) (*provisioning.TokenSeed, error)
 
 	// GetTokenSeedImageAccessFunc mocks the GetTokenSeedImageAccess method.
-	GetTokenSeedImageAccessFunc func(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error)
+	GetTokenSeedImageAccessFunc func(ctx context.Context, tokenID uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error)
 
 	// RenameTokenSeedFunc mocks the RenameTokenSeed method.
-	RenameTokenSeedFunc func(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error
+	RenameTokenSeedFunc func(ctx context.Context, tokenID uuid.UUID, oldName string, newName string, imageRevision string) error
 
 	// UpdateFunc mocks the Update method.
 	UpdateFunc func(ctx context.Context, token provisioning.Token) error
@@ -134,15 +134,15 @@ type TokenRepoMock struct {
 		DeleteByUUID []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 		}
 		// DeleteTokenSeedByName holds details about calls to the DeleteTokenSeedByName method.
 		DeleteTokenSeedByName []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 			// Name is the name argument value.
 			Name string
 		}
@@ -160,29 +160,29 @@ type TokenRepoMock struct {
 		GetByUUID []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 		}
 		// GetTokenSeedAll holds details about calls to the GetTokenSeedAll method.
 		GetTokenSeedAll []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 		}
 		// GetTokenSeedAllNames holds details about calls to the GetTokenSeedAllNames method.
 		GetTokenSeedAllNames []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 		}
 		// GetTokenSeedByName holds details about calls to the GetTokenSeedByName method.
 		GetTokenSeedByName []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 			// Name is the name argument value.
 			Name string
 		}
@@ -190,8 +190,8 @@ type TokenRepoMock struct {
 		GetTokenSeedImageAccess []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 			// Name is the name argument value.
 			Name string
 		}
@@ -199,8 +199,8 @@ type TokenRepoMock struct {
 		RenameTokenSeed []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// ID is the id argument value.
-			ID uuid.UUID
+			// TokenID is the tokenID argument value.
+			TokenID uuid.UUID
 			// OldName is the oldName argument value.
 			OldName string
 			// NewName is the newName argument value.
@@ -312,21 +312,21 @@ func (mock *TokenRepoMock) CreateTokenSeedCalls() []struct {
 }
 
 // DeleteByUUID calls DeleteByUUIDFunc.
-func (mock *TokenRepoMock) DeleteByUUID(ctx context.Context, id uuid.UUID) error {
+func (mock *TokenRepoMock) DeleteByUUID(ctx context.Context, tokenID uuid.UUID) error {
 	if mock.DeleteByUUIDFunc == nil {
 		panic("TokenRepoMock.DeleteByUUIDFunc: method is nil but TokenRepo.DeleteByUUID was just called")
 	}
 	callInfo := struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}{
-		Ctx: ctx,
-		ID:  id,
+		Ctx:     ctx,
+		TokenID: tokenID,
 	}
 	mock.lockDeleteByUUID.Lock()
 	mock.calls.DeleteByUUID = append(mock.calls.DeleteByUUID, callInfo)
 	mock.lockDeleteByUUID.Unlock()
-	return mock.DeleteByUUIDFunc(ctx, id)
+	return mock.DeleteByUUIDFunc(ctx, tokenID)
 }
 
 // DeleteByUUIDCalls gets all the calls that were made to DeleteByUUID.
@@ -334,12 +334,12 @@ func (mock *TokenRepoMock) DeleteByUUID(ctx context.Context, id uuid.UUID) error
 //
 //	len(mockedTokenRepo.DeleteByUUIDCalls())
 func (mock *TokenRepoMock) DeleteByUUIDCalls() []struct {
-	Ctx context.Context
-	ID  uuid.UUID
+	Ctx     context.Context
+	TokenID uuid.UUID
 } {
 	var calls []struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}
 	mock.lockDeleteByUUID.RLock()
 	calls = mock.calls.DeleteByUUID
@@ -348,23 +348,23 @@ func (mock *TokenRepoMock) DeleteByUUIDCalls() []struct {
 }
 
 // DeleteTokenSeedByName calls DeleteTokenSeedByNameFunc.
-func (mock *TokenRepoMock) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, name string) error {
+func (mock *TokenRepoMock) DeleteTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) error {
 	if mock.DeleteTokenSeedByNameFunc == nil {
 		panic("TokenRepoMock.DeleteTokenSeedByNameFunc: method is nil but TokenRepo.DeleteTokenSeedByName was just called")
 	}
 	callInfo := struct {
-		Ctx  context.Context
-		ID   uuid.UUID
-		Name string
+		Ctx     context.Context
+		TokenID uuid.UUID
+		Name    string
 	}{
-		Ctx:  ctx,
-		ID:   id,
-		Name: name,
+		Ctx:     ctx,
+		TokenID: tokenID,
+		Name:    name,
 	}
 	mock.lockDeleteTokenSeedByName.Lock()
 	mock.calls.DeleteTokenSeedByName = append(mock.calls.DeleteTokenSeedByName, callInfo)
 	mock.lockDeleteTokenSeedByName.Unlock()
-	return mock.DeleteTokenSeedByNameFunc(ctx, id, name)
+	return mock.DeleteTokenSeedByNameFunc(ctx, tokenID, name)
 }
 
 // DeleteTokenSeedByNameCalls gets all the calls that were made to DeleteTokenSeedByName.
@@ -372,14 +372,14 @@ func (mock *TokenRepoMock) DeleteTokenSeedByName(ctx context.Context, id uuid.UU
 //
 //	len(mockedTokenRepo.DeleteTokenSeedByNameCalls())
 func (mock *TokenRepoMock) DeleteTokenSeedByNameCalls() []struct {
-	Ctx  context.Context
-	ID   uuid.UUID
-	Name string
+	Ctx     context.Context
+	TokenID uuid.UUID
+	Name    string
 } {
 	var calls []struct {
-		Ctx  context.Context
-		ID   uuid.UUID
-		Name string
+		Ctx     context.Context
+		TokenID uuid.UUID
+		Name    string
 	}
 	mock.lockDeleteTokenSeedByName.RLock()
 	calls = mock.calls.DeleteTokenSeedByName
@@ -452,21 +452,21 @@ func (mock *TokenRepoMock) GetAllUUIDsCalls() []struct {
 }
 
 // GetByUUID calls GetByUUIDFunc.
-func (mock *TokenRepoMock) GetByUUID(ctx context.Context, id uuid.UUID) (*provisioning.Token, error) {
+func (mock *TokenRepoMock) GetByUUID(ctx context.Context, tokenID uuid.UUID) (*provisioning.Token, error) {
 	if mock.GetByUUIDFunc == nil {
 		panic("TokenRepoMock.GetByUUIDFunc: method is nil but TokenRepo.GetByUUID was just called")
 	}
 	callInfo := struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}{
-		Ctx: ctx,
-		ID:  id,
+		Ctx:     ctx,
+		TokenID: tokenID,
 	}
 	mock.lockGetByUUID.Lock()
 	mock.calls.GetByUUID = append(mock.calls.GetByUUID, callInfo)
 	mock.lockGetByUUID.Unlock()
-	return mock.GetByUUIDFunc(ctx, id)
+	return mock.GetByUUIDFunc(ctx, tokenID)
 }
 
 // GetByUUIDCalls gets all the calls that were made to GetByUUID.
@@ -474,12 +474,12 @@ func (mock *TokenRepoMock) GetByUUID(ctx context.Context, id uuid.UUID) (*provis
 //
 //	len(mockedTokenRepo.GetByUUIDCalls())
 func (mock *TokenRepoMock) GetByUUIDCalls() []struct {
-	Ctx context.Context
-	ID  uuid.UUID
+	Ctx     context.Context
+	TokenID uuid.UUID
 } {
 	var calls []struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}
 	mock.lockGetByUUID.RLock()
 	calls = mock.calls.GetByUUID
@@ -488,21 +488,21 @@ func (mock *TokenRepoMock) GetByUUIDCalls() []struct {
 }
 
 // GetTokenSeedAll calls GetTokenSeedAllFunc.
-func (mock *TokenRepoMock) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (provisioning.TokenSeeds, error) {
+func (mock *TokenRepoMock) GetTokenSeedAll(ctx context.Context, tokenID uuid.UUID) (provisioning.TokenSeeds, error) {
 	if mock.GetTokenSeedAllFunc == nil {
 		panic("TokenRepoMock.GetTokenSeedAllFunc: method is nil but TokenRepo.GetTokenSeedAll was just called")
 	}
 	callInfo := struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}{
-		Ctx: ctx,
-		ID:  id,
+		Ctx:     ctx,
+		TokenID: tokenID,
 	}
 	mock.lockGetTokenSeedAll.Lock()
 	mock.calls.GetTokenSeedAll = append(mock.calls.GetTokenSeedAll, callInfo)
 	mock.lockGetTokenSeedAll.Unlock()
-	return mock.GetTokenSeedAllFunc(ctx, id)
+	return mock.GetTokenSeedAllFunc(ctx, tokenID)
 }
 
 // GetTokenSeedAllCalls gets all the calls that were made to GetTokenSeedAll.
@@ -510,12 +510,12 @@ func (mock *TokenRepoMock) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (p
 //
 //	len(mockedTokenRepo.GetTokenSeedAllCalls())
 func (mock *TokenRepoMock) GetTokenSeedAllCalls() []struct {
-	Ctx context.Context
-	ID  uuid.UUID
+	Ctx     context.Context
+	TokenID uuid.UUID
 } {
 	var calls []struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}
 	mock.lockGetTokenSeedAll.RLock()
 	calls = mock.calls.GetTokenSeedAll
@@ -524,21 +524,21 @@ func (mock *TokenRepoMock) GetTokenSeedAllCalls() []struct {
 }
 
 // GetTokenSeedAllNames calls GetTokenSeedAllNamesFunc.
-func (mock *TokenRepoMock) GetTokenSeedAllNames(ctx context.Context, id uuid.UUID) ([]string, error) {
+func (mock *TokenRepoMock) GetTokenSeedAllNames(ctx context.Context, tokenID uuid.UUID) ([]string, error) {
 	if mock.GetTokenSeedAllNamesFunc == nil {
 		panic("TokenRepoMock.GetTokenSeedAllNamesFunc: method is nil but TokenRepo.GetTokenSeedAllNames was just called")
 	}
 	callInfo := struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}{
-		Ctx: ctx,
-		ID:  id,
+		Ctx:     ctx,
+		TokenID: tokenID,
 	}
 	mock.lockGetTokenSeedAllNames.Lock()
 	mock.calls.GetTokenSeedAllNames = append(mock.calls.GetTokenSeedAllNames, callInfo)
 	mock.lockGetTokenSeedAllNames.Unlock()
-	return mock.GetTokenSeedAllNamesFunc(ctx, id)
+	return mock.GetTokenSeedAllNamesFunc(ctx, tokenID)
 }
 
 // GetTokenSeedAllNamesCalls gets all the calls that were made to GetTokenSeedAllNames.
@@ -546,12 +546,12 @@ func (mock *TokenRepoMock) GetTokenSeedAllNames(ctx context.Context, id uuid.UUI
 //
 //	len(mockedTokenRepo.GetTokenSeedAllNamesCalls())
 func (mock *TokenRepoMock) GetTokenSeedAllNamesCalls() []struct {
-	Ctx context.Context
-	ID  uuid.UUID
+	Ctx     context.Context
+	TokenID uuid.UUID
 } {
 	var calls []struct {
-		Ctx context.Context
-		ID  uuid.UUID
+		Ctx     context.Context
+		TokenID uuid.UUID
 	}
 	mock.lockGetTokenSeedAllNames.RLock()
 	calls = mock.calls.GetTokenSeedAllNames
@@ -560,23 +560,23 @@ func (mock *TokenRepoMock) GetTokenSeedAllNamesCalls() []struct {
 }
 
 // GetTokenSeedByName calls GetTokenSeedByNameFunc.
-func (mock *TokenRepoMock) GetTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (*provisioning.TokenSeed, error) {
+func (mock *TokenRepoMock) GetTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) (*provisioning.TokenSeed, error) {
 	if mock.GetTokenSeedByNameFunc == nil {
 		panic("TokenRepoMock.GetTokenSeedByNameFunc: method is nil but TokenRepo.GetTokenSeedByName was just called")
 	}
 	callInfo := struct {
-		Ctx  context.Context
-		ID   uuid.UUID
-		Name string
+		Ctx     context.Context
+		TokenID uuid.UUID
+		Name    string
 	}{
-		Ctx:  ctx,
-		ID:   id,
-		Name: name,
+		Ctx:     ctx,
+		TokenID: tokenID,
+		Name:    name,
 	}
 	mock.lockGetTokenSeedByName.Lock()
 	mock.calls.GetTokenSeedByName = append(mock.calls.GetTokenSeedByName, callInfo)
 	mock.lockGetTokenSeedByName.Unlock()
-	return mock.GetTokenSeedByNameFunc(ctx, id, name)
+	return mock.GetTokenSeedByNameFunc(ctx, tokenID, name)
 }
 
 // GetTokenSeedByNameCalls gets all the calls that were made to GetTokenSeedByName.
@@ -584,14 +584,14 @@ func (mock *TokenRepoMock) GetTokenSeedByName(ctx context.Context, id uuid.UUID,
 //
 //	len(mockedTokenRepo.GetTokenSeedByNameCalls())
 func (mock *TokenRepoMock) GetTokenSeedByNameCalls() []struct {
-	Ctx  context.Context
-	ID   uuid.UUID
-	Name string
+	Ctx     context.Context
+	TokenID uuid.UUID
+	Name    string
 } {
 	var calls []struct {
-		Ctx  context.Context
-		ID   uuid.UUID
-		Name string
+		Ctx     context.Context
+		TokenID uuid.UUID
+		Name    string
 	}
 	mock.lockGetTokenSeedByName.RLock()
 	calls = mock.calls.GetTokenSeedByName
@@ -600,23 +600,23 @@ func (mock *TokenRepoMock) GetTokenSeedByNameCalls() []struct {
 }
 
 // GetTokenSeedImageAccess calls GetTokenSeedImageAccessFunc.
-func (mock *TokenRepoMock) GetTokenSeedImageAccess(ctx context.Context, id uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
+func (mock *TokenRepoMock) GetTokenSeedImageAccess(ctx context.Context, tokenID uuid.UUID, name string) (provisioning.TokenSeedImageAccess, error) {
 	if mock.GetTokenSeedImageAccessFunc == nil {
 		panic("TokenRepoMock.GetTokenSeedImageAccessFunc: method is nil but TokenRepo.GetTokenSeedImageAccess was just called")
 	}
 	callInfo := struct {
-		Ctx  context.Context
-		ID   uuid.UUID
-		Name string
+		Ctx     context.Context
+		TokenID uuid.UUID
+		Name    string
 	}{
-		Ctx:  ctx,
-		ID:   id,
-		Name: name,
+		Ctx:     ctx,
+		TokenID: tokenID,
+		Name:    name,
 	}
 	mock.lockGetTokenSeedImageAccess.Lock()
 	mock.calls.GetTokenSeedImageAccess = append(mock.calls.GetTokenSeedImageAccess, callInfo)
 	mock.lockGetTokenSeedImageAccess.Unlock()
-	return mock.GetTokenSeedImageAccessFunc(ctx, id, name)
+	return mock.GetTokenSeedImageAccessFunc(ctx, tokenID, name)
 }
 
 // GetTokenSeedImageAccessCalls gets all the calls that were made to GetTokenSeedImageAccess.
@@ -624,14 +624,14 @@ func (mock *TokenRepoMock) GetTokenSeedImageAccess(ctx context.Context, id uuid.
 //
 //	len(mockedTokenRepo.GetTokenSeedImageAccessCalls())
 func (mock *TokenRepoMock) GetTokenSeedImageAccessCalls() []struct {
-	Ctx  context.Context
-	ID   uuid.UUID
-	Name string
+	Ctx     context.Context
+	TokenID uuid.UUID
+	Name    string
 } {
 	var calls []struct {
-		Ctx  context.Context
-		ID   uuid.UUID
-		Name string
+		Ctx     context.Context
+		TokenID uuid.UUID
+		Name    string
 	}
 	mock.lockGetTokenSeedImageAccess.RLock()
 	calls = mock.calls.GetTokenSeedImageAccess
@@ -640,19 +640,19 @@ func (mock *TokenRepoMock) GetTokenSeedImageAccessCalls() []struct {
 }
 
 // RenameTokenSeed calls RenameTokenSeedFunc.
-func (mock *TokenRepoMock) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, imageRevision string) error {
+func (mock *TokenRepoMock) RenameTokenSeed(ctx context.Context, tokenID uuid.UUID, oldName string, newName string, imageRevision string) error {
 	if mock.RenameTokenSeedFunc == nil {
 		panic("TokenRepoMock.RenameTokenSeedFunc: method is nil but TokenRepo.RenameTokenSeed was just called")
 	}
 	callInfo := struct {
 		Ctx           context.Context
-		ID            uuid.UUID
+		TokenID       uuid.UUID
 		OldName       string
 		NewName       string
 		ImageRevision string
 	}{
 		Ctx:           ctx,
-		ID:            id,
+		TokenID:       tokenID,
 		OldName:       oldName,
 		NewName:       newName,
 		ImageRevision: imageRevision,
@@ -660,7 +660,7 @@ func (mock *TokenRepoMock) RenameTokenSeed(ctx context.Context, id uuid.UUID, ol
 	mock.lockRenameTokenSeed.Lock()
 	mock.calls.RenameTokenSeed = append(mock.calls.RenameTokenSeed, callInfo)
 	mock.lockRenameTokenSeed.Unlock()
-	return mock.RenameTokenSeedFunc(ctx, id, oldName, newName, imageRevision)
+	return mock.RenameTokenSeedFunc(ctx, tokenID, oldName, newName, imageRevision)
 }
 
 // RenameTokenSeedCalls gets all the calls that were made to RenameTokenSeed.
@@ -669,14 +669,14 @@ func (mock *TokenRepoMock) RenameTokenSeed(ctx context.Context, id uuid.UUID, ol
 //	len(mockedTokenRepo.RenameTokenSeedCalls())
 func (mock *TokenRepoMock) RenameTokenSeedCalls() []struct {
 	Ctx           context.Context
-	ID            uuid.UUID
+	TokenID       uuid.UUID
 	OldName       string
 	NewName       string
 	ImageRevision string
 } {
 	var calls []struct {
 		Ctx           context.Context
-		ID            uuid.UUID
+		TokenID       uuid.UUID
 		OldName       string
 		NewName       string
 		ImageRevision string

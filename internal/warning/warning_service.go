@@ -84,7 +84,7 @@ func (w warningService) Emit(ctx context.Context, warning Warning) {
 
 	slog.WarnContext(
 		ctx,
-		strings.Join(warning.Messages, "; "), //nolint:sloglint
+		logger.RedactedString("message", strings.Join(warning.Messages, "; ")), //nolint:sloglint
 		logAttrs...,
 	)
 

@@ -64,7 +64,7 @@ func (_d MembershipServiceWithSlog) Accept(ctx context.Context, cfg api.ClusterA
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Accept")
@@ -72,7 +72,7 @@ func (_d MembershipServiceWithSlog) Accept(ctx context.Context, cfg api.ClusterA
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("internalClusterAcceptResponse", internalClusterAcceptResponse),
+				slog.Any("internalClusterAcceptResponse", logger.Redacted(internalClusterAcceptResponse)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -96,8 +96,8 @@ func (_d MembershipServiceWithSlog) ApplyClusterCertificate(ctx context.Context,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("certificatePEM", certificatePEM),
-			slog.String("keyPEM", keyPEM),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
+			slog.String("keyPEM", logger.RedactedString("keyPEM", keyPEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ApplyClusterCertificate")
@@ -128,7 +128,7 @@ func (_d MembershipServiceWithSlog) Auth(w http.ResponseWriter, r *http.Request)
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.String("r", r.Method+" "+r.URL.RequestURI()),
+			slog.String("r", logger.RedactedString("r", r.Method+" "+r.URL.RequestURI())),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Auth")
@@ -137,8 +137,8 @@ func (_d MembershipServiceWithSlog) Auth(w http.ResponseWriter, r *http.Request)
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
 				slog.Bool("trusted", trusted),
-				slog.String("username", username),
-				slog.String("protocol", protocol),
+				slog.String("username", logger.RedactedString("username", username)),
+				slog.String("protocol", logger.RedactedString("protocol", protocol)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -162,7 +162,7 @@ func (_d MembershipServiceWithSlog) Bootstrap(ctx context.Context, cfg api.Clust
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Bootstrap")
@@ -223,7 +223,7 @@ func (_d MembershipServiceWithSlog) ContactMembers(ctx context.Context, except .
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("except", except),
+			slog.Any("except", logger.Redacted(except)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ContactMembers")
@@ -254,7 +254,7 @@ func (_d MembershipServiceWithSlog) CreateToken(ctx context.Context, req api.Clu
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("req", req),
+			slog.Any("req", logger.Redacted(req)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateToken")
@@ -285,7 +285,7 @@ func (_d MembershipServiceWithSlog) DeleteTokenByName(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.String("serverName", logger.RedactedString("serverName", serverName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteTokenByName")
@@ -316,7 +316,7 @@ func (_d MembershipServiceWithSlog) DetermineNodeID(ctx context.Context, address
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("address", address),
+			slog.String("address", logger.RedactedString("address", address)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DetermineNodeID")
@@ -354,7 +354,7 @@ func (_d MembershipServiceWithSlog) DumpGlobalDatabase(ctx context.Context) (dat
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("databaseDump", databaseDump),
+				slog.Any("databaseDump", logger.Redacted(databaseDump)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -378,10 +378,10 @@ func (_d MembershipServiceWithSlog) Enable(ctx context.Context, clusterAddress s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterAddress", clusterAddress),
-			slog.Any("tokenRepo", tokenRepo),
-			slog.Any("configRepo", configRepo),
-			slog.Any("globalRepo", globalRepo),
+			slog.String("clusterAddress", logger.RedactedString("clusterAddress", clusterAddress)),
+			slog.Any("tokenRepo", logger.Redacted(tokenRepo)),
+			slog.Any("configRepo", logger.Redacted(configRepo)),
+			slog.Any("globalRepo", logger.Redacted(globalRepo)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Enable")
@@ -414,7 +414,7 @@ func (_d MembershipServiceWithSlog) Gateway() (gateway cluster0.Gateway) {
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("gateway", gateway),
+				slog.Any("gateway", logger.Redacted(gateway)),
 			)
 		} else {
 		}
@@ -437,7 +437,7 @@ func (_d MembershipServiceWithSlog) GetMembers(ctx context.Context) (clusterMemb
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterMembers", clusterMembers),
+				slog.Any("clusterMembers", logger.Redacted(clusterMembers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -468,7 +468,7 @@ func (_d MembershipServiceWithSlog) GetMembersByID(ctx context.Context) (int64To
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("int64ToNodeInfo", int64ToNodeInfo),
+				slog.Any("int64ToNodeInfo", logger.Redacted(int64ToNodeInfo)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -492,7 +492,7 @@ func (_d MembershipServiceWithSlog) GetTokenByServerName(ctx context.Context, se
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("serverName", serverName),
+			slog.String("serverName", logger.RedactedString("serverName", serverName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetTokenByServerName")
@@ -500,7 +500,7 @@ func (_d MembershipServiceWithSlog) GetTokenByServerName(ctx context.Context, se
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterJoinToken", clusterJoinToken),
+				slog.Any("clusterJoinToken", logger.Redacted(clusterJoinToken)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -531,7 +531,7 @@ func (_d MembershipServiceWithSlog) GetTokens(ctx context.Context) (clusterJoinT
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterJoinTokens", clusterJoinTokens),
+				slog.Any("clusterJoinTokens", logger.Redacted(clusterJoinTokens)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -587,7 +587,7 @@ func (_d MembershipServiceWithSlog) HandlerFuncs() (stringToHandlerFunc map[stri
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToHandlerFunc", stringToHandlerFunc),
+				slog.Any("stringToHandlerFunc", logger.Redacted(stringToHandlerFunc)),
 			)
 		} else {
 		}
@@ -603,7 +603,7 @@ func (_d MembershipServiceWithSlog) Handover(ctx context.Context, address string
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("address", address),
+			slog.String("address", logger.RedactedString("address", address)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Handover")
@@ -651,7 +651,7 @@ func (_d MembershipServiceWithSlog) IsMemberCertificate(certificatePEM string) (
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.String("certificatePEM", certificatePEM),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IsMemberCertificate")
@@ -675,7 +675,7 @@ func (_d MembershipServiceWithSlog) Join(ctx context.Context, cfg api.ClusterJoi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Join")
@@ -713,7 +713,7 @@ func (_d MembershipServiceWithSlog) LeaderAddress(ctx context.Context) (s string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -736,7 +736,7 @@ func (_d MembershipServiceWithSlog) LeaderContext(name string) (context1 context
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling LeaderContext")
@@ -745,7 +745,7 @@ func (_d MembershipServiceWithSlog) LeaderContext(name string) (context1 context
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
 				slog.Any("context1", context1),
-				slog.Any("fn", fn),
+				slog.Any("fn", logger.Redacted(fn)),
 				slog.Bool("b", b),
 			)
 		} else {
@@ -787,7 +787,7 @@ func (_d MembershipServiceWithSlog) MemberClient(address string) (operationsCent
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.String("address", address),
+			slog.String("address", logger.RedactedString("address", address)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling MemberClient")
@@ -795,7 +795,7 @@ func (_d MembershipServiceWithSlog) MemberClient(address string) (operationsCent
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("operationsCenterClient", operationsCenterClient),
+				slog.Any("operationsCenterClient", logger.Redacted(operationsCenterClient)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -849,7 +849,7 @@ func (_d MembershipServiceWithSlog) PersistSharedConfig(ctx context.Context, cha
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("change", change),
+			slog.Any("change", logger.Redacted(change)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling PersistSharedConfig")
@@ -857,8 +857,8 @@ func (_d MembershipServiceWithSlog) PersistSharedConfig(ctx context.Context, cha
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stored", stored),
-				slog.Any("previous", previous),
+				slog.Any("stored", logger.Redacted(stored)),
+				slog.Any("previous", logger.Redacted(previous)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -882,8 +882,8 @@ func (_d MembershipServiceWithSlog) PublishSharedConfig(ctx context.Context, cha
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("change", change),
-			slog.Any("previous", previous),
+			slog.Any("change", logger.Redacted(change)),
+			slog.Any("previous", logger.Redacted(previous)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling PublishSharedConfig")
@@ -974,7 +974,7 @@ func (_d MembershipServiceWithSlog) RemoveMember(ctx context.Context, name strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -1022,7 +1022,7 @@ func (_d MembershipServiceWithSlog) SetGlobalDB(repo cluster.GlobalRaftRepo) {
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("repo", repo),
+			slog.Any("repo", logger.Redacted(repo)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetGlobalDB")
@@ -1084,7 +1084,7 @@ func (_d MembershipServiceWithSlog) TaskStatus() (internalClusterTaskStatus api0
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("internalClusterTaskStatus", internalClusterTaskStatus),
+				slog.Any("internalClusterTaskStatus", logger.Redacted(internalClusterTaskStatus)),
 			)
 		} else {
 		}
@@ -1100,8 +1100,8 @@ func (_d MembershipServiceWithSlog) Trust(ctx context.Context, token string, fin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("token", token),
-			slog.String("fingerprint", fingerprint),
+			slog.String("token", logger.RedactedString("token", token)),
+			slog.String("fingerprint", logger.RedactedString("fingerprint", fingerprint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Trust")
@@ -1134,7 +1134,7 @@ func (_d MembershipServiceWithSlog) TrustedClients() (stringToCertificate map[st
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToCertificate", stringToCertificate),
+				slog.Any("stringToCertificate", logger.Redacted(stringToCertificate)),
 			)
 		} else {
 		}
@@ -1150,8 +1150,8 @@ func (_d MembershipServiceWithSlog) UpdateClusterCertificate(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("certificatePEM", certificatePEM),
-			slog.String("keyPEM", keyPEM),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
+			slog.String("keyPEM", logger.RedactedString("keyPEM", keyPEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateClusterCertificate")

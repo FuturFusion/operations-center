@@ -56,7 +56,7 @@ func (_d ProjectServiceWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filt
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -64,7 +64,7 @@ func (_d ProjectServiceWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filt
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -88,7 +88,7 @@ func (_d ProjectServiceWithSlog) GetAllWithFilter(ctx context.Context, filter in
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -96,7 +96,7 @@ func (_d ProjectServiceWithSlog) GetAllWithFilter(ctx context.Context, filter in
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("projects", projects),
+				slog.Any("projects", logger.Redacted(projects)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -120,7 +120,7 @@ func (_d ProjectServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -128,7 +128,7 @@ func (_d ProjectServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("project", project),
+				slog.Any("project", logger.Redacted(project)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -152,8 +152,8 @@ func (_d ProjectServiceWithSlog) ResyncByName(ctx context.Context, clusterName s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("event", event),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("event", logger.Redacted(event)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResyncByName")
@@ -184,7 +184,7 @@ func (_d ProjectServiceWithSlog) ResyncByUUID(ctx context.Context, id uuid.UUID)
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResyncByUUID")
@@ -215,7 +215,7 @@ func (_d ProjectServiceWithSlog) SyncCluster(ctx context.Context, cluster string
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("cluster", cluster),
+			slog.String("cluster", logger.RedactedString("cluster", cluster)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SyncCluster")

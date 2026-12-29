@@ -53,7 +53,7 @@ func (_d TokenClientPortWithSlog) GetSecurityConfig(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSecurityConfig")
@@ -61,7 +61,7 @@ func (_d TokenClientPortWithSlog) GetSecurityConfig(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemSecurity", serverSystemSecurity),
+				slog.Any("serverSystemSecurity", logger.Redacted(serverSystemSecurity)),
 				slog.Any("err", err),
 			)
 		} else {

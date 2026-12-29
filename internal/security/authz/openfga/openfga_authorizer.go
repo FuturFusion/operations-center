@@ -252,7 +252,7 @@ func (f FGA) CheckPermission(ctx context.Context, details *authz.RequestDetails,
 		Object:   object.String(),
 	}
 
-	slog.DebugContext(ctx, "Checking OpenFGA relation", slog.Any("object", object), slog.Any("entitlement", entitlement), slog.String("url", details.URL.String()), slog.String("method", details.Method), slog.String("username", username), slog.String("protocol", details.Protocol))
+	slog.DebugContext(ctx, "Checking OpenFGA relation", slog.Any("object", object), slog.Any("entitlement", entitlement), slog.Any("url", logger.RedactedURL(details.URL.String())), slog.String("method", details.Method), slog.String("username", username), slog.String("protocol", details.Protocol))
 	resp, err := f.client.Check(ctx).Body(body).Execute()
 	if err != nil {
 		return fmt.Errorf("Failed to check OpenFGA relation: %w", err)

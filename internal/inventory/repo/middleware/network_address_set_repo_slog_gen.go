@@ -55,7 +55,7 @@ func (_d NetworkAddressSetRepoWithSlog) Create(ctx context.Context, networkAddre
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkAddressSet", networkAddressSet),
+			slog.Any("networkAddressSet", logger.Redacted(networkAddressSet)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,7 +63,7 @@ func (_d NetworkAddressSetRepoWithSlog) Create(ctx context.Context, networkAddre
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkAddressSet1", networkAddressSet1),
+				slog.Any("networkAddressSet1", logger.Redacted(networkAddressSet1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d NetworkAddressSetRepoWithSlog) DeleteByUUID(ctx context.Context, id uui
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -118,7 +118,7 @@ func (_d NetworkAddressSetRepoWithSlog) DeleteWithFilter(ctx context.Context, fi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteWithFilter")
@@ -149,7 +149,7 @@ func (_d NetworkAddressSetRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -157,7 +157,7 @@ func (_d NetworkAddressSetRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d NetworkAddressSetRepoWithSlog) GetAllWithFilter(ctx context.Context, fi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -189,7 +189,7 @@ func (_d NetworkAddressSetRepoWithSlog) GetAllWithFilter(ctx context.Context, fi
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkAddressSets", networkAddressSets),
+				slog.Any("networkAddressSets", logger.Redacted(networkAddressSets)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d NetworkAddressSetRepoWithSlog) GetByUUID(ctx context.Context, id uuid.U
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -221,7 +221,7 @@ func (_d NetworkAddressSetRepoWithSlog) GetByUUID(ctx context.Context, id uuid.U
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkAddressSet", networkAddressSet),
+				slog.Any("networkAddressSet", logger.Redacted(networkAddressSet)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d NetworkAddressSetRepoWithSlog) UpdateByUUID(ctx context.Context, networ
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkAddressSet", networkAddressSet),
+			slog.Any("networkAddressSet", logger.Redacted(networkAddressSet)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateByUUID")
@@ -253,7 +253,7 @@ func (_d NetworkAddressSetRepoWithSlog) UpdateByUUID(ctx context.Context, networ
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkAddressSet1", networkAddressSet1),
+				slog.Any("networkAddressSet1", logger.Redacted(networkAddressSet1)),
 				slog.Any("err", err),
 			)
 		} else {

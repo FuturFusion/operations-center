@@ -55,7 +55,7 @@ func (_d NetworkPeerRepoWithSlog) Create(ctx context.Context, networkPeer invent
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkPeer", networkPeer),
+			slog.Any("networkPeer", logger.Redacted(networkPeer)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,7 +63,7 @@ func (_d NetworkPeerRepoWithSlog) Create(ctx context.Context, networkPeer invent
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkPeer1", networkPeer1),
+				slog.Any("networkPeer1", logger.Redacted(networkPeer1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d NetworkPeerRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -118,7 +118,7 @@ func (_d NetworkPeerRepoWithSlog) DeleteWithFilter(ctx context.Context, filter i
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteWithFilter")
@@ -149,7 +149,7 @@ func (_d NetworkPeerRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, fil
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -157,7 +157,7 @@ func (_d NetworkPeerRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, fil
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d NetworkPeerRepoWithSlog) GetAllWithFilter(ctx context.Context, filter i
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -189,7 +189,7 @@ func (_d NetworkPeerRepoWithSlog) GetAllWithFilter(ctx context.Context, filter i
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkPeers", networkPeers),
+				slog.Any("networkPeers", logger.Redacted(networkPeers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d NetworkPeerRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -221,7 +221,7 @@ func (_d NetworkPeerRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkPeer", networkPeer),
+				slog.Any("networkPeer", logger.Redacted(networkPeer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d NetworkPeerRepoWithSlog) UpdateByUUID(ctx context.Context, networkPeer 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkPeer", networkPeer),
+			slog.Any("networkPeer", logger.Redacted(networkPeer)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateByUUID")
@@ -253,7 +253,7 @@ func (_d NetworkPeerRepoWithSlog) UpdateByUUID(ctx context.Context, networkPeer 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkPeer1", networkPeer1),
+				slog.Any("networkPeer1", logger.Redacted(networkPeer1)),
 				slog.Any("err", err),
 			)
 		} else {

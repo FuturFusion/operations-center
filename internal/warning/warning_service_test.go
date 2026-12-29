@@ -134,6 +134,29 @@ func TestWarningService_Emit(t *testing.T) {
 			},
 		},
 		{
+			name:    "success - message with a registration token",
+			warning: newTestWarning(t, "1", api.WarningTypeUnreachable, "src1", `Failed to get token "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"`),
+
+			repoGetByScopeWarnings: nil,
+			repoGetByScopeErr:      nil,
+			repoUpsertErr:          nil,
+
+			assertLog: log.Contains(`Failed to get token "[REDACTED]" uuid=11111111-1111-1111-1111-111111111111`),
+			wantWarning: warning.Warning{
+				UUID:            uuidgen.FromPattern(t, "1"),
+				Type:            api.WarningTypeUnreachable,
+				Scope:           "test",
+				EntityType:      "test",
+				Entity:          "src1",
+				Status:          api.WarningStatusNew,
+				FirstOccurrence: fixedNow,
+				LastOccurrence:  fixedNow,
+				LastUpdated:     fixedNow,
+				Messages:        []string{`Failed to get token "b5e2c1a4-6f0d-4c39-9a53-0f1f6f3e7a11"`},
+				Count:           1,
+			},
+		},
+		{
 			name:    "success - merged",
 			warning: newTestWarning(t, "1", api.WarningTypeUnreachable, "src1", "message2"),
 

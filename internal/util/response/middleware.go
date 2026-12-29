@@ -18,7 +18,7 @@ const StatusClientClosedRequest = 499
 
 func With(handler HandlerFunc, middlewares ...func(next HandlerFunc) HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		log := slog.With(slog.String("method", r.Method), slog.String("request_uri", r.URL.RequestURI()), slog.String("ip", r.RemoteAddr))
+		log := slog.With(slog.String("method", r.Method), slog.Any("request_uri", logger.RedactedURL(r.URL.RequestURI())), slog.String("ip", r.RemoteAddr))
 
 		next := handler
 		for _, middleware := range slices.Backward(middlewares) {
@@ -126,7 +126,7 @@ func logResponse(ctx context.Context, log *slog.Logger, resp Response) {
 	case statusCode >= 400 && statusCode < 600:
 		attrs := []slog.Attr{
 			slog.Int("status_code", statusCode),
-			slog.String("response", resp.String()),
+			slog.String("response", logger.RedactedString("response", resp.String())),
 		}
 
 		errResp, ok := resp.(*errorResponse)
@@ -134,7 +134,7 @@ func logResponse(ctx context.Context, log *slog.Logger, resp Response) {
 			attrs = append(attrs, slog.String("reason", string(errResp.reason)))
 
 			if len(errResp.details) > 0 {
-				attrs = append(attrs, slog.Any("details", errResp.details))
+				attrs = append(attrs, slog.Any("details", logger.Redacted(errResp.details)))
 			}
 
 			if errResp.err != nil {

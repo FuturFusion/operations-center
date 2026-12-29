@@ -85,7 +85,7 @@ func (_d SystemServiceWithSlog) Backup(ctx context.Context, options system.Backu
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("options", options),
+			slog.Any("options", logger.Redacted(options)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Backup")
@@ -93,7 +93,7 @@ func (_d SystemServiceWithSlog) Backup(ctx context.Context, options system.Backu
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -184,7 +184,7 @@ func (_d SystemServiceWithSlog) GetCertificate(ctx context.Context) (certificate
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("certificate", certificate),
+				slog.Any("certificate", logger.Redacted(certificate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -215,7 +215,7 @@ func (_d SystemServiceWithSlog) GetClusterConfig(ctx context.Context) (cluster s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("cluster", cluster),
+				slog.Any("cluster", logger.Redacted(cluster)),
 			)
 		} else {
 		}
@@ -238,7 +238,7 @@ func (_d SystemServiceWithSlog) GetNetworkConfig(ctx context.Context) (network s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("network", network),
+				slog.Any("network", logger.Redacted(network)),
 			)
 		} else {
 		}
@@ -261,7 +261,7 @@ func (_d SystemServiceWithSlog) GetSecurityConfig(ctx context.Context) (security
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("security", security),
+				slog.Any("security", logger.Redacted(security)),
 			)
 		} else {
 		}
@@ -284,7 +284,7 @@ func (_d SystemServiceWithSlog) GetSettingsConfig(ctx context.Context) (settings
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("settings", settings),
+				slog.Any("settings", logger.Redacted(settings)),
 			)
 		} else {
 		}
@@ -307,7 +307,7 @@ func (_d SystemServiceWithSlog) GetUpdatesConfig(ctx context.Context) (updates s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updates", updates),
+				slog.Any("updates", logger.Redacted(updates)),
 			)
 		} else {
 		}
@@ -376,7 +376,7 @@ func (_d SystemServiceWithSlog) Restore(ctx context.Context, archive io.Reader) 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("archive", archive),
+			slog.Any("archive", logger.Redacted(archive)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Restore")
@@ -439,8 +439,8 @@ func (_d SystemServiceWithSlog) UpdateCertificate(ctx context.Context, certifica
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("certificatePEM", certificatePEM),
-			slog.String("keyPEM", keyPEM),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
+			slog.String("keyPEM", logger.RedactedString("keyPEM", keyPEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateCertificate")
@@ -471,7 +471,7 @@ func (_d SystemServiceWithSlog) UpdateClusterConfig(ctx context.Context, cfg sys
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateClusterConfig")
@@ -502,7 +502,7 @@ func (_d SystemServiceWithSlog) UpdateNetworkConfig(ctx context.Context, cfg sys
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateNetworkConfig")
@@ -533,7 +533,7 @@ func (_d SystemServiceWithSlog) UpdateSecurityConfig(ctx context.Context, cfg sy
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSecurityConfig")
@@ -564,7 +564,7 @@ func (_d SystemServiceWithSlog) UpdateSettingsConfig(ctx context.Context, cfg sy
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSettingsConfig")
@@ -595,7 +595,7 @@ func (_d SystemServiceWithSlog) UpdateUpdatesConfig(ctx context.Context, cfg sys
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateUpdatesConfig")

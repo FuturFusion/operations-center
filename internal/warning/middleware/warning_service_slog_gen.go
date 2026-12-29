@@ -56,7 +56,7 @@ func (_d WarningServiceWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID)
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -87,7 +87,7 @@ func (_d WarningServiceWithSlog) Emit(ctx context.Context, w warning.Warning) {
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("w", w),
+			slog.Any("w", logger.Redacted(w)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Emit")
@@ -112,7 +112,7 @@ func (_d WarningServiceWithSlog) GetAll(ctx context.Context) (warnings warning.W
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warnings", warnings),
+				slog.Any("warnings", logger.Redacted(warnings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -136,8 +136,8 @@ func (_d WarningServiceWithSlog) GetByScopeAndType(ctx context.Context, scope ap
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("scope", scope),
-			slog.Any("wType", wType),
+			slog.Any("scope", logger.Redacted(scope)),
+			slog.Any("wType", logger.Redacted(wType)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByScopeAndType")
@@ -145,7 +145,7 @@ func (_d WarningServiceWithSlog) GetByScopeAndType(ctx context.Context, scope ap
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warnings", warnings),
+				slog.Any("warnings", logger.Redacted(warnings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -169,7 +169,7 @@ func (_d WarningServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (w
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -177,7 +177,7 @@ func (_d WarningServiceWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (w
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warning1", warning1),
+				slog.Any("warning1", logger.Redacted(warning1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -201,8 +201,8 @@ func (_d WarningServiceWithSlog) RemoveStale(ctx context.Context, scope api.Warn
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("scope", scope),
-			slog.Any("newWarnings", newWarnings),
+			slog.Any("scope", logger.Redacted(scope)),
+			slog.Any("newWarnings", logger.Redacted(newWarnings)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RemoveStale")
@@ -220,8 +220,8 @@ func (_d WarningServiceWithSlog) UpdateStatusByUUID(ctx context.Context, id uuid
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
-			slog.Any("status", status),
+			slog.Any("id", logger.RedactedUUID("id", id)),
+			slog.Any("status", logger.Redacted(status)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateStatusByUUID")
@@ -229,7 +229,7 @@ func (_d WarningServiceWithSlog) UpdateStatusByUUID(ctx context.Context, id uuid
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("warning1", warning1),
+				slog.Any("warning1", logger.Redacted(warning1)),
 				slog.Any("err", err),
 			)
 		} else {

@@ -62,7 +62,7 @@ func (_d SecureBootCertificateSourcePortWithSlog) GetSecureBootCertificates(ctx 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("internalSecureBootCertificates", internalSecureBootCertificates),
+				slog.Any("internalSecureBootCertificates", logger.Redacted(internalSecureBootCertificates)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -93,7 +93,7 @@ func (_d SecureBootCertificateSourcePortWithSlog) GetSecureBootPlatformKeyUpdate
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bytes", bytes),
+				slog.Any("bytes", logger.Redacted(bytes)),
 				slog.Any("err", err),
 			)
 		} else {

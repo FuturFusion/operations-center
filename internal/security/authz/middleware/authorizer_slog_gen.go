@@ -53,9 +53,9 @@ func (_d AuthorizerWithSlog) CheckPermission(ctx context.Context, details *authz
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("details", details),
-			slog.Any("object", object),
-			slog.Any("entitlement", entitlement),
+			slog.Any("details", logger.Redacted(details)),
+			slog.Any("object", logger.Redacted(object)),
+			slog.Any("entitlement", logger.Redacted(entitlement)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CheckPermission")

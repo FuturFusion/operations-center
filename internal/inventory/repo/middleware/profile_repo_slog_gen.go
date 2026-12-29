@@ -55,7 +55,7 @@ func (_d ProfileRepoWithSlog) Create(ctx context.Context, profile inventory.Prof
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("profile", profile),
+			slog.Any("profile", logger.Redacted(profile)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,7 +63,7 @@ func (_d ProfileRepoWithSlog) Create(ctx context.Context, profile inventory.Prof
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("profile1", profile1),
+				slog.Any("profile1", logger.Redacted(profile1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d ProfileRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UUID) (e
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -118,7 +118,7 @@ func (_d ProfileRepoWithSlog) DeleteWithFilter(ctx context.Context, filter inven
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteWithFilter")
@@ -149,7 +149,7 @@ func (_d ProfileRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filter 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -157,7 +157,7 @@ func (_d ProfileRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, filter 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d ProfileRepoWithSlog) GetAllWithFilter(ctx context.Context, filter inven
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -189,7 +189,7 @@ func (_d ProfileRepoWithSlog) GetAllWithFilter(ctx context.Context, filter inven
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("profiles", profiles),
+				slog.Any("profiles", logger.Redacted(profiles)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d ProfileRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (prof
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -221,7 +221,7 @@ func (_d ProfileRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID) (prof
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("profile", profile),
+				slog.Any("profile", logger.Redacted(profile)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d ProfileRepoWithSlog) UpdateByUUID(ctx context.Context, profile inventor
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("profile", profile),
+			slog.Any("profile", logger.Redacted(profile)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateByUUID")
@@ -253,7 +253,7 @@ func (_d ProfileRepoWithSlog) UpdateByUUID(ctx context.Context, profile inventor
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("profile1", profile1),
+				slog.Any("profile1", logger.Redacted(profile1)),
 				slog.Any("err", err),
 			)
 		} else {

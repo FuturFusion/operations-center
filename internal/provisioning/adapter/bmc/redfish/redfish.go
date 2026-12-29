@@ -1288,7 +1288,7 @@ func (r redfish) AttachMedia(ctx context.Context, server provisioning.Server, vi
 			ctx, "Virtual media already holds the image to attach, skipping the insert",
 			slog.String("endpoint", server.BMCConfig.Endpoint),
 			slog.String("virtual_media_id", virtualMediaID),
-			slog.String("media_url", mediaURL),
+			slog.String("media_url", logger.RedactedString("media_url", mediaURL)),
 		)
 	} else {
 		mediaType, taskMonitor, err = insertMedia(virtualMedia, mediaURL, mediaTypes)
@@ -1297,7 +1297,7 @@ func (r redfish) AttachMedia(ctx context.Context, server provisioning.Server, vi
 				ctx, "Attaching virtual media to BMC failed",
 				slog.String("endpoint", server.BMCConfig.Endpoint),
 				slog.String("virtual_media_id", virtualMediaID),
-				slog.String("trace", trace.String()),
+				slog.String("trace", logger.RedactedString("trace", trace.String())),
 			)
 
 			return nil, fmt.Errorf("Failed to attach media to BMC: %w", wrapRedfishError(err))
@@ -1315,7 +1315,7 @@ func (r redfish) AttachMedia(ctx context.Context, server provisioning.Server, vi
 				ctx, "Setting the boot device of the BMC to the attached virtual media failed",
 				slog.String("endpoint", server.BMCConfig.Endpoint),
 				slog.String("virtual_media_id", virtualMediaID),
-				slog.String("trace", trace.String()),
+				slog.String("trace", logger.RedactedString("trace", trace.String())),
 			)
 
 			_, ejectErr := ejectMedia(virtualMedia)
@@ -1384,7 +1384,7 @@ func (r redfish) DetachMedia(ctx context.Context, server provisioning.Server, vi
 				ctx, "Detaching virtual media from BMC failed",
 				slog.String("endpoint", server.BMCConfig.Endpoint),
 				slog.String("virtual_media_id", virtualMediaID),
-				slog.String("trace", trace.String()),
+				slog.String("trace", logger.RedactedString("trace", trace.String())),
 			)
 
 			return nil, fmt.Errorf("Failed to detach media from BMC: %w", wrapRedfishError(err))
@@ -1397,7 +1397,7 @@ func (r redfish) DetachMedia(ctx context.Context, server provisioning.Server, vi
 			ctx, "Restoring the default boot device of the BMC after detaching virtual media failed",
 			slog.String("endpoint", server.BMCConfig.Endpoint),
 			slog.String("virtual_media_id", virtualMediaID),
-			slog.String("trace", trace.String()),
+			slog.String("trace", logger.RedactedString("trace", trace.String())),
 		)
 
 		return nil, fmt.Errorf("Failed to restore the default boot device on BMC: %w", wrapRedfishError(err))

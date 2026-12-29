@@ -57,7 +57,7 @@ func (_d UpdateFileTargetPortWithSlog) CheckFiles(ctx context.Context, memberID 
 		log = log.With(
 			slog.Any("ctx", ctx),
 			slog.Int64("memberID", memberID),
-			slog.Any("updates", updates),
+			slog.Any("updates", logger.Redacted(updates)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CheckFiles")
@@ -65,7 +65,7 @@ func (_d UpdateFileTargetPortWithSlog) CheckFiles(ctx context.Context, memberID 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -119,7 +119,7 @@ func (_d UpdateFileTargetPortWithSlog) DeleteFiles(ctx context.Context, update p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
+			slog.Any("update", logger.Redacted(update)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteFiles")
@@ -150,8 +150,8 @@ func (_d UpdateFileTargetPortWithSlog) GetFile(ctx context.Context, update provi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
-			slog.String("filename", filename),
+			slog.Any("update", logger.Redacted(update)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetFile")
@@ -159,7 +159,7 @@ func (_d UpdateFileTargetPortWithSlog) GetFile(ctx context.Context, update provi
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int("size", size),
 				slog.Any("err", err),
 			)
@@ -215,7 +215,7 @@ func (_d UpdateFileTargetPortWithSlog) RefreshFiles(ctx context.Context, update 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
+			slog.Any("update", logger.Redacted(update)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RefreshFiles")

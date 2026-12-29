@@ -47,7 +47,7 @@ func TestMetricsDecoratorsWired(t *testing.T) {
 	wantCalls := map[string]int{}
 
 	// Run test
-	defined, calls := parseConstructors(t)
+	defined, calls := parseConstructors(t, metricsConstructorRegexp)
 
 	// Assert
 	for _, constructor := range defined {
@@ -147,8 +147,8 @@ func isMetricsConstructor(name string) bool {
 	return metricsConstructorRegexp.MatchString(name[strings.LastIndex(name, ".")+1:])
 }
 
-// parseConstructors returns the metrics decorator constructors and the calls of functions of other packages in the non-test code.
-func parseConstructors(t *testing.T) (defined []string, calls []constructorCall) {
+// parseConstructors returns the constructors matching constructorRegexp and the calls of functions of other packages in the non-test code.
+func parseConstructors(t *testing.T, constructorRegexp *regexp.Regexp) (defined []string, calls []constructorCall) {
 	t.Helper()
 
 	root := filepath.Join("..", "..")
@@ -173,7 +173,7 @@ func parseConstructors(t *testing.T) (defined []string, calls []constructorCall)
 			}
 
 			pkg := path.Join(modulePath, filepath.ToSlash(relDir))
-			for _, constructor := range metricsConstructors(file) {
+			for _, constructor := range declaredConstructors(file, constructorRegexp) {
 				defined = append(defined, pkg+"."+constructor)
 			}
 
@@ -187,12 +187,12 @@ func parseConstructors(t *testing.T) (defined []string, calls []constructorCall)
 	return defined, calls
 }
 
-// metricsConstructors returns the constructors of metrics decorators declared in file.
-func metricsConstructors(file *ast.File) []string {
+// declaredConstructors returns the functions declared in file whose name matches constructorRegexp.
+func declaredConstructors(file *ast.File, constructorRegexp *regexp.Regexp) []string {
 	var constructors []string
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Recv == nil && metricsConstructorRegexp.MatchString(fn.Name.Name) {
+		if ok && fn.Recv == nil && constructorRegexp.MatchString(fn.Name.Name) {
 			constructors = append(constructors, fn.Name.Name)
 		}
 	}

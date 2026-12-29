@@ -53,7 +53,7 @@ func (_d ClusterProvisioningPortWithSlog) Apply(ctx context.Context, cluster pro
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cluster", cluster),
+			slog.Any("cluster", logger.Redacted(cluster)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Apply")
@@ -84,8 +84,8 @@ func (_d ClusterProvisioningPortWithSlog) Init(ctx context.Context, clusterName 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("config", config),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Init")
@@ -93,8 +93,8 @@ func (_d ClusterProvisioningPortWithSlog) Init(ctx context.Context, clusterName 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("temporaryPath", temporaryPath),
-				slog.Any("cleanup", cleanup),
+				slog.String("temporaryPath", logger.RedactedString("temporaryPath", temporaryPath)),
+				slog.Any("cleanup", logger.Redacted(cleanup)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -118,8 +118,8 @@ func (_d ClusterProvisioningPortWithSlog) SeedCertificate(ctx context.Context, c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.String("certificate", certificate),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.String("certificate", logger.RedactedString("certificate", certificate)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SeedCertificate")

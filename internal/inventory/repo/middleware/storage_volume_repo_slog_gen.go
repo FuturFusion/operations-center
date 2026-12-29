@@ -55,7 +55,7 @@ func (_d StorageVolumeRepoWithSlog) Create(ctx context.Context, storageVolume in
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("storageVolume", storageVolume),
+			slog.Any("storageVolume", logger.Redacted(storageVolume)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,7 +63,7 @@ func (_d StorageVolumeRepoWithSlog) Create(ctx context.Context, storageVolume in
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageVolume1", storageVolume1),
+				slog.Any("storageVolume1", logger.Redacted(storageVolume1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d StorageVolumeRepoWithSlog) DeleteByUUID(ctx context.Context, id uuid.UU
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -118,7 +118,7 @@ func (_d StorageVolumeRepoWithSlog) DeleteWithFilter(ctx context.Context, filter
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteWithFilter")
@@ -149,7 +149,7 @@ func (_d StorageVolumeRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, f
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -157,7 +157,7 @@ func (_d StorageVolumeRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Context, f
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d StorageVolumeRepoWithSlog) GetAllWithFilter(ctx context.Context, filter
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -189,7 +189,7 @@ func (_d StorageVolumeRepoWithSlog) GetAllWithFilter(ctx context.Context, filter
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageVolumes", storageVolumes),
+				slog.Any("storageVolumes", logger.Redacted(storageVolumes)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d StorageVolumeRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID)
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -221,7 +221,7 @@ func (_d StorageVolumeRepoWithSlog) GetByUUID(ctx context.Context, id uuid.UUID)
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageVolume", storageVolume),
+				slog.Any("storageVolume", logger.Redacted(storageVolume)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d StorageVolumeRepoWithSlog) UpdateByUUID(ctx context.Context, storageVol
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("storageVolume", storageVolume),
+			slog.Any("storageVolume", logger.Redacted(storageVolume)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateByUUID")
@@ -253,7 +253,7 @@ func (_d StorageVolumeRepoWithSlog) UpdateByUUID(ctx context.Context, storageVol
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("storageVolume1", storageVolume1),
+				slog.Any("storageVolume1", logger.Redacted(storageVolume1)),
 				slog.Any("err", err),
 			)
 		} else {

@@ -99,7 +99,7 @@ func New{{$decorator}}(base {{ $srcPkgQualifier }}{{ $wrapper.Name }}, opts ...{
 				log = log.With(
 					{{- range $param := $method.Params}}
 					{{- if eq $param.TypeString "string"}}
-					slog.String("{{ $param.Name }}", {{ $param.Name }}),
+					slog.String("{{ $param.Name }}", logger.RedactedString("{{ $param.Name }}", {{ $param.Name }})),
 					{{- else if eq $param.TypeString "int"}}
 					slog.Int("{{ $param.Name }}", {{ $param.Name }}),
 					{{- else if eq $param.TypeString "int64"}}
@@ -115,10 +115,16 @@ func New{{$decorator}}(base {{ $srcPkgQualifier }}{{ $wrapper.Name }}, opts ...{
 					{{- else if eq $param.TypeString "time.Time"}}
 					slog.Time("{{ $param.Name }}", {{ $param.Name }}),
 					{{- else if eq $param.TypeString "*http.Request"}}
-					slog.String("{{ $param.Name }}", {{ $param.Name }}.Method+" "+{{ $param.Name }}.URL.RequestURI()),
+					slog.String("{{ $param.Name }}", logger.RedactedString("{{ $param.Name }}", {{ $param.Name }}.Method+" "+{{ $param.Name }}.URL.RequestURI())),
 					{{- else if eq $param.TypeString "http.ResponseWriter"}}
-					{{- else}}
+					{{- else if or (eq $param.TypeString "error") (eq $param.TypeString "context.Context")}}
 					slog.Any("{{ $param.Name }}", {{ $param.Name }}),
+					{{- else if $param.TypeString | hasSuffix "uuid.UUID"}}
+					slog.Any("{{ $param.Name }}", logger.RedactedUUID("{{ $param.Name }}", {{ $param.Name }})),
+					{{- else if eq $param.TypeString "api.ConfigMap"}}
+					slog.Any("{{ $param.Name }}", logger.RedactedConfig({{ $param.Name }})),
+					{{- else}}
+					slog.Any("{{ $param.Name }}", logger.Redacted({{ $param.Name }})),
 					{{- end}}
 					{{- end}}
 				)
@@ -133,7 +139,7 @@ func New{{$decorator}}(base {{ $srcPkgQualifier }}{{ $wrapper.Name }}, opts ...{
 					log = slog.With(
 						{{- range $param := $method.Returns}}
 						{{- if eq $param.TypeString "string"}}
-						slog.String("{{ $param.Name }}", {{ $param.Name }}),
+						slog.String("{{ $param.Name }}", logger.RedactedString("{{ $param.Name }}", {{ $param.Name }})),
 						{{- else if eq $param.TypeString "int"}}
 						slog.Int("{{ $param.Name }}", {{ $param.Name }}),
 						{{- else if eq $param.TypeString "int64"}}
@@ -149,10 +155,16 @@ func New{{$decorator}}(base {{ $srcPkgQualifier }}{{ $wrapper.Name }}, opts ...{
 						{{- else if eq $param.TypeString "time.Time"}}
 						slog.Time("{{ $param.Name }}", {{ $param.Name }}),
 						{{- else if eq $param.TypeString "*http.Request"}}
-						slog.String("{{ $param.Name }}", {{ $param.Name }}.Method+" "+{{ $param.Name }}.URL.RequestURI()),
+						slog.String("{{ $param.Name }}", logger.RedactedString("{{ $param.Name }}", {{ $param.Name }}.Method+" "+{{ $param.Name }}.URL.RequestURI())),
 						{{- else if eq $param.TypeString "http.ResponseWriter"}}
-						{{- else}}
+						{{- else if or (eq $param.TypeString "error") (eq $param.TypeString "context.Context")}}
 						slog.Any("{{ $param.Name }}", {{ $param.Name }}),
+						{{- else if $param.TypeString | hasSuffix "uuid.UUID"}}
+						slog.Any("{{ $param.Name }}", logger.RedactedUUID("{{ $param.Name }}", {{ $param.Name }})),
+						{{- else if eq $param.TypeString "api.ConfigMap"}}
+						slog.Any("{{ $param.Name }}", logger.RedactedConfig({{ $param.Name }})),
+						{{- else}}
+						slog.Any("{{ $param.Name }}", logger.Redacted({{ $param.Name }})),
 						{{- end}}
 						{{- end}}
 					)

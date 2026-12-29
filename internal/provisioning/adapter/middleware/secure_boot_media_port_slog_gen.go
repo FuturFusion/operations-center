@@ -57,8 +57,8 @@ func (_d SecureBootMediaPortWithSlog) CheckSupported(ctx context.Context, imageT
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("imageType", imageType),
-			slog.Any("architecture", architecture),
+			slog.Any("imageType", logger.Redacted(imageType)),
+			slog.Any("architecture", logger.Redacted(architecture)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CheckSupported")
@@ -89,9 +89,9 @@ func (_d SecureBootMediaPortWithSlog) Generate(ctx context.Context, imageType ap
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("imageType", imageType),
-			slog.Any("architecture", architecture),
-			slog.Any("certificates", certificates),
+			slog.Any("imageType", logger.Redacted(imageType)),
+			slog.Any("architecture", logger.Redacted(architecture)),
+			slog.Any("certificates", logger.Redacted(certificates)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Generate")
@@ -99,7 +99,7 @@ func (_d SecureBootMediaPortWithSlog) Generate(ctx context.Context, imageType ap
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("s", s),
+				slog.String("s", logger.RedactedString("s", s)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -123,8 +123,8 @@ func (_d SecureBootMediaPortWithSlog) Holder(ctx context.Context, imageType api.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("imageType", imageType),
-			slog.String("id", id),
+			slog.Any("imageType", logger.Redacted(imageType)),
+			slog.String("id", logger.RedactedString("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Holder")
@@ -156,8 +156,8 @@ func (_d SecureBootMediaPortWithSlog) Open(ctx context.Context, imageType api.Im
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("imageType", imageType),
-			slog.String("id", id),
+			slog.Any("imageType", logger.Redacted(imageType)),
+			slog.String("id", logger.RedactedString("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Open")
@@ -165,7 +165,7 @@ func (_d SecureBootMediaPortWithSlog) Open(ctx context.Context, imageType api.Im
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("secureBootMediaImage", secureBootMediaImage),
+				slog.Any("secureBootMediaImage", logger.Redacted(secureBootMediaImage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -190,7 +190,7 @@ func (_d SecureBootMediaPortWithSlog) Prune(ctx context.Context, ttl time.Durati
 		log = log.With(
 			slog.Any("ctx", ctx),
 			slog.Duration("ttl", ttl),
-			slog.Any("inUse", inUse),
+			slog.Any("inUse", logger.Redacted(inUse)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Prune")

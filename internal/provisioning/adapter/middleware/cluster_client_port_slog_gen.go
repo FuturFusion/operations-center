@@ -58,7 +58,7 @@ func (_d ClusterClientPortWithSlog) EnableCluster(ctx context.Context, server pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling EnableCluster")
@@ -66,7 +66,7 @@ func (_d ClusterClientPortWithSlog) EnableCluster(ctx context.Context, server pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("clusterCertificate", clusterCertificate),
+				slog.String("clusterCertificate", logger.RedactedString("clusterCertificate", clusterCertificate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -90,8 +90,8 @@ func (_d ClusterClientPortWithSlog) GetClusterJoinToken(ctx context.Context, end
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("memberName", memberName),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("memberName", logger.RedactedString("memberName", memberName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterJoinToken")
@@ -99,7 +99,7 @@ func (_d ClusterClientPortWithSlog) GetClusterJoinToken(ctx context.Context, end
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("joinToken", joinToken),
+				slog.String("joinToken", logger.RedactedString("joinToken", joinToken)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -123,7 +123,7 @@ func (_d ClusterClientPortWithSlog) GetClusterMemberStatuses(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterMemberStatuses")
@@ -131,7 +131,7 @@ func (_d ClusterClientPortWithSlog) GetClusterMemberStatuses(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("statuses", statuses),
+				slog.Any("statuses", logger.Redacted(statuses)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -155,7 +155,7 @@ func (_d ClusterClientPortWithSlog) GetClusterNodeNames(ctx context.Context, end
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetClusterNodeNames")
@@ -163,7 +163,7 @@ func (_d ClusterClientPortWithSlog) GetClusterNodeNames(ctx context.Context, end
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("nodeNames", nodeNames),
+				slog.Any("nodeNames", logger.Redacted(nodeNames)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -187,7 +187,7 @@ func (_d ClusterClientPortWithSlog) GetNetworkConfig(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkConfig")
@@ -195,7 +195,7 @@ func (_d ClusterClientPortWithSlog) GetNetworkConfig(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemNetwork", serverSystemNetwork),
+				slog.Any("serverSystemNetwork", logger.Redacted(serverSystemNetwork)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -219,7 +219,7 @@ func (_d ClusterClientPortWithSlog) GetNodeSpecificConfigKeys(ctx context.Contex
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNodeSpecificConfigKeys")
@@ -227,7 +227,7 @@ func (_d ClusterClientPortWithSlog) GetNodeSpecificConfigKeys(ctx context.Contex
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("stringToStringToBool", stringToStringToBool),
+				slog.Any("stringToStringToBool", logger.Redacted(stringToStringToBool)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -251,7 +251,7 @@ func (_d ClusterClientPortWithSlog) GetOSData(ctx context.Context, endpoint prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSData")
@@ -259,7 +259,7 @@ func (_d ClusterClientPortWithSlog) GetOSData(ctx context.Context, endpoint prov
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("oSData", oSData),
+				slog.Any("oSData", logger.Redacted(oSData)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -283,7 +283,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceCeph(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceCeph")
@@ -291,7 +291,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceCeph(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceCeph", serviceCeph),
+				slog.Any("serviceCeph", logger.Redacted(serviceCeph)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -315,7 +315,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceISCSI(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceISCSI")
@@ -323,7 +323,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceISCSI(ctx context.Context, serve
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceISCSI", serviceISCSI),
+				slog.Any("serviceISCSI", logger.Redacted(serviceISCSI)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -347,7 +347,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceLVM(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceLVM")
@@ -355,7 +355,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceLVM(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceLVM", serviceLVM),
+				slog.Any("serviceLVM", logger.Redacted(serviceLVM)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -379,7 +379,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceLinstor(ctx context.Context, ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceLinstor")
@@ -387,7 +387,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceLinstor(ctx context.Context, ser
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceLinstor", serviceLinstor),
+				slog.Any("serviceLinstor", logger.Redacted(serviceLinstor)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -411,7 +411,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceMultipath(ctx context.Context, s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceMultipath")
@@ -419,7 +419,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceMultipath(ctx context.Context, s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceMultipath", serviceMultipath),
+				slog.Any("serviceMultipath", logger.Redacted(serviceMultipath)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -443,7 +443,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceNVME(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceNVME")
@@ -451,7 +451,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceNVME(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceNVME", serviceNVME),
+				slog.Any("serviceNVME", logger.Redacted(serviceNVME)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -475,7 +475,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceOVN(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSServiceOVN")
@@ -483,7 +483,7 @@ func (_d ClusterClientPortWithSlog) GetOSServiceOVN(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serviceOVN", serviceOVN),
+				slog.Any("serviceOVN", logger.Redacted(serviceOVN)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -507,7 +507,7 @@ func (_d ClusterClientPortWithSlog) GetRemoteCertificate(ctx context.Context, en
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetRemoteCertificate")
@@ -515,7 +515,7 @@ func (_d ClusterClientPortWithSlog) GetRemoteCertificate(ctx context.Context, en
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("certificate", certificate),
+				slog.Any("certificate", logger.Redacted(certificate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -539,7 +539,7 @@ func (_d ClusterClientPortWithSlog) GetStorageConfig(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStorageConfig")
@@ -547,7 +547,7 @@ func (_d ClusterClientPortWithSlog) GetStorageConfig(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemStorage", serverSystemStorage),
+				slog.Any("serverSystemStorage", logger.Redacted(serverSystemStorage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -571,7 +571,7 @@ func (_d ClusterClientPortWithSlog) IncusClient(ctx context.Context, endpoint pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IncusClient")
@@ -579,7 +579,7 @@ func (_d ClusterClientPortWithSlog) IncusClient(ctx context.Context, endpoint pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("instanceServer", instanceServer),
+				slog.Any("instanceServer", logger.Redacted(instanceServer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -603,11 +603,11 @@ func (_d ClusterClientPortWithSlog) JoinCluster(ctx context.Context, server prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("joinToken", joinToken),
-			slog.String("serverAddressOfClusterRole", serverAddressOfClusterRole),
-			slog.Any("endpoint", endpoint),
-			slog.Any("config", config),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("joinToken", logger.RedactedString("joinToken", joinToken)),
+			slog.String("serverAddressOfClusterRole", logger.RedactedString("serverAddressOfClusterRole", serverAddressOfClusterRole)),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling JoinCluster")
@@ -638,7 +638,7 @@ func (_d ClusterClientPortWithSlog) Ping(ctx context.Context, endpoint provision
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Ping")
@@ -669,8 +669,8 @@ func (_d ClusterClientPortWithSlog) SetServerConfig(ctx context.Context, endpoin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.Any("config", config),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetServerConfig")
@@ -701,7 +701,7 @@ func (_d ClusterClientPortWithSlog) SubscribeLifecycleEvents(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SubscribeLifecycleEvents")
@@ -709,8 +709,8 @@ func (_d ClusterClientPortWithSlog) SubscribeLifecycleEvents(ctx context.Context
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("lifecycleEventCh", lifecycleEventCh),
-				slog.Any("errCh", errCh),
+				slog.Any("lifecycleEventCh", logger.Redacted(lifecycleEventCh)),
+				slog.Any("errCh", logger.Redacted(errCh)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -734,10 +734,10 @@ func (_d ClusterClientPortWithSlog) SystemFactoryReset(ctx context.Context, endp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 			slog.Bool("allowTPMResetFailure", allowTPMResetFailure),
-			slog.Any("seeds", seeds),
-			slog.Any("providerConfig", providerConfig),
+			slog.Any("seeds", logger.Redacted(seeds)),
+			slog.Any("providerConfig", logger.Redacted(providerConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SystemFactoryReset")
@@ -768,9 +768,9 @@ func (_d ClusterClientPortWithSlog) UpdateClusterCertificate(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
-			slog.String("certificatePEM", certificatePEM),
-			slog.String("keyPEM", keyPEM),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
+			slog.String("certificatePEM", logger.RedactedString("certificatePEM", certificatePEM)),
+			slog.String("keyPEM", logger.RedactedString("keyPEM", keyPEM)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateClusterCertificate")
@@ -801,7 +801,7 @@ func (_d ClusterClientPortWithSlog) UpdateNetworkConfig(ctx context.Context, ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateNetworkConfig")
@@ -832,9 +832,9 @@ func (_d ClusterClientPortWithSlog) UpdateOSService(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("name", name),
-			slog.Any("config", config),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateOSService")
@@ -865,8 +865,8 @@ func (_d ClusterClientPortWithSlog) UpdateUpdateConfig(ctx context.Context, serv
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("updateConfig", updateConfig),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("updateConfig", logger.Redacted(updateConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateUpdateConfig")

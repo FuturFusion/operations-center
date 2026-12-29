@@ -54,7 +54,7 @@ func (_d ConfigRepoWithSlog) CreateSharedConfig(ctx context.Context, cfg config.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateSharedConfig")
@@ -92,7 +92,7 @@ func (_d ConfigRepoWithSlog) GetSharedConfig(ctx context.Context) (sharedConfig 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("sharedConfig", sharedConfig),
+				slog.Any("sharedConfig", logger.Redacted(sharedConfig)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -116,7 +116,7 @@ func (_d ConfigRepoWithSlog) UpdateSharedConfig(ctx context.Context, cfg config.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("cfg", cfg),
+			slog.Any("cfg", logger.Redacted(cfg)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSharedConfig")

@@ -55,7 +55,7 @@ func (_d NetworkIntegrationRepoWithSlog) Create(ctx context.Context, networkInte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkIntegration", networkIntegration),
+			slog.Any("networkIntegration", logger.Redacted(networkIntegration)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -63,7 +63,7 @@ func (_d NetworkIntegrationRepoWithSlog) Create(ctx context.Context, networkInte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkIntegration1", networkIntegration1),
+				slog.Any("networkIntegration1", logger.Redacted(networkIntegration1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d NetworkIntegrationRepoWithSlog) DeleteByUUID(ctx context.Context, id uu
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByUUID")
@@ -118,7 +118,7 @@ func (_d NetworkIntegrationRepoWithSlog) DeleteWithFilter(ctx context.Context, f
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteWithFilter")
@@ -149,7 +149,7 @@ func (_d NetworkIntegrationRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Conte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllUUIDsWithFilter")
@@ -157,7 +157,7 @@ func (_d NetworkIntegrationRepoWithSlog) GetAllUUIDsWithFilter(ctx context.Conte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("uUIDs", uUIDs),
+				slog.Any("uUIDs", logger.RedactedUUID("uUIDs", uUIDs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d NetworkIntegrationRepoWithSlog) GetAllWithFilter(ctx context.Context, f
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -189,7 +189,7 @@ func (_d NetworkIntegrationRepoWithSlog) GetAllWithFilter(ctx context.Context, f
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkIntegrations", networkIntegrations),
+				slog.Any("networkIntegrations", logger.Redacted(networkIntegrations)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d NetworkIntegrationRepoWithSlog) GetByUUID(ctx context.Context, id uuid.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("id", id),
+			slog.Any("id", logger.RedactedUUID("id", id)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByUUID")
@@ -221,7 +221,7 @@ func (_d NetworkIntegrationRepoWithSlog) GetByUUID(ctx context.Context, id uuid.
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkIntegration", networkIntegration),
+				slog.Any("networkIntegration", logger.Redacted(networkIntegration)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d NetworkIntegrationRepoWithSlog) UpdateByUUID(ctx context.Context, netwo
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("networkIntegration", networkIntegration),
+			slog.Any("networkIntegration", logger.Redacted(networkIntegration)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateByUUID")
@@ -253,7 +253,7 @@ func (_d NetworkIntegrationRepoWithSlog) UpdateByUUID(ctx context.Context, netwo
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("networkIntegration1", networkIntegration1),
+				slog.Any("networkIntegration1", logger.Redacted(networkIntegration1)),
 				slog.Any("err", err),
 			)
 		} else {

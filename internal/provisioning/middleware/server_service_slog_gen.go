@@ -57,8 +57,8 @@ func (_d ServerServiceWithSlog) AddApplication(ctx context.Context, name string,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("applicationName", applicationName),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("applicationName", logger.RedactedString("applicationName", applicationName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddApplication")
@@ -89,8 +89,8 @@ func (_d ServerServiceWithSlog) ApplyBIOSAttributesByName(ctx context.Context, n
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("attributes", attributes),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("attributes", logger.Redacted(attributes)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ApplyBIOSAttributesByName")
@@ -121,7 +121,7 @@ func (_d ServerServiceWithSlog) BIOSProfileByName(ctx context.Context, name stri
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BIOSProfileByName")
@@ -129,7 +129,7 @@ func (_d ServerServiceWithSlog) BIOSProfileByName(ctx context.Context, name stri
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSProfileResolution", bIOSProfileResolution),
+				slog.Any("bIOSProfileResolution", logger.Redacted(bIOSProfileResolution)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -153,7 +153,7 @@ func (_d ServerServiceWithSlog) BMCApplySecureBootCertificatesByName(ctx context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCApplySecureBootCertificatesByName")
@@ -184,8 +184,8 @@ func (_d ServerServiceWithSlog) BMCAttachMediaByName(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("media", media),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("media", logger.Redacted(media)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCAttachMediaByName")
@@ -216,8 +216,8 @@ func (_d ServerServiceWithSlog) BMCBIOSAttributeByName(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("attributeName", attributeName),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("attributeName", logger.RedactedString("attributeName", attributeName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCBIOSAttributeByName")
@@ -225,7 +225,7 @@ func (_d ServerServiceWithSlog) BMCBIOSAttributeByName(ctx context.Context, name
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSAttribute", bIOSAttribute),
+				slog.Any("bIOSAttribute", logger.Redacted(bIOSAttribute)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -249,7 +249,7 @@ func (_d ServerServiceWithSlog) BMCBIOSAttributesByName(ctx context.Context, nam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCBIOSAttributesByName")
@@ -257,7 +257,7 @@ func (_d ServerServiceWithSlog) BMCBIOSAttributesByName(ctx context.Context, nam
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSAttributes", bIOSAttributes),
+				slog.Any("bIOSAttributes", logger.Redacted(bIOSAttributes)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -281,8 +281,8 @@ func (_d ServerServiceWithSlog) BMCDetachMediaByName(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("virtualMediaID", virtualMediaID),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("virtualMediaID", logger.RedactedString("virtualMediaID", virtualMediaID)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCDetachMediaByName")
@@ -313,8 +313,8 @@ func (_d ServerServiceWithSlog) BMCDumpByName(ctx context.Context, name string, 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("additionalEndpoints", additionalEndpoints),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("additionalEndpoints", logger.Redacted(additionalEndpoints)),
 			slog.Bool("skipPredefined", skipPredefined),
 			slog.Bool("trace", trace),
 		)
@@ -324,7 +324,7 @@ func (_d ServerServiceWithSlog) BMCDumpByName(ctx context.Context, name string, 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCDump", bMCDump),
+				slog.Any("bMCDump", logger.Redacted(bMCDump)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -348,8 +348,8 @@ func (_d ServerServiceWithSlog) BMCLogEntriesByNameAndLogSource(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("logSource", logSource),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("logSource", logger.RedactedString("logSource", logSource)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCLogEntriesByNameAndLogSource")
@@ -357,7 +357,7 @@ func (_d ServerServiceWithSlog) BMCLogEntriesByNameAndLogSource(ctx context.Cont
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bMCLogEvents", bMCLogEvents),
+				slog.Any("bMCLogEvents", logger.Redacted(bMCLogEvents)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -381,7 +381,7 @@ func (_d ServerServiceWithSlog) BMCLogSourcesByName(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCLogSourcesByName")
@@ -389,7 +389,7 @@ func (_d ServerServiceWithSlog) BMCLogSourcesByName(ctx context.Context, name st
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -413,7 +413,7 @@ func (_d ServerServiceWithSlog) BMCRefreshByName(ctx context.Context, name strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCRefreshByName")
@@ -444,7 +444,7 @@ func (_d ServerServiceWithSlog) BMCResetSecureBootKeysByName(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling BMCResetSecureBootKeysByName")
@@ -475,7 +475,7 @@ func (_d ServerServiceWithSlog) BMCServerPowerOffByName(ctx context.Context, nam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -507,7 +507,7 @@ func (_d ServerServiceWithSlog) BMCServerPowerOnByName(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -539,7 +539,7 @@ func (_d ServerServiceWithSlog) BMCServerRestartByName(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -571,7 +571,7 @@ func (_d ServerServiceWithSlog) BMCServerSetLocationIndicatorByName(ctx context.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("active", active),
 		)
 	}
@@ -603,7 +603,7 @@ func (_d ServerServiceWithSlog) BeginUpdateRunByCluster(ctx context.Context, clu
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 			slog.Bool("rebootPending", rebootPending),
 		)
 	}
@@ -635,7 +635,7 @@ func (_d ServerServiceWithSlog) CancelDeploymentByName(ctx context.Context, name
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("skipCleanup", skipCleanup),
 		)
 	}
@@ -667,7 +667,7 @@ func (_d ServerServiceWithSlog) DeleteByName(ctx context.Context, name string) (
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -698,8 +698,8 @@ func (_d ServerServiceWithSlog) DeployByName(ctx context.Context, name string, r
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("request", request),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("request", logger.Redacted(request)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeployByName")
@@ -730,7 +730,7 @@ func (_d ServerServiceWithSlog) DeploymentControlLoop(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("serverNameFilter", serverNameFilter),
+			slog.Any("serverNameFilter", logger.Redacted(serverNameFilter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeploymentControlLoop")
@@ -761,7 +761,7 @@ func (_d ServerServiceWithSlog) DetachFromCluster(ctx context.Context, name stri
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DetachFromCluster")
@@ -792,7 +792,7 @@ func (_d ServerServiceWithSlog) EndUpdateRunByCluster(ctx context.Context, clust
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling EndUpdateRunByCluster")
@@ -823,7 +823,7 @@ func (_d ServerServiceWithSlog) EvacuateSystemByName(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("clusterUpdate", clusterUpdate),
 			slog.Bool("force", force),
 		)
@@ -856,9 +856,9 @@ func (_d ServerServiceWithSlog) FactoryResetByName(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("tokenID", tokenID),
-			slog.Any("tokenSeedName", tokenSeedName),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("tokenID", logger.RedactedUUID("tokenID", tokenID)),
+			slog.Any("tokenSeedName", logger.Redacted(tokenSeedName)),
 			slog.Bool("force", force),
 		)
 	}
@@ -897,7 +897,7 @@ func (_d ServerServiceWithSlog) GetAll(ctx context.Context) (servers provisionin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -928,7 +928,7 @@ func (_d ServerServiceWithSlog) GetAllNames(ctx context.Context) (strings []stri
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -952,8 +952,8 @@ func (_d ServerServiceWithSlog) GetAllNamesWithActiveDeploymentByTokenSeed(ctx c
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("tokenUUID", tokenUUID),
-			slog.String("seed", seed),
+			slog.Any("tokenUUID", logger.RedactedUUID("tokenUUID", tokenUUID)),
+			slog.String("seed", logger.RedactedString("seed", seed)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllNamesWithActiveDeploymentByTokenSeed")
@@ -961,7 +961,7 @@ func (_d ServerServiceWithSlog) GetAllNamesWithActiveDeploymentByTokenSeed(ctx c
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -985,7 +985,7 @@ func (_d ServerServiceWithSlog) GetAllNamesWithFilter(ctx context.Context, filte
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllNamesWithFilter")
@@ -993,7 +993,7 @@ func (_d ServerServiceWithSlog) GetAllNamesWithFilter(ctx context.Context, filte
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1017,7 +1017,7 @@ func (_d ServerServiceWithSlog) GetAllWithFilter(ctx context.Context, filter pro
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -1025,7 +1025,7 @@ func (_d ServerServiceWithSlog) GetAllWithFilter(ctx context.Context, filter pro
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servers", servers),
+				slog.Any("servers", logger.Redacted(servers)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1049,7 +1049,7 @@ func (_d ServerServiceWithSlog) GetByName(ctx context.Context, name string) (ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -1057,7 +1057,7 @@ func (_d ServerServiceWithSlog) GetByName(ctx context.Context, name string) (ser
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server", server),
+				slog.Any("server", logger.Redacted(server)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1081,7 +1081,7 @@ func (_d ServerServiceWithSlog) GetChangelogByName(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetChangelogByName")
@@ -1089,7 +1089,7 @@ func (_d ServerServiceWithSlog) GetChangelogByName(ctx context.Context, name str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updateChangelog", updateChangelog),
+				slog.Any("updateChangelog", logger.Redacted(updateChangelog)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1113,7 +1113,7 @@ func (_d ServerServiceWithSlog) GetSystemKernel(ctx context.Context, name string
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemKernel")
@@ -1121,7 +1121,7 @@ func (_d ServerServiceWithSlog) GetSystemKernel(ctx context.Context, name string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemKernel", serverSystemKernel),
+				slog.Any("serverSystemKernel", logger.Redacted(serverSystemKernel)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1145,7 +1145,7 @@ func (_d ServerServiceWithSlog) GetSystemLogging(ctx context.Context, name strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemLogging")
@@ -1153,7 +1153,7 @@ func (_d ServerServiceWithSlog) GetSystemLogging(ctx context.Context, name strin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemLogging", serverSystemLogging),
+				slog.Any("serverSystemLogging", logger.Redacted(serverSystemLogging)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1177,7 +1177,7 @@ func (_d ServerServiceWithSlog) GetSystemProvider(ctx context.Context, name stri
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemProvider")
@@ -1185,7 +1185,7 @@ func (_d ServerServiceWithSlog) GetSystemProvider(ctx context.Context, name stri
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemProvider", serverSystemProvider),
+				slog.Any("serverSystemProvider", logger.Redacted(serverSystemProvider)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1209,7 +1209,7 @@ func (_d ServerServiceWithSlog) GetSystemUpdate(ctx context.Context, name string
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemUpdate")
@@ -1217,7 +1217,7 @@ func (_d ServerServiceWithSlog) GetSystemUpdate(ctx context.Context, name string
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemUpdate", serverSystemUpdate),
+				slog.Any("serverSystemUpdate", logger.Redacted(serverSystemUpdate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1241,7 +1241,7 @@ func (_d ServerServiceWithSlog) PollServer(ctx context.Context, server provision
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("updateServerConfiguration", updateServerConfiguration),
 		)
 	}
@@ -1273,7 +1273,7 @@ func (_d ServerServiceWithSlog) PollServers(ctx context.Context, serverFilter pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("serverFilter", serverFilter),
+			slog.Any("serverFilter", logger.Redacted(serverFilter)),
 			slog.Bool("updateServerConfiguration", updateServerConfiguration),
 		)
 	}
@@ -1305,7 +1305,7 @@ func (_d ServerServiceWithSlog) PostRestoreSystemDoneByName(ctx context.Context,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling PostRestoreSystemDoneByName")
@@ -1336,7 +1336,7 @@ func (_d ServerServiceWithSlog) PoweroffSystemByName(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -1368,7 +1368,7 @@ func (_d ServerServiceWithSlog) PreRegister(ctx context.Context, server provisio
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling PreRegister")
@@ -1376,7 +1376,7 @@ func (_d ServerServiceWithSlog) PreRegister(ctx context.Context, server provisio
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server1", server1),
+				slog.Any("server1", logger.Redacted(server1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1400,7 +1400,7 @@ func (_d ServerServiceWithSlog) RebootSystemByName(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("force", force),
 		)
 	}
@@ -1432,7 +1432,7 @@ func (_d ServerServiceWithSlog) ReconcileMeshTunnelLocalAddress(ctx context.Cont
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ReconcileMeshTunnelLocalAddress")
@@ -1463,8 +1463,8 @@ func (_d ServerServiceWithSlog) Register(ctx context.Context, token uuid.UUID, s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("token", token),
-			slog.Any("server", server),
+			slog.Any("token", logger.RedactedUUID("token", token)),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Register")
@@ -1472,7 +1472,7 @@ func (_d ServerServiceWithSlog) Register(ctx context.Context, token uuid.UUID, s
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("server1", server1),
+				slog.Any("server1", logger.Redacted(server1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -1496,8 +1496,8 @@ func (_d ServerServiceWithSlog) Rename(ctx context.Context, oldName string, newN
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("oldName", oldName),
-			slog.String("newName", newName),
+			slog.String("oldName", logger.RedactedString("oldName", oldName)),
+			slog.String("newName", logger.RedactedString("newName", newName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Rename")
@@ -1528,8 +1528,8 @@ func (_d ServerServiceWithSlog) RestartApplication(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("applicationName", applicationName),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("applicationName", logger.RedactedString("applicationName", applicationName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RestartApplication")
@@ -1560,7 +1560,7 @@ func (_d ServerServiceWithSlog) RestoreSystemByName(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 			slog.Bool("clusterUpdate", clusterUpdate),
 			slog.Bool("force", force),
 			slog.Bool("restoreModeSkip", restoreModeSkip),
@@ -1624,8 +1624,8 @@ func (_d ServerServiceWithSlog) ResyncByName(ctx context.Context, clusterName st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
-			slog.Any("event", event),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
+			slog.Any("event", logger.Redacted(event)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ResyncByName")
@@ -1686,7 +1686,7 @@ func (_d ServerServiceWithSlog) SelfUpdate(ctx context.Context, serverUpdate pro
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("serverUpdate", serverUpdate),
+			slog.Any("serverUpdate", logger.Redacted(serverUpdate)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SelfUpdate")
@@ -1716,7 +1716,7 @@ func (_d ServerServiceWithSlog) SetClusterService(clusterSvc provisioning.Cluste
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("clusterSvc", clusterSvc),
+			slog.Any("clusterSvc", logger.Redacted(clusterSvc)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetClusterService")
@@ -1734,7 +1734,7 @@ func (_d ServerServiceWithSlog) SyncCluster(ctx context.Context, clusterName str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("clusterName", clusterName),
+			slog.String("clusterName", logger.RedactedString("clusterName", clusterName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SyncCluster")
@@ -1765,7 +1765,7 @@ func (_d ServerServiceWithSlog) Update(ctx context.Context, server provisioning.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("force", force),
 			slog.Bool("updateSystem", updateSystem),
 			slog.Bool("bmcConnectionTest", bmcConnectionTest),
@@ -1799,8 +1799,8 @@ func (_d ServerServiceWithSlog) UpdateSystemByName(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("updateRequest", updateRequest),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("updateRequest", logger.Redacted(updateRequest)),
 			slog.Bool("force", force),
 		)
 	}
@@ -1832,8 +1832,8 @@ func (_d ServerServiceWithSlog) UpdateSystemKernel(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("kernelConfig", kernelConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("kernelConfig", logger.Redacted(kernelConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemKernel")
@@ -1864,8 +1864,8 @@ func (_d ServerServiceWithSlog) UpdateSystemLogging(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("loggingConfig", loggingConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("loggingConfig", logger.Redacted(loggingConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemLogging")
@@ -1896,8 +1896,8 @@ func (_d ServerServiceWithSlog) UpdateSystemNetwork(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("networkConfig", networkConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("networkConfig", logger.Redacted(networkConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemNetwork")
@@ -1928,8 +1928,8 @@ func (_d ServerServiceWithSlog) UpdateSystemProvider(ctx context.Context, name s
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("providerConfig", providerConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("providerConfig", logger.Redacted(providerConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemProvider")
@@ -1960,8 +1960,8 @@ func (_d ServerServiceWithSlog) UpdateSystemStorage(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("networkConfig", networkConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("networkConfig", logger.Redacted(networkConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemStorage")
@@ -1992,8 +1992,8 @@ func (_d ServerServiceWithSlog) UpdateSystemUpdate(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("updateConfig", updateConfig),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("updateConfig", logger.Redacted(updateConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemUpdate")
@@ -2024,7 +2024,7 @@ func (_d ServerServiceWithSlog) ValidateBIOSProfileByName(ctx context.Context, n
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ValidateBIOSProfileByName")
@@ -2032,7 +2032,7 @@ func (_d ServerServiceWithSlog) ValidateBIOSProfileByName(ctx context.Context, n
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("bIOSProfileResolution", bIOSProfileResolution),
+				slog.Any("bIOSProfileResolution", logger.Redacted(bIOSProfileResolution)),
 				slog.Any("err", err),
 			)
 		} else {

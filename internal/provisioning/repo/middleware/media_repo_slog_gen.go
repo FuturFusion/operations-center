@@ -53,7 +53,7 @@ func (_d MediaRepoWithSlog) Create(ctx context.Context, newMedia provisioning.Me
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("newMedia", newMedia),
+			slog.Any("newMedia", logger.Redacted(newMedia)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -85,8 +85,8 @@ func (_d MediaRepoWithSlog) DeleteByTypeAndName(ctx context.Context, mediaType p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("mediaType", mediaType),
-			slog.String("name", name),
+			slog.Any("mediaType", logger.Redacted(mediaType)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByTypeAndName")
@@ -117,7 +117,7 @@ func (_d MediaRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provisi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -125,7 +125,7 @@ func (_d MediaRepoWithSlog) GetAllWithFilter(ctx context.Context, filter provisi
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("medias", medias),
+				slog.Any("medias", logger.Redacted(medias)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -149,8 +149,8 @@ func (_d MediaRepoWithSlog) GetByTypeAndName(ctx context.Context, mediaType prov
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("mediaType", mediaType),
-			slog.String("name", name),
+			slog.Any("mediaType", logger.Redacted(mediaType)),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByTypeAndName")
@@ -158,7 +158,7 @@ func (_d MediaRepoWithSlog) GetByTypeAndName(ctx context.Context, mediaType prov
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("media", media),
+				slog.Any("media", logger.Redacted(media)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -182,7 +182,7 @@ func (_d MediaRepoWithSlog) Update(ctx context.Context, media provisioning.Media
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("media", media),
+			slog.Any("media", logger.Redacted(media)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

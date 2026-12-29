@@ -87,6 +87,21 @@ func TestJSON(t *testing.T) {
 }`,
 		},
 		{
+			name: "token URL",
+			value: []any{
+				"https://localhost:8443/1.0/provisioning/tokens/f9f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f/seeds/default",
+				"/1.0/provisioning/tokens/image/f9f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f",
+				"/1.0/provisioning/servers?token=f9f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f",
+				"/1.0/provisioning/servers?a=b&token=f9f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f&tokenSeedName=default",
+			},
+			want: `[
+  "https://localhost:8443/1.0/provisioning/tokens/[REDACTED]/seeds/default",
+  "/1.0/provisioning/tokens/image/f9f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f",
+  "/1.0/provisioning/servers?token=[REDACTED]",
+  "/1.0/provisioning/servers?a=b\u0026token=[REDACTED]\u0026tokenSeedName=default"
+]`,
+		},
+		{
 			name:  "list",
 			value: []any{map[string]any{"token": "secret"}},
 			want: `[
@@ -140,6 +155,7 @@ func TestValue_keys(t *testing.T) {
 		{name: "user vendor data", key: "user.vendor-data", value: "#cloud-config", want: "[REDACTED]"},
 		{name: "environment", key: "environment.API_KEY", value: "secret", want: "[REDACTED]"},
 		{name: "ACME provider environment", key: "acme.provider.environment", value: "CF_DNS_API_TOKEN=secret", want: "[REDACTED]"},
+		{name: "ACME provider environment of the config", key: "provider_environment", value: []any{"CF_DNS_API_TOKEN=secret"}, want: "[REDACTED]"},
 		{name: "systemd credential", key: "systemd.credential.foo", value: "secret", want: "[REDACTED]"},
 		{name: "systemd binary credential", key: "systemd.credential-binary.foo", value: "c2VjcmV0", want: "[REDACTED]"},
 		{name: "case insensitive", key: "PASSWORD", value: "secret", want: "[REDACTED]"},
@@ -226,4 +242,62 @@ func TestConfig_keepsOriginal(t *testing.T) {
 
 	// Assert
 	require.Equal(t, "secret", config["user.password"], "The original keeps its secrets")
+}
+
+func TestConfigValue_tokenURL(t *testing.T) {
+	t.Parallel()
+
+	const token = "f9f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f"
+
+	tests := []struct {
+		name  string
+		value string
+
+		want string
+	}{
+		{name: "path", value: "/1.0/provisioning/tokens/" + token, want: "/1.0/provisioning/tokens/[REDACTED]"},
+		{name: "path without dashes", value: "/1.0/provisioning/tokens/f9f8bd9f6cb44d4ba0c01d4a4d2c0d4f/seeds", want: "/1.0/provisioning/tokens/[REDACTED]/seeds"},
+		{name: "path with URN", value: "/1.0/provisioning/tokens/urn:uuid:" + token + "/seeds", want: "/1.0/provisioning/tokens/[REDACTED]/seeds"},
+		{name: "path with braces", value: "/1.0/provisioning/tokens/{" + token + "}/seeds", want: "/1.0/provisioning/tokens/[REDACTED]}/seeds"},
+		{name: "path with percent-encoded token", value: "/1.0/provisioning/tokens/%669f8bd9f-6cb4-4d4b-a0c0-1d4a4d2c0d4f/seeds", want: "/1.0/provisioning/tokens/[REDACTED]/seeds"},
+		{name: "path with percent-encoded segments", value: "/1.0/provision%69ng/%74oken%73/" + token + "/seeds", want: "/1.0/provision%69ng/%74oken%73/[REDACTED]/seeds"},
+		{name: "path with percent-encoded segment in upper case", value: "/1.0/provisi%6Fning/tokens/" + token, want: "/1.0/provisi%6Fning/tokens/[REDACTED]"},
+		{name: "path with repeated slashes", value: "/1.0//provisioning//tokens//" + token, want: "/1.0//provisioning//tokens//[REDACTED]"},
+		{name: "path with escaped slashes", value: `https:\/\/oc\/1.0\/provisioning\/tokens\/` + token + `\/seeds`, want: `https:\/\/oc\/1.0\/provisioning\/tokens\/[REDACTED]\/seeds`},
+		{name: "query with escaped ampersand", value: `/1.0/provisioning/servers?a=b\u0026token=` + token, want: `/1.0/provisioning/servers?a=b\u0026token=[REDACTED]`},
+		{name: "path with question mark after decoding", value: "/1.0/provisioning/tokens/?" + token + "?/seeds", want: "/1.0/provisioning/tokens/[REDACTED]?/seeds"},
+		{name: "query without dashes", value: "/1.0/provisioning/servers?token=f9f8bd9f6cb44d4ba0c01d4a4d2c0d4f&a=b", want: "/1.0/provisioning/servers?token=[REDACTED]&a=b"},
+		{name: "query with quotes", value: `/1.0/provisioning/servers?token="` + token + `"`, want: `/1.0/provisioning/servers?token=[REDACTED]"`},
+		{name: "query with percent-encoded key", value: "/1.0/provisioning/servers?a=b&t%6Fken=" + token, want: "/1.0/provisioning/servers?a=b&t%6Fken=[REDACTED]"},
+		{name: "query with percent-encoded token", value: "/1.0/provisioning/servers?token=%7B" + token + "%7D", want: "/1.0/provisioning/servers?token=[REDACTED]"},
+		{name: "query with slash", value: "/1.0/provisioning/servers?token=ab/cd&a=b", want: "/1.0/provisioning/servers?token=[REDACTED]&a=b"},
+		{name: "query with leading slash", value: "/1.0/provisioning/servers?token=/abc", want: "/1.0/provisioning/servers?token=[REDACTED]"},
+		{name: "query with question mark", value: "/1.0/provisioning/servers?token=ab?cd", want: "/1.0/provisioning/servers?token=[REDACTED]"},
+		{name: "query with token image", value: "/1.0/provisioning/servers?token=image", want: "/1.0/provisioning/servers?token=[REDACTED]"},
+		{name: "quoted URL in text", value: `Get "https://localhost/1.0/provisioning/tokens/` + token + `": EOF`, want: `Get "https://localhost/1.0/provisioning/tokens/[REDACTED]": EOF`},
+		{name: "pre-seeded image", value: "/1.0/provisioning/tokens/image/" + token, want: "/1.0/provisioning/tokens/image/" + token},
+		{name: "list of tokens", value: "/1.0/provisioning/tokens/?recursion=1", want: "/1.0/provisioning/tokens/?recursion=1"},
+		{name: "raw query", value: "token=" + token + "&a=b", want: "token=[REDACTED]&a=b"},
+		{name: "message with quoted token", value: `Failed to get token "` + token + `": Not found`, want: `Failed to get token "[REDACTED]": Not found`},
+		{name: "message with escaped quotes", value: `Failed to get token \"` + token + `\": Not found`, want: `Failed to get token \"[REDACTED]\": Not found`},
+		{name: "message with unquoted token", value: "Unable to get token " + token + ": Not found", want: "Unable to get token [REDACTED]: Not found"},
+		{name: "message with capitalized token", value: `Token "` + token + `" has no uses remaining`, want: `Token "[REDACTED]" has no uses remaining`},
+		{name: "message with token seed config", value: `Failed to get token seed config "` + token + `/default"`, want: `Failed to get token seed config "[REDACTED]/default"`},
+		{name: "message with other UUID", value: `Failed to get update "` + token + `"`, want: `Failed to get update "` + token + `"`},
+		{name: "filename of a pre-seeded image", value: "pre-seed-" + token + ".iso", want: "pre-seed-[REDACTED].iso"},
+		{name: "filename of a token seed image", value: "pre-seed-default.iso", want: "pre-seed-default.iso"},
+		{name: "other query key", value: "/1.0/provisioning/servers?tokenSeedName=default", want: "/1.0/provisioning/servers?tokenSeedName=default"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := redact.ConfigValue("url", tc.value)
+
+			// Assert
+			require.Equal(t, tc.want, got)
+		})
+	}
 }

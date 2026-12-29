@@ -299,8 +299,10 @@ The supported log levels are `TRACE`, `DEBUG`, `INFO`, `WARN` and `ERROR`.
 
 ```{warning}
 At the `TRACE` level, Operations Center logs every argument and every return
-value of the services, repositories and adapters. These values can contain
-secrets, for example keys, tokens, passwords or certificates. In production, use
+value of the services, repositories and adapters. Operations Center replaces
+the secrets that it recognizes by their name or format with `[REDACTED]`. Other
+values can still contain secrets, for example keys, tokens or passwords. In
+production, use
 `TRACE` only for a short time and only for the components under investigation.
 Protect the log files and remove them after the investigation. Check the logs
 for secrets before you share them.
@@ -331,7 +333,11 @@ at `DEBUG` and `provisioning.server_repo` at `TRACE`. It logs the rest at
 Every log record of a component has the component name in the `component` log
 attribute.
 
-Operations Center rejects a level for an unknown component.
+Operations Center rejects a change of the settings that contains a level for an
+unknown component. An unknown component in the configuration file does not stop
+the start. Operations Center ignores the component and logs an error. An update
+of Operations Center can remove a component. In this case, remove the component from
+`log_levels` before or together with the next change of the settings.
 
 The top level component names are:
 
@@ -350,7 +356,7 @@ The top level component names are:
 
 Below the top level, each service, repository and adapter of a component has
 its own name, for example `provisioning.server_service`,
-`provisioning.server_repo` or `inventory.image_server_client`.
+`provisioning.server_repo` or `inventory.server_client`.
 
 ````{dropdown} Complete list of log components
 ```{include} settings_log_components.md

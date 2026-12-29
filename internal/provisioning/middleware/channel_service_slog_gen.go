@@ -56,7 +56,7 @@ func (_d ChannelServiceWithSlog) Create(ctx context.Context, newChannel provisio
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("newChannel", newChannel),
+			slog.Any("newChannel", logger.Redacted(newChannel)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -64,7 +64,7 @@ func (_d ChannelServiceWithSlog) Create(ctx context.Context, newChannel provisio
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("channel", channel),
+				slog.Any("channel", logger.Redacted(channel)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -88,7 +88,7 @@ func (_d ChannelServiceWithSlog) DeleteByName(ctx context.Context, name string) 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -126,7 +126,7 @@ func (_d ChannelServiceWithSlog) GetAll(ctx context.Context) (channels provision
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("channels", channels),
+				slog.Any("channels", logger.Redacted(channels)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -157,7 +157,7 @@ func (_d ChannelServiceWithSlog) GetAllNames(ctx context.Context) (strings []str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -181,7 +181,7 @@ func (_d ChannelServiceWithSlog) GetByName(ctx context.Context, name string) (ch
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -189,7 +189,7 @@ func (_d ChannelServiceWithSlog) GetByName(ctx context.Context, name string) (ch
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("channel", channel),
+				slog.Any("channel", logger.Redacted(channel)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,8 +213,8 @@ func (_d ChannelServiceWithSlog) GetChangelogByName(ctx context.Context, name st
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("architecture", architecture),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("architecture", logger.Redacted(architecture)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetChangelogByName")
@@ -222,7 +222,7 @@ func (_d ChannelServiceWithSlog) GetChangelogByName(ctx context.Context, name st
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("updateChangelogs", updateChangelogs),
+				slog.Any("updateChangelogs", logger.Redacted(updateChangelogs)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,7 +245,7 @@ func (_d ChannelServiceWithSlog) SetClusterService(clusterSvc provisioning.Clust
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("clusterSvc", clusterSvc),
+			slog.Any("clusterSvc", logger.Redacted(clusterSvc)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetClusterService")
@@ -262,7 +262,7 @@ func (_d ChannelServiceWithSlog) SetServerService(serverSvc provisioning.ServerS
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("serverSvc", serverSvc),
+			slog.Any("serverSvc", logger.Redacted(serverSvc)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetServerService")
@@ -279,7 +279,7 @@ func (_d ChannelServiceWithSlog) SetTokenService(tokenSvc provisioning.TokenServ
 	log := slog.With()
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
-			slog.Any("tokenSvc", tokenSvc),
+			slog.Any("tokenSvc", logger.Redacted(tokenSvc)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SetTokenService")
@@ -297,7 +297,7 @@ func (_d ChannelServiceWithSlog) Update(ctx context.Context, newChannel provisio
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("newChannel", newChannel),
+			slog.Any("newChannel", logger.Redacted(newChannel)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

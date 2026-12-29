@@ -55,8 +55,8 @@ func (_d ServerClientPortWithSlog) AddApplication(ctx context.Context, server pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("application", application),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("application", logger.RedactedString("application", application)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddApplication")
@@ -87,8 +87,8 @@ func (_d ServerClientPortWithSlog) Evacuate(ctx context.Context, server provisio
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("callback", callback),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("callback", logger.Redacted(callback)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Evacuate")
@@ -119,7 +119,7 @@ func (_d ServerClientPortWithSlog) GetNetworkConfig(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetNetworkConfig")
@@ -127,7 +127,7 @@ func (_d ServerClientPortWithSlog) GetNetworkConfig(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemNetwork", serverSystemNetwork),
+				slog.Any("serverSystemNetwork", logger.Redacted(serverSystemNetwork)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -151,7 +151,7 @@ func (_d ServerClientPortWithSlog) GetOSData(ctx context.Context, endpoint provi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetOSData")
@@ -159,7 +159,7 @@ func (_d ServerClientPortWithSlog) GetOSData(ctx context.Context, endpoint provi
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("oSData", oSData),
+				slog.Any("oSData", logger.Redacted(oSData)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -183,7 +183,7 @@ func (_d ServerClientPortWithSlog) GetProviderConfig(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetProviderConfig")
@@ -191,7 +191,7 @@ func (_d ServerClientPortWithSlog) GetProviderConfig(ctx context.Context, server
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemProvider", serverSystemProvider),
+				slog.Any("serverSystemProvider", logger.Redacted(serverSystemProvider)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -215,7 +215,7 @@ func (_d ServerClientPortWithSlog) GetPublicCertificate(ctx context.Context, pub
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("publicURL", publicURL),
+			slog.String("publicURL", logger.RedactedString("publicURL", publicURL)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetPublicCertificate")
@@ -223,7 +223,7 @@ func (_d ServerClientPortWithSlog) GetPublicCertificate(ctx context.Context, pub
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("certificate", certificate),
+				slog.Any("certificate", logger.Redacted(certificate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -247,7 +247,7 @@ func (_d ServerClientPortWithSlog) GetResources(ctx context.Context, endpoint pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetResources")
@@ -255,7 +255,7 @@ func (_d ServerClientPortWithSlog) GetResources(ctx context.Context, endpoint pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("hardwareData", hardwareData),
+				slog.Any("hardwareData", logger.Redacted(hardwareData)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -279,7 +279,7 @@ func (_d ServerClientPortWithSlog) GetServerType(ctx context.Context, endpoint p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetServerType")
@@ -287,7 +287,7 @@ func (_d ServerClientPortWithSlog) GetServerType(ctx context.Context, endpoint p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverType", serverType),
+				slog.Any("serverType", logger.Redacted(serverType)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -311,7 +311,7 @@ func (_d ServerClientPortWithSlog) GetStorageConfig(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetStorageConfig")
@@ -319,7 +319,7 @@ func (_d ServerClientPortWithSlog) GetStorageConfig(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemStorage", serverSystemStorage),
+				slog.Any("serverSystemStorage", logger.Redacted(serverSystemStorage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -343,7 +343,7 @@ func (_d ServerClientPortWithSlog) GetSystemKernel(ctx context.Context, server p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemKernel")
@@ -351,7 +351,7 @@ func (_d ServerClientPortWithSlog) GetSystemKernel(ctx context.Context, server p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemKernel", serverSystemKernel),
+				slog.Any("serverSystemKernel", logger.Redacted(serverSystemKernel)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -375,7 +375,7 @@ func (_d ServerClientPortWithSlog) GetSystemLogging(ctx context.Context, server 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetSystemLogging")
@@ -383,7 +383,7 @@ func (_d ServerClientPortWithSlog) GetSystemLogging(ctx context.Context, server 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemLogging", serverSystemLogging),
+				slog.Any("serverSystemLogging", logger.Redacted(serverSystemLogging)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -407,7 +407,7 @@ func (_d ServerClientPortWithSlog) GetUpdateConfig(ctx context.Context, server p
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetUpdateConfig")
@@ -415,7 +415,7 @@ func (_d ServerClientPortWithSlog) GetUpdateConfig(ctx context.Context, server p
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverSystemUpdate", serverSystemUpdate),
+				slog.Any("serverSystemUpdate", logger.Redacted(serverSystemUpdate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -439,7 +439,7 @@ func (_d ServerClientPortWithSlog) GetVersionData(ctx context.Context, server pr
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetVersionData")
@@ -447,7 +447,7 @@ func (_d ServerClientPortWithSlog) GetVersionData(ctx context.Context, server pr
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("serverVersionData", serverVersionData),
+				slog.Any("serverVersionData", logger.Redacted(serverVersionData)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -471,7 +471,7 @@ func (_d ServerClientPortWithSlog) IncusClient(ctx context.Context, endpoint pro
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IncusClient")
@@ -479,7 +479,7 @@ func (_d ServerClientPortWithSlog) IncusClient(ctx context.Context, endpoint pro
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("instanceServer", instanceServer),
+				slog.Any("instanceServer", logger.Redacted(instanceServer)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -503,7 +503,7 @@ func (_d ServerClientPortWithSlog) IsReady(ctx context.Context, server provision
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling IsReady")
@@ -534,7 +534,7 @@ func (_d ServerClientPortWithSlog) Ping(ctx context.Context, endpoint provisioni
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Ping")
@@ -565,7 +565,7 @@ func (_d ServerClientPortWithSlog) Poweroff(ctx context.Context, server provisio
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Poweroff")
@@ -596,7 +596,7 @@ func (_d ServerClientPortWithSlog) Reboot(ctx context.Context, server provisioni
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Reboot")
@@ -627,8 +627,8 @@ func (_d ServerClientPortWithSlog) RestartApplication(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("application", application),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("application", logger.RedactedString("application", application)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RestartApplication")
@@ -659,9 +659,9 @@ func (_d ServerClientPortWithSlog) Restore(ctx context.Context, server provision
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("restoreModeSkip", restoreModeSkip),
-			slog.Any("callback", callback),
+			slog.Any("callback", logger.Redacted(callback)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Restore")
@@ -692,10 +692,10 @@ func (_d ServerClientPortWithSlog) SystemFactoryReset(ctx context.Context, endpo
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("endpoint", endpoint),
+			slog.Any("endpoint", logger.Redacted(endpoint)),
 			slog.Bool("allowTPMResetFailure", allowTPMResetFailure),
-			slog.Any("seeds", seeds),
-			slog.Any("providerConfig", providerConfig),
+			slog.Any("seeds", logger.Redacted(seeds)),
+			slog.Any("providerConfig", logger.Redacted(providerConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SystemFactoryReset")
@@ -726,8 +726,8 @@ func (_d ServerClientPortWithSlog) UpdateApplication(ctx context.Context, server
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.String("application", application),
+			slog.Any("server", logger.Redacted(server)),
+			slog.String("application", logger.RedactedString("application", application)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateApplication")
@@ -758,7 +758,7 @@ func (_d ServerClientPortWithSlog) UpdateNetworkConfig(ctx context.Context, serv
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateNetworkConfig")
@@ -789,7 +789,7 @@ func (_d ServerClientPortWithSlog) UpdateOS(ctx context.Context, server provisio
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 			slog.Bool("osOnly", osOnly),
 		)
 	}
@@ -821,8 +821,8 @@ func (_d ServerClientPortWithSlog) UpdateProviderConfig(ctx context.Context, ser
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("providerConfig", providerConfig),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("providerConfig", logger.Redacted(providerConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateProviderConfig")
@@ -853,7 +853,7 @@ func (_d ServerClientPortWithSlog) UpdateStorageConfig(ctx context.Context, serv
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
+			slog.Any("server", logger.Redacted(server)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateStorageConfig")
@@ -884,8 +884,8 @@ func (_d ServerClientPortWithSlog) UpdateSystemKernel(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("config", config),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemKernel")
@@ -916,8 +916,8 @@ func (_d ServerClientPortWithSlog) UpdateSystemLogging(ctx context.Context, serv
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("config", config),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("config", logger.Redacted(config)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateSystemLogging")
@@ -948,8 +948,8 @@ func (_d ServerClientPortWithSlog) UpdateUpdateConfig(ctx context.Context, serve
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("server", server),
-			slog.Any("providerConfig", providerConfig),
+			slog.Any("server", logger.Redacted(server)),
+			slog.Any("providerConfig", logger.Redacted(providerConfig)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UpdateUpdateConfig")

@@ -54,8 +54,8 @@ func (_d ClusterTemplateServiceWithSlog) Apply(ctx context.Context, name string,
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.Any("templateVariables", templateVariables),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.Any("templateVariables", logger.RedactedConfig(templateVariables)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Apply")
@@ -63,8 +63,8 @@ func (_d ClusterTemplateServiceWithSlog) Apply(ctx context.Context, name string,
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("servicesConfig", servicesConfig),
-				slog.Any("applicationSeedConfig", applicationSeedConfig),
+				slog.Any("servicesConfig", logger.Redacted(servicesConfig)),
+				slog.Any("applicationSeedConfig", logger.Redacted(applicationSeedConfig)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -88,7 +88,7 @@ func (_d ClusterTemplateServiceWithSlog) Create(ctx context.Context, clusterTemp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("clusterTemplate", clusterTemplate),
+			slog.Any("clusterTemplate", logger.Redacted(clusterTemplate)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -96,7 +96,7 @@ func (_d ClusterTemplateServiceWithSlog) Create(ctx context.Context, clusterTemp
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterTemplate1", clusterTemplate1),
+				slog.Any("clusterTemplate1", logger.Redacted(clusterTemplate1)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -120,7 +120,7 @@ func (_d ClusterTemplateServiceWithSlog) DeleteByName(ctx context.Context, name 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -158,7 +158,7 @@ func (_d ClusterTemplateServiceWithSlog) GetAll(ctx context.Context) (clusterTem
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterTemplates", clusterTemplates),
+				slog.Any("clusterTemplates", logger.Redacted(clusterTemplates)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -189,7 +189,7 @@ func (_d ClusterTemplateServiceWithSlog) GetAllNames(ctx context.Context) (strin
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -213,7 +213,7 @@ func (_d ClusterTemplateServiceWithSlog) GetByName(ctx context.Context, name str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -221,7 +221,7 @@ func (_d ClusterTemplateServiceWithSlog) GetByName(ctx context.Context, name str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("clusterTemplate", clusterTemplate),
+				slog.Any("clusterTemplate", logger.Redacted(clusterTemplate)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -245,8 +245,8 @@ func (_d ClusterTemplateServiceWithSlog) Rename(ctx context.Context, oldName str
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("oldName", oldName),
-			slog.String("newName", newName),
+			slog.String("oldName", logger.RedactedString("oldName", oldName)),
+			slog.String("newName", logger.RedactedString("newName", newName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Rename")
@@ -277,7 +277,7 @@ func (_d ClusterTemplateServiceWithSlog) Update(ctx context.Context, clusterTemp
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("clusterTemplate", clusterTemplate),
+			slog.Any("clusterTemplate", logger.Redacted(clusterTemplate)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")

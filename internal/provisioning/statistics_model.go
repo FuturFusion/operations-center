@@ -1,6 +1,8 @@
 package provisioning
 
 import (
+	"fmt"
+
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -25,8 +27,18 @@ type ServerStatisticsKey struct {
 	Status api.ServerStatus
 }
 
+// MarshalText implements the encoding.TextMarshaler interface.
+func (k ServerStatisticsKey) MarshalText() ([]byte, error) {
+	return fmt.Appendf(nil, "%s/%s", k.Type, k.Status), nil
+}
+
 // ChannelUpdateStatisticsKey groups the updates assigned to channels of the statistics.
 type ChannelUpdateStatisticsKey struct {
 	Channel string
 	Status  api.UpdateStatus
+}
+
+// MarshalText implements the encoding.TextMarshaler interface.
+func (k ChannelUpdateStatisticsKey) MarshalText() ([]byte, error) {
+	return fmt.Appendf(nil, "%s/%s", k.Channel, k.Status), nil
 }

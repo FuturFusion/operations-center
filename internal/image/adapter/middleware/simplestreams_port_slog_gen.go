@@ -54,8 +54,8 @@ func (_d SimplestreamsPortWithSlog) GetFile(ctx context.Context, source image.In
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
-			slog.String("path", path),
+			slog.Any("source", logger.Redacted(source)),
+			slog.String("path", logger.RedactedString("path", path)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetFile")
@@ -63,7 +63,7 @@ func (_d SimplestreamsPortWithSlog) GetFile(ctx context.Context, source image.In
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d SimplestreamsPortWithSlog) GetImageList(ctx context.Context, source ima
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetImageList")
@@ -95,7 +95,7 @@ func (_d SimplestreamsPortWithSlog) GetImageList(ctx context.Context, source ima
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImages", incusImages),
+				slog.Any("incusImages", logger.Redacted(incusImages)),
 				slog.Any("err", err),
 			)
 		} else {

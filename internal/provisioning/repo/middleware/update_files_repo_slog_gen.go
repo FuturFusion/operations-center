@@ -86,7 +86,7 @@ func (_d UpdateFilesRepoWithSlog) CreateFromArchive(ctx context.Context, tarRead
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("tarReader", tarReader),
+			slog.Any("tarReader", logger.Redacted(tarReader)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling CreateFromArchive")
@@ -94,7 +94,7 @@ func (_d UpdateFilesRepoWithSlog) CreateFromArchive(ctx context.Context, tarRead
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("update", update),
+				slog.Any("update", logger.Redacted(update)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -118,7 +118,7 @@ func (_d UpdateFilesRepoWithSlog) Delete(ctx context.Context, update provisionin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
+			slog.Any("update", logger.Redacted(update)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Delete")
@@ -149,8 +149,8 @@ func (_d UpdateFilesRepoWithSlog) Exists(ctx context.Context, update provisionin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
-			slog.String("filename", filename),
+			slog.Any("update", logger.Redacted(update)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Exists")
@@ -182,8 +182,8 @@ func (_d UpdateFilesRepoWithSlog) Get(ctx context.Context, update provisioning.U
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
-			slog.String("filename", filename),
+			slog.Any("update", logger.Redacted(update)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Get")
@@ -191,7 +191,7 @@ func (_d UpdateFilesRepoWithSlog) Get(ctx context.Context, update provisioning.U
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int("size", size),
 				slog.Any("err", err),
 			)
@@ -216,7 +216,7 @@ func (_d UpdateFilesRepoWithSlog) PruneFiles(ctx context.Context, update provisi
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
+			slog.Any("update", logger.Redacted(update)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling PruneFiles")
@@ -247,9 +247,9 @@ func (_d UpdateFilesRepoWithSlog) Put(ctx context.Context, update provisioning.U
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("update", update),
-			slog.String("filename", filename),
-			slog.Any("content", content),
+			slog.Any("update", logger.Redacted(update)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
+			slog.Any("content", logger.Redacted(content)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Put")
@@ -257,8 +257,8 @@ func (_d UpdateFilesRepoWithSlog) Put(ctx context.Context, update provisioning.U
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("commitFunc", commitFunc),
-				slog.Any("cancelFunc", cancelFunc),
+				slog.Any("commitFunc", logger.Redacted(commitFunc)),
+				slog.Any("cancelFunc", logger.Redacted(cancelFunc)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -289,7 +289,7 @@ func (_d UpdateFilesRepoWithSlog) UsageInformation(ctx context.Context) (usageIn
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("usageInformation", usageInformation),
+				slog.Any("usageInformation", logger.Redacted(usageInformation)),
 				slog.Any("err", err),
 			)
 		} else {

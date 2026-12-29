@@ -54,7 +54,7 @@ func (_d ImageIncusRepoWithSlog) Create(ctx context.Context, newIncusImage image
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("newIncusImage", newIncusImage),
+			slog.Any("newIncusImage", logger.Redacted(newIncusImage)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Create")
@@ -86,7 +86,7 @@ func (_d ImageIncusRepoWithSlog) DeleteByName(ctx context.Context, name string) 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -117,7 +117,7 @@ func (_d ImageIncusRepoWithSlog) ExistsByName(ctx context.Context, name string) 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ExistsByName")
@@ -156,7 +156,7 @@ func (_d ImageIncusRepoWithSlog) GetAll(ctx context.Context) (incusImages image.
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImages", incusImages),
+				slog.Any("incusImages", logger.Redacted(incusImages)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -187,7 +187,7 @@ func (_d ImageIncusRepoWithSlog) GetAllNames(ctx context.Context) (strings []str
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -211,7 +211,7 @@ func (_d ImageIncusRepoWithSlog) GetAllWithFilter(ctx context.Context, filter im
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("filter", filter),
+			slog.Any("filter", logger.Redacted(filter)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetAllWithFilter")
@@ -219,7 +219,7 @@ func (_d ImageIncusRepoWithSlog) GetAllWithFilter(ctx context.Context, filter im
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImages", incusImages),
+				slog.Any("incusImages", logger.Redacted(incusImages)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -243,7 +243,7 @@ func (_d ImageIncusRepoWithSlog) GetByName(ctx context.Context, name string) (in
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -251,7 +251,7 @@ func (_d ImageIncusRepoWithSlog) GetByName(ctx context.Context, name string) (in
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImage", incusImage),
+				slog.Any("incusImage", logger.Redacted(incusImage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -283,7 +283,7 @@ func (_d ImageIncusRepoWithSlog) GetUnitsByTarget(ctx context.Context, memberID 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("fileUnits", fileUnits),
+				slog.Any("fileUnits", logger.Redacted(fileUnits)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -307,7 +307,7 @@ func (_d ImageIncusRepoWithSlog) SetUnitTarget(ctx context.Context, unit domain.
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("unit", unit),
+			slog.Any("unit", logger.Redacted(unit)),
 			slog.Int64("memberID", memberID),
 		)
 	}
@@ -339,7 +339,7 @@ func (_d ImageIncusRepoWithSlog) Update(ctx context.Context, incusImage image.In
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("incusImage", incusImage),
+			slog.Any("incusImage", logger.Redacted(incusImage)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")
@@ -370,7 +370,7 @@ func (_d ImageIncusRepoWithSlog) Upsert(ctx context.Context, incusImage image.In
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("incusImage", incusImage),
+			slog.Any("incusImage", logger.Redacted(incusImage)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Upsert")

@@ -34,9 +34,9 @@ func NewTokenServiceWithMetrics(base provisioning.TokenService) TokenServiceWith
 }
 
 // Consume implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) Consume(ctx context.Context, id uuid.UUID) (channel string, err error) {
+func (_d TokenServiceWithMetrics) Consume(ctx context.Context, tokenID uuid.UUID) (channel string, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.Consume(ctx, id)
+		return _d.base.Consume(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -44,7 +44,7 @@ func (_d TokenServiceWithMetrics) Consume(ctx context.Context, id uuid.UUID) (ch
 		metrics.ObserveCall(metricsComponentTokenService, "Consume", _since, err)
 	}()
 
-	return _d.base.Consume(ctx, id)
+	return _d.base.Consume(ctx, tokenID)
 }
 
 // Create implements provisioning.TokenService.
@@ -76,9 +76,9 @@ func (_d TokenServiceWithMetrics) CreateTokenSeed(ctx context.Context, tokenSeed
 }
 
 // DeleteByUUID implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) DeleteByUUID(ctx context.Context, id uuid.UUID) (err error) {
+func (_d TokenServiceWithMetrics) DeleteByUUID(ctx context.Context, tokenID uuid.UUID) (err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.DeleteByUUID(ctx, id)
+		return _d.base.DeleteByUUID(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -86,13 +86,13 @@ func (_d TokenServiceWithMetrics) DeleteByUUID(ctx context.Context, id uuid.UUID
 		metrics.ObserveCall(metricsComponentTokenService, "DeleteByUUID", _since, err)
 	}()
 
-	return _d.base.DeleteByUUID(ctx, id)
+	return _d.base.DeleteByUUID(ctx, tokenID)
 }
 
 // DeleteTokenSeedByName implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) DeleteTokenSeedByName(ctx context.Context, id uuid.UUID, name string, force bool) (err error) {
+func (_d TokenServiceWithMetrics) DeleteTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string, force bool) (err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.DeleteTokenSeedByName(ctx, id, name, force)
+		return _d.base.DeleteTokenSeedByName(ctx, tokenID, name, force)
 	}
 
 	_since := time.Now()
@@ -100,7 +100,7 @@ func (_d TokenServiceWithMetrics) DeleteTokenSeedByName(ctx context.Context, id 
 		metrics.ObserveCall(metricsComponentTokenService, "DeleteTokenSeedByName", _since, err)
 	}()
 
-	return _d.base.DeleteTokenSeedByName(ctx, id, name, force)
+	return _d.base.DeleteTokenSeedByName(ctx, tokenID, name, force)
 }
 
 // GetAll implements provisioning.TokenService.
@@ -118,7 +118,7 @@ func (_d TokenServiceWithMetrics) GetAll(ctx context.Context) (tokens provisioni
 }
 
 // GetAllUUIDs implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetAllUUIDs(ctx context.Context) (uUIDs []uuid.UUID, err error) {
+func (_d TokenServiceWithMetrics) GetAllUUIDs(ctx context.Context) (tokenIDs []uuid.UUID, err error) {
 	if !metricsComponentTokenService.Enabled() {
 		return _d.base.GetAllUUIDs(ctx)
 	}
@@ -132,9 +132,9 @@ func (_d TokenServiceWithMetrics) GetAllUUIDs(ctx context.Context) (uUIDs []uuid
 }
 
 // GetByUUID implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID) (token *provisioning.Token, err error) {
+func (_d TokenServiceWithMetrics) GetByUUID(ctx context.Context, tokenID uuid.UUID) (token *provisioning.Token, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetByUUID(ctx, id)
+		return _d.base.GetByUUID(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -142,13 +142,13 @@ func (_d TokenServiceWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID) (
 		metrics.ObserveCall(metricsComponentTokenService, "GetByUUID", _since, err)
 	}()
 
-	return _d.base.GetByUUID(ctx, id)
+	return _d.base.GetByUUID(ctx, tokenID)
 }
 
 // GetCompressedTokenImageFromTokenSeed implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetCompressedTokenImageFromTokenSeed(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (readCloser io.ReadCloser, err error) {
+func (_d TokenServiceWithMetrics) GetCompressedTokenImageFromTokenSeed(ctx context.Context, tokenID uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (readCloser io.ReadCloser, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetCompressedTokenImageFromTokenSeed(ctx, id, name, imageType, architecture, channel)
+		return _d.base.GetCompressedTokenImageFromTokenSeed(ctx, tokenID, name, imageType, architecture, channel)
 	}
 
 	_since := time.Now()
@@ -156,13 +156,13 @@ func (_d TokenServiceWithMetrics) GetCompressedTokenImageFromTokenSeed(ctx conte
 		metrics.ObserveCall(metricsComponentTokenService, "GetCompressedTokenImageFromTokenSeed", _since, err)
 	}()
 
-	return _d.base.GetCompressedTokenImageFromTokenSeed(ctx, id, name, imageType, architecture, channel)
+	return _d.base.GetCompressedTokenImageFromTokenSeed(ctx, tokenID, name, imageType, architecture, channel)
 }
 
 // GetPreSeededImage implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetPreSeededImage(ctx context.Context, id uuid.UUID, imageUUID uuid.UUID) (readCloser io.ReadCloser, filename string, err error) {
+func (_d TokenServiceWithMetrics) GetPreSeededImage(ctx context.Context, tokenID uuid.UUID, imageUUID uuid.UUID) (readCloser io.ReadCloser, filename string, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetPreSeededImage(ctx, id, imageUUID)
+		return _d.base.GetPreSeededImage(ctx, tokenID, imageUUID)
 	}
 
 	_since := time.Now()
@@ -170,13 +170,13 @@ func (_d TokenServiceWithMetrics) GetPreSeededImage(ctx context.Context, id uuid
 		metrics.ObserveCall(metricsComponentTokenService, "GetPreSeededImage", _since, err)
 	}()
 
-	return _d.base.GetPreSeededImage(ctx, id, imageUUID)
+	return _d.base.GetPreSeededImage(ctx, tokenID, imageUUID)
 }
 
 // GetPreparedTokenSeedImage implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetPreparedTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (tokenImage *provisioning.TokenImage, err error) {
+func (_d TokenServiceWithMetrics) GetPreparedTokenSeedImage(ctx context.Context, tokenID uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (tokenImage *provisioning.TokenImage, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetPreparedTokenSeedImage(ctx, id, name, imageType, architecture, channel, fingerprintID)
+		return _d.base.GetPreparedTokenSeedImage(ctx, tokenID, name, imageType, architecture, channel, fingerprintID)
 	}
 
 	_since := time.Now()
@@ -184,13 +184,13 @@ func (_d TokenServiceWithMetrics) GetPreparedTokenSeedImage(ctx context.Context,
 		metrics.ObserveCall(metricsComponentTokenService, "GetPreparedTokenSeedImage", _since, err)
 	}()
 
-	return _d.base.GetPreparedTokenSeedImage(ctx, id, name, imageType, architecture, channel, fingerprintID)
+	return _d.base.GetPreparedTokenSeedImage(ctx, tokenID, name, imageType, architecture, channel, fingerprintID)
 }
 
 // GetSeekableTokenImageFromTokenSeed implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetSeekableTokenImageFromTokenSeed(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (tokenImage *provisioning.TokenImage, err error) {
+func (_d TokenServiceWithMetrics) GetSeekableTokenImageFromTokenSeed(ctx context.Context, tokenID uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (tokenImage *provisioning.TokenImage, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetSeekableTokenImageFromTokenSeed(ctx, id, name, imageType, architecture, channel)
+		return _d.base.GetSeekableTokenImageFromTokenSeed(ctx, tokenID, name, imageType, architecture, channel)
 	}
 
 	_since := time.Now()
@@ -198,13 +198,13 @@ func (_d TokenServiceWithMetrics) GetSeekableTokenImageFromTokenSeed(ctx context
 		metrics.ObserveCall(metricsComponentTokenService, "GetSeekableTokenImageFromTokenSeed", _since, err)
 	}()
 
-	return _d.base.GetSeekableTokenImageFromTokenSeed(ctx, id, name, imageType, architecture, channel)
+	return _d.base.GetSeekableTokenImageFromTokenSeed(ctx, tokenID, name, imageType, architecture, channel)
 }
 
 // GetTokenProviderConfig implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetTokenProviderConfig(ctx context.Context, id uuid.UUID) (tokenProviderConfig *api.TokenProviderConfig, err error) {
+func (_d TokenServiceWithMetrics) GetTokenProviderConfig(ctx context.Context, tokenID uuid.UUID) (tokenProviderConfig *api.TokenProviderConfig, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetTokenProviderConfig(ctx, id)
+		return _d.base.GetTokenProviderConfig(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -212,13 +212,13 @@ func (_d TokenServiceWithMetrics) GetTokenProviderConfig(ctx context.Context, id
 		metrics.ObserveCall(metricsComponentTokenService, "GetTokenProviderConfig", _since, err)
 	}()
 
-	return _d.base.GetTokenProviderConfig(ctx, id)
+	return _d.base.GetTokenProviderConfig(ctx, tokenID)
 }
 
 // GetTokenSeedAll implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetTokenSeedAll(ctx context.Context, id uuid.UUID) (tokenSeeds provisioning.TokenSeeds, err error) {
+func (_d TokenServiceWithMetrics) GetTokenSeedAll(ctx context.Context, tokenID uuid.UUID) (tokenSeeds provisioning.TokenSeeds, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetTokenSeedAll(ctx, id)
+		return _d.base.GetTokenSeedAll(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -226,13 +226,13 @@ func (_d TokenServiceWithMetrics) GetTokenSeedAll(ctx context.Context, id uuid.U
 		metrics.ObserveCall(metricsComponentTokenService, "GetTokenSeedAll", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedAll(ctx, id)
+	return _d.base.GetTokenSeedAll(ctx, tokenID)
 }
 
 // GetTokenSeedAllNames implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetTokenSeedAllNames(ctx context.Context, id uuid.UUID) (strings []string, err error) {
+func (_d TokenServiceWithMetrics) GetTokenSeedAllNames(ctx context.Context, tokenID uuid.UUID) (strings []string, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetTokenSeedAllNames(ctx, id)
+		return _d.base.GetTokenSeedAllNames(ctx, tokenID)
 	}
 
 	_since := time.Now()
@@ -240,13 +240,13 @@ func (_d TokenServiceWithMetrics) GetTokenSeedAllNames(ctx context.Context, id u
 		metrics.ObserveCall(metricsComponentTokenService, "GetTokenSeedAllNames", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedAllNames(ctx, id)
+	return _d.base.GetTokenSeedAllNames(ctx, tokenID)
 }
 
 // GetTokenSeedByName implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) GetTokenSeedByName(ctx context.Context, id uuid.UUID, name string) (tokenSeed *provisioning.TokenSeed, err error) {
+func (_d TokenServiceWithMetrics) GetTokenSeedByName(ctx context.Context, tokenID uuid.UUID, name string) (tokenSeed *provisioning.TokenSeed, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.GetTokenSeedByName(ctx, id, name)
+		return _d.base.GetTokenSeedByName(ctx, tokenID, name)
 	}
 
 	_since := time.Now()
@@ -254,13 +254,13 @@ func (_d TokenServiceWithMetrics) GetTokenSeedByName(ctx context.Context, id uui
 		metrics.ObserveCall(metricsComponentTokenService, "GetTokenSeedByName", _since, err)
 	}()
 
-	return _d.base.GetTokenSeedByName(ctx, id, name)
+	return _d.base.GetTokenSeedByName(ctx, tokenID, name)
 }
 
 // PreparePreSeededImage implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) PreparePreSeededImage(ctx context.Context, id uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, seedConfig provisioning.TokenImageSeedConfigs) (uUID uuid.UUID, err error) {
+func (_d TokenServiceWithMetrics) PreparePreSeededImage(ctx context.Context, tokenID uuid.UUID, imageType api.ImageType, architecture images.UpdateFileArchitecture, seedConfig provisioning.TokenImageSeedConfigs) (uUID uuid.UUID, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.PreparePreSeededImage(ctx, id, imageType, architecture, seedConfig)
+		return _d.base.PreparePreSeededImage(ctx, tokenID, imageType, architecture, seedConfig)
 	}
 
 	_since := time.Now()
@@ -268,13 +268,13 @@ func (_d TokenServiceWithMetrics) PreparePreSeededImage(ctx context.Context, id 
 		metrics.ObserveCall(metricsComponentTokenService, "PreparePreSeededImage", _since, err)
 	}()
 
-	return _d.base.PreparePreSeededImage(ctx, id, imageType, architecture, seedConfig)
+	return _d.base.PreparePreSeededImage(ctx, tokenID, imageType, architecture, seedConfig)
 }
 
 // PrepareTokenSeedImage implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (fingerprintID string, err error) {
+func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, tokenID uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string) (fingerprintID string, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.PrepareTokenSeedImage(ctx, id, name, imageType, architecture, channel)
+		return _d.base.PrepareTokenSeedImage(ctx, tokenID, name, imageType, architecture, channel)
 	}
 
 	_since := time.Now()
@@ -282,13 +282,13 @@ func (_d TokenServiceWithMetrics) PrepareTokenSeedImage(ctx context.Context, id 
 		metrics.ObserveCall(metricsComponentTokenService, "PrepareTokenSeedImage", _since, err)
 	}()
 
-	return _d.base.PrepareTokenSeedImage(ctx, id, name, imageType, architecture, channel)
+	return _d.base.PrepareTokenSeedImage(ctx, tokenID, name, imageType, architecture, channel)
 }
 
 // PreparedTokenSeedImageHolder implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) PreparedTokenSeedImageHolder(ctx context.Context, id uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (memberID int64, available bool, err error) {
+func (_d TokenServiceWithMetrics) PreparedTokenSeedImageHolder(ctx context.Context, tokenID uuid.UUID, name string, imageType api.ImageType, architecture images.UpdateFileArchitecture, channel string, fingerprintID string) (memberID int64, available bool, err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.PreparedTokenSeedImageHolder(ctx, id, name, imageType, architecture, channel, fingerprintID)
+		return _d.base.PreparedTokenSeedImageHolder(ctx, tokenID, name, imageType, architecture, channel, fingerprintID)
 	}
 
 	_since := time.Now()
@@ -296,13 +296,13 @@ func (_d TokenServiceWithMetrics) PreparedTokenSeedImageHolder(ctx context.Conte
 		metrics.ObserveCall(metricsComponentTokenService, "PreparedTokenSeedImageHolder", _since, err)
 	}()
 
-	return _d.base.PreparedTokenSeedImageHolder(ctx, id, name, imageType, architecture, channel, fingerprintID)
+	return _d.base.PreparedTokenSeedImageHolder(ctx, tokenID, name, imageType, architecture, channel, fingerprintID)
 }
 
 // RenameTokenSeed implements provisioning.TokenService.
-func (_d TokenServiceWithMetrics) RenameTokenSeed(ctx context.Context, id uuid.UUID, oldName string, newName string, force bool) (err error) {
+func (_d TokenServiceWithMetrics) RenameTokenSeed(ctx context.Context, tokenID uuid.UUID, oldName string, newName string, force bool) (err error) {
 	if !metricsComponentTokenService.Enabled() {
-		return _d.base.RenameTokenSeed(ctx, id, oldName, newName, force)
+		return _d.base.RenameTokenSeed(ctx, tokenID, oldName, newName, force)
 	}
 
 	_since := time.Now()
@@ -310,7 +310,7 @@ func (_d TokenServiceWithMetrics) RenameTokenSeed(ctx context.Context, id uuid.U
 		metrics.ObserveCall(metricsComponentTokenService, "RenameTokenSeed", _since, err)
 	}()
 
-	return _d.base.RenameTokenSeed(ctx, id, oldName, newName, force)
+	return _d.base.RenameTokenSeed(ctx, tokenID, oldName, newName, force)
 }
 
 // SetServerService implements provisioning.TokenService.

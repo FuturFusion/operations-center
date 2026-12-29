@@ -153,8 +153,18 @@ client from the reason. Prose is never duplicated there.
   trace returned errors at debug level. Raise the level of the component to see
   them, see `settings.log_levels`.
 * At trace level, the logging decorators log all arguments and return values.
-  These can contain secrets, e.g. keys, tokens or passwords. See
-  `settings.log_levels`.
+  They replace the values of secret keys, private keys and registration tokens,
+  see `internal/util/redact`. The name of a `uuid.UUID` argument or return value
+  that is a registration token must contain `token`, for example `tokenID`.
+  Otherwise the token is not replaced. Secrets with an unknown key are not
+  replaced. For a type with such secrets, implement `logger.SecretHider` on the
+  type and on its slice type.
+* The logger replaces private keys and registration tokens in errors. It finds a
+  token in a URL, or as a UUID after the word `token` with at most two words in
+  between, for example in `Failed to get token %q`. It does not find
+  `token: <uuid>`.
+* Log a URL of a request with `logger.RedactedURL`. It limits the length of the
+  URL.
 
 A record of a failed request carries the message reported to the user
 (`response`), the reason, the details and the complete chain (`err`):

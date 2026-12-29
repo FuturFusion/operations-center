@@ -55,7 +55,8 @@ warning gets the status `new` again.
 
 Operations Center removes a warning when the task or the check that created it
 succeeds again. For example, a successful connection test of a server removes
-the `Server unreachable` warning of this server.
+the `Server unreachable` warning of this server. If you rename or remove a
+server, Operations Center also removes the warnings of its periodic checks.
 
 You cannot remove a warning yourself. Operations Center does not remove
 warnings after a fixed time.
@@ -65,6 +66,7 @@ warnings after a fixed time.
 | Type                                   | Scope                                             | Cause                                                                                                                                            |
 | :---                                   | :---                                              | :---                                                                                                                                             |
 | `Server unreachable`                   | `poll_server`, `lifecycle_event_handler`          | The connection test of a server failed, or the event stream of a cluster was lost                                                                |
+| `Server unreachable`                   | `poll_server_ready`                               | A server with the status `ready` accepts connections, but Hypervisor OS is not ready                                                             |
 | `Management address missing`           | `poll_server`                                     | The server has no IP address on the interface with the management role                                                                           |
 | `Update channel mismatch`              | `poll_server`                                     | The server reports another update channel than Operations Center expects                                                                         |
 | `Server registration scriptlet failed` | `poll_server`                                     | The [server registration scriptlet](settings.md#server-registration-scriptlet) failed                                                            |

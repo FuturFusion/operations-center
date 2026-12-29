@@ -60,7 +60,7 @@ func (_d StatisticsRepoWithSlog) Get(ctx context.Context) (statistics inventory.
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("statistics", statistics),
+				slog.Any("statistics", logger.Redacted(statistics)),
 				slog.Any("err", err),
 			)
 		} else {

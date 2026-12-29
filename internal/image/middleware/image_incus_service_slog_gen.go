@@ -55,7 +55,7 @@ func (_d ImageIncusServiceWithSlog) AddVersion(ctx context.Context, mr *multipar
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("mr", mr),
+			slog.Any("mr", logger.Redacted(mr)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling AddVersion")
@@ -63,7 +63,7 @@ func (_d ImageIncusServiceWithSlog) AddVersion(ctx context.Context, mr *multipar
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("name", name),
+				slog.String("name", logger.RedactedString("name", name)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -87,7 +87,7 @@ func (_d ImageIncusServiceWithSlog) DeleteByName(ctx context.Context, name strin
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteByName")
@@ -118,7 +118,7 @@ func (_d ImageIncusServiceWithSlog) DeleteBySource(ctx context.Context, sourceNa
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("sourceName", sourceName),
+			slog.String("sourceName", logger.RedactedString("sourceName", sourceName)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteBySource")
@@ -149,8 +149,8 @@ func (_d ImageIncusServiceWithSlog) DeleteVersionByName(ctx context.Context, nam
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("version", version),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("version", logger.RedactedString("version", version)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling DeleteVersionByName")
@@ -188,7 +188,7 @@ func (_d ImageIncusServiceWithSlog) GetAll(ctx context.Context) (incusImages ima
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImages", incusImages),
+				slog.Any("incusImages", logger.Redacted(incusImages)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -219,7 +219,7 @@ func (_d ImageIncusServiceWithSlog) GetAllNames(ctx context.Context) (strings []
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("strings", strings),
+				slog.Any("strings", logger.Redacted(strings)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -243,7 +243,7 @@ func (_d ImageIncusServiceWithSlog) GetByName(ctx context.Context, name string) 
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
+			slog.String("name", logger.RedactedString("name", name)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetByName")
@@ -251,7 +251,7 @@ func (_d ImageIncusServiceWithSlog) GetByName(ctx context.Context, name string) 
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("incusImage", incusImage),
+				slog.Any("incusImage", logger.Redacted(incusImage)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -275,9 +275,9 @@ func (_d ImageIncusServiceWithSlog) GetVersionFileByName(ctx context.Context, na
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("name", name),
-			slog.String("version", version),
-			slog.String("filename", filename),
+			slog.String("name", logger.RedactedString("name", name)),
+			slog.String("version", logger.RedactedString("version", version)),
+			slog.String("filename", logger.RedactedString("filename", filename)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling GetVersionFileByName")
@@ -285,7 +285,7 @@ func (_d ImageIncusServiceWithSlog) GetVersionFileByName(ctx context.Context, na
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.Any("readCloser", readCloser),
+				slog.Any("readCloser", logger.Redacted(readCloser)),
 				slog.Int64("size", size),
 				slog.Any("err", err),
 			)
@@ -310,7 +310,7 @@ func (_d ImageIncusServiceWithSlog) RefreshFromSource(ctx context.Context, sourc
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
+			slog.Any("source", logger.Redacted(source)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling RefreshFromSource")
@@ -341,8 +341,8 @@ func (_d ImageIncusServiceWithSlog) SyncLocalImage(ctx context.Context, source i
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("source", source),
-			slog.Any("image1", image1),
+			slog.Any("source", logger.Redacted(source)),
+			slog.Any("image1", logger.Redacted(image1)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling SyncLocalImage")
@@ -373,7 +373,7 @@ func (_d ImageIncusServiceWithSlog) Update(ctx context.Context, incusImage image
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("incusImage", incusImage),
+			slog.Any("incusImage", logger.Redacted(incusImage)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling Update")
@@ -404,7 +404,7 @@ func (_d ImageIncusServiceWithSlog) UploadImageName(ctx context.Context, mr *mul
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.Any("mr", mr),
+			slog.Any("mr", logger.Redacted(mr)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling UploadImageName")
@@ -412,7 +412,7 @@ func (_d ImageIncusServiceWithSlog) UploadImageName(ctx context.Context, mr *mul
 		log := slog.With()
 		if slog.Default().Enabled(ctx, logger.LevelTrace) {
 			log = slog.With(
-				slog.String("name", name),
+				slog.String("name", logger.RedactedString("name", name)),
 				slog.Any("err", err),
 			)
 		} else {
@@ -436,7 +436,7 @@ func (_d ImageIncusServiceWithSlog) ValidateFilterExpression(ctx context.Context
 	if slog.Default().Enabled(ctx, logger.LevelTrace) {
 		log = log.With(
 			slog.Any("ctx", ctx),
-			slog.String("filterExpression", filterExpression),
+			slog.String("filterExpression", logger.RedactedString("filterExpression", filterExpression)),
 		)
 	}
 	log.DebugContext(ctx, "=> calling ValidateFilterExpression")

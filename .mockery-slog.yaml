@@ -11,8 +11,12 @@ formatter-options:
     tab-indent: true
 include-auto-generated: true
 include-interface-regex: "(.+Repo|.+Port|.*ServerClient|.+Service)"
-# The certificate repo and the ACME port handle the private key of the server and provider credentials, which must not be logged.
-exclude-interface-regex: "(CertificateRepo|ACMEPort)"
+# These interfaces handle secrets that must not be logged: CertificateRepo, ACMEPort and JoinTokenRepo.
+# The daemon does not decorate these interfaces:
+# - The server clients per resource are part of ServerClient.
+# - The services behind IncusImageSourcePort, WarningServicePort and the Provisioning*Service interfaces have a decorator already.
+# - The raft repos run every transaction of the daemon.
+exclude-interface-regex: "(Provisioning.+Service|.+ServerClient$|^(CertificateRepo|ACMEPort|IncusImageSourcePort|WarningServicePort|GlobalRaftRepo|LocalRaftRepo|JoinTokenRepo)$)"
 dir: >-
   {{- $targetDir := "middleware" -}}
   {{- if and (.InterfaceName | hasSuffix "ServerClient") -}}

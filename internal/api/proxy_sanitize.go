@@ -67,7 +67,7 @@ func proxyErrorHandler(host string) func(w http.ResponseWriter, r *http.Request,
 
 		slog.WarnContext(r.Context(), "Proxied request failed",
 			slog.String("host", host),
-			slog.String("path", r.URL.Path),
+			slog.Any("path", logger.RedactedURL(r.URL.Path)),
 			logger.Err(err),
 		)
 
@@ -102,7 +102,7 @@ func sanitizeResponse(resp *http.Response) error {
 		slog.WarnContext(resp.Request.Context(), "Replace content type of proxied response",
 			slog.String("content_type", contentType),
 			slog.String("host", resp.Request.URL.Host),
-			slog.String("path", resp.Request.URL.Path),
+			slog.Any("path", logger.RedactedURL(resp.Request.URL.Path)),
 			logger.Err(err),
 		)
 

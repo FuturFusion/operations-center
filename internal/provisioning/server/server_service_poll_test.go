@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	incustls "github.com/lxc/incus/v7/shared/tls"
 	"github.com/stretchr/testify/require"
@@ -1943,6 +1945,282 @@ func TestServerService_PollServer(t *testing.T) {
 			// Assert
 			tc.assertErr(t, err)
 			tc.assertLog(t, logBuf)
+		})
+	}
+}
+
+func TestServerService_PollServer_notReady(t *testing.T) {
+	t.Parallel()
+
+	notReadyErr := domain.NewRetryableErr(boom.Error)
+
+	wantScope := api.WarningScope{Scope: "poll_server_ready", EntityType: "server", Entity: "one"}
+
+	wantWarning := warning.Warning{
+		Type:       api.WarningTypeUnreachable,
+		Scope:      wantScope.Scope,
+		EntityType: wantScope.EntityType,
+		Entity:     wantScope.Entity,
+		Status:     api.WarningStatusNew,
+		Messages:   []string{"Server is connected, but Hypervisor OS is not ready"},
+		Count:      1,
+		Cause:      notReadyErr,
+	}
+
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	tests := []struct {
+		name             string
+		ctx              context.Context
+		serverArg        provisioning.Server
+		clientPingErr    error
+		clientIsReadyErr error
+
+		assertErr       require.ErrorAssertionFunc
+		wantEmitted     warning.Warnings
+		wantRemoveStale bool
+	}{
+		{
+			name:             "ready",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone},
+			clientPingErr:    nil,
+			clientIsReadyErr: nil,
+
+			assertErr:       require.NoError,
+			wantEmitted:     nil,
+			wantRemoveStale: true,
+		},
+		{
+			name:             "ready server is not ready anymore",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone},
+			clientPingErr:    nil,
+			clientIsReadyErr: notReadyErr,
+
+			assertErr:       errassert.RetryableBoomError,
+			wantEmitted:     warning.Warnings{wantWarning},
+			wantRemoveStale: false,
+		},
+		{
+			name:             "updating server is not ready",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailReadyUpdatingOS},
+			clientPingErr:    nil,
+			clientIsReadyErr: notReadyErr,
+
+			assertErr:       errassert.RetryableBoomError,
+			wantEmitted:     nil,
+			wantRemoveStale: false,
+		},
+		{
+			name:             "rebooting server is not ready",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusOffline, StatusDetail: api.ServerStatusDetailOfflineRebooting},
+			clientPingErr:    nil,
+			clientIsReadyErr: notReadyErr,
+
+			assertErr:       errassert.RetryableBoomError,
+			wantEmitted:     nil,
+			wantRemoveStale: false,
+		},
+		{
+			name:             "pending server is not ready",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusPending, StatusDetail: api.ServerStatusDetailNone},
+			clientPingErr:    nil,
+			clientIsReadyErr: notReadyErr,
+
+			assertErr:       errassert.RetryableBoomError,
+			wantEmitted:     nil,
+			wantRemoveStale: false,
+		},
+		{
+			name:             "canceled poll",
+			ctx:              canceledCtx,
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone},
+			clientPingErr:    nil,
+			clientIsReadyErr: notReadyErr,
+
+			assertErr:       errassert.RetryableBoomError,
+			wantEmitted:     nil,
+			wantRemoveStale: false,
+		},
+		{
+			name:             "server is not connected anymore",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone},
+			clientPingErr:    domain.NewRetryableErr(boom.Error),
+			clientIsReadyErr: nil,
+
+			assertErr: require.NoError,
+			wantEmitted: warning.Warnings{{
+				Type:       api.WarningTypeUnreachable,
+				Scope:      "poll_server",
+				EntityType: "server",
+				Entity:     "one",
+				Status:     api.WarningStatusNew,
+				Messages:   []string{"Server connection test failed (status ready)"},
+				Count:      1,
+				Cause:      nil,
+			}},
+			wantRemoveStale: true,
+		},
+		{
+			name:             "permanent error",
+			ctx:              t.Context(),
+			serverArg:        provisioning.Server{Name: "one", Status: api.ServerStatusReady, StatusDetail: api.ServerStatusDetailNone},
+			clientPingErr:    nil,
+			clientIsReadyErr: boom.Error,
+
+			assertErr:       boom.ErrorIs,
+			wantEmitted:     nil,
+			wantRemoveStale: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &tc.serverArg, nil
+				},
+				UpdateFunc: func(ctx context.Context, server provisioning.Server) error { return nil },
+			}
+
+			client := &adapterMock.ServerClientPortMock{
+				PingFunc:    func(ctx context.Context, endpoint provisioning.Endpoint) error { return tc.clientPingErr },
+				IsReadyFunc: func(ctx context.Context, server provisioning.Server) error { return tc.clientIsReadyErr },
+			}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{}, nil
+				},
+			}
+
+			var gotEmitted warning.Warnings
+			var gotRemoveStale []api.WarningScope
+			warningSvc := &adapterMock.WarningServicePortMock{
+				EmitFunc: func(ctx context.Context, w warning.Warning) {
+					w.UUID = uuid.Nil // random
+					gotEmitted = append(gotEmitted, w)
+				},
+				RemoveStaleFunc: func(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
+					gotRemoveStale = append(gotRemoveStale, scope)
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, client, nil, nil, nil, nil, updateSvc, tls.Certificate{},
+				provisioningServer.WithWarningEmitter(warningSvc),
+			)
+
+			// Run test
+			err := serverSvc.PollServer(tc.ctx, tc.serverArg, false)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantEmitted, gotEmitted, "the emitted warnings")
+			require.Equal(t, tc.wantRemoveStale, slices.Contains(gotRemoveStale, wantScope), "the warning is removed once the server is ready or not connected")
+		})
+	}
+}
+
+func TestServerService_removesPollWarnings(t *testing.T) {
+	t.Parallel()
+
+	wantScopes := []api.WarningScope{
+		{Scope: "poll_server", EntityType: "server", Entity: "one"},
+		{Scope: "poll_server_ready", EntityType: "server", Entity: "one"},
+		{Scope: "server_certificate_sync", EntityType: "server", Entity: "one"},
+	}
+
+	tests := []struct {
+		name    string
+		repoErr error
+		call    func(ctx context.Context, serverSvc provisioning.ServerService) error
+
+		assertErr  require.ErrorAssertionFunc
+		wantScopes []api.WarningScope
+	}{
+		{
+			name:    "rename",
+			repoErr: nil,
+			call: func(ctx context.Context, serverSvc provisioning.ServerService) error {
+				return serverSvc.Rename(ctx, "one", "two")
+			},
+
+			assertErr:  require.NoError,
+			wantScopes: wantScopes,
+		},
+		{
+			name:    "rename fails",
+			repoErr: boom.Error,
+			call: func(ctx context.Context, serverSvc provisioning.ServerService) error {
+				return serverSvc.Rename(ctx, "one", "two")
+			},
+
+			assertErr:  boom.ErrorIs,
+			wantScopes: nil,
+		},
+		{
+			name:    "delete",
+			repoErr: nil,
+			call: func(ctx context.Context, serverSvc provisioning.ServerService) error {
+				return serverSvc.DeleteByName(ctx, "one")
+			},
+
+			assertErr:  require.NoError,
+			wantScopes: wantScopes,
+		},
+		{
+			name:    "delete fails",
+			repoErr: boom.Error,
+			call: func(ctx context.Context, serverSvc provisioning.ServerService) error {
+				return serverSvc.DeleteByName(ctx, "one")
+			},
+
+			assertErr:  boom.ErrorIs,
+			wantScopes: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(_ context.Context, name string) (*provisioning.Server, error) {
+					return &provisioning.Server{Name: name}, nil
+				},
+				RenameFunc:       func(_ context.Context, _ string, _ string) error { return tc.repoErr },
+				DeleteByNameFunc: func(_ context.Context, _ string) error { return tc.repoErr },
+			}
+
+			var gotScopes []api.WarningScope
+			warningSvc := &adapterMock.WarningServicePortMock{
+				RemoveStaleFunc: func(_ context.Context, scope api.WarningScope, _ warning.Warnings) {
+					gotScopes = append(gotScopes, scope)
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, nil, nil, nil, nil, nil, nil, tls.Certificate{},
+				provisioningServer.WithWarningEmitter(warningSvc),
+			)
+
+			// Run test
+			err := tc.call(t.Context(), serverSvc)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantScopes, gotScopes, "no later poll removes the warnings of the old name")
 		})
 	}
 }
