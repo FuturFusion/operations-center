@@ -420,6 +420,11 @@ instances back to it. In this case, the operation fails with the state `error`
 right away. Check that all instances are back on the server. Then cancel the
 operation and start it again.
 
+Operations Center can lose track of a restore, for example if it restarts during
+the restore. It then reports a warning and waits up to 1 hour after the start of
+the restore for the result. After that, it reports another warning and
+continues. Check that all instances are back on the server.
+
 If the operation fails or you cancel it, a server can stay evacuated. The next
 reboot, or the next update with reboot, continues with this server and restores
 it. If the cluster needs no update and no reboot, an update does nothing. In this
