@@ -48,6 +48,20 @@ To run only the lint checks:
 
     make lint
 
+## Go tools
+
+Third-party Go tools have their own module in `tools/go.mod`. This keeps their
+dependencies out of the `go.mod` of Operations Center. To run a tool:
+
+    go tool -modfile=tools/go.mod <tool>
+
+To update the tools:
+
+    make update-tools
+
+The tools `generate-database` and `goimports` stay in the main `go.mod`, since
+Operations Center depends on their modules anyway.
+
 ## Documentation
 
 To build the documentation, check it and view it locally:
