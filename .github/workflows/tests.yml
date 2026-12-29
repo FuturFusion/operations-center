@@ -40,12 +40,14 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          cache-dependency-path: "**/go.sum"
         if: matrix.go != 'tip'
 
       - name: Install Go (stable)
         uses: actions/setup-go@v7
         with:
           go-version: stable
+          cache-dependency-path: "**/go.sum"
         if: matrix.go == 'tip'
 
       - name: Install Go (tip)
@@ -58,7 +60,9 @@ jobs:
 
       # Download first, so "go mod tidy" does not need the network.
       - name: Download go dependencies
-        run: .github/scripts/retry-network.sh go mod download
+        run: |
+          .github/scripts/retry-network.sh go mod download
+          .github/scripts/retry-network.sh go -C tools mod download
 
       - name: Check compatible min Go version
         run: |

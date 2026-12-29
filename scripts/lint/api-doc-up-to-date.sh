@@ -31,7 +31,7 @@ showed up some valid but possibly unwanted constructs
 See warnings below:'
 
 set +e
-validate_output="$(go tool swagger validate doc/rest-api.yaml 2>&1)"
+validate_output="$(go tool -modfile=tools/go.mod swagger validate doc/rest-api.yaml 2>&1)"
 validate_rc=$?
 set -e
 
