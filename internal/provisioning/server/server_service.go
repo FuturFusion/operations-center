@@ -1789,15 +1789,16 @@ func (s *serverService) RebootSystemByName(ctx context.Context, name string, for
 			return err
 		}
 
+		// The claim is taken before the snapshot, so a failure to trigger the
+		// reboot rewinds the status but keeps the attempt spent on it
+		// and the reboot, the run owes the server.
+		previousServer = server.Clone()
+
 		// Triggering the reboot is what settles the reboot, the run owed the
 		// server. Whether the server comes back is the wait, not the trigger.
 		if server.StatusInternal.Update.IsActive() {
 			server.StatusInternal.Update.RebootPending = false
 		}
-
-		// The claim is taken before the snapshot, so a failure to trigger the
-		// reboot rewinds the status but keeps the attempt spent on it.
-		previousServer = server.Clone()
 
 		server.Status = api.ServerStatusOffline
 		server.StatusDetail = api.ServerStatusDetailOfflineRebooting
@@ -1822,6 +1823,13 @@ func (s *serverService) RebootSystemByName(ctx context.Context, name string, for
 	})
 
 	err = s.client.Reboot(ctx, *server)
+	if errors.Is(err, provisioning.ErrOperationOutcomeUnknown) && server.StatusInternal.Update.IsActive() {
+		// The server can be rebooting already. A second trigger would reboot it
+		// again, so the wait for the server decides.
+		slog.WarnContext(ctx, "The result of the reboot trigger is unknown, waiting for the server", slog.String("server", name), logger.Err(err))
+		err = nil
+	}
+
 	if err != nil {
 		previousServer.StatusInternal.Update.Fail(s.now(), provisioning.ServerUpdateStepReboot, err)
 

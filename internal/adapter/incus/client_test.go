@@ -51,6 +51,9 @@ type response struct {
 	statusCode   int
 	responseBody []byte
 
+	// abort drops the connection without a response.
+	abort bool
+
 	// eventStream upgrades the request to the websocket of the event stream.
 	eventStream bool
 	// events are sent on the event stream after the response is written.
@@ -107,6 +110,10 @@ func runMethodTestSets(t *testing.T, methods []methodTestSet) {
 						if response.eventStream {
 							serveEventStream(t, w, r, eventStreams)
 							return
+						}
+
+						if response.abort {
+							panic(http.ErrAbortHandler)
 						}
 
 						w.WriteHeader(response.statusCode)

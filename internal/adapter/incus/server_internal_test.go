@@ -2,6 +2,9 @@ package incus
 
 import (
 	"context"
+	"io"
+	"net"
+	"net/url"
 	"testing"
 	"time"
 
@@ -26,6 +29,63 @@ func (o operationStub) Get() incusapi.Operation {
 
 func (o operationStub) WaitContext(ctx context.Context) error {
 	return o.wait(ctx)
+}
+
+func Test_classifyLostResponseErr(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+
+		assertErr require.ErrorAssertionFunc
+	}{
+		{
+			name: "no error",
+			err:  nil,
+
+			assertErr: require.NoError,
+		},
+		{
+			name: "connection lost after the request",
+			err:  &url.Error{Op: "Post", URL: "https://server", Err: io.EOF},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				require.ErrorIs(tt, err, io.EOF, a...)
+				require.ErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+			},
+		},
+		{
+			name: "connection refused",
+			err:  &url.Error{Op: "Post", URL: "https://server", Err: &net.OpError{Op: "dial", Err: boom.Error}},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				boom.ErrorIs(tt, err, a...)
+				require.NotErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+			},
+		},
+		{
+			name: "error reported by the server",
+			err:  boom.Error,
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				boom.ErrorIs(tt, err, a...)
+				require.NotErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			err := classifyLostResponseErr(tc.err)
+
+			// Assert
+			tc.assertErr(t, err, "only a request, that can have reached the server, has an unknown outcome")
+		})
+	}
 }
 
 func Test_waitOperation(t *testing.T) {

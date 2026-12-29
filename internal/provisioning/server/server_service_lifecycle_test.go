@@ -2299,6 +2299,128 @@ func TestServerService_RebootSystemByName(t *testing.T) {
 	}
 }
 
+func TestServerService_RebootSystemByName_clusterUpdate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name            string
+		clientRebootErr error
+
+		assertErr        require.ErrorAssertionFunc
+		wantServerUpdate *provisioning.ServerUpdate
+	}{
+		{
+			name:            "success",
+			clientRebootErr: nil,
+
+			assertErr: require.NoError,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       now,
+				RebootPending:   false,
+				EvacuatedByRun:  true,
+				Step:            provisioning.ServerUpdateStepReboot,
+				StepTriggeredAt: now,
+				Retries:         1,
+				FirstError:      "",
+				LastError:       "",
+				FailedAt:        time.Time{},
+			},
+		},
+		{
+			name:            "error - client.Reboot",
+			clientRebootErr: boom.Error,
+
+			assertErr: boom.ErrorIs,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       now,
+				RebootPending:   true,
+				EvacuatedByRun:  true,
+				Step:            provisioning.ServerUpdateStepReboot,
+				StepTriggeredAt: time.Time{},
+				Retries:         1,
+				FirstError:      "boom!",
+				LastError:       "boom!",
+				FailedAt:        now,
+			},
+		},
+		{
+			name:            "response of client.Reboot is lost",
+			clientRebootErr: fmt.Errorf("%w: EOF", provisioning.ErrOperationOutcomeUnknown),
+
+			assertErr: require.NoError,
+			wantServerUpdate: &provisioning.ServerUpdate{
+				StartedAt:       now,
+				RebootPending:   false,
+				EvacuatedByRun:  true,
+				Step:            provisioning.ServerUpdateStepReboot,
+				StepTriggeredAt: now,
+				Retries:         1,
+				FirstError:      "",
+				LastError:       "",
+				FailedAt:        time.Time{},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			server := provisioning.Server{
+				Name:   "one",
+				Type:   api.ServerTypeIncus,
+				Status: api.ServerStatusReady,
+				StatusInternal: provisioning.ServerStatusInternal{
+					Update: &provisioning.ServerUpdate{
+						StartedAt:      now,
+						RebootPending:  true,
+						EvacuatedByRun: true,
+					},
+				},
+			}
+
+			var lastUpdated provisioning.Server
+			repo := &repoMock.ServerRepoMock{
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
+					return &server, nil
+				},
+				UpdateFunc: func(ctx context.Context, server provisioning.Server) error {
+					lastUpdated = server.Clone()
+					return nil
+				},
+			}
+
+			client := &adapterMock.ServerClientPortMock{
+				RebootFunc: func(ctx context.Context, server provisioning.Server) error {
+					return tc.clientRebootErr
+				},
+			}
+
+			updateSvc := &svcMock.UpdateServiceMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.UpdateFilter) (provisioning.Updates, error) {
+					return provisioning.Updates{}, nil
+				},
+			}
+
+			serverSvc := provisioningServer.New(
+				repo, client, nil, nil, nil, nil, updateSvc, tls.Certificate{},
+				provisioningServer.WithWarningEmitter(provisioning.NoopWarningService{}),
+				provisioningServer.WithNow(func() time.Time { return now }),
+			)
+
+			// Run test
+			err := serverSvc.RebootSystemByName(t.Context(), "one", true)
+
+			// Assert
+			tc.assertErr(t, err)
+			require.Equal(t, tc.wantServerUpdate, lastUpdated.StatusInternal.Update, "the run still owes the reboot, if the trigger failed")
+		})
+	}
+}
+
 func TestServerService_RestoreSystemByName(t *testing.T) {
 	t.Parallel()
 

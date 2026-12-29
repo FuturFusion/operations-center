@@ -2,6 +2,7 @@ package incus_test
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/adapter/incus"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -3978,7 +3980,25 @@ func TestClientServer(t *testing.T) {
 						},
 					},
 
-					assertErr: require.Error,
+					assertErr: func(tt require.TestingT, err error, a ...any) {
+						require.Error(tt, err, a...)
+						require.NotErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+					},
+					wantPaths: []string{"POST /os/1.0/system/:reboot"},
+				},
+				{
+					name: "error - response lost",
+					response: []queue.Item[response]{
+						{
+							Value: response{
+								abort: true,
+							},
+						},
+					},
+
+					assertErr: func(tt require.TestingT, err error, a ...any) {
+						require.ErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+					},
 					wantPaths: []string{"POST /os/1.0/system/:reboot"},
 				},
 			},
@@ -4557,4 +4577,45 @@ func TestClientServer(t *testing.T) {
 	}
 
 	runMethodTestSets(t, methods)
+}
+
+func TestClient_Reboot_notSent(t *testing.T) {
+	t.Parallel()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, listener.Close())
+
+	tests := []struct {
+		name          string
+		connectionURL string
+	}{
+		{
+			name:          "connection refused",
+			connectionURL: "https://" + listener.Addr().String(),
+		},
+		{
+			name:          "host name not resolved",
+			connectionURL: "https://server.invalid:8443",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			client := incus.New(securitytls.NewClientKeypairHolder("", ""), incus.WithSkipGetServer(true))
+
+			// Run test
+			err := client.Reboot(t.Context(), provisioning.Server{
+				Name:          "server",
+				ConnectionURL: tc.connectionURL,
+			})
+
+			// Assert
+			require.Error(t, err)
+			require.NotErrorIs(t, err, provisioning.ErrOperationOutcomeUnknown, "the request has never reached the server")
+		})
+	}
 }

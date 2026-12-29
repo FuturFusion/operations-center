@@ -381,6 +381,7 @@ var ErrAlreadyRestoring = errors.New("cluster member is already restoring")
 // ErrOperationOutcomeUnknown marks the error, which ServerClientPort.Evacuate
 // and ServerClientPort.Restore pass to their callback, if the connection to the
 // operation is lost or the wait for it times out. The operation can still succeed.
+// ServerClientPort.Reboot returns it, if the response to the request is lost.
 var ErrOperationOutcomeUnknown = errors.New("outcome of the operation is unknown")
 
 func DetermineManagementRoleURL(osdata api.OSData) (string, error) {

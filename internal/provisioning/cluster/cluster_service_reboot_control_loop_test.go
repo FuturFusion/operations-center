@@ -660,6 +660,51 @@ func TestClusterService_ClusterRollingRebootControlLoopTransientRestoreFailure(t
 	})
 }
 
+func TestClusterService_ClusterRollingRebootControlLoopFailingRebootTrigger(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+		defer cancel()
+
+		// Setup
+		server := clusterMemberServer(t, "one")
+		world := rebootOnlyWorld(server)
+		serverClient := rebootOnlyServerClient(world)
+		reboot := serverClient.RebootFunc
+		rebootFuncs := []func(ctx context.Context, server provisioning.Server) error{
+			func(ctx context.Context, server provisioning.Server) error { return boom.Error },
+			reboot,
+		}
+
+		serverClient.RebootFunc = func(ctx context.Context, server provisioning.Server) error {
+			next := rebootFuncs[0]
+			rebootFuncs = rebootFuncs[1:]
+
+			return next(ctx, server)
+		}
+
+		env := setupControlLoopEnv(t, ctx, server)
+		clusterSvc, _ := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+		err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+		require.NoError(t, err)
+
+		// Run test
+		// The failed trigger is not retryable, so the control loop returns it.
+		for range 20 {
+			_ = clusterSvc.ClusterUpdateControlLoop(ctx, nil)
+			world.release(ctx)
+			time.Sleep(controlLoopInterval)
+		}
+
+		// Assert
+		c, err := clusterSvc.GetByName(ctx, "clusterA")
+		require.NoError(t, err)
+		require.Equal(t, api.ClusterUpdateInProgressInactive, c.UpdateStatus.InProgressStatus.InProgress, "the run completes")
+		require.Empty(t, rebootFuncs, "the reboot is triggered again after the failed attempt")
+		require.Len(t, serverClient.RestoreCalls(), 1, "the server is restored after the reboot")
+	})
+}
+
 // driveRebootToEnd runs the control loop until the rolling reboot has ended and
 // returns the error, it ended with. The first restore, that has been triggered,
 // is handed to completeRestore instead of being completed.
@@ -1852,6 +1897,78 @@ func TestClusterService_ClusterRollingRebootControlLoopCanceledDuringMemberCheck
 				require.NoError(t, err)
 				require.Equal(t, tc.wantInProgress, cluster.UpdateStatus.InProgressStatus.InProgress)
 				require.Empty(t, cluster.UpdateStatus.InProgressStatus.Error)
+			})
+		})
+	}
+}
+
+func TestClusterService_ClusterRollingRebootControlLoopRebootOutcome(t *testing.T) {
+	tests := []struct {
+		name   string
+		reboot func(world *serverWorld, clock *testClock, server provisioning.Server) error
+
+		assertRunErr     require.ValueAssertionFunc
+		wantRestoreCalls int
+	}{
+		{
+			name: "response lost",
+			reboot: func(world *serverWorld, clock *testClock, server provisioning.Server) error {
+				world.set(server.Name, versionDataRebootOnlyEvacuated, true)
+				world.deferTransition(serverWorldTransition{
+					server:      server.Name,
+					versionData: versionDataRebootOnlyEvacuated,
+				})
+
+				return domain.NewRetryableErr(fmt.Errorf("%w: EOF", provisioning.ErrOperationOutcomeUnknown))
+			},
+
+			assertRunErr:     require.Empty,
+			wantRestoreCalls: 1,
+		},
+		{
+			name: "server does not come back",
+			reboot: func(world *serverWorld, clock *testClock, server provisioning.Server) error {
+				world.set(server.Name, versionDataRebootOnlyEvacuated, true)
+				clock.advance(config.ClusterRollingUpdateRebootTimeout)
+
+				return nil
+			},
+
+			assertRunErr: func(tt require.TestingT, runErr any, msgAndArgs ...any) {
+				require.Contains(tt, runErr, `Server "one" did not complete reboot within 15m0s`, msgAndArgs...)
+			},
+			wantRestoreCalls: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), asyncActionsDelay*200)
+				defer cancel()
+
+				// Setup
+				server := clusterMemberServer(t, "one")
+				world := rebootOnlyWorld(server)
+				env := setupControlLoopEnv(t, ctx, server)
+
+				serverClient := rebootOnlyServerClient(world)
+				serverClient.RebootFunc = func(ctx context.Context, server provisioning.Server) error {
+					return tc.reboot(world, env.clock, server)
+				}
+
+				clusterSvc, _ := newControlLoopServices(t, env, t.Name(), serverClient, "1")
+
+				err := clusterSvc.LaunchClusterReboot(ctx, "clusterA")
+				require.NoError(t, err)
+
+				// Run test
+				runErr := driveRebootToEnd(t, ctx, clusterSvc, world, nil)
+
+				// Assert
+				tc.assertRunErr(t, runErr, "the wait for the server decides the run")
+				require.Len(t, serverClient.RebootCalls(), 1, "the server is rebooted once")
+				require.Len(t, serverClient.RestoreCalls(), tc.wantRestoreCalls)
 			})
 		})
 	}

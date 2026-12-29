@@ -223,7 +223,9 @@ application installed.
 
 The reboot is the exception: a server that does not come back cannot accept
 another reboot. So the step has no trigger to fall back to and ends the run
-right away.
+right away. If the response to the reboot request is lost, the server can be
+rebooting already. The run then waits for the server as if the trigger had
+succeeded.
 
 The same applies to a step whose record shows no outstanding attempt at all.
 An operation whose failure was reported leaves a server in this state. A status
