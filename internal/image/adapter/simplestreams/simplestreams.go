@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"time"
 
 	incusSimplestreams "github.com/lxc/incus/v7/shared/simplestreams"
 
@@ -16,15 +17,21 @@ import (
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
+// defaultStallTimeout limits the time to wait for data from the image source.
+// It does not limit the total time, because image files are large.
+const defaultStallTimeout = time.Minute
+
 type simplestreams struct {
-	client *http.Client
+	client       *http.Client
+	stallTimeout time.Duration
 }
 
 var _ image.SimplestreamsPort = &simplestreams{}
 
 func New() image.SimplestreamsPort {
 	return &simplestreams{
-		client: http.DefaultClient,
+		client:       http.DefaultClient,
+		stallTimeout: defaultStallTimeout,
 	}
 }
 
@@ -143,12 +150,28 @@ func (s *simplestreams) getFile(ctx context.Context, source image.IncusImageSour
 }
 
 func (s *simplestreams) get(ctx context.Context, requestURL string) (*http.Response, error) {
+	ctx, guard := newStallGuard(ctx, s.stallTimeout)
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, http.NoBody)
 	if err != nil {
+		guard.release()
+
 		return nil, err
 	}
 
-	return s.client.Do(req)
+	guard.start()
+	resp, err := s.client.Do(req)
+	guard.stop()
+	if err != nil {
+		err = guard.cause(err)
+		guard.release()
+
+		return nil, err
+	}
+
+	resp.Body = &stallGuardedBody{ReadCloser: resp.Body, guard: guard}
+
+	return resp, nil
 }
 
 func urlJoinPathAbsolute(baseHost string, filePath string) (result string, err error) {
