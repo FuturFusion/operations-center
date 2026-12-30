@@ -624,6 +624,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						},
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 				{
 					Value: &provisioning.Server{
 						Name:         "one",
@@ -670,6 +676,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 								},
 							},
 						},
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 				{
@@ -720,6 +732,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						},
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 				{
 					Value: &provisioning.Server{
 						Name:         "one",
@@ -767,6 +785,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 								},
 							},
 						},
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 				{
@@ -823,6 +847,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 								},
 							},
 						},
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 				{
@@ -886,6 +916,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						},
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 				{
 					Value: &provisioning.Server{
 						Name:         "one",
@@ -935,6 +971,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						},
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 				{
 					Err: boom.Error,
 				},
@@ -967,6 +1009,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 								},
 							},
 						},
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 				{
@@ -1178,6 +1226,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						},
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 				{
 					Err: boom.Error,
 				},
@@ -1222,6 +1276,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 								},
 							},
 						},
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 				{
@@ -1302,6 +1362,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 						},
 					},
 				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
+					},
+				},
 				// Accept the earlier attempt.
 				{
 					Value: stuckEvacuatingServer(stepTriggeredAt),
@@ -1348,6 +1414,12 @@ func TestServerService_EvacuateSystemByName(t *testing.T) {
 								},
 							},
 						},
+					},
+				},
+				// Check, if the server still exists, after the warning is emitted.
+				{
+					Value: &provisioning.Server{
+						Name: "one",
 					},
 				},
 			},

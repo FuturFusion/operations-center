@@ -254,6 +254,39 @@ func (w warningService) RemoveStale(ctx context.Context, scope api.WarningScope,
 	})
 }
 
+// RemoveByEntity removes all warnings of the given entities, for example because they are deleted.
+// In a transaction, it removes them after the commit, since a failure must not fail the caller's transaction.
+func (w warningService) RemoveByEntity(ctx context.Context, entityType string, entities ...string) {
+	_ = transaction.AfterCommit(ctx, func(ctx context.Context) error {
+		ctx = logger.DetachedContext(ctx)
+
+		err := transaction.Do(ctx, func(ctx context.Context) error {
+			warnings, err := w.repo.GetAll(ctx)
+			if err != nil {
+				return fmt.Errorf("Failed to get all warnings: %w", err)
+			}
+
+			for _, warning := range warnings {
+				if warning.EntityType != entityType || !slices.Contains(entities, warning.Entity) {
+					continue
+				}
+
+				err := w.repo.DeleteByUUID(ctx, warning.UUID)
+				if err != nil {
+					return fmt.Errorf("Failed to delete warning %q: %w", warning.UUID, err)
+				}
+			}
+
+			return nil
+		})
+		if err != nil {
+			slog.WarnContext(ctx, "Failed to remove the warnings of an entity", slog.String("entity_type", entityType), slog.Any("entities", entities), logger.Err(err))
+		}
+
+		return nil
+	})
+}
+
 // UpdateStatusByUUID implements WarningService.
 func (w warningService) UpdateStatusByUUID(ctx context.Context, id uuid.UUID, status api.WarningStatus) (*Warning, error) {
 	var warning Warning

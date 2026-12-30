@@ -586,6 +586,120 @@ func TestWarningService_RemoveStale(t *testing.T) {
 	}
 }
 
+func TestWarningService_RemoveByEntity(t *testing.T) {
+	t.Parallel()
+
+	testWarning := func(uuidPattern string, entityType string, entity string) warning.Warning {
+		warn := newTestWarning(t, uuidPattern, api.WarningTypeUnreachable, entity, "")
+		warn.EntityType = entityType
+		return warn
+	}
+
+	warnings := warning.Warnings{
+		testWarning("1", "server", "a"),
+		testWarning("2", "server", "b"),
+		testWarning("3", "server", "c"),
+		testWarning("4", "cluster", "a"),
+	}
+
+	tests := []struct {
+		name                string
+		entityType          string
+		entities            []string
+		repoGetAllErr       error
+		repoDeleteByUUIDErr error
+
+		wantDeleted []uuid.UUID
+		assertLog   log.MatcherFunc
+	}{
+		{
+			name:                "success - one entity",
+			entityType:          "server",
+			entities:            []string{"a"},
+			repoGetAllErr:       nil,
+			repoDeleteByUUIDErr: nil,
+
+			wantDeleted: []uuid.UUID{uuidgen.FromPattern(t, "1")},
+			assertLog:   log.Empty,
+		},
+		{
+			name:                "success - several entities",
+			entityType:          "server",
+			entities:            []string{"a", "c"},
+			repoGetAllErr:       nil,
+			repoDeleteByUUIDErr: nil,
+
+			wantDeleted: []uuid.UUID{uuidgen.FromPattern(t, "1"), uuidgen.FromPattern(t, "3")},
+			assertLog:   log.Empty,
+		},
+		{
+			name:                "success - no entity",
+			entityType:          "server",
+			entities:            nil,
+			repoGetAllErr:       nil,
+			repoDeleteByUUIDErr: nil,
+
+			wantDeleted: nil,
+			assertLog:   log.Empty,
+		},
+		{
+			name:                "error - repo.GetAll",
+			entityType:          "server",
+			entities:            []string{"a"},
+			repoGetAllErr:       boom.Error,
+			repoDeleteByUUIDErr: nil,
+
+			wantDeleted: nil,
+			assertLog:   log.Contains("Failed to get all warnings: boom!"),
+		},
+		{
+			name:                "error - repo.DeleteByUUID",
+			entityType:          "server",
+			entities:            []string{"a", "b"},
+			repoGetAllErr:       nil,
+			repoDeleteByUUIDErr: boom.Error,
+
+			wantDeleted: []uuid.UUID{uuidgen.FromPattern(t, "1")},
+			assertLog:   log.Contains("Failed to delete warning"),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			ctx := logger.ContextWithTestLogger(t, logBuf, false, false)
+
+			var deleted []uuid.UUID
+			repo := &mock.WarningRepoMock{
+				GetAllFunc: func(ctx context.Context) (warning.Warnings, error) {
+					return warnings, tc.repoGetAllErr
+				},
+				DeleteByUUIDFunc: func(ctx context.Context, id uuid.UUID) error {
+					deleted = append(deleted, id)
+					return tc.repoDeleteByUUIDErr
+				},
+			}
+
+			warningSvc := warning.NewWarningService(repo)
+			ctx, trans := transaction.Begin(ctx)
+
+			// Run test
+			warningSvc.RemoveByEntity(ctx, tc.entityType, tc.entities...)
+			deletedBeforeCommit := len(deleted)
+			err := trans.Commit()
+
+			// Assert
+			require.NoError(t, err, "a failure must not fail the transaction of the caller")
+			require.Zero(t, deletedBeforeCommit, "the transaction of the caller can still be rolled back")
+			require.Equal(t, tc.wantDeleted, deleted)
+			tc.assertLog(t, logBuf)
+		})
+	}
+}
+
 func TestWarningService_UpdateStatusByUUID(t *testing.T) {
 	t.Parallel()
 

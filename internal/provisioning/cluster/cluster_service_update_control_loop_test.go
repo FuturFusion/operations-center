@@ -17,6 +17,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	adapterMock "github.com/FuturFusion/operations-center/internal/provisioning/adapter/mock"
 	provisioningCluster "github.com/FuturFusion/operations-center/internal/provisioning/cluster"
 	serviceMock "github.com/FuturFusion/operations-center/internal/provisioning/mock"
 	"github.com/FuturFusion/operations-center/internal/provisioning/repo/mock"
@@ -28,9 +29,11 @@ import (
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
+	"github.com/FuturFusion/operations-center/internal/util/testing/errassert"
 	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
 	"github.com/FuturFusion/operations-center/internal/util/testing/uuidgen"
+	"github.com/FuturFusion/operations-center/internal/warning"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
 
@@ -1484,6 +1487,260 @@ func TestClusterService_ClusterUpdateControlLoop(t *testing.T) {
 			require.Empty(t, tc.repoGetAll)
 			require.Empty(t, tc.serverSvcGetAllWithFilter)
 			require.Empty(t, tc.serverSvcUpdateByNameErrs)
+		})
+	}
+}
+
+func TestClusterService_ClusterUpdateControlLoop_warnings(t *testing.T) {
+	t.Parallel()
+
+	fixedDate := time.Date(2025, 3, 12, 10, 57, 43, 0, time.UTC)
+
+	serverWith := func(needsReboot bool, inMaintenance api.InMaintenanceState) provisioning.Server {
+		return provisioning.Server{
+			Name:          "server",
+			ConnectionURL: "https://server:8443",
+			Cluster:       new("one"),
+			Status:        api.ServerStatusReady,
+			StatusDetail:  api.ServerStatusDetailNone,
+			StatusInternal: provisioning.ServerStatusInternal{
+				Update: &provisioning.ServerUpdate{RebootPending: needsReboot},
+			},
+			VersionData: api.ServerVersionData{
+				NeedsUpdate:   new(false),
+				NeedsReboot:   new(needsReboot),
+				InMaintenance: new(inMaintenance),
+				Applications:  []api.ApplicationVersionData{{Name: "incus"}},
+			},
+		}
+	}
+
+	needsUpdate := serverWith(false, api.NotInMaintenance)
+	needsUpdate.VersionData.NeedsUpdate = new(true)
+
+	updateStalled := serverWith(false, api.NotInMaintenance)
+	updateStalled.StatusDetail = api.ServerStatusDetailReadyUpdatingOS
+
+	pollServers := api.WarningScope{Scope: "poll_servers", EntityType: "cluster", Entity: "one"}
+	rollingUpdate := api.WarningScope{Scope: "rolling_update", EntityType: "cluster", Entity: "one"}
+
+	tests := []struct {
+		name             string
+		inProgress       api.ClusterUpdateInProgress
+		server           provisioning.Server
+		pollServersErr   error
+		rebootByNameErr  error
+		updateByNameErr  error
+		wantErr          require.ErrorAssertionFunc
+		wantEmitted      []api.WarningScope
+		wantMessages     []string
+		wantRemovedStale []api.WarningScope
+		wantStatus       []api.ClusterUpdateInProgressStatus
+	}{
+		{
+			name:             "refresh of the servers failed",
+			inProgress:       api.ClusterUpdateInProgressRollingRestart,
+			server:           serverWith(true, api.InMaintenanceEvacuated),
+			pollServersErr:   boom.Error,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          boom.ErrorIs,
+			wantEmitted:      []api.WarningScope{pollServers},
+			wantMessages:     []string{"Rolling cluster update blocked, failed to refresh server state information: boom!"},
+			wantRemovedStale: nil,
+			wantStatus:       nil,
+		},
+		{
+			name:             "refresh of the servers failed, retryable",
+			inProgress:       api.ClusterUpdateInProgressRollingRestart,
+			server:           serverWith(true, api.InMaintenanceEvacuated),
+			pollServersErr:   domain.NewRetryableErr(boom.Error),
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{rollingUpdate},
+			wantStatus:       nil,
+		},
+		{
+			name:             "next action failed",
+			inProgress:       api.ClusterUpdateInProgressRollingRestart,
+			server:           serverWith(true, api.InMaintenanceEvacuated),
+			pollServersErr:   nil,
+			rebootByNameErr:  domain.NewRetryableErr(boom.Error),
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      []api.WarningScope{rollingUpdate},
+			wantMessages:     []string{`Rolling cluster update next action [5/9] in maintenance, reboot pending server "server": boom!`},
+			wantRemovedStale: []api.WarningScope{pollServers},
+			wantStatus:       nil,
+		},
+		{
+			name:             "next action succeeded",
+			inProgress:       api.ClusterUpdateInProgressRollingRestart,
+			server:           serverWith(true, api.InMaintenanceEvacuated),
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{pollServers, rollingUpdate},
+			wantStatus:       nil,
+		},
+		{
+			name:             "update done",
+			inProgress:       api.ClusterUpdateInProgressRollingRestart,
+			server:           serverWith(false, api.NotInMaintenance),
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{pollServers, rollingUpdate},
+			wantStatus:       []api.ClusterUpdateInProgressStatus{{LastUpdated: fixedDate}},
+		},
+		{
+			name:             "server update failed, retryable",
+			inProgress:       api.ClusterUpdateInProgressApplyUpdate,
+			server:           needsUpdate,
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  domain.NewRetryableErr(boom.Error),
+			wantErr:          require.NoError,
+			wantEmitted:      []api.WarningScope{rollingUpdate},
+			wantMessages:     []string{`Rolling cluster update next action [1/2] update pending server "server": boom!`},
+			wantRemovedStale: []api.WarningScope{pollServers},
+			wantStatus:       nil,
+		},
+		{
+			name:             "server update failed, terminal",
+			inProgress:       api.ClusterUpdateInProgressApplyUpdate,
+			server:           needsUpdate,
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  domain.NewErrorf(domain.ErrTerminal, "", "No attempts left"),
+			wantErr:          errassert.TerminalError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{pollServers},
+			wantStatus:       []api.ClusterUpdateInProgressStatus{{InProgress: api.ClusterUpdateInProgressError, Error: "No attempts left", LastUpdated: fixedDate}},
+		},
+		{
+			name:             "server update did not complete in time",
+			inProgress:       api.ClusterUpdateInProgressApplyUpdate,
+			server:           updateStalled,
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          errassert.TerminalError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{pollServers},
+			wantStatus:       []api.ClusterUpdateInProgressStatus{{InProgress: api.ClusterUpdateInProgressError, Error: `Server "server" did not complete update within ` + provisioning.ServerUpdateStepUpdate.Timeout().String(), LastUpdated: fixedDate}},
+		},
+		{
+			name:             "server update triggered",
+			inProgress:       api.ClusterUpdateInProgressApplyUpdate,
+			server:           needsUpdate,
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{pollServers, rollingUpdate},
+			wantStatus:       nil,
+		},
+		{
+			name:             "all servers updated",
+			inProgress:       api.ClusterUpdateInProgressApplyUpdate,
+			server:           serverWith(false, api.NotInMaintenance),
+			pollServersErr:   nil,
+			rebootByNameErr:  nil,
+			updateByNameErr:  nil,
+			wantErr:          require.NoError,
+			wantEmitted:      nil,
+			wantMessages:     nil,
+			wantRemovedStale: []api.WarningScope{pollServers, rollingUpdate},
+			wantStatus:       []api.ClusterUpdateInProgressStatus{{LastUpdated: fixedDate}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			cluster := provisioning.Cluster{
+				Name: "one",
+				UpdateStatus: api.ClusterUpdateStatus{
+					InProgressStatus: api.ClusterUpdateInProgressStatus{
+						InProgress: tc.inProgress,
+					},
+				},
+			}
+
+			var updatedStatus []api.ClusterUpdateInProgressStatus
+			repo := &mock.ClusterRepoMock{
+				GetAllFunc: func(ctx context.Context) (provisioning.Clusters, error) {
+					return provisioning.Clusters{cluster}, nil
+				},
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					return &cluster, nil
+				},
+				UpdateFunc: func(ctx context.Context, cluster provisioning.Cluster) error {
+					status := cluster.UpdateStatus.InProgressStatus
+					status.StatusDescription = nil // Derived from the state of the servers.
+					updatedStatus = append(updatedStatus, status)
+					return nil
+				},
+			}
+
+			serverSvc := &serviceMock.ServerServiceMock{
+				PollServersFunc: func(ctx context.Context, serverFilter provisioning.ServerFilter, updateServerConfiguration bool) error {
+					return tc.pollServersErr
+				},
+				GetAllWithFilterFunc: func(ctx context.Context, filter provisioning.ServerFilter) (provisioning.Servers, error) {
+					return provisioning.Servers{tc.server}, nil
+				},
+				RebootSystemByNameFunc: func(ctx context.Context, name string, force bool) error {
+					return tc.rebootByNameErr
+				},
+				UpdateSystemByNameFunc: func(ctx context.Context, name string, updateRequest api.ServerUpdatePost, force bool) error {
+					return tc.updateByNameErr
+				},
+				EndUpdateRunByClusterFunc: func(ctx context.Context, clusterName string) error {
+					return nil
+				},
+			}
+
+			var emitted []api.WarningScope
+			var messages []string
+			var removedStale []api.WarningScope
+			warningSvc := &adapterMock.WarningServicePortMock{
+				EmitFunc: func(ctx context.Context, w warning.Warning) {
+					emitted = append(emitted, api.WarningScope{Scope: w.Scope, EntityType: w.EntityType, Entity: w.Entity})
+					messages = append(messages, w.Messages...)
+				},
+				RemoveStaleFunc: func(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
+					removedStale = append(removedStale, scope)
+				},
+			}
+
+			clusterSvc := provisioningCluster.New(repo, nil, nil, serverSvc, nil, nil, nil, nil, provisioningCluster.WithWarningEmitter(warningSvc), provisioningCluster.WithNow(func() time.Time { return fixedDate }))
+
+			// Run test
+			err := clusterSvc.ClusterUpdateControlLoop(t.Context(), nil)
+
+			// Assert
+			tc.wantErr(t, err)
+			require.Equal(t, tc.wantEmitted, emitted)
+			require.Equal(t, tc.wantMessages, messages, "the message names the progress of the update")
+			require.Equal(t, tc.wantRemovedStale, removedStale)
+			require.Equal(t, tc.wantStatus, updatedStatus, "only a terminal error or the end of the phase changes the status")
 		})
 	}
 }

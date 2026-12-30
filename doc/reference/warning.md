@@ -57,6 +57,13 @@ Operations Center removes a warning when the task or the check that created it
 succeeds again. For example, a successful connection test of a server removes
 the `Server unreachable` warning of this server.
 
+Operations Center also removes the warnings of a server or a cluster when you
+remove or rename it.
+
+If you cancel a rolling update or a rolling reboot, its warnings stay. Operations
+Center removes them when the next rolling update or rolling reboot of the
+cluster starts.
+
 You cannot remove a warning yourself. Operations Center does not remove
 warnings after a fixed time.
 
@@ -72,7 +79,7 @@ warnings after a fixed time.
 | `Server lifecycle operation failed`    | `lifecycle_operation`                             | A step on a server failed, for example an evacuation or a restore                                                                                |
 | `Update version details missing`       | `version_data`                                    | Operations Center found no update for some components of a server                                                                                |
 | `Update refresh failed`                | `refresh`, `member_refresh`                       | The refresh of the updates or of the image sources failed                                                                                        |
-| `Cluster update next action failed`    | progress of the update, `poll_servers`            | A step of a rolling cluster update failed                                                                                                        |
+| `Cluster update next action failed`    | `rolling_update`, `poll_servers`                  | A step of a rolling cluster update failed                                                                                                        |
 | `Inventory resync failed`              | `inventory_resync`, `life_cycle_inventory_resync` | The [inventory](inventory.md) update of a cluster failed                                                                                         |
 | `Certificate expiration`               | `certificate_validity_check`                      | A certificate of a server, a cluster or Operations Center expires in less than 30 days                                                           |
 | `Certificate invalid`                  | `certificate_validity_check`                      | A certificate is expired, not yet valid or cannot be read                                                                                        |

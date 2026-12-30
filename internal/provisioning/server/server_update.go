@@ -81,7 +81,7 @@ func (s *serverService) stepCallback(name string, step provisioning.ServerUpdate
 
 		// The warning is also emitted for an accepted earlier attempt. The operator
 		// then sees a cluster member, which is stuck in a transient state.
-		s.warning.Emit(ctx, warning.NewWarningFromError(api.WarningTypeServerLifecycleOperationFailed, scope, stepErr, "Failed to %s server %q", step, name))
+		s.emitServerWarning(ctx, name, warning.NewWarningFromError(api.WarningTypeServerLifecycleOperationFailed, scope, stepErr, "Failed to %s server %q", step, name))
 
 		if isStepAlreadyRunning(step, stepErr) {
 			// The earlier attempt still runs, so the transient state is kept.

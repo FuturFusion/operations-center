@@ -20211,6 +20211,9 @@ func TestClusterService_ResyncInventory(t *testing.T) {
 				GetAllFunc: func(ctx context.Context) (provisioning.Clusters, error) {
 					return tc.repoGetAllClusters, tc.repoGetAllErr
 				},
+				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					return &provisioning.Cluster{Name: name}, nil
+				},
 			}
 
 			inventorySyncer := &serviceMock.InventorySyncerMock{

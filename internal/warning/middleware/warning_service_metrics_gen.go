@@ -103,6 +103,22 @@ func (_d WarningServiceWithMetrics) GetByUUID(ctx context.Context, id uuid.UUID)
 	return _d.base.GetByUUID(ctx, id)
 }
 
+// RemoveByEntity implements warning.WarningService.
+func (_d WarningServiceWithMetrics) RemoveByEntity(ctx context.Context, entityType string, entities ...string) {
+	if !metricsComponentWarningService.Enabled() {
+		_d.base.RemoveByEntity(ctx, entityType, entities...)
+
+		return
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentWarningService, "RemoveByEntity", _since, nil)
+	}()
+
+	_d.base.RemoveByEntity(ctx, entityType, entities...)
+}
+
 // RemoveStale implements warning.WarningService.
 func (_d WarningServiceWithMetrics) RemoveStale(ctx context.Context, scope api.WarningScope, newWarnings warning.Warnings) {
 	if !metricsComponentWarningService.Enabled() {
