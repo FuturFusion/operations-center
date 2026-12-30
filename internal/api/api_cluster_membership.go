@@ -135,6 +135,11 @@ func (m *membershipHandler) enablePost(r *http.Request) response.Response {
 //	Operations Center. If this Operations Center manages servers or clusters, the
 //	request fails unless `force` is true.
 //
+//	The status code 503 means that the cluster is not reachable or could not
+//	process the join. It also means that the join failed after the cluster
+//	accepted this Operations Center. In this case, this Operations Center resets
+//	itself to an empty standalone server and restarts.
+//
 //	---
 //	consumes:
 //	  - application/json
@@ -156,6 +161,8 @@ func (m *membershipHandler) enablePost(r *http.Request) response.Response {
 //	    $ref: "#/responses/Forbidden"
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
+//	  "503":
+//	    $ref: "#/responses/ServiceUnavailable"
 func (m *membershipHandler) joinPost(r *http.Request) response.Response {
 	var req api.ClusterJoinPost
 	// Parse the request
@@ -171,7 +178,7 @@ func (m *membershipHandler) joinPost(r *http.Request) response.Response {
 	}
 
 	if err != nil {
-		return response.BadRequest(err)
+		return response.SmartError(err)
 	}
 
 	m.restart()

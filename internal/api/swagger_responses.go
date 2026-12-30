@@ -673,6 +673,16 @@ type swaggerInternalServerError struct {
 	}
 }
 
+// Service Unavailable
+//
+// swagger:response ServiceUnavailable
+type swaggerServiceUnavailable struct {
+	// in: body
+	Body struct {
+		swaggerErrorResponseBody
+	}
+}
+
 // Not Found
 //
 // swagger:response NotFound

@@ -12463,6 +12463,11 @@ paths:
                 cluster and restarts it. The data of the cluster replaces the data of this
                 Operations Center. If this Operations Center manages servers or clusters, the
                 request fails unless `force` is true.
+
+                The status code 503 means that the cluster is not reachable or could not
+                process the join. It also means that the join failed after the cluster
+                accepted this Operations Center. In this case, this Operations Center resets
+                itself to an empty standalone server and restarts.
             operationId: membership_join_post
             parameters:
                 - description: Join token, name of this member and the address for the communication between the members.
@@ -12482,6 +12487,8 @@ paths:
                     $ref: '#/responses/Forbidden'
                 "500":
                     $ref: '#/responses/InternalServerError'
+                "503":
+                    $ref: '#/responses/ServiceUnavailable'
             summary: Join an existing cluster
             tags:
                 - membership
@@ -18010,6 +18017,29 @@ responses:
                     x-go-name: StatusCode
                 type:
                     example: sync
+                    type: string
+                    x-go-name: Type
+            type: object
+    ServiceUnavailable:
+        description: Service Unavailable
+        schema:
+            properties:
+                error:
+                    description: Error is the message for the user.
+                    example: Server "server01" is a member of cluster "one" and can not be deleted, remove it from the cluster first
+                    type: string
+                    x-go-name: Error
+                error_code:
+                    description: Code is the HTTP status code of the response.
+                    example: 400
+                    format: int64
+                    type: integer
+                    x-go-name: Code
+                metadata:
+                    $ref: '#/definitions/ErrorMetadata'
+                    description: Metadata carries the reason of the error, its details and the ID of the request.
+                type:
+                    example: error
                     type: string
                     x-go-name: Type
             type: object

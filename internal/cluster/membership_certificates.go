@@ -11,7 +11,6 @@ import (
 	incustls "github.com/lxc/incus/v7/shared/tls"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
-	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
 	"github.com/FuturFusion/operations-center/internal/warning"
@@ -111,7 +110,8 @@ func (m *membership) takePendingClusterCertificate() cowsqltls.CertInfo {
 func (m *membership) applyClientKeypair(ctx context.Context, certificatePEM string, keyPEM string) error {
 	_, err := tls.X509KeyPair([]byte(certificatePEM), []byte(keyPEM))
 	if err != nil {
-		return domain.NewValidationErrf("Failed to validate client keypair: %v", err)
+		//domain-errors:internal The cluster sent the client keypair, not the user.
+		return fmt.Errorf("Failed to validate client keypair: %w", err)
 	}
 
 	err = writeClientKeypair(m.varRoot, certificatePEM, keyPEM)

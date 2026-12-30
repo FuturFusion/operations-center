@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/environment/mock"
 	"github.com/FuturFusion/operations-center/internal/lifecycle"
 	"github.com/FuturFusion/operations-center/internal/util/testing/boom"
@@ -831,6 +832,11 @@ func Test_validate(t *testing.T) {
 }
 
 func TestValidateClusterAddress(t *testing.T) {
+	assertValidationErr := func(tt require.TestingT, err error, a ...any) {
+		var verr domain.ErrValidation
+		require.ErrorAs(tt, err, &verr, a...)
+	}
+
 	tests := []struct {
 		name    string
 		address string
@@ -839,14 +845,14 @@ func TestValidateClusterAddress(t *testing.T) {
 	}{
 		{name: "IPv4", address: "192.0.2.1:8443", assertErr: require.NoError},
 		{name: "IPv6", address: "[2001:db8::1]:8443", assertErr: require.NoError},
-		{name: "empty", address: "", assertErr: require.Error},
-		{name: "no port", address: "192.0.2.1", assertErr: require.Error},
-		{name: "empty port", address: "192.0.2.1:", assertErr: require.Error},
-		{name: "port not a number", address: "192.0.2.1:abc", assertErr: require.Error},
-		{name: "port 0", address: "192.0.2.1:0", assertErr: require.Error},
-		{name: "port out of range", address: "192.0.2.1:70000", assertErr: require.Error},
-		{name: "host name", address: "localhost:8443", assertErr: require.Error},
-		{name: "loopback", address: "127.0.0.1:8443", assertErr: require.Error},
+		{name: "empty", address: "", assertErr: assertValidationErr},
+		{name: "no port", address: "192.0.2.1", assertErr: assertValidationErr},
+		{name: "empty port", address: "192.0.2.1:", assertErr: assertValidationErr},
+		{name: "port not a number", address: "192.0.2.1:abc", assertErr: assertValidationErr},
+		{name: "port 0", address: "192.0.2.1:0", assertErr: assertValidationErr},
+		{name: "port out of range", address: "192.0.2.1:70000", assertErr: assertValidationErr},
+		{name: "host name", address: "localhost:8443", assertErr: assertValidationErr},
+		{name: "loopback", address: "127.0.0.1:8443", assertErr: assertValidationErr},
 	}
 
 	for _, tc := range tests {

@@ -31,6 +31,13 @@ var gatewayCreateMu sync.Mutex
 func newMembershipService(t *testing.T) cluster.MembershipService {
 	t.Helper()
 
+	return newMembershipServiceWithAddress(t, "")
+}
+
+// newMembershipServiceWithAddress is newMembershipService with a configured cluster address.
+func newMembershipServiceWithAddress(t *testing.T, clusterAddress string) cluster.MembershipService {
+	t.Helper()
+
 	root, err := os.OpenRoot(t.TempDir())
 	require.NoError(t, err)
 
@@ -44,10 +51,9 @@ func newMembershipService(t *testing.T) cluster.MembershipService {
 	cert, err := cluster.FindOrGenCertInfo(root, "server.crt", "server.key")
 	require.NoError(t, err)
 
-	// A standalone member has no cluster address.
 	systemSvc := &systemMock.SystemServiceMock{
 		GetNetworkConfigFunc: func(ctx context.Context) apisystem.Network {
-			return apisystem.Network{}
+			return apisystem.Network{NetworkLocal: apisystem.NetworkLocal{NetworkLocalPut: apisystem.NetworkLocalPut{ClusterAddress: clusterAddress}}}
 		},
 	}
 
