@@ -57,6 +57,17 @@ func TestCopy(t *testing.T) {
 			wantData:   "",
 		},
 		{
+			name: "error - source is a directory",
+			setup: func(t *testing.T, source string, _ string) {
+				t.Helper()
+				require.NoError(t, os.Mkdir(source, 0o700))
+			},
+
+			assertErr:  require.Error,
+			wantTarget: "",
+			wantData:   "",
+		},
+		{
 			name:  "error - source does not exist",
 			setup: func(t *testing.T, _ string, _ string) { t.Helper() },
 
