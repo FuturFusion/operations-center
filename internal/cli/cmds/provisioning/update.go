@@ -405,6 +405,8 @@ func (c *cmdUpdateAdd) run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("Failed to open %q: %w", filename, err)
 	}
 
+	defer f.Close()
+
 	err = c.ocClient.CreateUpdate(cmd.Context(), f)
 	if err != nil {
 		return fmt.Errorf("Failed to create update from %q: %w", filename, err)
