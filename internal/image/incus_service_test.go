@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/textproto"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -2875,6 +2877,198 @@ func usageInfoGiB(totalSpaceGiB int, availableSpaceGiB int) domain.UsageInformat
 		TotalSpaceBytes:     uint64(totalSpaceGiB) * GiB,
 		AvailableSpaceBytes: uint64(availableSpaceGiB) * GiB,
 		UsedSpaceBytes:      uint64(totalSpaceGiB-availableSpaceGiB) * GiB,
+	}
+}
+
+func TestImageIncusService_failedDownloads(t *testing.T) {
+	t.Parallel()
+
+	const name = "debian:13:amd64:default"
+
+	source := image.IncusImageSource{Name: "source", FilterExpression: "true"}
+
+	newImage := func(filesByVersion map[string][]string) image.IncusImage {
+		versions := api.IncusImageVersions{}
+		for version, files := range filesByVersion {
+			versions[version] = api.IncusImageVersion{Items: map[string]api.IncusImageVersionItem{}}
+			for _, file := range files {
+				versions[version].Items[file] = api.IncusImageVersionItem{Path: version + "/" + file}
+			}
+		}
+
+		return image.IncusImage{Name: name, OperatingSystem: "debian", Release: "13", Architecture: "amd64", Variant: "default", Source: new("source"), Versions: versions, MemberID: 1}
+	}
+
+	refresh := func(ctx context.Context, svc image.ImageIncusService, _ image.IncusImage) error {
+		return svc.RefreshFromSource(ctx, source)
+	}
+
+	syncLocal := func(ctx context.Context, svc image.ImageIncusService, img image.IncusImage) error {
+		return svc.SyncLocalImage(ctx, source, img)
+	}
+
+	tenFiles := []string{"01", "02", "03", "04", "05", "06", "07", "08", "09", "10"}
+
+	tests := []struct {
+		name        string
+		run         func(ctx context.Context, svc image.ImageIncusService, img image.IncusImage) error
+		originFiles map[string][]string
+		dbImages    map[string]image.IncusImage
+		usage       domain.UsageInformation
+		failedPaths map[string]bool
+
+		assertErr      require.ErrorAssertionFunc
+		wantDBImages   map[string]image.IncusImage
+		wantRetryPaths []string
+	}{
+		{
+			name:        "refresh - one file of a new image fails",
+			run:         refresh,
+			originFiles: map[string][]string{"1": {"incus.tar.xz", "root.tar.xz"}, "2": {"incus.tar.xz"}},
+			dbImages:    map[string]image.IncusImage{},
+			usage:       usageInfoGiB(50, 10),
+			failedPaths: map[string]bool{"1/root.tar.xz": true, "2/incus.tar.xz": true},
+
+			assertErr:      boom.ErrorIs,
+			wantDBImages:   map[string]image.IncusImage{name: newImage(map[string][]string{"1": {"incus.tar.xz"}})},
+			wantRetryPaths: []string{"1/root.tar.xz", "2/incus.tar.xz"},
+		},
+		{
+			name:        "refresh - all files of a new image fail",
+			run:         refresh,
+			originFiles: map[string][]string{"1": {"incus.tar.xz"}},
+			dbImages:    map[string]image.IncusImage{},
+			usage:       usageInfoGiB(50, 10),
+			failedPaths: map[string]bool{"1/incus.tar.xz": true},
+
+			assertErr:      boom.ErrorIs,
+			wantDBImages:   map[string]image.IncusImage{},
+			wantRetryPaths: []string{"1/incus.tar.xz"},
+		},
+		{
+			name:        "refresh - the only version of an existing image is replaced and fails",
+			run:         refresh,
+			originFiles: map[string][]string{"2": {"incus.tar.xz"}},
+			dbImages:    map[string]image.IncusImage{name: newImage(map[string][]string{"1": {"incus.tar.xz"}})},
+			usage:       usageInfoGiB(50, 10),
+			failedPaths: map[string]bool{"2/incus.tar.xz": true},
+
+			assertErr:      boom.ErrorIs,
+			wantDBImages:   map[string]image.IncusImage{name: newImage(nil)},
+			wantRetryPaths: []string{"2/incus.tar.xz"},
+		},
+		{
+			name:        "refresh - stop after too many failures",
+			run:         refresh,
+			originFiles: map[string][]string{"1": append([]string{"incus.tar.xz"}, tenFiles...)},
+			dbImages:    map[string]image.IncusImage{},
+			usage:       usageInfoGiB(50, 10),
+			failedPaths: map[string]bool{"1/01": true, "1/02": true, "1/03": true, "1/04": true, "1/05": true, "1/06": true, "1/07": true, "1/08": true, "1/09": true, "1/10": true},
+
+			assertErr:      boom.ErrorIs,
+			wantDBImages:   map[string]image.IncusImage{name: newImage(map[string][]string{"1": {"incus.tar.xz"}})},
+			wantRetryPaths: []string{"1/01", "1/02", "1/03", "1/04", "1/05", "1/06", "1/07", "1/08", "1/09", "1/10"},
+		},
+		{
+			name:        "refresh - not enough space",
+			run:         refresh,
+			originFiles: map[string][]string{"1": {"incus.tar.xz", "root.tar.xz"}},
+			dbImages:    map[string]image.IncusImage{name: newImage(map[string][]string{"1": {"incus.tar.xz"}})},
+			usage:       usageInfoGiB(10, 0),
+			failedPaths: nil,
+
+			assertErr:      errassert.DomainError(domain.ErrConstraintViolation, api.ErrorReasonInsufficientStorage),
+			wantDBImages:   map[string]image.IncusImage{name: newImage(map[string][]string{"1": {"incus.tar.xz"}})},
+			wantRetryPaths: []string{"1/root.tar.xz"},
+		},
+		{
+			name:        "sync - one file fails",
+			run:         syncLocal,
+			originFiles: map[string][]string{"1": {"incus.tar.xz", "root.tar.xz"}},
+			dbImages:    map[string]image.IncusImage{name: newImage(nil)},
+			usage:       usageInfoGiB(50, 10),
+			failedPaths: map[string]bool{"1/root.tar.xz": true},
+
+			assertErr:      boom.ErrorIs,
+			wantDBImages:   map[string]image.IncusImage{name: newImage(map[string][]string{"1": {"incus.tar.xz"}})},
+			wantRetryPaths: []string{"1/root.tar.xz"},
+		},
+		{
+			name:        "sync - not enough space",
+			run:         syncLocal,
+			originFiles: map[string][]string{"1": {"incus.tar.xz"}},
+			dbImages:    map[string]image.IncusImage{name: newImage(nil)},
+			usage:       usageInfoGiB(10, 0),
+			failedPaths: nil,
+
+			assertErr:      errassert.DomainError(domain.ErrConstraintViolation, api.ErrorReasonInsufficientStorage),
+			wantDBImages:   map[string]image.IncusImage{name: newImage(nil)},
+			wantRetryPaths: []string{"1/incus.tar.xz"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			dbImages := maps.Clone(tc.dbImages)
+			repo := &mock.ImageIncusRepoMock{
+				GetAllWithFilterFunc: func(ctx context.Context, filter image.IncusImageFilter) (image.IncusImages, error) {
+					return slices.Collect(maps.Values(dbImages)), nil
+				},
+				GetByNameFunc: func(ctx context.Context, name string) (*image.IncusImage, error) {
+					return new(dbImages[name]), nil
+				},
+				UpsertFunc: func(ctx context.Context, incusImage image.IncusImage) error {
+					dbImages[incusImage.Name] = incusImage
+					return nil
+				},
+			}
+
+			usage := tc.usage
+			filesRepo := &mock.ImageIncusFileRepoMock{
+				DeleteVersionFileFunc: func(ctx context.Context, img *image.IncusImage, versionIdentifier string, filename string) error {
+					return nil
+				},
+				UsageInformationFunc: func(ctx context.Context) (domain.UsageInformation, error) {
+					return usage, nil
+				},
+				PutFunc: func(ctx context.Context, img *image.IncusImage, versionIdentifier string, filename string, content io.ReadCloser) (image.CommitFunc, image.CancelFunc, int64, error) {
+					return func() error { return nil }, func() error { return nil }, 0, nil
+				},
+			}
+
+			failedPaths := tc.failedPaths
+			var paths []string
+			simplestreams := &adapterMock.SimplestreamsPortMock{
+				GetImageListFunc: func(ctx context.Context, source image.IncusImageSource) (image.IncusImages, error) {
+					return image.IncusImages{newImage(tc.originFiles)}, nil
+				},
+				GetFileFunc: func(ctx context.Context, source image.IncusImageSource, path string) (io.ReadCloser, error) {
+					paths = append(paths, path)
+					return io.NopCloser(strings.NewReader("")), map[bool]error{true: boom.Error}[failedPaths[path]]
+				},
+			}
+
+			imageSvc := image.NewIncusImage(repo, filesRepo, simplestreams, xz.New())
+
+			// Run test
+			err := tc.run(t.Context(), imageSvc, newImage(tc.originFiles))
+			gotDBImages := maps.Clone(dbImages)
+
+			paths = nil
+			failedPaths = nil
+			usage = usageInfoGiB(50, 10)
+			retryErr := tc.run(t.Context(), imageSvc, newImage(tc.originFiles))
+
+			// Assert
+			tc.assertErr(t, err, "The failed download is reported")
+			require.Equal(t, tc.wantDBImages, gotDBImages, "Only the files on disk are stored")
+			require.NoError(t, retryErr, "The next run succeeds")
+			require.ElementsMatch(t, tc.wantRetryPaths, paths, "The next run downloads exactly the missing files")
+			require.Equal(t, map[string]image.IncusImage{name: newImage(tc.originFiles)}, dbImages, "The image is complete after the next run")
+		})
 	}
 }
 

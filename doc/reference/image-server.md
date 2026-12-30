@@ -134,6 +134,8 @@ A refresh makes the copy match the source:
   the filter no longer selects.
 * It does not download a file if less than 10% of the disk space stay free.
 * It stops a request if the source sends no data for one minute.
+* It does not list a file if the download failed. The next refresh downloads
+  the file again.
 
 If the refresh of a source fails, Operations Center continues with the other
 sources. It creates a [warning](warning.md) of the type `Update refresh failed`
