@@ -882,14 +882,18 @@ func (s *imageIncusService) RefreshFromSource(ctx context.Context, source IncusI
 
 		var stop bool
 		errs, stop = s.downloadMissingFiles(ctx, source, image, dbImageVersionFileLookup, errs)
-		if stop {
-			break
+
+		// Do not add a new image without files.
+		if ok || len(image.Versions) > 0 {
+			err := s.repo.Upsert(ctx, image)
+			if err != nil {
+				errs = append([]error{err}, errs...)
+				return fmt.Errorf("Failed to update image %q in DB: %w", image.Name, errors.Join(errs...))
+			}
 		}
 
-		err := s.repo.Upsert(ctx, image)
-		if err != nil {
-			errs = append([]error{err}, errs...)
-			return fmt.Errorf("Failed to update image %q in DB: %w", image.Name, errors.Join(errs...))
+		if stop {
+			break
 		}
 	}
 
@@ -956,17 +960,24 @@ func (s *imageIncusService) deleteUnlistedFiles(ctx context.Context, image Incus
 }
 
 // downloadMissingFiles downloads the files of image not in dbLookup and adds the failures to errs.
+// It removes the files it did not download from image.Versions, so that the next refresh downloads them.
 // It reports whether the refresh stopped for lack of space or too many failures.
 func (s *imageIncusService) downloadMissingFiles(ctx context.Context, source IncusImageSource, image IncusImage, dbLookup map[string]bool, errs []error) (_ []error, stop bool) {
 	// Make sure, we do have enough space left in the files repository before downloading the files.
 	err := s.isSpaceAvailable(ctx, image)
 	if err != nil {
-		return append(errs, err), true
+		errs = append(errs, err)
+		stop = true
 	}
 
 	for versionIdentifier, version := range image.Versions {
 		for filename, fileItem := range version.Items {
 			if dbLookup[imageVersionFileIdentifier(image, versionIdentifier, filename)] {
+				continue
+			}
+
+			if stop {
+				delete(version.Items, filename)
 				continue
 			}
 
@@ -980,16 +991,21 @@ func (s *imageIncusService) downloadMissingFiles(ctx context.Context, source Inc
 			err = s.downloadFile(ctx, downloadItem)
 			if err != nil {
 				errs = append(errs, err)
+				delete(version.Items, filename)
 				continue
 			}
 		}
 
+		if len(version.Items) == 0 {
+			delete(image.Versions, versionIdentifier)
+		}
+
 		if len(errs) >= 10 {
-			return errs, true
+			stop = true
 		}
 	}
 
-	return errs, false
+	return errs, stop
 }
 
 // localMemberID returns the ID of this member.
