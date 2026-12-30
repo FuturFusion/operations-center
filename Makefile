@@ -209,6 +209,13 @@ ifeq ($(shell command -v govulncheck),)
 endif
 	$(GO) run golang.org/x/vuln/cmd/govulncheck ./...
 
+.PHONY: gohawk
+gohawk:
+ifeq ($(shell command -v gohawk),)
+	$(GO) install github.com/kojah/gohawk@latest
+endif
+	gohawk ./...
+
 .PHONY: clean
 clean:
 	rm -rf coverage.out covdata-coverage.out covdata-coverage-func.out covdata-coverage-func-filtered.out
