@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -401,6 +402,41 @@ INSERT INTO ` + tc.table + ` (uuid, cluster_id, project_name, network_name, name
 			require.Equal(t, "default", projects, "from v49 onwards, the view returns only the own project")
 		})
 	}
+}
+
+func TestSchemaEnsure_resourcesViewMatchesFreshSchema(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	const viewStmt = `SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'resources'`
+
+	freshDir := t.TempDir()
+	freshDB, err := sqlite.Open(freshDir)
+	require.NoError(t, err)
+
+	updatedDir := t.TempDir()
+	updatedDB, err := sqlite.Open(updatedDir)
+	require.NoError(t, err)
+
+	err = dbschema.SetupVersion(updatedDB.DB, 1)
+	require.NoError(t, err)
+
+	// Run test
+	_, err = dbschema.EnsureLocal(t.Context(), freshDB.DB, freshDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	_, err = dbschema.EnsureLocal(t.Context(), updatedDB.DB, updatedDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	// Assert
+	var fresh, updated string
+	err = freshDB.QueryRow(viewStmt).Scan(&fresh)
+	require.NoError(t, err)
+
+	err = updatedDB.QueryRow(viewStmt).Scan(&updated)
+	require.NoError(t, err)
+
+	require.Equal(t, strings.Fields(fresh), strings.Fields(updated), "the updates and the fresh schema create the same resources view")
 }
 
 func TestSchemaEnsure_patchFile(t *testing.T) {
