@@ -8,7 +8,7 @@ export const fetchStorageVolumes = (
 ): Promise<StorageVolume[]> => {
   let url = "/1.0/inventory/storage_volumes?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {

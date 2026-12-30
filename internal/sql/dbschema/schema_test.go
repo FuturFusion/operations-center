@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -303,6 +304,139 @@ INSERT INTO tokens_seeds (id, token_id, name, description, public, seeds, last_u
 	require.NoError(t, uuid.Validate(one), "an existing token seed gets a random image revision, so no image stored before the update matches")
 	require.NoError(t, uuid.Validate(two), "an existing token seed gets a random image revision, so no image stored before the update matches")
 	require.NotEqual(t, one, two, "each existing token seed gets its own image revision")
+}
+
+func TestSchemaEnsure_networkAddressSetsInResourcesView(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	db, err := sqlite.Open(tmpDir)
+	require.NoError(t, err)
+
+	err = dbschema.SetupVersion(db.DB, 47)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`
+INSERT INTO clusters (id, uuid, name, connection_url, status, last_updated, channel_id) VALUES
+  (1, 'b32d0079-c48b-4957-b1cb-bef54125c861', 'one', '', 'ready', '2025-03-12 10:57:43+00:00', 1);
+INSERT INTO network_address_sets (uuid, cluster_id, project_name, name, object, last_updated) VALUES
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d6e', 1, 'default', 'set', '{}', '2025-03-12 10:57:43+00:00');
+`)
+	require.NoError(t, err)
+
+	const countStmt = `SELECT count(*) FROM resources WHERE kind = 'network_address_set'`
+
+	var count int
+	err = db.QueryRow(countStmt).Scan(&count)
+	require.NoError(t, err)
+	require.Equal(t, 0, count, "the resources view has no network address sets before v48")
+
+	_, err = dbschema.EnsureLocal(context.Background(), db.DB, tmpDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	err = db.QueryRow(countStmt).Scan(&count)
+	require.NoError(t, err)
+	require.Equal(t, 1, count, "the resources view has the network address sets from v48 onwards")
+}
+
+func TestSchemaEnsure_networkChildrenProjectInResourcesView(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind  string
+		table string
+	}{
+		{
+			kind:  "network_forward",
+			table: "network_forwards",
+		},
+		{
+			kind:  "network_load_balancer",
+			table: "network_load_balancers",
+		},
+		{
+			kind:  "network_peer",
+			table: "network_peers",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			tmpDir := t.TempDir()
+			db, err := sqlite.Open(tmpDir)
+			require.NoError(t, err)
+
+			err = dbschema.SetupVersion(db.DB, 48)
+			require.NoError(t, err)
+
+			_, err = db.Exec(`
+INSERT INTO clusters (id, uuid, name, connection_url, status, last_updated, channel_id) VALUES
+  (1, 'b32d0079-c48b-4957-b1cb-bef54125c861', 'one', '', 'ready', '2025-03-12 10:57:43+00:00', 1),
+  (2, 'b32d0079-c48b-4957-b1cb-bef54125c862', 'two', '', 'ready', '2025-03-12 10:57:43+00:00', 1);
+INSERT INTO networks (uuid, cluster_id, project_name, name, object, last_updated) VALUES
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d61', 1, 'default', 'ovn0', '{}', '2025-03-12 10:57:43+00:00'),
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d62', 2, 'tenant', 'ovn0', '{}', '2025-03-12 10:57:43+00:00');
+INSERT INTO ` + tc.table + ` (uuid, cluster_id, project_name, network_name, name, object, last_updated) VALUES
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d63', 1, 'default', 'ovn0', 'child', '{}', '2025-03-12 10:57:43+00:00');
+`)
+			require.NoError(t, err)
+
+			const projectsStmt = `SELECT group_concat(project_name) FROM (SELECT project_name FROM resources WHERE kind = ? ORDER BY project_name)`
+
+			var projects string
+			err = db.QueryRow(projectsStmt, tc.kind).Scan(&projects)
+			require.NoError(t, err)
+			require.Equal(t, "default,tenant", projects, "before v49, the view also returns the projects of networks with the same name")
+
+			// Run test
+			_, err = dbschema.EnsureLocal(t.Context(), db.DB, tmpDir, dbschema.Updates(), dbschema.FreshSchema())
+
+			// Assert
+			require.NoError(t, err)
+
+			err = db.QueryRow(projectsStmt, tc.kind).Scan(&projects)
+			require.NoError(t, err)
+			require.Equal(t, "default", projects, "from v49 onwards, the view returns only the own project")
+		})
+	}
+}
+
+func TestSchemaEnsure_resourcesViewMatchesFreshSchema(t *testing.T) {
+	t.Parallel()
+
+	// Setup
+	const viewStmt = `SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'resources'`
+
+	freshDir := t.TempDir()
+	freshDB, err := sqlite.Open(freshDir)
+	require.NoError(t, err)
+
+	updatedDir := t.TempDir()
+	updatedDB, err := sqlite.Open(updatedDir)
+	require.NoError(t, err)
+
+	err = dbschema.SetupVersion(updatedDB.DB, 1)
+	require.NoError(t, err)
+
+	// Run test
+	_, err = dbschema.EnsureLocal(t.Context(), freshDB.DB, freshDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	_, err = dbschema.EnsureLocal(t.Context(), updatedDB.DB, updatedDir, dbschema.Updates(), dbschema.FreshSchema())
+	require.NoError(t, err)
+
+	// Assert
+	var fresh, updated string
+	err = freshDB.QueryRow(viewStmt).Scan(&fresh)
+	require.NoError(t, err)
+
+	err = updatedDB.QueryRow(viewStmt).Scan(&updated)
+	require.NoError(t, err)
+
+	require.Equal(t, strings.Fields(fresh), strings.Fields(updated), "the updates and the fresh schema create the same resources view")
 }
 
 func TestSchemaEnsure_patchFile(t *testing.T) {

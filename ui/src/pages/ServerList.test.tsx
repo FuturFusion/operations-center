@@ -83,9 +83,8 @@ test("passes the filter of the URL to the API", async () => {
 
   await screen.findByText("Name");
 
-  // The quotes are encoded by the fetch mock when parsing the URL.
   expect(api.calls()[0].url).toBe(
-    "/1.0/provisioning/servers?recursion=1&filter=cluster==%22c1%22",
+    "/1.0/provisioning/servers?recursion=1&filter=cluster%3D%3D%22c1%22",
   );
 });
 

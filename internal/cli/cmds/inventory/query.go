@@ -53,9 +53,10 @@ func (c *CmdQuery) Command() *cobra.Command {
   command needs at least one filter flag or --no-filter, because a query
   without a filter can cause a high load.
 
-  The kinds are image, instance, network, network_acl, network_forward,
-  network_integration, network_load_balancer, network_peer, network_zone,
-  profile, project, storage_bucket, storage_pool and storage_volume.
+  The kinds are image, instance, network, network_acl, network_address_set,
+  network_forward, network_integration, network_load_balancer, network_peer,
+  network_zone, profile, project, storage_bucket, storage_pool and
+  storage_volume.
 
   The parent is the network of a network forward, load balancer or peer, and
   the storage pool of a storage bucket or volume.

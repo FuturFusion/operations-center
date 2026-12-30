@@ -473,24 +473,25 @@ CREATE VIEW resources AS
     FROM network_acls
     INNER JOIN clusters ON network_acls.cluster_id = clusters.id
   UNION
-    SELECT 'network_forward' AS kind, network_forwards.id, network_forwards.uuid, clusters.name AS cluster_name, NULL AS server_name, networks.project_name, network_forwards.network_name AS parent_name, network_forwards.name, network_forwards.object, network_forwards.last_updated
+    SELECT 'network_address_set' AS kind, network_address_sets.id, network_address_sets.uuid, clusters.name AS cluster_name, NULL AS server_name, network_address_sets.project_name, NULL AS parent_name, network_address_sets.name, network_address_sets.object, network_address_sets.last_updated
+    FROM network_address_sets
+    INNER JOIN clusters ON network_address_sets.cluster_id = clusters.id
+  UNION
+    SELECT 'network_forward' AS kind, network_forwards.id, network_forwards.uuid, clusters.name AS cluster_name, NULL AS server_name, network_forwards.project_name, network_forwards.network_name AS parent_name, network_forwards.name, network_forwards.object, network_forwards.last_updated
     FROM network_forwards
     INNER JOIN clusters ON network_forwards.cluster_id = clusters.id
-    LEFT JOIN networks ON network_forwards.network_name = networks.name
   UNION
     SELECT 'network_integration' AS kind, network_integrations.id, network_integrations.uuid, clusters.name AS cluster_name, NULL AS server_name, NULL AS project_name, NULL AS parent_name, network_integrations.name, network_integrations.object, network_integrations.last_updated
     FROM network_integrations
     INNER JOIN clusters ON network_integrations.cluster_id = clusters.id
   UNION
-    SELECT 'network_load_balancer' AS kind, network_load_balancers.id, network_load_balancers.uuid, clusters.name AS cluster_name, NULL AS server_name, networks.project_name, network_load_balancers.network_name AS parent_name, network_load_balancers.name, network_load_balancers.object, network_load_balancers.last_updated
+    SELECT 'network_load_balancer' AS kind, network_load_balancers.id, network_load_balancers.uuid, clusters.name AS cluster_name, NULL AS server_name, network_load_balancers.project_name, network_load_balancers.network_name AS parent_name, network_load_balancers.name, network_load_balancers.object, network_load_balancers.last_updated
     FROM network_load_balancers
     INNER JOIN clusters ON network_load_balancers.cluster_id = clusters.id
-    LEFT JOIN networks ON network_load_balancers.network_name = networks.name
   UNION
-    SELECT 'network_peer' AS kind, network_peers.id, network_peers.uuid, clusters.name AS cluster_name, NULL AS server_name, networks.project_name, network_peers.network_name AS parent_name, network_peers.name, network_peers.object, network_peers.last_updated
+    SELECT 'network_peer' AS kind, network_peers.id, network_peers.uuid, clusters.name AS cluster_name, NULL AS server_name, network_peers.project_name, network_peers.network_name AS parent_name, network_peers.name, network_peers.object, network_peers.last_updated
     FROM network_peers
     INNER JOIN clusters ON network_peers.cluster_id = clusters.id
-    LEFT JOIN networks ON network_peers.network_name = networks.name
   UNION
     SELECT 'network_zone' AS kind, network_zones.id, network_zones.uuid, clusters.name AS cluster_name, NULL AS server_name, network_zones.project_name, NULL AS parent_name, network_zones.name, network_zones.object, network_zones.last_updated
     FROM network_zones
@@ -519,4 +520,4 @@ CREATE VIEW resources AS
     LEFT JOIN servers ON storage_volumes.server_id = servers.id
 ;
 
-INSERT INTO schema (version, updated_at) VALUES (47, strftime("%s"));
+INSERT INTO schema (version, updated_at) VALUES (49, strftime("%s"));

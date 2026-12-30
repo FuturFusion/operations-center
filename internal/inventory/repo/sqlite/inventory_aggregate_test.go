@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -58,6 +59,7 @@ func TestInventoryAggregateDatabaseActions(t *testing.T) {
 	require.NotEmpty(t, aggregate.Instances)
 	require.NotEmpty(t, aggregate.Networks)
 	require.NotEmpty(t, aggregate.NetworkACLs)
+	require.NotEmpty(t, aggregate.NetworkAddressSets)
 	require.NotEmpty(t, aggregate.NetworkForwards)
 	require.NotEmpty(t, aggregate.NetworkIntegrations)
 	require.NotEmpty(t, aggregate.NetworkLoadBalancers)
@@ -81,6 +83,55 @@ func TestInventoryAggregateDatabaseActions(t *testing.T) {
 
 	require.ElementsMatch(t, wantInstanceUUIDs, gotInstanceUUIDs, "instance UUIDs match the per kind repository")
 
+	wantNetworkAddressSets, err := inventorySqlite.NewNetworkAddressSet(db).GetAllWithFilter(ctx, inventory.NetworkAddressSetFilter{
+		Cluster: new("cluster-00000001"),
+	})
+	require.NoError(t, err)
+
+	// The aggregate does not contain the database ID and the time of the last update.
+	for i := range wantNetworkAddressSets {
+		wantNetworkAddressSets[i].ID = 0
+		wantNetworkAddressSets[i].LastUpdated = time.Time{}
+	}
+
+	require.ElementsMatch(t, wantNetworkAddressSets, aggregate.NetworkAddressSets, "network address sets match the per kind repository")
+
+	wantNetworkForwards, err := inventorySqlite.NewNetworkForward(db).GetAllWithFilter(ctx, inventory.NetworkForwardFilter{
+		Cluster: new("cluster-00000001"),
+	})
+	require.NoError(t, err)
+
+	for i := range wantNetworkForwards {
+		wantNetworkForwards[i].ID = 0
+		wantNetworkForwards[i].LastUpdated = time.Time{}
+	}
+
+	require.ElementsMatch(t, wantNetworkForwards, aggregate.NetworkForwards, "network forwards match the per kind repository")
+
+	wantNetworkLoadBalancers, err := inventorySqlite.NewNetworkLoadBalancer(db).GetAllWithFilter(ctx, inventory.NetworkLoadBalancerFilter{
+		Cluster: new("cluster-00000001"),
+	})
+	require.NoError(t, err)
+
+	for i := range wantNetworkLoadBalancers {
+		wantNetworkLoadBalancers[i].ID = 0
+		wantNetworkLoadBalancers[i].LastUpdated = time.Time{}
+	}
+
+	require.ElementsMatch(t, wantNetworkLoadBalancers, aggregate.NetworkLoadBalancers, "network load balancers match the per kind repository")
+
+	wantNetworkPeers, err := inventorySqlite.NewNetworkPeer(db).GetAllWithFilter(ctx, inventory.NetworkPeerFilter{
+		Cluster: new("cluster-00000001"),
+	})
+	require.NoError(t, err)
+
+	for i := range wantNetworkPeers {
+		wantNetworkPeers[i].ID = 0
+		wantNetworkPeers[i].LastUpdated = time.Time{}
+	}
+
+	require.ElementsMatch(t, wantNetworkPeers, aggregate.NetworkPeers, "network peers match the per kind repository")
+
 	for _, item := range aggregate.Images {
 		require.NotEqual(t, uuid.Nil, item.UUID, "image %q has a UUID", item.Name)
 	}
@@ -95,6 +146,10 @@ func TestInventoryAggregateDatabaseActions(t *testing.T) {
 
 	for _, item := range aggregate.NetworkACLs {
 		require.NotEqual(t, uuid.Nil, item.UUID, "network ACL %q has a UUID", item.Name)
+	}
+
+	for _, item := range aggregate.NetworkAddressSets {
+		require.NotEqual(t, uuid.Nil, item.UUID, "network address set %q has a UUID", item.Name)
 	}
 
 	for _, item := range aggregate.NetworkForwards {

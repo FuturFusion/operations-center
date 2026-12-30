@@ -4,6 +4,7 @@ import Instance from "pages/Instance";
 import Network from "pages/Network";
 import OCCluster from "pages/OCCluster";
 import NetworkACL from "pages/NetworkACL";
+import NetworkAddressSet from "pages/NetworkAddressSet";
 import NetworkForward from "pages/NetworkForward";
 import NetworkIntegration from "pages/NetworkIntegration";
 import NetworkLoadBalancer from "pages/NetworkLoadBalancer";
@@ -47,6 +48,10 @@ export const routes = [
   { path: "/ui/inventory/instances", component: Instance },
   { path: "/ui/inventory/networks", component: Network },
   { path: "/ui/inventory/network_acls", component: NetworkACL },
+  {
+    path: "/ui/inventory/network_address_sets",
+    component: NetworkAddressSet,
+  },
   { path: "/ui/inventory/network_forwards", component: NetworkForward },
   { path: "/ui/inventory/network_integrations", component: NetworkIntegration },
   {

@@ -5,7 +5,7 @@ import { processResponse } from "util/response";
 export const fetchClusters = (filter: string): Promise<Cluster[]> => {
   let url = "/1.0/provisioning/clusters?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {

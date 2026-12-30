@@ -102,6 +102,11 @@ const Sidebar = () => {
       to: "/ui/inventory/network_acls",
       menu: ["inventory", "networking"],
     },
+    network_address_sets: {
+      id: "network_address_sets",
+      to: "/ui/inventory/network_address_sets",
+      menu: ["inventory", "networking"],
+    },
     network_forwards: {
       id: "network_forwards",
       to: "/ui/inventory/network_forwards",
@@ -274,6 +279,12 @@ const Sidebar = () => {
                                 isActive={isItemActive("network_acls")}
                               >
                                 ACLs
+                              </NavItemLink>
+                              <NavItemLink
+                                item={menuItems["network_address_sets"]}
+                                isActive={isItemActive("network_address_sets")}
+                              >
+                                Address sets
                               </NavItemLink>
                               <NavItemLink
                                 item={menuItems["network_forwards"]}

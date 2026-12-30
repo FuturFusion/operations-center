@@ -8,7 +8,7 @@ export const fetchNetworkACLs = (
 ): Promise<NetworkACL[]> => {
   let url = "/1.0/inventory/network_acls?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {

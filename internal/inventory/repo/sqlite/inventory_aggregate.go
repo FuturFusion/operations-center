@@ -283,6 +283,25 @@ ORDER BY cluster_name, project_name, parent_name, name, server_name
 
 				inventoryAggregate.NetworkACLs = append(inventoryAggregate.NetworkACLs, networkACL)
 
+			case "network_address_set":
+				var object incusapi.NetworkAddressSet
+				err := json.Unmarshal(inventoryResource.Object, &object)
+				if err != nil {
+					return nil, err
+				}
+
+				networkAddressSet := inventory.NetworkAddressSet{
+					UUID:        inventoryResource.UUID,
+					Cluster:     inventoryResource.ClusterName,
+					ProjectName: ptr.From(inventoryResource.ProjectName),
+					Name:        inventoryResource.Name,
+					Object: inventory.IncusNetworkAddressSetWrapper{
+						NetworkAddressSet: object,
+					},
+				}
+
+				inventoryAggregate.NetworkAddressSets = append(inventoryAggregate.NetworkAddressSets, networkAddressSet)
+
 			case "network_forward":
 				var object incusapi.NetworkForward
 				err := json.Unmarshal(inventoryResource.Object, &object)
@@ -293,6 +312,7 @@ ORDER BY cluster_name, project_name, parent_name, name, server_name
 				networkForward := inventory.NetworkForward{
 					UUID:        inventoryResource.UUID,
 					Cluster:     inventoryResource.ClusterName,
+					ProjectName: ptr.From(inventoryResource.ProjectName),
 					NetworkName: ptr.From(inventoryResource.ParentName),
 					Name:        inventoryResource.Name,
 					Object: inventory.IncusNetworkForwardWrapper{
@@ -330,6 +350,7 @@ ORDER BY cluster_name, project_name, parent_name, name, server_name
 				networkLoadBalancer := inventory.NetworkLoadBalancer{
 					UUID:        inventoryResource.UUID,
 					Cluster:     inventoryResource.ClusterName,
+					ProjectName: ptr.From(inventoryResource.ProjectName),
 					NetworkName: ptr.From(inventoryResource.ParentName),
 					Name:        inventoryResource.Name,
 					Object: inventory.IncusNetworkLoadBalancerWrapper{
@@ -349,6 +370,7 @@ ORDER BY cluster_name, project_name, parent_name, name, server_name
 				networkPeer := inventory.NetworkPeer{
 					UUID:        inventoryResource.UUID,
 					Cluster:     inventoryResource.ClusterName,
+					ProjectName: ptr.From(inventoryResource.ProjectName),
 					NetworkName: ptr.From(inventoryResource.ParentName),
 					Name:        inventoryResource.Name,
 					Object: inventory.IncusNetworkPeerWrapper{

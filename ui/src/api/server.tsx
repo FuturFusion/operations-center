@@ -33,7 +33,7 @@ export const fetchSettings = (): Promise<Settings> => {
 export const fetchServers = (filter: string): Promise<Server[]> => {
   let url = "/1.0/provisioning/servers?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {
