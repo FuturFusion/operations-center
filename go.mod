@@ -1,6 +1,6 @@
 module github.com/FuturFusion/operations-center
 
-go 1.26.10
+go 1.26.12
 
 require golang.org/x/sys v0.51.0
 
