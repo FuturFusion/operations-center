@@ -66,6 +66,9 @@ test("lists the tokens, public seeds and virtual media", async () => {
   expect(
     within(dialog).getByRole("option", { name: "usb" }),
   ).toBeInTheDocument();
+  expect(
+    within(dialog).getByRole("option", { name: "Detect from BMC" }),
+  ).toBeInTheDocument();
 
   await user.selectOptions(
     within(dialog).getByLabelText("Token"),
