@@ -8,7 +8,7 @@ export const fetchProjects = (
 ): Promise<Project[]> => {
   let url = "/1.0/inventory/projects?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {

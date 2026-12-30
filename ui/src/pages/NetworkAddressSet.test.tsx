@@ -61,7 +61,7 @@ test("passes the filter of the URL and of the search box to the API", async () =
   await screen.findByText("Name");
   const search = screen.getByRole("textbox");
   await user.clear(search);
-  await user.type(search, 'name=="db"{Enter}');
+  await user.type(search, 'name=="db" && project=="a+b"{Enter}');
   await screen.findByText("Name");
 
   expect(
@@ -70,7 +70,7 @@ test("passes the filter of the URL and of the search box to the API", async () =
       .map(({ url }) =>
         new URL(url, "http://localhost").searchParams.get("filter"),
       ),
-  ).toEqual(['name=="web"', 'name=="db"']);
+  ).toEqual(['name=="web"', 'name=="db" && project=="a+b"']);
 });
 
 test("reports a failed request", async () => {

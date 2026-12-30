@@ -8,7 +8,7 @@ export const fetchNetworkPeers = (
 ): Promise<NetworkPeer[]> => {
   let url = "/1.0/inventory/network_peers?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {

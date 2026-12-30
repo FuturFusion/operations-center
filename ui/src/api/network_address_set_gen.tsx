@@ -8,7 +8,7 @@ export const fetchNetworkAddressSets = (
 ): Promise<NetworkAddressSet[]> => {
   let url = "/1.0/inventory/network_address_sets?recursion=1";
   if (filter) {
-    url += `&filter=${filter}`;
+    url += `&filter=${encodeURIComponent(filter)}`;
   }
 
   return new Promise((resolve, reject) => {
