@@ -20,6 +20,29 @@ func TestTemplateResourceTree(t *testing.T) {
 		want string
 	}{
 		{
+			name: "instances grouped by project",
+			aggregates: []api.InventoryAggregate{
+				{
+					Cluster: "one",
+					Instances: []api.Instance{
+						{ProjectName: "default", Name: "web", Server: "server1"},
+						{ProjectName: "tenant", Name: "web", Server: "server1"},
+					},
+				},
+			},
+
+			want: `Resource Tree:
+
+- Cluster Name: one
+
+  Instances:
+    default:
+      web:
+    tenant:
+      web:
+`,
+		},
+		{
 			name: "network address sets grouped by project",
 			aggregates: []api.InventoryAggregate{
 				{
@@ -132,6 +155,64 @@ func TestTemplateResourceTree(t *testing.T) {
     tenant:
       ovn1:
         - peer1
+`,
+		},
+		{
+			name: "storage buckets grouped by project and storage pool",
+			aggregates: []api.InventoryAggregate{
+				{
+					Cluster: "one",
+					StorageBuckets: []api.StorageBucket{
+						{ProjectName: "default", StoragePoolName: "local", Name: "data", Server: "server1"},
+						{ProjectName: "default", StoragePoolName: "local", Name: "data", Server: "server2"},
+						{ProjectName: "default", StoragePoolName: "shared", Name: "data", Server: "server1"},
+						{ProjectName: "tenant", StoragePoolName: "shared", Name: "data", Server: "server1"},
+					},
+				},
+			},
+
+			want: `Resource Tree:
+
+- Cluster Name: one
+
+  Storage Buckets:
+    default:
+      local:
+        data:
+      shared:
+        data:
+    tenant:
+      shared:
+        data:
+`,
+		},
+		{
+			name: "storage volumes grouped by project and storage pool",
+			aggregates: []api.InventoryAggregate{
+				{
+					Cluster: "one",
+					StorageVolumes: []api.StorageVolume{
+						{ProjectName: "default", StoragePoolName: "local", Name: "data", Server: "server1"},
+						{ProjectName: "default", StoragePoolName: "local", Name: "data", Server: "server2"},
+						{ProjectName: "default", StoragePoolName: "shared", Name: "data", Server: "server1"},
+						{ProjectName: "tenant", StoragePoolName: "shared", Name: "data", Server: "server1"},
+					},
+				},
+			},
+
+			want: `Resource Tree:
+
+- Cluster Name: one
+
+  Storage Volumes:
+    default:
+      local:
+        data:
+      shared:
+        data:
+    tenant:
+      shared:
+        data:
 `,
 		},
 		{

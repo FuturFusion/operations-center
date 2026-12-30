@@ -33,6 +33,7 @@ Resource Tree:
   {{- range $instances }}
     {{- if ne .ProjectName $lastProjectName }}
     {{- $lastProjectName = .ProjectName }}
+    {{- $lastName = "" }}
     {{ .ProjectName }}:
     {{- end }}
     {{- if ne .Name $lastName }}
@@ -189,10 +190,12 @@ Resource Tree:
   {{- range $storageBuckets }}
     {{- if ne .ProjectName $lastProjectName }}
     {{- $lastProjectName = .ProjectName }}
+    {{- $lastStoragePoolName = "" }}
     {{ .ProjectName }}:
     {{- end }}
     {{- if ne .StoragePoolName $lastStoragePoolName }}
     {{- $lastStoragePoolName = .StoragePoolName }}
+    {{- $lastName = "" }}
       {{ .StoragePoolName }}:
     {{- end }}
     {{- if ne .Name $lastName }}
@@ -219,10 +222,12 @@ Resource Tree:
   {{- range $storageVolumes }}
     {{- if ne .ProjectName $lastProjectName }}
     {{- $lastProjectName = .ProjectName }}
+    {{- $lastStoragePoolName = "" }}
     {{ .ProjectName }}:
     {{- end }}
     {{- if ne .StoragePoolName $lastStoragePoolName }}
     {{- $lastStoragePoolName = .StoragePoolName }}
+    {{- $lastName = "" }}
       {{ .StoragePoolName }}:
     {{- end }}
     {{- if ne .Name $lastName }}
