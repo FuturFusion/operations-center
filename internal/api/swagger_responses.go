@@ -319,7 +319,7 @@ type swaggerServerSystemStorageResponse struct {
 	}
 }
 
-// The update configuration of the server
+// The update configuration and state of the server
 //
 // swagger:response ServerSystemUpdateResponse
 type swaggerServerSystemUpdateResponse struct {

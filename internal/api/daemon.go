@@ -338,7 +338,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// right away. Connection failures after a successful update are handled
 	// by background retries.
 	lifecycle.SecurityValidateSignal.AddListenerWithErr(func(ctx context.Context, cfg apisystem.Security) error {
-		if cfg.OIDC.Issuer != "" && cfg.OIDC.ClientID != "" {
+		if oidcEnabled(cfg.OIDC) {
 			err := authnoidc.CheckConnectivity(ctx, cfg.OIDC.Issuer)
 			if err != nil {
 				// The cause can contain the response of the remote service. Only log it.
@@ -1075,7 +1075,7 @@ func (d *Daemon) securityConfigReload(ctx context.Context, cfg apisystem.Securit
 	}
 
 	// Setup OIDC authentication.
-	if cfg.OIDC.Issuer != "" && cfg.OIDC.ClientID != "" {
+	if oidcEnabled(cfg.OIDC) {
 		var err error
 		newOIDCVerifier, err := authnoidc.NewVerifier(retryCtx, cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Scope, cfg.OIDC.Audience, cfg.OIDC.Claim)
 		if err != nil {
@@ -1169,7 +1169,7 @@ func (d *Daemon) securityConfigReload(ctx context.Context, cfg apisystem.Securit
 
 	// If OIDC is configured and OpenFGA is explicitly not configured, grant
 	// unrestricted access to all authenticated OIDC users.
-	if cfg.OIDC.Issuer != "" && cfg.OIDC.ClientID != "" && cfg.OpenFGA.APIURL == "" && cfg.OpenFGA.APIToken == "" && cfg.OpenFGA.StoreID == "" {
+	if oidcEnabled(cfg.OIDC) && cfg.OpenFGA.APIURL == "" && cfg.OpenFGA.APIToken == "" && cfg.OpenFGA.StoreID == "" {
 		authorizers = append(authorizers,
 			authzmiddleware.NewAuthorizerWithSlog(
 				oidcAuthorizer.New(),
@@ -1996,13 +1996,11 @@ func (d *Daemon) setupAPIRoutes(
 
 	api10PreInit := router.SubGroup("/1.0")
 	api10PreInitAuth := api10PreInit.SubGroup("").AddMiddlewares(authenticatorMiddleware)
-	registerAPI10Handler(api10PreInitAuth, d.serverEnvironment)
+	registerAPI10Handler(api10PreInitAuth, d.serverEnvironment, func() bool { return oidcEnabled(config.GetSecurity().OIDC) })
 
 	api10router := api10PreInitAuth.AddMiddlewares(requireDatabase, requireLeader(forward))
 
 	imageRouter := api10router.SubGroup("/images")
-	imageSourceRouter := imageRouter.SubGroup("/sources")
-	registerImageSourceHandler(imageSourceRouter, d.authorizer, imageSourceSvc)
 	imageIncusRouter := imageRouter.SubGroup("/incus")
 	registerImageIncusHandler(imageIncusRouter, simplestreamsRouter, d.authorizer, incusImageSvc, forward)
 	imageIncusSourceRouter := imageIncusRouter.SubGroup("/sources")

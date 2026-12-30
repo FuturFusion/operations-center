@@ -7005,7 +7005,9 @@ definitions:
                 type: string
                 x-go-name: Auth
             auth_methods:
-                description: List of supported authentication methods
+                description: |-
+                    List of supported authentication methods. It contains `oidc` only if OIDC
+                    is configured.
                 example:
                     - oidc
                     - tls
@@ -7022,7 +7024,7 @@ definitions:
                 x-go-name: AuthUserName
             environment:
                 $ref: '#/definitions/ServerEnvironment'
-                description: Environment of the server, only returned to trusted clients
+                description: Read-only environment of the server, only returned to trusted clients.
             server_version:
                 description: Server version number
                 example: 1.0.0
@@ -7055,7 +7057,9 @@ definitions:
                 type: string
                 x-go-name: Auth
             auth_methods:
-                description: List of supported authentication methods
+                description: |-
+                    List of supported authentication methods. It contains `oidc` only if OIDC
+                    is configured.
                 example:
                     - oidc
                     - tls
@@ -15044,7 +15048,9 @@ paths:
                 - servers_system
     /1.0/provisioning/servers/{name}/system/update:
         get:
-            description: Gets the update configuration of a specific server.
+            description: |-
+                Gets the update configuration and state from a specific server. The request
+                fails if Operations Center cannot connect to the server.
             operationId: server_system_update_get
             parameters:
                 - description: Name of the server
@@ -15063,13 +15069,22 @@ paths:
                     $ref: '#/responses/NotFound'
                 "500":
                     $ref: '#/responses/InternalServerError'
+                "503":
+                    $ref: '#/responses/ServiceUnavailable'
             summary: Get server update configuration
             tags:
                 - servers_system
         put:
             consumes:
                 - application/json
-            description: Updates the update configuration of a specific server.
+            description: |-
+                Sets the update channel of a specific server. The request fails if
+                `config.channel` is empty, if the channel does not exist or if Operations
+                Center cannot connect to the server.
+
+                Only `config.channel` can be changed. Operations Center sets
+                `config.auto_reboot` to `false` and `config.check_frequency` to `never`. It
+                sets the other fields of `config` to their empty value and ignores `state`.
             operationId: server_system_update_put
             parameters:
                 - description: Name of the server
@@ -15098,6 +15113,8 @@ paths:
                     $ref: '#/responses/PreconditionFailed'
                 "500":
                     $ref: '#/responses/InternalServerError'
+                "503":
+                    $ref: '#/responses/ServiceUnavailable'
             summary: Update server update configuration
             tags:
                 - servers_system
@@ -16375,7 +16392,11 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Update the configuration shared by the cluster members.
+            description: |-
+                Update the configuration shared by the cluster members.
+
+                Replaces the whole section. If `offline_threshold_seconds` is missing in the
+                request, it is set to its default.
             operationId: system_cluster_put
             parameters:
                 - description: System cluster configuration definition
@@ -16421,7 +16442,16 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Update the system's network configuration.
+            description: |-
+                Update the system's network configuration.
+
+                Replaces the whole section. A field that is missing in the request is set to
+                its empty value.
+
+                The request fails if `address` is empty while `rest_server_address` is set or
+                Operations Center is clustered. In a cluster, the request must contain the
+                current `cluster_address`. On Hypervisor OS, `rest_server_address` cannot be
+                removed.
             operationId: system_network_put
             parameters:
                 - description: System network configuration definition
@@ -16467,7 +16497,20 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Update the system's security configuration.
+            description: |-
+                Update the system's security configuration.
+
+                Replaces the whole section. A field that is missing in the request is set to
+                its empty value.
+
+                If `acme.domain` and `acme.email` are set and `acme.agree_tos` is `true`, these
+                empty fields are set to their default: `acme.challenge` to `HTTP-01`,
+                `acme.http_challenge_address` to `:80` and `acme.ca_url` to
+                `https://acme-v02.api.letsencrypt.org/directory`.
+
+                On Hypervisor OS, the request fails if it removes all trusted TLS clients.
+                At least one of `trusted_tls_client_cert_fingerprints` and
+                `trusted_tls_client_certificates` must contain an entry.
             operationId: system_security_put
             parameters:
                 - description: System security configuration definition
@@ -16513,7 +16556,11 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Update the system's settings configuration.
+            description: |-
+                Update the system's settings configuration.
+
+                Replaces the whole section. A field that is missing in the request is set to
+                its empty value.
             operationId: system_settings_put
             parameters:
                 - description: System settings configuration definition
@@ -16559,7 +16606,12 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Update the system's updates configuration.
+            description: |-
+                Update the system's updates configuration.
+
+                Replaces the whole section. A field that is missing in the request is set to
+                its empty value. An empty default channel is set to `stable`. The request
+                fails if `signature_verification_root_ca` is empty.
             operationId: system_updates_put
             parameters:
                 - description: System updates configuration definition
@@ -17958,7 +18010,7 @@ responses:
                     x-go-name: Type
             type: object
     ServerSystemUpdateResponse:
-        description: The update configuration of the server
+        description: The update configuration and state of the server
         schema:
             properties:
                 metadata:

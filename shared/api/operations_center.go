@@ -25,7 +25,8 @@ type ServerUntrusted struct {
 	// Example: untrusted
 	Auth string `json:"auth" yaml:"auth"`
 
-	// List of supported authentication methods
+	// List of supported authentication methods. It contains `oidc` only if OIDC
+	// is configured.
 	// Read only: true
 	// Example: ["oidc","tls"]
 	AuthMethods []string `json:"auth_methods" yaml:"auth_methods"`
@@ -75,7 +76,6 @@ type ServerEnvironment struct {
 type ServerTrusted struct {
 	ServerUntrusted `yaml:",inline"`
 
-	// Environment of the server, only returned to trusted clients
-	// Read only: true
+	// Read-only environment of the server, only returned to trusted clients.
 	Environment *ServerEnvironment `json:"environment,omitempty" yaml:"environment,omitempty"`
 }

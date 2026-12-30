@@ -186,7 +186,7 @@ func Test_GetAPIServerInfo(t *testing.T) {
 			require.Equal(t, tc.wantAuth, serverInfo.Auth)
 			require.Equal(t, api.APIStatus, serverInfo.APIStatus)
 			require.Equal(t, api.APIVersion, serverInfo.APIVersion)
-			require.Equal(t, []string{api.AuthenticationMethodOIDC, api.AuthenticationMethodTLS}, serverInfo.AuthMethods)
+			require.Equal(t, []string{api.AuthenticationMethodTLS}, serverInfo.AuthMethods)
 			require.Equal(t, version.Version, serverInfo.ServerVersion)
 			require.Equal(t, tc.wantEnvironment, serverInfo.Environment, "only trusted clients get the environment")
 		})

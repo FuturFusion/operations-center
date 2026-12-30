@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
+	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	localtls "github.com/lxc/incus/v7/shared/tls"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
@@ -2223,13 +2225,12 @@ func (s *serverHandler) serverSystemNetworkGet(r *http.Request) response.Respons
 
 	// The ETag of the full network would let a caller test a guess of a secret.
 	network := server.OSData.Network
-	etag := server.OSData.Network
 	if !canViewSecrets(s.authorizer, r) {
 		network = api.RedactedSystemNetwork(network)
-		etag = network
 	}
 
-	return response.SyncResponseETag(true, network, etag)
+	// The state changes on its own, only the configuration can be updated.
+	return response.SyncResponseETag(true, network, network.Config)
 }
 
 // swagger:operation PUT /1.0/provisioning/servers/{name}/system/network servers_system server_system_network_put
@@ -2286,6 +2287,17 @@ func (s *serverHandler) serverSystemNetworkPut(r *http.Request) response.Respons
 		return response.BadRequest(err)
 	}
 
+	currentServer, err := s.service.GetByName(r.Context(), name)
+	if err != nil {
+		return response.SmartError(fmt.Errorf("Failed to get server %q: %w", name, err))
+	}
+
+	// Validate ETag
+	err = response.EtagCheck(r, currentServer.OSData.Network.Config)
+	if err != nil {
+		return response.PreconditionFailed(err)
+	}
+
 	err = s.service.UpdateSystemNetwork(r.Context(), name, systemNetwork)
 	if err != nil {
 		return response.SmartError(fmt.Errorf("Failed to update server network configuration for %q: %w", name, err))
@@ -2329,8 +2341,35 @@ func (s *serverHandler) serverSystemStorageGet(r *http.Request) response.Respons
 	return response.SyncResponseETag(
 		true,
 		server.OSData.Storage,
-		server.OSData.Storage,
+		storageETag(server.OSData.Storage),
 	)
+}
+
+// storageETag returns the part of the storage that can be updated. The state and
+// the read-only fields of the pools change on their own.
+func storageETag(storage api.ServerSystemStorage) incusosapi.SystemStorageConfig {
+	config := storage.Config
+
+	config.Pools = make([]incusosapi.SystemStoragePool, 0, len(storage.Config.Pools))
+	for _, pool := range storage.Config.Pools {
+		config.Pools = append(config.Pools, incusosapi.SystemStoragePool{
+			Name:               pool.Name,
+			Type:               pool.Type,
+			AllowMixedDevSizes: pool.AllowMixedDevSizes,
+			Alignment:          pool.Alignment,
+			Devices:            pool.Devices,
+			Cache:              pool.Cache,
+			Log:                pool.Log,
+			Special:            pool.Special,
+		})
+	}
+
+	// Hypervisor OS returns the pools in random order.
+	slices.SortFunc(config.Pools, func(a, b incusosapi.SystemStoragePool) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+
+	return config
 }
 
 // swagger:operation PUT /1.0/provisioning/servers/{name}/system/storage servers_system server_system_storage_put
@@ -2379,6 +2418,17 @@ func (s *serverHandler) serverSystemStoragePut(r *http.Request) response.Respons
 		return response.BadRequest(err)
 	}
 
+	currentServer, err := s.service.GetByName(r.Context(), name)
+	if err != nil {
+		return response.SmartError(fmt.Errorf("Failed to get server %q: %w", name, err))
+	}
+
+	// Validate ETag
+	err = response.EtagCheck(r, storageETag(currentServer.OSData.Storage))
+	if err != nil {
+		return response.PreconditionFailed(err)
+	}
+
 	err = s.service.UpdateSystemStorage(r.Context(), name, systemStorage)
 	if err != nil {
 		return response.SmartError(fmt.Errorf("Failed to update server storage configuration for %q: %w", name, err))
@@ -2391,7 +2441,8 @@ func (s *serverHandler) serverSystemStoragePut(r *http.Request) response.Respons
 //
 //	Get server update configuration
 //
-//	Gets the update configuration of a specific server.
+//	Gets the update configuration and state from a specific server. The request
+//	fails if Operations Center cannot connect to the server.
 //
 //	---
 //	produces:
@@ -2411,20 +2462,21 @@ func (s *serverHandler) serverSystemStoragePut(r *http.Request) response.Respons
 //	    $ref: "#/responses/NotFound"
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
+//	  "503":
+//	    $ref: "#/responses/ServiceUnavailable"
 func (s *serverHandler) serverSystemUpdateGet(r *http.Request) response.Response {
 	name := r.PathValue("name")
 
-	server, err := s.service.GetByName(r.Context(), name)
+	systemUpdate, err := s.service.GetSystemUpdate(r.Context(), name)
 	if err != nil {
 		return response.SmartError(err)
 	}
 
-	// FIXME: What should we return here? What should we use for the ETag?
-
+	// The state changes on its own, only the configuration can be updated.
 	return response.SyncResponseETag(
 		true,
-		server.VersionData,
-		server.VersionData,
+		systemUpdate,
+		systemUpdate.Config,
 	)
 }
 
@@ -2432,7 +2484,13 @@ func (s *serverHandler) serverSystemUpdateGet(r *http.Request) response.Response
 //
 //	Update server update configuration
 //
-//	Updates the update configuration of a specific server.
+//	Sets the update channel of a specific server. The request fails if
+//	`config.channel` is empty, if the channel does not exist or if Operations
+//	Center cannot connect to the server.
+//
+//	Only `config.channel` can be changed. Operations Center sets
+//	`config.auto_reboot` to `false` and `config.check_frequency` to `never`. It
+//	sets the other fields of `config` to their empty value and ignores `state`.
 //
 //	---
 //	consumes:
@@ -2464,6 +2522,8 @@ func (s *serverHandler) serverSystemUpdateGet(r *http.Request) response.Response
 //	    $ref: "#/responses/PreconditionFailed"
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
+//	  "503":
+//	    $ref: "#/responses/ServiceUnavailable"
 func (s *serverHandler) serverSystemUpdatePut(r *http.Request) response.Response {
 	name := r.PathValue("name")
 
@@ -2472,6 +2532,20 @@ func (s *serverHandler) serverSystemUpdatePut(r *http.Request) response.Response
 	err := json.NewDecoder(r.Body).Decode(&systemUpdate)
 	if err != nil {
 		return response.BadRequest(err)
+	}
+
+	// Reading the current configuration needs a request to the server, so skip it without a precondition.
+	if r.Header.Get("If-Match") != "" {
+		currentSystemUpdate, err := s.service.GetSystemUpdate(r.Context(), name)
+		if err != nil {
+			return response.SmartError(fmt.Errorf("Failed to get server update configuration for %q: %w", name, err))
+		}
+
+		// Validate ETag
+		err = response.EtagCheck(r, currentSystemUpdate.Config)
+		if err != nil {
+			return response.PreconditionFailed(err)
+		}
 	}
 
 	err = s.service.UpdateSystemUpdate(r.Context(), name, systemUpdate)

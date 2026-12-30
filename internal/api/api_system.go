@@ -191,6 +191,14 @@ func (s *systemHandler) networkGet(r *http.Request) response.Response {
 //
 //	Update the system's network configuration.
 //
+//	Replaces the whole section. A field that is missing in the request is set to
+//	its empty value.
+//
+//	The request fails if `address` is empty while `rest_server_address` is set or
+//	Operations Center is clustered. In a cluster, the request must contain the
+//	current `cluster_address`. On Hypervisor OS, `rest_server_address` cannot be
+//	removed.
+//
 //	---
 //	consumes:
 //	  - application/json
@@ -263,6 +271,18 @@ func (s *systemHandler) securityGet(r *http.Request) response.Response {
 //	Update the system's security configuration
 //
 //	Update the system's security configuration.
+//
+//	Replaces the whole section. A field that is missing in the request is set to
+//	its empty value.
+//
+//	If `acme.domain` and `acme.email` are set and `acme.agree_tos` is `true`, these
+//	empty fields are set to their default: `acme.challenge` to `HTTP-01`,
+//	`acme.http_challenge_address` to `:80` and `acme.ca_url` to
+//	`https://acme-v02.api.letsencrypt.org/directory`.
+//
+//	On Hypervisor OS, the request fails if it removes all trusted TLS clients.
+//	At least one of `trusted_tls_client_cert_fingerprints` and
+//	`trusted_tls_client_certificates` must contain an entry.
 //
 //	---
 //	consumes:
@@ -337,6 +357,9 @@ func (s *systemHandler) settingsGet(r *http.Request) response.Response {
 //
 //	Update the system's settings configuration.
 //
+//	Replaces the whole section. A field that is missing in the request is set to
+//	its empty value.
+//
 //	---
 //	consumes:
 //	  - application/json
@@ -410,6 +433,10 @@ func (s *systemHandler) updatesGet(r *http.Request) response.Response {
 //
 //	Update the system's updates configuration.
 //
+//	Replaces the whole section. A field that is missing in the request is set to
+//	its empty value. An empty default channel is set to `stable`. The request
+//	fails if `signature_verification_root_ca` is empty.
+//
 //	---
 //	consumes:
 //	  - application/json
@@ -482,6 +509,9 @@ func (s *systemHandler) clusterGet(r *http.Request) response.Response {
 //	Update the system's cluster configuration
 //
 //	Update the configuration shared by the cluster members.
+//
+//	Replaces the whole section. If `offline_threshold_seconds` is missing in the
+//	request, it is set to its default.
 //
 //	---
 //	consumes:

@@ -12,11 +12,15 @@ import (
 type api10Handler struct {
 	// environment returns the environment of this server, which is only shown to trusted clients.
 	environment func() api.ServerEnvironment
+
+	// oidcEnabled reports whether clients can authenticate with OIDC.
+	oidcEnabled func() bool
 }
 
-func registerAPI10Handler(router Router, environment func() api.ServerEnvironment) {
+func registerAPI10Handler(router Router, environment func() api.ServerEnvironment, oidcEnabled func() bool) {
 	handler := &api10Handler{
 		environment: environment,
+		oidcEnabled: oidcEnabled,
 	}
 
 	router.HandleFunc("GET /{$}", response.With(handler.api10Get))
@@ -40,11 +44,16 @@ func registerAPI10Handler(router Router, environment func() api.ServerEnvironmen
 //	  "500":
 //	    $ref: "#/responses/InternalServerError"
 func (h *api10Handler) api10Get(r *http.Request) response.Response {
+	authMethods := []string{api.AuthenticationMethodTLS}
+	if h.oidcEnabled() {
+		authMethods = []string{api.AuthenticationMethodOIDC, api.AuthenticationMethodTLS}
+	}
+
 	srv := api.ServerUntrusted{
 		APIStatus:     api.APIStatus,
 		APIVersion:    api.APIVersion,
 		Auth:          api.AuthenticationUntrusted,
-		AuthMethods:   []string{api.AuthenticationMethodOIDC, api.AuthenticationMethodTLS},
+		AuthMethods:   authMethods,
 		ServerVersion: version.Version,
 	}
 
