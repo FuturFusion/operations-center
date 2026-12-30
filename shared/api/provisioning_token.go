@@ -122,7 +122,7 @@ func (i ImageType) UpdateFileType() images.UpdateFileType {
 // "architecture/x86_64/channel/stable/type/iso/file.iso".
 //
 // The channel is omitted if empty, which lets the server fall back to the
-// configured default update channel. The trailing filename segment is not
+// channel of the token. The trailing filename segment is not
 // inspected by the server, it only exists so the URL ends in a recognized
 // media extension, for the sake of BMC firmware that validates the format of
 // the virtual media Image URI.
@@ -185,7 +185,7 @@ type TokenImagePost struct {
 	// Example: iso
 	Type ImageType `json:"type" yaml:"type"`
 
-	// CPU architecture to generate the image for, `x86_64` or `aarch64`.
+	// CPU architecture to generate the image for, `x86_64` or `aarch64`. Required.
 	// Example: x86_64
 	Architecture images.UpdateFileArchitecture `json:"architecture" yaml:"architecture"`
 

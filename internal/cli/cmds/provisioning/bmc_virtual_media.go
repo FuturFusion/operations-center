@@ -41,7 +41,7 @@ func (c *cmdServerBMCAttachMedia) Command() *cobra.Command {
 
 	cmd.Flags().StringVar(&c.flagType, "type", "iso", "Type of the image (iso|raw)")
 	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture of the image (x86_64|aarch64)")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image. The default is the channel of the token")
 	cmd.Flags().BoolVar(&c.flagSetBootDevice, "set-boot-device", false, "Register the virtual media as the boot device for the next boot")
 
 	cmd.PreRunE = c.validateArgsAndFlags

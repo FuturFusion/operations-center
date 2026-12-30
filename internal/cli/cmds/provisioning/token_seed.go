@@ -516,15 +516,15 @@ func (c *cmdTokenSeedGetImage) Command() *cobra.Command {
   Download the installation image of a token seed
 
   The image uses the newest update of the channel that --channel names.
-  Without --channel, it uses the default update channel, not the channel of
-  the token. The target file must not exist.
+  Without --channel, it uses the channel of the token. The target file must not
+  exist.
 `
 	cmd.Example = `  operations-center provisioning token seed get-image <token-uuid> bmc-seed hypervisor-os.iso
   operations-center provisioning token seed get-image <token-uuid> bmc-seed hypervisor-os.img --type raw`
 
 	cmd.Flags().StringVar(&c.flagImageType, "type", "iso", "Type of the image (iso|raw)")
 	cmd.Flags().StringVar(&c.flagArchitecture, "architecture", "x86_64", "CPU architecture of the image (x86_64|aarch64)")
-	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image")
+	cmd.Flags().StringVar(&c.flagChannel, "channel", "", "Channel of the update that is used to create the image. The default is the channel of the token")
 
 	cmd.PreRunE = c.validateArgsAndFlags
 	cmd.RunE = c.run

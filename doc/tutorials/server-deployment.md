@@ -357,7 +357,8 @@ The flags of `server deploy`:
   Operations Center rejects the deployment.
 * `--architecture <architecture>`: the CPU architecture of the image, `x86_64`
   or `aarch64`. Without the flag, Operations Center takes it from the BMC.
-* `--channel <channel>`: the update channel to build the image from.
+* `--channel <channel>`: the update channel to build the image from. Without
+  the flag, Operations Center uses the channel of the token.
 * `--force`: accept a token seed without `force_reboot`. The deployment then
   detects the end of the first installation stage only from the read progress
   of the installation image. This requires a virtual media device that streams

@@ -79,8 +79,7 @@ The command does not overwrite an existing target file.
 
 This command takes the flags `--type` and `--architecture` too. The image uses
 the newest update from the channel that `--channel` names. Without `--channel`,
-the image uses the `updates_default_channel`
-[update setting](settings.md#update-settings), not the channel of the token.
+the image uses the channel of the token.
 
 ### Seed file
 
