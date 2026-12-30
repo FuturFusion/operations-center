@@ -45,6 +45,29 @@ func TestTemplateResourceTree(t *testing.T) {
 `,
 		},
 		{
+			name: "network forwards grouped by project",
+			aggregates: []api.InventoryAggregate{
+				{
+					Cluster: "one",
+					NetworkForwards: []api.NetworkForward{
+						{ProjectName: "default", NetworkName: "ovn0", Name: "10.0.0.1"},
+						{ProjectName: "tenant", NetworkName: "ovn0", Name: "10.0.0.1"},
+					},
+				},
+			},
+
+			want: `Resource Tree:
+
+- Cluster Name: one
+
+  Network Forwards:
+    default:
+      - 10.0.0.1
+    tenant:
+      - 10.0.0.1
+`,
+		},
+		{
 			name: "no network address sets",
 			aggregates: []api.InventoryAggregate{
 				{

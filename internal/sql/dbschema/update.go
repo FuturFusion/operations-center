@@ -137,11 +137,18 @@ var updates = map[int]update{
 	46: updateFromV45,
 	47: updateFromV46,
 	48: updateFromV47,
+	49: updateFromV48,
+}
+
+func updateFromV48(ctx context.Context, tx *sql.Tx) error {
+	// v48..v49 take the project of network forwards, load balancers and peers in the resources view from their own table.
+	_, err := tx.ExecContext(ctx, withResourcesView(``))
+	return MapDBError(err)
 }
 
 func updateFromV47(ctx context.Context, tx *sql.Tx) error {
 	// v47..v48 add network address sets to the resources view.
-	_, err := tx.ExecContext(ctx, withResourcesView(``))
+	_, err := tx.ExecContext(ctx, withResourcesViewPreV49(``))
 	return MapDBError(err)
 }
 
@@ -1649,8 +1656,85 @@ func updateFromV0(ctx context.Context, tx *sql.Tx) error {
 }
 
 // withResourcesView wraps stmt with the drop and the restore of the resources view.
-// Use it for schema updates from v48 onwards.
+// Use it for schema updates to v49 and later.
 func withResourcesView(stmt string) string {
+	return fmt.Sprintf(`
+DROP VIEW resources;
+
+-- Update statement
+%s
+
+-- Restore resources view and re-enable foreign key enforcing
+CREATE VIEW resources AS
+    SELECT 'image' AS kind, images.id, images.uuid, clusters.name AS cluster_name, NULL AS server_name, images.project_name, NULL AS parent_name, images.name, images.object, images.last_updated
+    FROM images
+    INNER JOIN clusters ON images.cluster_id = clusters.id
+  UNION
+    SELECT 'instance' AS kind, instances.id, instances.uuid, clusters.name AS cluster_name, servers.name AS server_name, instances.project_name, NULL AS parent_name, instances.name, instances.object, instances.last_updated
+    FROM instances
+    INNER JOIN clusters ON instances.cluster_id = clusters.id
+    LEFT JOIN servers ON instances.server_id = servers.id
+  UNION
+    SELECT 'network' AS kind, networks.id, networks.uuid, clusters.name AS cluster_name, NULL AS server_name, networks.project_name, NULL AS parent_name, networks.name, networks.object, networks.last_updated
+    FROM networks
+    INNER JOIN clusters ON networks.cluster_id = clusters.id
+  UNION
+    SELECT 'network_acl' AS kind, network_acls.id, network_acls.uuid, clusters.name AS cluster_name, NULL AS server_name, network_acls.project_name, NULL AS parent_name, network_acls.name, network_acls.object, network_acls.last_updated
+    FROM network_acls
+    INNER JOIN clusters ON network_acls.cluster_id = clusters.id
+  UNION
+    SELECT 'network_address_set' AS kind, network_address_sets.id, network_address_sets.uuid, clusters.name AS cluster_name, NULL AS server_name, network_address_sets.project_name, NULL AS parent_name, network_address_sets.name, network_address_sets.object, network_address_sets.last_updated
+    FROM network_address_sets
+    INNER JOIN clusters ON network_address_sets.cluster_id = clusters.id
+  UNION
+    SELECT 'network_forward' AS kind, network_forwards.id, network_forwards.uuid, clusters.name AS cluster_name, NULL AS server_name, network_forwards.project_name, network_forwards.network_name AS parent_name, network_forwards.name, network_forwards.object, network_forwards.last_updated
+    FROM network_forwards
+    INNER JOIN clusters ON network_forwards.cluster_id = clusters.id
+  UNION
+    SELECT 'network_integration' AS kind, network_integrations.id, network_integrations.uuid, clusters.name AS cluster_name, NULL AS server_name, NULL AS project_name, NULL AS parent_name, network_integrations.name, network_integrations.object, network_integrations.last_updated
+    FROM network_integrations
+    INNER JOIN clusters ON network_integrations.cluster_id = clusters.id
+  UNION
+    SELECT 'network_load_balancer' AS kind, network_load_balancers.id, network_load_balancers.uuid, clusters.name AS cluster_name, NULL AS server_name, network_load_balancers.project_name, network_load_balancers.network_name AS parent_name, network_load_balancers.name, network_load_balancers.object, network_load_balancers.last_updated
+    FROM network_load_balancers
+    INNER JOIN clusters ON network_load_balancers.cluster_id = clusters.id
+  UNION
+    SELECT 'network_peer' AS kind, network_peers.id, network_peers.uuid, clusters.name AS cluster_name, NULL AS server_name, network_peers.project_name, network_peers.network_name AS parent_name, network_peers.name, network_peers.object, network_peers.last_updated
+    FROM network_peers
+    INNER JOIN clusters ON network_peers.cluster_id = clusters.id
+  UNION
+    SELECT 'network_zone' AS kind, network_zones.id, network_zones.uuid, clusters.name AS cluster_name, NULL AS server_name, network_zones.project_name, NULL AS parent_name, network_zones.name, network_zones.object, network_zones.last_updated
+    FROM network_zones
+    INNER JOIN clusters ON network_zones.cluster_id = clusters.id
+  UNION
+    SELECT 'profile' AS kind, profiles.id, profiles.uuid, clusters.name AS cluster_name, NULL AS server_name, profiles.project_name, NULL AS parent_name, profiles.name, profiles.object, profiles.last_updated
+    FROM profiles
+    INNER JOIN clusters ON profiles.cluster_id = clusters.id
+  UNION
+    SELECT 'project' AS kind, projects.id, projects.uuid, clusters.name AS cluster_name, NULL AS server_name, projects.name AS project_name, NULL AS parent_name, projects.name, projects.object, projects.last_updated
+    FROM projects
+    INNER JOIN clusters ON projects.cluster_id = clusters.id
+  UNION
+    SELECT 'storage_bucket' AS kind, storage_buckets.id, storage_buckets.uuid, clusters.name AS cluster_name, servers.name AS server_name, storage_buckets.project_name, storage_buckets.storage_pool_name AS parent_name, storage_buckets.name, storage_buckets.object, storage_buckets.last_updated
+    FROM storage_buckets
+    INNER JOIN clusters ON storage_buckets.cluster_id = clusters.id
+    LEFT JOIN servers ON storage_buckets.server_id = servers.id
+  UNION
+    SELECT 'storage_pool' AS kind, storage_pools.id, storage_pools.uuid, clusters.name AS cluster_name, NULL AS server_name, NULL AS project_name, NULL AS parent_name, storage_pools.name, storage_pools.object, storage_pools.last_updated
+    FROM storage_pools
+    INNER JOIN clusters ON storage_pools.cluster_id = clusters.id
+  UNION
+    SELECT 'storage_volume' AS kind, storage_volumes.id, storage_volumes.uuid, clusters.name AS cluster_name, servers.name AS server_name, storage_volumes.project_name, storage_volumes.storage_pool_name AS parent_name, storage_volumes.type || "/" || storage_volumes.name AS name, storage_volumes.object, storage_volumes.last_updated
+    FROM storage_volumes
+    INNER JOIN clusters ON storage_volumes.cluster_id = clusters.id
+    LEFT JOIN servers ON storage_volumes.server_id = servers.id
+;
+`, stmt)
+}
+
+// withResourcesViewPreV49 wraps stmt with the drop and the restore of the resources view
+// as of v48. The schema update to v48 uses it. Do not change it.
+func withResourcesViewPreV49(stmt string) string {
 	return fmt.Sprintf(`
 DROP VIEW resources;
 
@@ -1729,7 +1813,7 @@ CREATE VIEW resources AS
 }
 
 // withResourcesViewPreV48 wraps stmt with the drop and the restore of the resources view
-// without the network address sets. Schema updates from v43 to v47 use it. Do not change it.
+// as of v43. The schema updates to v43 up to v47 use it. Do not change it.
 func withResourcesViewPreV48(stmt string) string {
 	return fmt.Sprintf(`
 DROP VIEW resources;

@@ -338,6 +338,71 @@ INSERT INTO network_address_sets (uuid, cluster_id, project_name, name, object, 
 	require.Equal(t, 1, count, "the resources view has the network address sets from v48 onwards")
 }
 
+func TestSchemaEnsure_networkChildrenProjectInResourcesView(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind  string
+		table string
+	}{
+		{
+			kind:  "network_forward",
+			table: "network_forwards",
+		},
+		{
+			kind:  "network_load_balancer",
+			table: "network_load_balancers",
+		},
+		{
+			kind:  "network_peer",
+			table: "network_peers",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			tmpDir := t.TempDir()
+			db, err := sqlite.Open(tmpDir)
+			require.NoError(t, err)
+
+			err = dbschema.SetupVersion(db.DB, 48)
+			require.NoError(t, err)
+
+			_, err = db.Exec(`
+INSERT INTO clusters (id, uuid, name, connection_url, status, last_updated, channel_id) VALUES
+  (1, 'b32d0079-c48b-4957-b1cb-bef54125c861', 'one', '', 'ready', '2025-03-12 10:57:43+00:00', 1),
+  (2, 'b32d0079-c48b-4957-b1cb-bef54125c862', 'two', '', 'ready', '2025-03-12 10:57:43+00:00', 1);
+INSERT INTO networks (uuid, cluster_id, project_name, name, object, last_updated) VALUES
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d61', 1, 'default', 'ovn0', '{}', '2025-03-12 10:57:43+00:00'),
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d62', 2, 'tenant', 'ovn0', '{}', '2025-03-12 10:57:43+00:00');
+INSERT INTO ` + tc.table + ` (uuid, cluster_id, project_name, network_name, name, object, last_updated) VALUES
+  ('0d2a1b0c-54f3-4f0d-9c1e-1f2a3b4c5d63', 1, 'default', 'ovn0', 'child', '{}', '2025-03-12 10:57:43+00:00');
+`)
+			require.NoError(t, err)
+
+			const projectsStmt = `SELECT group_concat(project_name) FROM (SELECT project_name FROM resources WHERE kind = ? ORDER BY project_name)`
+
+			var projects string
+			err = db.QueryRow(projectsStmt, tc.kind).Scan(&projects)
+			require.NoError(t, err)
+			require.Equal(t, "default,tenant", projects, "before v49, the view also returns the projects of networks with the same name")
+
+			// Run test
+			_, err = dbschema.EnsureLocal(t.Context(), db.DB, tmpDir, dbschema.Updates(), dbschema.FreshSchema())
+
+			// Assert
+			require.NoError(t, err)
+
+			err = db.QueryRow(projectsStmt, tc.kind).Scan(&projects)
+			require.NoError(t, err)
+			require.Equal(t, "default", projects, "from v49 onwards, the view returns only the own project")
+		})
+	}
+}
+
 func TestSchemaEnsure_patchFile(t *testing.T) {
 	t.Parallel()
 
