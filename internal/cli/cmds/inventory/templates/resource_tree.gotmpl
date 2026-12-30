@@ -85,12 +85,18 @@ Resource Tree:
 
   Network Forwards:
   {{- $lastProjectName := "" }}
+  {{- $lastNetworkName := "" }}
   {{- range $networkForwards }}
     {{- if ne .ProjectName $lastProjectName }}
     {{- $lastProjectName = .ProjectName }}
+    {{- $lastNetworkName = "" }}
     {{ .ProjectName }}:
     {{- end }}
-      - {{ .Name }}
+    {{- if ne .NetworkName $lastNetworkName }}
+    {{- $lastNetworkName = .NetworkName }}
+      {{ .NetworkName }}:
+    {{- end }}
+        - {{ .Name }}
   {{- end }}
   {{- end }}
 
@@ -105,26 +111,38 @@ Resource Tree:
   {{- with $networkLoadBalancers := .NetworkLoadBalancers }}
 
   Network Load Balancers:
+  {{- $lastProjectName := "" }}
   {{- $lastNetworkName := "" }}
   {{- range $networkLoadBalancers }}
+    {{- if ne .ProjectName $lastProjectName }}
+    {{- $lastProjectName = .ProjectName }}
+    {{- $lastNetworkName = "" }}
+    {{ .ProjectName }}:
+    {{- end }}
     {{- if ne .NetworkName $lastNetworkName }}
     {{- $lastNetworkName = .NetworkName }}
-    {{ .NetworkName }}:
+      {{ .NetworkName }}:
     {{- end }}
-      - {{ .Name }}
+        - {{ .Name }}
   {{- end }}
   {{- end }}
 
   {{- with $networkPeers := .NetworkPeers }}
 
   Network Peers:
+  {{- $lastProjectName := "" }}
   {{- $lastNetworkName := "" }}
   {{- range $networkPeers }}
+    {{- if ne .ProjectName $lastProjectName }}
+    {{- $lastProjectName = .ProjectName }}
+    {{- $lastNetworkName = "" }}
+    {{ .ProjectName }}:
+    {{- end }}
     {{- if ne .NetworkName $lastNetworkName }}
     {{- $lastNetworkName = .NetworkName }}
-    {{ .NetworkName }}:
+      {{ .NetworkName }}:
     {{- end }}
-      - {{ .Name }}
+        - {{ .Name }}
   {{- end }}
   {{- end }}
 

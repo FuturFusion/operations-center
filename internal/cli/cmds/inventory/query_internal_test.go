@@ -45,13 +45,15 @@ func TestTemplateResourceTree(t *testing.T) {
 `,
 		},
 		{
-			name: "network forwards grouped by project",
+			name: "network forwards grouped by project and network",
 			aggregates: []api.InventoryAggregate{
 				{
 					Cluster: "one",
 					NetworkForwards: []api.NetworkForward{
 						{ProjectName: "default", NetworkName: "ovn0", Name: "10.0.0.1"},
-						{ProjectName: "tenant", NetworkName: "ovn0", Name: "10.0.0.1"},
+						{ProjectName: "default", NetworkName: "ovn0", Name: "10.0.0.2"},
+						{ProjectName: "default", NetworkName: "ovn1", Name: "10.0.0.1"},
+						{ProjectName: "tenant", NetworkName: "ovn1", Name: "10.0.0.1"},
 					},
 				},
 			},
@@ -62,9 +64,74 @@ func TestTemplateResourceTree(t *testing.T) {
 
   Network Forwards:
     default:
-      - 10.0.0.1
+      ovn0:
+        - 10.0.0.1
+        - 10.0.0.2
+      ovn1:
+        - 10.0.0.1
     tenant:
-      - 10.0.0.1
+      ovn1:
+        - 10.0.0.1
+`,
+		},
+		{
+			name: "network load balancers grouped by project and network",
+			aggregates: []api.InventoryAggregate{
+				{
+					Cluster: "one",
+					NetworkLoadBalancers: []api.NetworkLoadBalancer{
+						{ProjectName: "default", NetworkName: "ovn0", Name: "10.0.0.1"},
+						{ProjectName: "default", NetworkName: "ovn0", Name: "10.0.0.2"},
+						{ProjectName: "default", NetworkName: "ovn1", Name: "10.0.0.1"},
+						{ProjectName: "tenant", NetworkName: "ovn1", Name: "10.0.0.1"},
+					},
+				},
+			},
+
+			want: `Resource Tree:
+
+- Cluster Name: one
+
+  Network Load Balancers:
+    default:
+      ovn0:
+        - 10.0.0.1
+        - 10.0.0.2
+      ovn1:
+        - 10.0.0.1
+    tenant:
+      ovn1:
+        - 10.0.0.1
+`,
+		},
+		{
+			name: "network peers grouped by project and network",
+			aggregates: []api.InventoryAggregate{
+				{
+					Cluster: "one",
+					NetworkPeers: []api.NetworkPeer{
+						{ProjectName: "default", NetworkName: "ovn0", Name: "peer1"},
+						{ProjectName: "default", NetworkName: "ovn0", Name: "peer2"},
+						{ProjectName: "default", NetworkName: "ovn1", Name: "peer1"},
+						{ProjectName: "tenant", NetworkName: "ovn1", Name: "peer1"},
+					},
+				},
+			},
+
+			want: `Resource Tree:
+
+- Cluster Name: one
+
+  Network Peers:
+    default:
+      ovn0:
+        - peer1
+        - peer2
+      ovn1:
+        - peer1
+    tenant:
+      ovn1:
+        - peer1
 `,
 		},
 		{
