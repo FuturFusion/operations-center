@@ -207,7 +207,7 @@ vulncheck:
 ifeq ($(shell command -v govulncheck),)
 	$(GO) install golang.org/x/vuln/cmd/govulncheck@latest
 endif
-	$(GO) run golang.org/x/vuln/cmd/govulncheck ./...
+	govulncheck ./...
 
 .PHONY: gohawk
 gohawk:
