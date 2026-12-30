@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/FuturFusion/operations-center/shared/api"
 )
 
 func clusterRollingReboot(ctx context.Context, t *testing.T, tmpDir string) {
@@ -121,6 +123,9 @@ func assertClusterRollingReboot(ctx context.Context, t *testing.T, trigger strin
 		}
 	}
 
+	// Checked first, because a failed restore also skips steps of the progress.
+	assertNoLifecycleOperationWarnings(t, progress, "Reboot cluster", names)
+
 	require.NotZero(t, previousTotalSteps, "Reboot cluster: no progress has been reported at all")
 	require.Equal(t, previousTotalSteps, previousStep, "Reboot cluster: the last reported progress is not the last step")
 
@@ -195,6 +200,16 @@ func assertWorkloadRunning(ctx context.Context, t *testing.T, phase string, clus
 			t.Fatalf("%s: the incus agent of the instance %q does not answer", phase, instanceName)
 		}
 	}
+}
+
+// assertNoLifecycleOperationWarnings verifies, that the last evacuation and the
+// last restore of the given servers succeeded. The next success on the same
+// server removes the warning about an earlier failure.
+func assertNoLifecycleOperationWarnings(t *testing.T, oc string, phase string, serverNames []string) {
+	t.Helper()
+
+	resp := mustRun(t, `%s warning list -f json | jq -r '.[] | select(.type == "%s") | select(.scope.entity as $n | %s | index($n)) | .scope.entity + ": " + (.messages | join("; "))'`, oc, api.WarningTypeServerLifecycleOperationFailed, asJSON(t, serverNames))
+	require.Emptyf(t, resp.OutputTrimmed(), "%s: evacuations or restores failed: %s", phase, resp.OutputTrimmed())
 }
 
 // logWorkloadState collects, what is worth knowing about a workload, which did

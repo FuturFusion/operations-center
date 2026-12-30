@@ -2212,7 +2212,7 @@ func (s *clusterService) waitClusterMembersOnline(ctx context.Context, clusterNa
 
 	var lastErr error
 	for attempt := 1; ; attempt++ {
-		err := s.checkClusterMembersOnline(ctx, clusterEndpoint, wantMembers)
+		err := s.checkClusterMembersOnline(ctx, clusterEndpoint, wantMembers, nil)
 		if err == nil {
 			return nil
 		}
@@ -2253,26 +2253,31 @@ func (s *clusterService) clusterMembersOnlineErr(ctx context.Context, clusterNam
 	return fmt.Errorf("Members of cluster %q not online after %s: %w (last error: %v)", clusterName, s.clusterMembersOnlineTimeout, ctx.Err(), lastErr)
 }
 
-func (s *clusterService) checkClusterMembersOnline(ctx context.Context, clusterEndpoint provisioning.ClusterEndpoint, wantMembers int) error {
-	statuses, err := s.client.GetClusterMemberStatuses(ctx, clusterEndpoint)
+// checkClusterMembersOnline checks, that the cluster reports the expected
+// number of members and all of them online. The given evacuated members may
+// report "Evacuated" instead. Incus does not report an evacuated member as offline.
+func (s *clusterService) checkClusterMembersOnline(ctx context.Context, endpoint provisioning.Endpoint, wantMembers int, evacuatedMembers []string) error {
+	statuses, err := s.client.GetClusterMemberStatuses(ctx, endpoint)
 	if err != nil {
 		return err
 	}
 
 	if len(statuses) != wantMembers {
-		//domain-errors:internal Diagnostic text only. The wait reports it with %v.
+		//domain-errors:internal Diagnostic text only. The callers report it as part of their own error.
 		return fmt.Errorf("Cluster reports %d members, expected %d", len(statuses), wantMembers)
 	}
 
 	var notOnline []string
 	for _, name := range slices.Sorted(maps.Keys(statuses)) {
-		if statuses[name] != "Online" {
-			notOnline = append(notOnline, fmt.Sprintf("%s (%s)", name, statuses[name]))
+		if statuses[name] == "Online" || (statuses[name] == "Evacuated" && slices.Contains(evacuatedMembers, name)) {
+			continue
 		}
+
+		notOnline = append(notOnline, fmt.Sprintf("%s (%s)", name, statuses[name]))
 	}
 
 	if len(notOnline) > 0 {
-		//domain-errors:internal Diagnostic text only. The wait reports it with %v.
+		//domain-errors:internal Diagnostic text only. The callers report it as part of their own error.
 		return fmt.Errorf("Cluster members not online: %s", strings.Join(notOnline, ", "))
 	}
 
@@ -3216,9 +3221,8 @@ func nothingToUpdateInScopeErr(name string, request api.ClusterUpdatePost) error
 // operation names the operation, that is about to be launched, and is only used
 // to report which one has been rejected.
 //
-// Servers, which have been evacuated manually before, are accepted and are kept
-// in the evacuated state for the whole run, which BeginUpdateRunByCluster
-// records on them.
+// Evacuated servers are accepted. BeginUpdateRunByCluster records, which of them
+// are kept in the evacuated state for the whole run.
 func clusterReadyForRollingUpdate(operation string, name string, servers provisioning.Servers) error {
 	for _, server := range servers {
 		if server.Status != api.ServerStatusReady {
@@ -3422,6 +3426,17 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 				return fmt.Errorf("Failed to get server details for cluster %q: %w", cluster.Name, err)
 			}
 
+			// The poll can take long enough for the user to cancel the run.
+			currentCluster, err := s.repo.GetByName(ctx, cluster.Name)
+			if err != nil {
+				return fmt.Errorf("Failed to get cluster %q after polling its servers: %w", cluster.Name, err)
+			}
+
+			if !isSameRollingUpdateRun(cluster, *currentCluster) {
+				log.InfoContext(ctx, "Cluster rolling update was canceled or changed during the poll, skipping")
+				return nil
+			}
+
 			switch cluster.UpdateStatus.InProgressStatus.InProgress {
 			case api.ClusterUpdateInProgressApplyUpdate,
 				api.ClusterUpdateInProgressApplyUpdateWithReboot:
@@ -3430,6 +3445,10 @@ func (s *clusterService) ClusterUpdateControlLoop(ctx context.Context, clusterNa
 			case api.ClusterUpdateInProgressRollingRestart,
 				api.ClusterUpdateInProgressRollingReboot:
 				err = s.executeRollingRestartNextStep(ctx, cluster, servers)
+			}
+
+			if errors.Is(err, domain.ErrTerminal) {
+				err = s.recordRollingUpdateFailure(ctx, cluster, err)
 			}
 
 			if err != nil {
@@ -3478,6 +3497,13 @@ func (s *clusterService) executeRollingUpdate(ctx context.Context, cluster provi
 	}
 
 	log.InfoContext(ctx, "Cluster rolling update, all servers are updated")
+
+	if cluster.UpdateStatus.InProgressStatus.InProgress == api.ClusterUpdateInProgressApplyUpdateWithReboot {
+		err := s.serverSvc.KeepEvacuatedByCluster(ctx, cluster.Name)
+		if err != nil {
+			return fmt.Errorf("Failed to record the evacuated servers of cluster %q: %w", cluster.Name, err)
+		}
+	}
 
 	// All servers are updated, update the clusters update status
 	var emitLifecycleSignal bool
@@ -3548,7 +3574,7 @@ func (s *clusterService) awaitRollingUpdateStep(server provisioning.Server, step
 	if retrigger == nil {
 		return func(ctx context.Context) error {
 			return domain.NewErrorf(domain.ErrTerminal, "", "Server %q did not complete %s within %s", server.Name, step, step.Timeout()).
-				WithHintf("Resolve the reported problem on server %q and start the update again.", server.Name).
+				WithHintf("Resolve the reported problem on server %q, cancel the operation and start it again.", server.Name).
 				WithDetail("server", server.Name).
 				WithDetail("connection_url", server.ConnectionURL).
 				WithDetail("step", string(step)).
@@ -3563,14 +3589,44 @@ func (s *clusterService) awaitRollingUpdateStep(server provisioning.Server, step
 	}
 }
 
+// rollingUpdateRestoreFailure fails the run, if the restore of the server has
+// failed, but Incus has put the cluster member back into service anyway. The
+// server then looks up to date, while instances can be missing on it.
+func rollingUpdateRestoreFailure(now time.Time, server provisioning.Server) error {
+	serverUpdate := server.StatusInternal.Update
+	if serverUpdate.RestoreOutcomePending(now) {
+		return nil
+	}
+
+	restoreErr := serverUpdate.RestoreFailure()
+	if restoreErr == "" || server.VersionData.InMaintenance == nil || *server.VersionData.InMaintenance != api.NotInMaintenance {
+		return nil
+	}
+
+	return domain.NewErrorf(domain.ErrTerminal, "", "Server %q is back in service, but a restore attempt failed. Instances can be missing: %s", server.Name, restoreErr).
+		WithHintf("Check that all instances are back on server %q, cancel the operation and start it again.", server.Name).
+		WithDetail("server", server.Name).
+		WithDetail("step", string(provisioning.ServerUpdateStepRestore)).
+		WithDetail("error", restoreErr)
+}
+
+// warnRestoreOutcomef emits a warning in the scope of the restore, so the next
+// successful evacuation or restore of the server removes it.
+func (s *clusterService) warnRestoreOutcomef(ctx context.Context, server provisioning.Server, format string, a ...any) {
+	s.warning.Emit(ctx, warning.NewWarning(api.WarningTypeServerLifecycleOperationFailed, provisioning.ServerLifecycleOperationWarningScope(server.Name), fmt.Sprintf(format, a...)))
+}
+
 func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, cluster provisioning.Cluster, servers provisioning.Servers) error {
 	log := slog.With(slog.String("cluster", cluster.Name))
 
 	// Calculate, if we are done based on the current state of all servers and the desired target state and
 	// calculate next action if we are not done yet.
+	var err error
 	var nextAction func(context.Context) error
+	var holdAction func(context.Context) error
 
-	for _, server := range servers {
+nextServer:
+	for _, server := range rollingUpdateOrder(servers) {
 		// serverUpdateStateForRollingUpdate intentionally ignores pending updates
 		// during the rolling restart phase. All servers of a cluster have been updated
 		// to the same version before entering the rolling restart. This procedure
@@ -3584,26 +3640,24 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		// disagree with the action taken here.
 		serverUpdateState := serverUpdateStateForRollingUpdate(cluster.UpdateStatus.InProgressStatus, server)
 
-		// Neither state belongs to the machine, so neither is driven nor tolerated,
-		// wherever it is observed.
+		// Neither state belongs to the machine, so neither is driven, wherever it is
+		// observed.
 		switch serverUpdateState {
 		case api.ServerUpdateStateUndefined:
-			if nextAction == nil {
-				return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update cannot continue, server %q is in a state it does not recognize", server.Name).
-					WithHintf("Check the state of server %q and start the update again.", server.Name).
-					WithDetail("server", server.Name).
-					WithDetail("connection_url", server.ConnectionURL)
-			}
+			// For example, a server is pending for a moment after a network change.
+			holdAction = s.rollingUpdateHold(server, serverUpdateState)
 
-			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update is blocked, server %q is in a state it does not recognize", server.Name).
-				WithHintf("Check the state of server %q and start the update again.", server.Name).
-				WithDetail("server", server.Name).
-				WithDetail("connection_url", server.ConnectionURL)
+			break nextServer
 
 		case api.ServerUpdateStateUpdating:
 			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling reboot is blocked, server %q is updating while a cluster wide reboot cycle is ongoing", server.Name).
-				WithHintf("Wait for the update of server %q to finish and start the reboot again.", server.Name).
+				WithHintf("Wait for the update of server %q to finish, cancel the operation and start it again.", server.Name).
 				WithDetail("server", server.Name)
+		}
+
+		err = rollingUpdateRestoreFailure(s.now(), server)
+		if err != nil {
+			return err
 		}
 
 		definition := rollingUpdateStates[serverUpdateState]
@@ -3619,8 +3673,14 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 				continue
 			}
 
+			if definition.outOfOrder == rollingUpdateOutOfOrderHolds {
+				holdAction = s.rollingUpdateHold(server, serverUpdateState)
+
+				break nextServer
+			}
+
 			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update is blocked, server %q is being updated out of turn, state %v", server.Name, serverUpdateState).
-				WithHintf("Wait for the update of server %q to finish and start the update again.", server.Name).
+				WithHintf("Wait for the update of server %q to finish, cancel the operation and start it again.", server.Name).
 				WithDetail("server", server.Name).
 				WithDetail("connection_url", server.ConnectionURL).
 				WithDetail("state", fmt.Sprintf("%v", serverUpdateState))
@@ -3636,6 +3696,9 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 
 		case rollingUpdateStateKindTrigger:
 			nextAction = s.rollingUpdateStepTrigger(cluster, server, definition.step)
+			if definition.awaitMembersOnline {
+				nextAction = s.rollingUpdateAfterMembersOnline(cluster, servers, server, nextAction)
+			}
 
 		case rollingUpdateStateKindWait:
 			var retrigger func(context.Context) error
@@ -3648,9 +3711,17 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		case rollingUpdateStateKindSettle:
 			nextAction = s.rollingUpdateSettle(cluster, server)
 
+		case rollingUpdateStateKindHold:
+			holdAction = s.rollingUpdateHold(server, serverUpdateState)
+
+			break nextServer
+
 		default:
-			//domain-errors:internal Programmer error, a state was added to the table without a kind.
-			return fmt.Errorf("Server update state %q for %q (%s) is not supported", serverUpdateState, server.Name, server.ConnectionURL)
+			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update cannot continue, state %q of server %q is not supported", serverUpdateState, server.Name).
+				WithHintf("Check the state of server %q, cancel the operation and start it again.", server.Name).
+				WithDetail("server", server.Name).
+				WithDetail("connection_url", server.ConnectionURL).
+				WithDetail("state", serverUpdateState.String())
 		}
 	}
 
@@ -3661,11 +3732,15 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 		log.InfoContext(ctx, "Cluster rolling update next step", slog.String("cluster_update_state", updateState))
 	}
 
+	if holdAction != nil {
+		nextAction = holdAction
+	}
+
 	if nextAction != nil {
 		return s.runRollingUpdateAction(ctx, cluster, updateState, nextAction)
 	}
 
-	err := s.serverSvc.EndUpdateRunByCluster(ctx, cluster.Name)
+	err = s.serverSvc.EndUpdateRunByCluster(ctx, cluster.Name)
 	if err != nil {
 		return fmt.Errorf("Failed to end the update run for cluster %q: %w", cluster.Name, err)
 	}
@@ -3682,7 +3757,7 @@ func (s *clusterService) executeRollingRestartNextStep(ctx context.Context, clus
 }
 
 // runRollingUpdateAction runs the next action of a rolling update. A retryable
-// error is reported as warning, a terminal error ends the run.
+// error is reported as warning.
 func (s *clusterService) runRollingUpdateAction(ctx context.Context, cluster provisioning.Cluster, updateState string, action func(context.Context) error) error {
 	scope := clusterWarningScope(warningScopeRollingUpdate, cluster.Name)
 
@@ -3693,7 +3768,8 @@ func (s *clusterService) runRollingUpdateAction(ctx context.Context, cluster pro
 		return nil
 	}
 
-	if domain.IsRetryableError(err) {
+	// A terminal error can have a retryable cause.
+	if domain.IsRetryableError(err) && !errors.Is(err, domain.ErrTerminal) {
 		s.emitClusterWarning(
 			ctx,
 			cluster.Name,
@@ -3708,22 +3784,72 @@ func (s *clusterService) runRollingUpdateAction(ctx context.Context, cluster pro
 		return nil
 	}
 
-	if errors.Is(err, domain.ErrTerminal) {
-		inProgressStatus := cluster.UpdateStatus.InProgressStatus
-		inProgressStatus.InProgress = api.ClusterUpdateInProgressError
-		inProgressStatus.Error = domain.UserMessage(err)
+	return fmt.Errorf("Failed to trigger next action for rolling update of cluster %q: %w", cluster.Name, err)
+}
 
-		// The caller can log the joined errors of all clusters at info
-		// level. Log the terminal error here, so it is reported as error.
-		slog.ErrorContext(ctx, "Rolling update of cluster failed", slog.String("cluster", cluster.Name), logger.Err(err))
+// isSameRollingUpdateRun reports, whether the run observed before is still in
+// the same phase. It is false after a cancel, even if a new run has started.
+func isSameRollingUpdateRun(observed provisioning.Cluster, current provisioning.Cluster) bool {
+	observedStatus := observed.UpdateStatus.InProgressStatus
+	currentStatus := current.UpdateStatus.InProgressStatus
 
-		updateErr := s.updateInProgressStatus(ctx, cluster.Name, inProgressStatus)
-		if updateErr != nil {
-			err = errors.Join(err, updateErr)
-		}
+	return observedStatus.InProgress == currentStatus.InProgress && observedStatus.LastUpdated.Equal(currentStatus.LastUpdated)
+}
+
+// rollingUpdateFailureText returns the message of the error followed by its
+// hint. The run ends in the background, so no response reports the hint.
+func rollingUpdateFailureText(err error) string {
+	message := domain.UserMessage(err)
+
+	var domainErr *domain.Error
+	if !errors.As(err, &domainErr) || domainErr.Hint() == "" {
+		return message
 	}
 
-	return fmt.Errorf("Failed to trigger next action for rolling update of cluster %q: %w", cluster.Name, err)
+	return strings.TrimRight(message, ". \n") + ". " + domainErr.Hint()
+}
+
+// recordRollingUpdateFailure ends the run with the given terminal error, so the
+// cluster reports it and the control loop stops driving the run. It drops the
+// error, if the run was canceled in the meantime.
+func (s *clusterService) recordRollingUpdateFailure(ctx context.Context, cluster provisioning.Cluster, runErr error) error {
+	canceled := false
+	updateErr := transaction.Do(ctx, func(ctx context.Context) error {
+		currentCluster, err := s.repo.GetByName(ctx, cluster.Name)
+		if err != nil {
+			return fmt.Errorf("Failed to get cluster %q: %w", cluster.Name, err)
+		}
+
+		canceled = !isSameRollingUpdateRun(cluster, *currentCluster)
+		if canceled {
+			return nil
+		}
+
+		currentCluster.UpdateStatus.InProgressStatus.InProgress = api.ClusterUpdateInProgressError
+		currentCluster.UpdateStatus.InProgressStatus.Error = rollingUpdateFailureText(runErr)
+		currentCluster.UpdateStatus.InProgressStatus.LastUpdated = s.now()
+
+		err = s.repo.Update(ctx, *currentCluster)
+		if err != nil {
+			return fmt.Errorf("Failed to update cluster %q: %w", cluster.Name, err)
+		}
+
+		return nil
+	})
+	if canceled {
+		slog.InfoContext(ctx, "Rolling update of cluster was canceled, dropping its error", slog.String("cluster", cluster.Name), logger.Err(runErr))
+		return nil
+	}
+
+	// The caller can log the joined errors of all clusters at info level. Log
+	// the terminal error here, so it is reported as error.
+	slog.ErrorContext(ctx, "Rolling update of cluster failed", slog.String("cluster", cluster.Name), logger.Err(runErr))
+
+	if updateErr != nil {
+		return errors.Join(runErr, updateErr)
+	}
+
+	return runErr
 }
 
 func (s *clusterService) updateInProgressStatus(ctx context.Context, clusterName string, inProgressStatus api.ClusterUpdateInProgressStatus) error {
@@ -3747,12 +3873,14 @@ func (s *clusterService) updateInProgressStatus(ctx context.Context, clusterName
 }
 
 func (s *clusterService) AbortClusterOperation(ctx context.Context, name string) error {
-	err := s.serverSvc.EndUpdateRunByCluster(ctx, name)
-	if err != nil {
-		return fmt.Errorf("Failed to end the update run for cluster %q: %w", name, err)
-	}
+	// In one transaction, so the control loop never sees a run, whose servers have
+	// already lost their records.
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		err := s.serverSvc.EndUpdateRunByCluster(ctx, name)
+		if err != nil {
+			return fmt.Errorf("Failed to end the update run for cluster %q: %w", name, err)
+		}
 
-	err = transaction.Do(ctx, func(ctx context.Context) error {
 		cluster, err := s.repo.GetByName(ctx, name)
 		if err != nil {
 			return fmt.Errorf("Failed to get cluster %q: %w", name, err)

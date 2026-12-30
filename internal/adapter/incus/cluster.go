@@ -109,6 +109,22 @@ func (c Client) GetClusterMemberStatuses(ctx context.Context, endpoint provision
 	return statuses, nil
 }
 
+func (c Client) CheckClusterMemberReachable(ctx context.Context, endpoint provisioning.Endpoint, memberName string) error {
+	client, err := c.getClient(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+
+	// Incus forwards the request to the target. This needs the same connection
+	// between the members as a migration.
+	_, _, err = client.UseTarget(memberName).GetServer()
+	if err != nil {
+		return fmt.Errorf("Failed to reach cluster member %q through %q (%s): %w", memberName, endpoint.GetName(), endpoint.GetConnectionURL(), err)
+	}
+
+	return nil
+}
+
 func (c Client) GetClusterJoinToken(ctx context.Context, endpoint provisioning.Endpoint, memberName string) (joinToken string, _ error) {
 	client, err := c.getClient(ctx, endpoint)
 	if err != nil {

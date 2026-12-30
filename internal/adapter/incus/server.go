@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -14,6 +15,7 @@ import (
 	incusosapi "github.com/lxc/incus-os/incus-osd/api"
 	incus "github.com/lxc/incus/v7/client"
 	incusapi "github.com/lxc/incus/v7/shared/api"
+	incustls "github.com/lxc/incus/v7/shared/tls"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
@@ -489,7 +491,7 @@ func (c Client) Evacuate(ctx context.Context, server provisioning.Server, callba
 
 	go func() {
 		err := waitOperation(ctx, op, provisioning.ServerUpdateStepEvacuate.Timeout())
-		callback(ctx, classifyAlreadyInStateErr(err, provisioning.ErrAlreadyEvacuating))
+		callback(ctx, classifyAlreadyEvacuatedErr(classifyAlreadyInStateErr(err, provisioning.ErrAlreadyEvacuating)))
 	}()
 
 	return nil
@@ -512,12 +514,61 @@ func classifyAlreadyInStateErr(err error, sentinel error) error {
 	return err
 }
 
+// classifyAlreadyEvacuatedErr wraps err with provisioning.ErrAlreadyEvacuated, if
+// Incus reports that the member is evacuated already.
+func classifyAlreadyEvacuatedErr(err error) error {
+	if err == nil || !strings.Contains(err.Error(), "Cluster member is already evacuated") {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", provisioning.ErrAlreadyEvacuated, err)
+}
+
+// classifyLostResponseErr wraps err with provisioning.ErrOperationOutcomeUnknown,
+// if the server can have received the request, but its response is missing.
+func classifyLostResponseErr(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return err
+	}
+
+	// The HTTP client reports every transport error as *url.Error.
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return err
+	}
+
+	// The Incus dialer flattens its errors into a string.
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) || incustls.IsConnectionError(err) {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", provisioning.ErrOperationOutcomeUnknown, err)
+}
+
+// waitOperation returns the outcome of the operation. It returns
+// provisioning.ErrOperationOutcomeUnknown, if the connection to the operation is
+// lost or the timeout has passed before Incus has reported a final state.
 func waitOperation(ctx context.Context, op incus.Operation, timeout time.Duration) error {
-	// On timeout, the operation is canceled, so a stuck operation is reported as failed.
+	// The timeout only ends the wait. The operation keeps running on the server.
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	return op.WaitContext(ctx)
+	err := op.WaitContext(ctx)
+	if err == nil {
+		return nil
+	}
+
+	if !errors.Is(err, context.DeadlineExceeded) && op.Get().StatusCode.IsFinal() {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", provisioning.ErrOperationOutcomeUnknown, err)
 }
 
 func (c Client) TriggerSystemAction(ctx context.Context, server provisioning.Server, resource string, action string, body any) error {
@@ -564,7 +615,7 @@ func (c Client) Reboot(ctx context.Context, server provisioning.Server) error {
 
 	_, _, err = client.RawQuery(http.MethodPost, "/os/1.0/system/:reboot", http.NoBody, "")
 	if err != nil {
-		return fmt.Errorf("Failed to trigger reboot on %q (%s): %w", server.Name, server.GetConnectionURL(), err)
+		return fmt.Errorf("Failed to trigger reboot on %q (%s): %w", server.Name, server.GetConnectionURL(), classifyLostResponseErr(err))
 	}
 
 	return nil

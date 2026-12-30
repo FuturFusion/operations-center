@@ -51,6 +51,9 @@ type response struct {
 	statusCode   int
 	responseBody []byte
 
+	// abort drops the connection without a response.
+	abort bool
+
 	// eventStream upgrades the request to the websocket of the event stream.
 	eventStream bool
 	// events are sent on the event stream after the response is written.
@@ -107,6 +110,10 @@ func runMethodTestSets(t *testing.T, methods []methodTestSet) {
 						if response.eventStream {
 							serveEventStream(t, w, r, eventStreams)
 							return
+						}
+
+						if response.abort {
+							panic(http.ErrAbortHandler)
 						}
 
 						w.WriteHeader(response.statusCode)
@@ -385,6 +392,46 @@ func TestClient_Endpoint(t *testing.T) {
 					assertErr:    require.Error,
 					assertResult: noResult,
 					wantPaths:    []string{"GET /1.0/cluster/members?recursion=1"},
+				},
+			},
+		},
+		{
+			name: "CheckClusterMemberReachable",
+			clientCall: func(ctx context.Context, client incus.Client, endpoint provisioning.Server) (any, error) {
+				return nil, client.CheckClusterMemberReachable(ctx, endpoint, "two")
+			},
+			testCases: []methodTestCase{
+				{
+					name: "success",
+					response: []queue.Item[response]{
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{ "metadata": {} }`),
+							},
+						},
+					},
+
+					assertErr:    require.NoError,
+					assertResult: noResult,
+					wantPaths:    []string{"GET /1.0?target=two"},
+				},
+				{
+					name: "error - member offline",
+					response: []queue.Item[response]{
+						{
+							Value: response{
+								statusCode:   http.StatusServiceUnavailable,
+								responseBody: []byte(`{ "type": "error", "error": "Cluster member \"two\" is offline", "error_code": 503 }`),
+							},
+						},
+					},
+
+					assertErr: func(tt require.TestingT, err error, a ...any) {
+						require.ErrorContains(tt, err, `Cluster member "two" is offline`, a...)
+					},
+					assertResult: noResult,
+					wantPaths:    []string{"GET /1.0?target=two"},
 				},
 			},
 		},

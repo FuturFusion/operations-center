@@ -83,7 +83,7 @@ What the run has decided about a single server lives in
 `Server.StatusInternal.Update`, which is stored as JSON on the server record and
 is not part of the REST API surface. It is created for every server of the
 cluster when the run is launched and dropped when the run completes or is
-aborted.
+aborted. Only `Triggered` and `EvacuatedByRun` outlive the run.
 
 Two rules make the state machine restart safe:
 
@@ -98,17 +98,74 @@ Two rules make the state machine restart safe:
 
 Both rules rely on one fact: the outcome that Incus reports for an evacuation
 or a restore is only an **optimization**. It arrives on a goroutine waiting on
-the Incus operation, which dies with the process and never returns if the
-connection to the operation is lost. It turns a fast failure into an immediate
+the Incus operation, which dies with the process. If the connection to the
+operation is lost, it only reports that the outcome is unknown. It turns a fast failure into an immediate
 retry instead of one that waits for the step timeout, and nothing more: it
 never decides the fate of the run and never touches the cluster.
+
+A failed restore is the one exception. Incus can put the Incus cluster member
+back into service and send `cluster-member-restored`, even if it fails to move
+instances back. The Incus branches `main` and `stable-7.0` do this. Incus 7.7.0
+puts the Incus cluster member back into the evacuated state instead. If the
+server is back in service, it looks up to date, and only the outcome of the
+operation tells the difference. So the run waits for this outcome:
+
+* `RestoreTriggeredAt` records the trigger of the restore. Until the outcome
+  arrives, or the restore timeout has passed, the server does not leave the
+  delay after the restore.
+* `RestoreSucceededAt` records the time when a successful outcome arrives. The
+  delay after the restore starts at this time. The delay also applies if the
+  server misses a poll before or after the successful outcome.
+* `RestoreError` records the first restore attempt that Incus has reported as
+  failed. Unlike the other fields of the step, it survives the release of the
+  step and the next attempt. Only a successful restore and the end of the run
+  drop it.
+
+Some failed attempts are not an outcome, because the restore can still succeed:
+a failed trigger, a lost connection to the operation, a wait that times out, and
+an earlier restore that is still running. They do not set `RestoreError`.
+If the server is back in service, the run waits until the restore timeout has
+passed. It then continues, unless an earlier attempt has set `RestoreError`. A
+restart of the daemon during the restore also loses the outcome. The control
+loop emits a warning on the server while it waits, and another one if it
+continues without an outcome.
+
+The run also ignores an outcome that it does not wait for. For example, the
+restore of a canceled run can end during the next run.
+
+The control loop fails the run for a server that has such a record and is back
+in service. For a server that is still evacuated, the control loop retries the
+restore instead. The record and the event arrive in either order.
+
+Before it triggers the restore, the control loop asks the rebooted server for
+the status of the Incus cluster members. Right after the reboot, the view of
+the rebooted server can be stale, and the migrations back to it then fail. The
+status `Evacuated` is accepted for the rebooted server and for every Incus
+cluster member that was evacuated at the last poll. It does not matter who
+evacuated it.
+
+The status `Evacuated` hides that the other Incus cluster members can still
+consider the rebooted server offline. Incus then fails the migrations with
+`Cluster member is offline` or `Target cluster member is unavailable`. So the
+control loop also asks every Incus cluster member in service to forward a
+request to the rebooted server. This request fails for the same reasons. The
+control loop does not ask evacuated Incus cluster members, because the user can
+have shut them down.
+
+While one of these checks fails, the control loop retries the trigger on the
+next run without spending an attempt. A check that still fails beyond the limit
+ends the run. The limit is measured from the last status change of the server,
+or from the start of the run, if this is later. If a restore stalls, the control
+loop triggers it again without these checks. The limit has usually passed by
+then, so a single offline Incus cluster member would end the run.
 
 ### Where the state machine is defined
 
 `rollingUpdateStates` in `internal/provisioning/cluster/cluster_update_states.go`
 holds what the control loop knows about every update state a server can be
 observed in: whether the state triggers a step, waits for one, settles, is
-already done or cannot be driven at all; which step that is; how long the state
+already done or cannot be driven at all; which step that is; whether the trigger
+waits until the server sees all Incus cluster members online; how long the state
 is granted and how many attempts it gets; whether a stalled wait falls back to
 issuing the step again; how a server sitting in the state is treated while the
 run works on another one; and how a server that the run leaves evacuated is
@@ -120,9 +177,14 @@ than the table, so the time an update is granted is only found with the step.
 
 Two things stay outside the table, because they are not properties of a state:
 `api.ServerUpdateStateUndefined` and `api.ServerUpdateStateUpdating`, neither of
-which belongs to the machine and both of which end the run wherever they are
-observed; and the `post_restore_delay` a cluster may configure for itself, which
+which belongs to the machine; and the `post_restore_delay` a cluster may configure for itself, which
 overrides the delay the table declares.
+
+An update that is observed during the restart phase ends the run. An undefined
+state holds the run, because a server is `pending` for a moment after a network
+change. A reboot that the run did not trigger holds the run as well. While the
+run holds, it triggers nothing and emits a warning. If the server does not leave
+the state in time, the run ends.
 
 A state that is missing from the table gets the zero value. The zero value ends
 the run and names the state.
@@ -161,7 +223,9 @@ application installed.
 
 The reboot is the exception: a server that does not come back cannot accept
 another reboot. So the step has no trigger to fall back to and ends the run
-right away.
+right away. If the response to the reboot request is lost, the server can be
+rebooting already. The run then waits for the server as if the trigger had
+succeeded.
 
 The same applies to a step whose record shows no outstanding attempt at all.
 An operation whose failure was reported leaves a server in this state. A status
@@ -176,14 +240,17 @@ evacuation of the next.
 
 The defaults live in `internal/config/daemon/consts.go`:
 
-| Step or setting                                | Time       | Attempts |
-|------------------------------------------------|------------|----------|
-| Apply the update                               | 1 hour     | 3        |
-| Evacuate                                       | 1 hour     | 3        |
-| Reboot                                         | 15 minutes | 3        |
-| Restore                                        | 1 hour     | 3        |
-| Backoff after a failed attempt                 | 30 seconds | -        |
-| Delay after the restore (`post_restore_delay`) | 1 minute   | -        |
+| Step or setting                                  | Time       | Attempts |
+|--------------------------------------------------|------------|----------|
+| Apply the update                                 | 1 hour     | 3        |
+| Evacuate                                         | 1 hour     | 3        |
+| Reboot                                           | 15 minutes | 3        |
+| Restore                                          | 1 hour     | 3        |
+| Backoff after a failed attempt                   | 30 seconds | -        |
+| Incus cluster members online before the restore  | 15 minutes | -        |
+| Single request of this check                     | 30 seconds | -        |
+| Server leaves a state the run did not cause      | 15 minutes | -        |
+| Delay after the restore (`post_restore_delay`)   | 1 minute   | -        |
 
 ## On-demand rolling reboot
 
@@ -246,6 +313,22 @@ launch time, so the user gets to see the reason.
 Servers that were evacuated manually before the launch are rebooted as well.
 They stay in the evacuated state afterward, the same as during a rolling
 update.
+
+A rolling update with reboot checks for manually evacuated servers again at the
+end of the update phase, before it evacuates the first server. So a server that
+the user evacuates during the update phase also stays evacuated. The run does not
+support a manual evacuation during the restart phase, or one that is still
+running when the restart phase starts. The run can then fail or restore the
+server.
+
+A server that an earlier run evacuated is different. If that run failed or was
+canceled, `ServerUpdate.EvacuatedByRun` still marks the server. The next rolling
+reboot, or the restart phase of the next update with reboot, works on this
+server first and restores it. The mark is dropped once the server is back in
+service, if its evacuation fails, or if the user evacuates the server.
+
+If the user puts a server back in service before its turn, the run treats it like
+any other server and restores it after the reboot.
 
 Rebooting a server applies a Hypervisor OS update that is already staged on it.
 This is unavoidable, since the staged image is what the server boots.

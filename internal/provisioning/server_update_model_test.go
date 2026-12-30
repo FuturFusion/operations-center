@@ -116,6 +116,27 @@ func TestServerUpdate_RunningStatusDetail(t *testing.T) {
 			wantOK:     true,
 		},
 		{
+			name:         "restore released, outcome pending",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, RestoreTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailReadyRestoring,
+			wantOK:     true,
+		},
+		{
+			name:         "restore released, outcome not reported in time",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, RestoreTriggeredAt: now.Add(-config.ClusterRollingUpdateRestoreTimeout - time.Second)},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
+			name:         "restore attempt failed to trigger",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepRestore, FailedAt: now, RestoreTriggeredAt: now},
+
+			wantDetail: api.ServerStatusDetailNone,
+			wantOK:     false,
+		},
+		{
 			name:         "evacuate timed out",
 			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, Step: provisioning.ServerUpdateStepEvacuate, StepTriggeredAt: now.Add(-config.ClusterRollingUpdateEvacuateTimeout - time.Second)},
 
@@ -326,6 +347,391 @@ func TestServerUpdate_FailureReason(t *testing.T) {
 
 			// Assert
 			require.Equal(t, tc.want, got, "the first error describes the cause, the last error is the fallback")
+		})
+	}
+}
+
+func TestServerUpdate_RestoreFailure(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	otherErr := errors.New("Cluster member is not evacuated")
+
+	activeRun := func() *provisioning.ServerUpdate {
+		return &provisioning.ServerUpdate{StartedAt: now}
+	}
+
+	failedRestore := func() *provisioning.ServerUpdate {
+		u := activeRun()
+		u.Claim(now, provisioning.ServerUpdateStepRestore)
+		u.FailRestore(boom.Error)
+
+		return u
+	}
+
+	tests := []struct {
+		name         string
+		serverUpdate func() *provisioning.ServerUpdate
+		run          func(u *provisioning.ServerUpdate)
+
+		wantRestoreFailure        string
+		wantRestoreOutcomePending bool
+		wantRestoreSettling       bool
+	}{
+		{
+			name:         "restore triggered",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: true,
+			wantRestoreSettling:       true,
+		},
+		{
+			name:         "restore triggered beyond its timeout",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now.Add(-provisioning.ServerUpdateStepRestore.Timeout()-time.Second), provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       true,
+		},
+		{
+			name:         "restore failed",
+			serverUpdate: failedRestore,
+			run:          func(u *provisioning.ServerUpdate) {},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "restore failed after the release of the restore",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.Release(provisioning.ServerUpdateStepRestore)
+				u.FailRestore(boom.Error)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "restore attempt failed without an outcome",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.Fail(now, provisioning.ServerUpdateStepRestore, boom.Error)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: true,
+			wantRestoreSettling:       true,
+		},
+		{
+			name:         "evacuation failed",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.Fail(now, provisioning.ServerUpdateStepEvacuate, boom.Error)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name: "restore failed outside of a run",
+			serverUpdate: func() *provisioning.ServerUpdate {
+				return &provisioning.ServerUpdate{}
+			},
+			run: func(u *provisioning.ServerUpdate) {
+				u.FailRestore(boom.Error)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "late failure of a restore, that the run has not triggered",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.FailRestore(boom.Error)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "late success of a restore, that the run has not triggered",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.SucceedRestore(now)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "release of the restore",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Release(provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "release of everything",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.ReleaseAll()
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "next attempt of the restore triggered",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: true,
+			wantRestoreSettling:       true,
+		},
+		{
+			name:         "next attempt of the restore failed",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.FailRestore(otherErr)
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "next attempt of the restore succeeded",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.SucceedRestore(now)
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       true,
+		},
+		{
+			name:         "restore succeeded and settled",
+			serverUpdate: activeRun,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.SucceedRestore(now)
+				u.SettleRestore()
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "wait for the outcome of the next attempt ended",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.SettleRestore()
+			},
+
+			wantRestoreFailure:        boom.Error.Error(),
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name:         "end of the run",
+			serverUpdate: failedRestore,
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.EndRun()
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+		{
+			name: "nil",
+			serverUpdate: func() *provisioning.ServerUpdate {
+				return nil
+			},
+			run: func(u *provisioning.ServerUpdate) {
+				u.SucceedRestore(now)
+				u.SettleRestore()
+			},
+
+			wantRestoreFailure:        "",
+			wantRestoreOutcomePending: false,
+			wantRestoreSettling:       false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			serverUpdate := tc.serverUpdate()
+
+			// Run test
+			tc.run(serverUpdate)
+
+			// Assert
+			require.Equal(t, tc.wantRestoreFailure, serverUpdate.RestoreFailure(), "only a successful restore or the end of the run drops the first failed restore")
+			require.Equal(t, tc.wantRestoreOutcomePending, serverUpdate.RestoreOutcomePending(now), "the outcome is pending from the trigger until it is reported or the restore times out")
+			require.Equal(t, tc.wantRestoreSettling, serverUpdate.RestoreSettling(), "the restore settles from the trigger until the run has waited for the post restore delay")
+		})
+	}
+}
+
+func TestServerUpdate_EvacuatedByRun(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name         string
+		serverUpdate *provisioning.ServerUpdate
+		run          func(u *provisioning.ServerUpdate)
+
+		wantEvacuatedByRun bool
+		wantKeepEvacuated  bool
+		wantIsEmpty        bool
+	}{
+		{
+			name:         "evacuation triggered",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "evacuation triggered for a server to keep evacuated",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, KeepEvacuated: true},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "in service while the evacuation is in flight",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "in service after the evacuation failed",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.Fail(now, provisioning.ServerUpdateStepEvacuate, boom.Error)
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: false,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "in service while the restore settles",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now, EvacuatedByRun: true},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepRestore)
+				u.Release(provisioning.ServerUpdateStepRestore)
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "end of the run while evacuated",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.EndRun()
+			},
+
+			wantEvacuatedByRun: true,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+		{
+			name:         "back in service",
+			serverUpdate: &provisioning.ServerUpdate{StartedAt: now},
+			run: func(u *provisioning.ServerUpdate) {
+				u.Claim(now, provisioning.ServerUpdateStepEvacuate)
+				u.EndRun()
+				u.ClearEvacuatedByRun()
+			},
+
+			wantEvacuatedByRun: false,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        true,
+		},
+		{
+			name:         "nil",
+			serverUpdate: nil,
+			run: func(u *provisioning.ServerUpdate) {
+				u.ObserveInService(now)
+			},
+
+			wantEvacuatedByRun: false,
+			wantKeepEvacuated:  false,
+			wantIsEmpty:        false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			tc.run(tc.serverUpdate)
+
+			// Assert
+			require.Equal(t, tc.wantEvacuatedByRun, tc.serverUpdate.WasEvacuatedByRun(), "the evacuation outlives the run until the server is back in service")
+			require.Equal(t, tc.wantKeepEvacuated, tc.serverUpdate.KeepsEvacuated(), "a server evacuated by a run is not kept evacuated")
+			require.Equal(t, tc.wantIsEmpty, tc.serverUpdate.IsEmpty(), "the record is kept as long as it holds the evacuation")
 		})
 	}
 }

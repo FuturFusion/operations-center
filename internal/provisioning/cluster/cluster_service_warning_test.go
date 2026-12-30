@@ -410,6 +410,7 @@ func TestClusterService_warningsOfGoneCluster(t *testing.T) {
 			t.Parallel()
 
 			// Setup
+			var events []string
 			repo := &mock.ClusterRepoMock{
 				GetAllFunc: func(ctx context.Context) (provisioning.Clusters, error) {
 					return provisioning.Clusters{{
@@ -420,6 +421,16 @@ func TestClusterService_warningsOfGoneCluster(t *testing.T) {
 					}}, nil
 				},
 				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Cluster, error) {
+					// The cluster is gone by the time the warning is emitted.
+					if len(events) == 0 {
+						return &provisioning.Cluster{
+							Name: name,
+							UpdateStatus: api.ClusterUpdateStatus{
+								InProgressStatus: api.ClusterUpdateInProgressStatus{InProgress: api.ClusterUpdateInProgressApplyUpdate},
+							},
+						}, nil
+					}
+
 					return nil, tc.getByNameErr
 				},
 			}
@@ -446,7 +457,6 @@ func TestClusterService_warningsOfGoneCluster(t *testing.T) {
 				},
 			}
 
-			var events []string
 			warningSvc := &adapterMock.WarningServicePortMock{
 				EmitFunc: func(ctx context.Context, w warning.Warning) {
 					events = append(events, "emit "+w.Scope)

@@ -550,6 +550,20 @@ func (_d ServerServiceWithMetrics) GetSystemUpdate(ctx context.Context, name str
 	return _d.base.GetSystemUpdate(ctx, name)
 }
 
+// KeepEvacuatedByCluster implements provisioning.ServerService.
+func (_d ServerServiceWithMetrics) KeepEvacuatedByCluster(ctx context.Context, clusterName string) (err error) {
+	if !metricsComponentServerService.Enabled() {
+		return _d.base.KeepEvacuatedByCluster(ctx, clusterName)
+	}
+
+	_since := time.Now()
+	defer func() {
+		metrics.ObserveCall(metricsComponentServerService, "KeepEvacuatedByCluster", _since, err)
+	}()
+
+	return _d.base.KeepEvacuatedByCluster(ctx, clusterName)
+}
+
 // PollServer implements provisioning.ServerService.
 func (_d ServerServiceWithMetrics) PollServer(ctx context.Context, server provisioning.Server, updateServerConfiguration bool) (err error) {
 	if !metricsComponentServerService.Enabled() {

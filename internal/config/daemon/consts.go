@@ -210,6 +210,21 @@ const (
 	// is not spent on a condition, which has not had the time to clear.
 	ClusterRollingUpdateStepRetryBackoff = 30 * time.Second
 
+	// Time granted to a rebooted server and the other cluster members to see each
+	// other online, before the restore is triggered. It is measured from the last
+	// status change of the server, or from the start of the run, if this is later.
+	// A member that stays offline fails the run instead of blocking it.
+	ClusterRollingUpdateMembersOnlineTimeout = 15 * time.Minute
+
+	// Time granted to a single request of the check above, so a member that does
+	// not answer does not block the control loop.
+	ClusterRollingUpdateMembersOnlineRequestTimeout = 30 * time.Second
+
+	// Time granted to a server to leave a state that the run did not cause, for
+	// example after a network change or a reboot by the user. Until then, the run
+	// waits.
+	ClusterRollingUpdateServerStateTimeout = 15 * time.Minute
+
 	// Time waited between the restore of a server and the evacuation of the next
 	// one, if the cluster does not configure a delay of its own.
 	ClusterRollingUpdatePostRestoreDelay = 1 * time.Minute

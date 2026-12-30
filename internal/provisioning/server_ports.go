@@ -44,6 +44,7 @@ type ServerService interface {
 	EndUpdateRunByCluster(ctx context.Context, clusterName string) error
 
 	EvacuateSystemByName(ctx context.Context, name string, clusterUpdate bool, force bool) error
+	KeepEvacuatedByCluster(ctx context.Context, clusterName string) error
 	PoweroffSystemByName(ctx context.Context, name string, force bool) error
 	RebootSystemByName(ctx context.Context, name string, force bool) error
 	RestoreSystemByName(ctx context.Context, name string, clusterUpdate bool, force bool, restoreModeSkip bool) error

@@ -109,6 +109,16 @@ func (s ServerUpdateStep) OwnsStatusDetail(statusDetail api.ServerStatusDetail) 
 	return slices.Contains(serverUpdateSteps[s].details, statusDetail)
 }
 
+// ServerLifecycleOperationWarningScope returns the scope of the warnings about
+// the evacuation and the restore of the server.
+func ServerLifecycleOperationWarningScope(name string) api.WarningScope {
+	return api.WarningScope{
+		Scope:      "lifecycle_operation",
+		EntityType: "server",
+		Entity:     name,
+	}
+}
+
 // ServerUpdate is what a cluster wide rolling update or rolling reboot has
 // decided about a single server. It is persisted in Server.StatusInternal, so
 // neither a daemon restart nor an operation, whose completion is never reported,
@@ -135,9 +145,16 @@ type ServerUpdate struct {
 	// need for a reboot from two different endpoints, which do not flip together.
 	RebootPending bool `json:"reboot_pending,omitempty"`
 
-	// KeepEvacuated records, that the server was already evacuated when the run
-	// was launched, so it is left evacuated afterwards.
+	// KeepEvacuated records, that the server was evacuated by the user before the
+	// restart phase of the run, so it is left evacuated afterwards. It excludes
+	// EvacuatedByRun.
 	KeepEvacuated bool `json:"keep_evacuated,omitempty"`
+
+	// EvacuatedByRun records, that a run has triggered the evacuation of the
+	// server and has not put it back into service yet. It outlives a failed or
+	// canceled run, so the next run restores the server instead of keeping it
+	// evacuated.
+	EvacuatedByRun bool `json:"evacuated_by_run,omitempty"`
 
 	// Retries counts the attempts already spent on Step. It is kept across the
 	// attempts of one step and reset when the server advances to the next.
@@ -161,6 +178,22 @@ type ServerUpdate struct {
 	// example because the cluster member is stuck in a transient state.
 	AlreadyRunningAccepted bool `json:"already_running_accepted,omitempty"`
 
+	// RestoreError is the error of the first restore attempt, that Incus has
+	// reported as failed since the last successful one. Unlike LastError, a
+	// release of the step keeps it, because Incus can put the cluster member back
+	// into service, even if the restore fails. A successful restore and the end
+	// of the run drop it.
+	RestoreError string `json:"restore_error,omitempty"`
+
+	// RestoreTriggeredAt is the time the latest restore attempt was triggered. It
+	// is zero once the outcome of the attempt is reported, or once the run stops
+	// waiting for it.
+	RestoreTriggeredAt time.Time `json:"restore_triggered_at,omitzero"`
+
+	// RestoreSucceededAt is the time the restore has succeeded. The post restore
+	// delay is measured from it. It is zero once the delay has passed.
+	RestoreSucceededAt time.Time `json:"restore_succeeded_at,omitzero"`
+
 	StartedAt time.Time `json:"started_at,omitzero"`
 
 	// Triggered holds the components of the update in flight, together with the
@@ -172,7 +205,8 @@ type ServerUpdate struct {
 
 // IsActive reports, whether the server takes part in a cluster wide run. A
 // record, which only holds the triggered update of a standalone update, does
-// not: StartedAt is stamped by BeginUpdateRunByCluster alone.
+// not, and neither does one, which only holds EvacuatedByRun: StartedAt is
+// stamped by BeginUpdateRunByCluster alone.
 func (u *ServerUpdate) IsActive() bool {
 	return u != nil && !u.StartedAt.IsZero()
 }
@@ -199,11 +233,11 @@ func (u *ServerUpdate) ClearTriggered() {
 // IsEmpty reports, whether nothing is recorded about the server anymore, in
 // which case the record itself can be dropped.
 func (u *ServerUpdate) IsEmpty() bool {
-	return u != nil && u.Triggered == nil && u.StartedAt.IsZero()
+	return u != nil && u.Triggered == nil && !u.EvacuatedByRun && u.StartedAt.IsZero()
 }
 
 // EndRun drops what a cluster wide run has recorded about the server, keeping
-// the triggered update, which outlives the run.
+// the triggered update and EvacuatedByRun, which outlive the run.
 func (u *ServerUpdate) EndRun() {
 	if u == nil {
 		return
@@ -211,15 +245,54 @@ func (u *ServerUpdate) EndRun() {
 
 	u.ReleaseAll()
 
+	u.RestoreError = ""
+	u.RestoreTriggeredAt = time.Time{}
+	u.RestoreSucceededAt = time.Time{}
 	u.RebootPending = false
 	u.KeepEvacuated = false
 	u.StartedAt = time.Time{}
 }
 
-// KeepsEvacuated reports, whether the server was already evacuated when the run
-// was launched, in which case it is left evacuated afterwards.
+// KeepsEvacuated reports, whether the server was evacuated by the user before the
+// restart phase of the run, in which case it is left evacuated afterwards.
 func (u *ServerUpdate) KeepsEvacuated() bool {
 	return u != nil && u.KeepEvacuated
+}
+
+// WasEvacuatedByRun reports, whether a run has triggered the evacuation of the
+// server and has not put it back into service yet.
+func (u *ServerUpdate) WasEvacuatedByRun() bool {
+	return u != nil && u.EvacuatedByRun
+}
+
+// MarkEvacuatedByRun records, that the evacuation of the server belongs to a run.
+func (u *ServerUpdate) MarkEvacuatedByRun() {
+	if u == nil {
+		return
+	}
+
+	u.EvacuatedByRun = true
+}
+
+// ClearEvacuatedByRun records, that the server is back in service or that its
+// evacuation no longer belongs to a run.
+func (u *ServerUpdate) ClearEvacuatedByRun() {
+	if u == nil {
+		return
+	}
+
+	u.EvacuatedByRun = false
+}
+
+// ObserveInService clears EvacuatedByRun for a server, that is reported in
+// service. It keeps it, while a step is in flight, because the report can be from
+// before the step, and until the post restore delay has passed.
+func (u *ServerUpdate) ObserveInService(now time.Time) {
+	if u.InFlight(now) || u.RestoreSettling() {
+		return
+	}
+
+	u.ClearEvacuatedByRun()
 }
 
 // RebootOwed reports, whether the server still has to be rebooted.
@@ -244,9 +317,14 @@ func (u *ServerUpdate) InFlightStep(now time.Time) ServerUpdateStep {
 }
 
 // RunningStatusDetail returns the status detail of the step in flight, if the
-// step keeps running while the server does not answer a poll. ok is false, if
-// no such step is in flight.
+// step keeps running while the server does not answer a poll. A released
+// restore keeps running until its outcome is reported. ok is false, if no such
+// step is in flight.
 func (u *ServerUpdate) RunningStatusDetail(now time.Time) (detail api.ServerStatusDetail, ok bool) {
+	if u.RestoreOutcomePending(now) && u.Step == ServerUpdateStepNone {
+		return api.ServerStatusDetailReadyRestoring, true
+	}
+
 	definition := serverUpdateSteps[u.InFlightStep(now)]
 	if !definition.keepsRunningWhileUnresponsive {
 		return api.ServerStatusDetailNone, false
@@ -270,6 +348,18 @@ func (u *ServerUpdate) Claim(now time.Time, step ServerUpdateStep) {
 		u.LastError = ""
 		u.FailedAt = time.Time{}
 		u.AlreadyRunningAccepted = false
+	}
+
+	if step == ServerUpdateStepEvacuate {
+		// A server to keep evacuated is only evacuated by the run, if the user has
+		// put it back into service since the launch.
+		u.KeepEvacuated = false
+		u.MarkEvacuatedByRun()
+	}
+
+	if step == ServerUpdateStepRestore {
+		u.RestoreTriggeredAt = now
+		u.RestoreSucceededAt = time.Time{}
 	}
 
 	u.StepTriggeredAt = now
@@ -318,6 +408,73 @@ func (u *ServerUpdate) Fail(now time.Time, step ServerUpdateStep, err error) {
 	if u.FirstError == "" {
 		u.FirstError = u.LastError
 	}
+}
+
+// FailRestore records, that Incus has reported the failure of a restore attempt,
+// even if the step is already released. It ignores an outcome the run does not
+// wait for, for example of a restore, that a canceled run has triggered.
+func (u *ServerUpdate) FailRestore(err error) {
+	if !u.RestoreOutcomeOpen() {
+		return
+	}
+
+	u.RestoreTriggeredAt = time.Time{}
+
+	if u.RestoreError == "" {
+		u.RestoreError = domain.UserMessage(err)
+	}
+}
+
+// SucceedRestore records the success of a restore attempt. Like FailRestore, it
+// ignores an outcome the run does not wait for.
+func (u *ServerUpdate) SucceedRestore(now time.Time) {
+	if !u.RestoreOutcomeOpen() {
+		return
+	}
+
+	u.RestoreError = ""
+	u.RestoreTriggeredAt = time.Time{}
+	u.RestoreSucceededAt = now
+}
+
+// RestoreOutcomePending reports, whether the outcome of the latest restore
+// attempt is not reported yet. After the timeout of the restore, no outcome is
+// reported anymore.
+func (u *ServerUpdate) RestoreOutcomePending(now time.Time) bool {
+	return u.RestoreOutcomeOpen() && now.Sub(u.RestoreTriggeredAt) <= ServerUpdateStepRestore.Timeout()
+}
+
+// RestoreOutcomeOpen reports, whether the run has neither received the outcome
+// of the latest restore attempt nor stopped waiting for it.
+func (u *ServerUpdate) RestoreOutcomeOpen() bool {
+	return u != nil && !u.RestoreTriggeredAt.IsZero()
+}
+
+// RestoreSettling reports, whether the run still waits for the outcome of the
+// restore or for the post restore delay.
+func (u *ServerUpdate) RestoreSettling() bool {
+	return u.RestoreOutcomeOpen() || (u != nil && !u.RestoreSucceededAt.IsZero())
+}
+
+// SettleRestore ends the wait for the outcome of the restore and for the post
+// restore delay. A recorded failure is kept.
+func (u *ServerUpdate) SettleRestore() {
+	if u == nil {
+		return
+	}
+
+	u.RestoreTriggeredAt = time.Time{}
+	u.RestoreSucceededAt = time.Time{}
+}
+
+// RestoreFailure returns the error message of the failed restore, or an empty
+// string.
+func (u *ServerUpdate) RestoreFailure() string {
+	if u == nil {
+		return ""
+	}
+
+	return u.RestoreError
 }
 
 // AcceptAlreadyRunning records that the attempt of the given step found an

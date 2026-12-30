@@ -51,6 +51,38 @@ func NewClusterClientPortWithSlog(base provisioning.ClusterClientPort, opts ...C
 	return this
 }
 
+// CheckClusterMemberReachable implements provisioning.ClusterClientPort.
+func (_d ClusterClientPortWithSlog) CheckClusterMemberReachable(ctx context.Context, endpoint provisioning.Endpoint, memberName string) (err error) {
+	ctx = logger.ContextWithComponent(ctx, _d._component)
+	log := slog.With()
+	if slog.Default().Enabled(ctx, logger.LevelTrace) {
+		log = log.With(
+			slog.Any("ctx", ctx),
+			slog.Any("endpoint", endpoint),
+			slog.String("memberName", memberName),
+		)
+	}
+	log.DebugContext(ctx, "=> calling CheckClusterMemberReachable")
+	defer func() {
+		log := slog.With()
+		if slog.Default().Enabled(ctx, logger.LevelTrace) {
+			log = slog.With(
+				slog.Any("err", err),
+			)
+		} else {
+			if err != nil {
+				log = slog.With("err", err)
+			}
+		}
+		if err != nil {
+			log.DebugContext(ctx, "<= method CheckClusterMemberReachable returned an error")
+		} else {
+			log.DebugContext(ctx, "<= method CheckClusterMemberReachable finished")
+		}
+	}()
+	return _d._base.CheckClusterMemberReachable(ctx, endpoint, memberName)
+}
+
 // EnableCluster implements provisioning.ClusterClientPort.
 func (_d ClusterClientPortWithSlog) EnableCluster(ctx context.Context, server provisioning.Server) (clusterCertificate string, err error) {
 	ctx = logger.ContextWithComponent(ctx, _d._component)

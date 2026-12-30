@@ -2,6 +2,7 @@ package incus_test
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/FuturFusion/operations-center/internal/adapter/incus"
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
+	securitytls "github.com/FuturFusion/operations-center/internal/security/tls"
 	"github.com/FuturFusion/operations-center/internal/util/testing/queue"
 	"github.com/FuturFusion/operations-center/shared/api"
 )
@@ -3801,6 +3803,7 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.ErrorContains(t, res.(error), "operation failed", "callback receives the outcome of the operation")
+						require.NotErrorIs(t, res.(error), provisioning.ErrOperationOutcomeUnknown, "Incus has reported the outcome")
 					},
 				},
 				{
@@ -3870,7 +3873,9 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.Error(t, res.(error), "callback receives the outcome of the operation")
-						require.NotErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuating, "a state, which is already reached, is not classified")
+						require.NotErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuating, "no earlier evacuation is still running")
+						require.ErrorIs(t, res.(error), provisioning.ErrAlreadyEvacuated, "callback receives the classified outcome of the operation")
+						require.ErrorContains(t, res.(error), "Cluster member is already evacuated", "the error of Incus is kept")
 					},
 				},
 			},
@@ -3975,7 +3980,25 @@ func TestClientServer(t *testing.T) {
 						},
 					},
 
-					assertErr: require.Error,
+					assertErr: func(tt require.TestingT, err error, a ...any) {
+						require.Error(tt, err, a...)
+						require.NotErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+					},
+					wantPaths: []string{"POST /os/1.0/system/:reboot"},
+				},
+				{
+					name: "error - response lost",
+					response: []queue.Item[response]{
+						{
+							Value: response{
+								abort: true,
+							},
+						},
+					},
+
+					assertErr: func(tt require.TestingT, err error, a ...any) {
+						require.ErrorIs(tt, err, provisioning.ErrOperationOutcomeUnknown, a...)
+					},
 					wantPaths: []string{"POST /os/1.0/system/:reboot"},
 				},
 			},
@@ -4176,6 +4199,42 @@ func TestClientServer(t *testing.T) {
 						t.Helper()
 
 						require.ErrorContains(t, res.(error), "operation failed", "callback receives the outcome of the operation")
+						require.NotErrorIs(t, res.(error), provisioning.ErrOperationOutcomeUnknown, "Incus has reported the outcome")
+					},
+				},
+				{
+					name: "error - connection to the operation lost",
+					response: []queue.Item[response]{
+						// GET /1.0/events
+						{
+							Value: response{
+								statusCode:   http.StatusForbidden,
+								responseBody: []byte(`{"type": "error", "error_code": 403, "error": "websocket forbidden"}`), // Prevent the websocket listener.
+							},
+						},
+						// POST /1.0/cluster/members/server01/state
+						{
+							Value: response{
+								statusCode:   http.StatusOK,
+								responseBody: []byte(`{"metadata":{}}`),
+							},
+						},
+						// GET /1.0/operations//wait?timeout=
+						{
+							Value: response{
+								statusCode:   http.StatusServiceUnavailable,
+								responseBody: []byte(`{"type": "error", "error_code": 503, "error": "Daemon is starting up"}`),
+							},
+						},
+					},
+
+					assertErr: require.NoError,
+					wantPaths: []string{"GET /1.0/events", "POST /1.0/cluster/members/server01/state", "GET /1.0/operations//wait?timeout="},
+					assertResult: func(t *testing.T, res any) {
+						t.Helper()
+
+						require.ErrorIs(t, res.(error), provisioning.ErrOperationOutcomeUnknown, "a lost connection is not an outcome of the operation")
+						require.ErrorContains(t, res.(error), "Daemon is starting up", "the cause is kept")
 					},
 				},
 				{
@@ -4518,4 +4577,45 @@ func TestClientServer(t *testing.T) {
 	}
 
 	runMethodTestSets(t, methods)
+}
+
+func TestClient_Reboot_notSent(t *testing.T) {
+	t.Parallel()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, listener.Close())
+
+	tests := []struct {
+		name          string
+		connectionURL string
+	}{
+		{
+			name:          "connection refused",
+			connectionURL: "https://" + listener.Addr().String(),
+		},
+		{
+			name:          "host name not resolved",
+			connectionURL: "https://server.invalid:8443",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			client := incus.New(securitytls.NewClientKeypairHolder("", ""), incus.WithSkipGetServer(true))
+
+			// Run test
+			err := client.Reboot(t.Context(), provisioning.Server{
+				Name:          "server",
+				ConnectionURL: tc.connectionURL,
+			})
+
+			// Assert
+			require.Error(t, err)
+			require.NotErrorIs(t, err, provisioning.ErrOperationOutcomeUnknown, "the request has never reached the server")
+		})
+	}
 }

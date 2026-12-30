@@ -2,10 +2,13 @@ package cluster
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
 	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/provisioning"
 	"github.com/FuturFusion/operations-center/internal/util/ptr"
 	"github.com/FuturFusion/operations-center/shared/api"
@@ -33,6 +36,10 @@ const (
 	// rollingUpdateStateKindSettle waits for a delay to pass, which no step is
 	// accounted against.
 	rollingUpdateStateKindSettle
+
+	// rollingUpdateStateKindHold waits for the server to leave a state, which the
+	// run did not cause.
+	rollingUpdateStateKindHold
 )
 
 // rollingUpdateOutOfOrder tells the control loop, how a server in a given update
@@ -47,6 +54,10 @@ const (
 	// rollingUpdateOutOfOrderBlocks is a state, only the server, the run is
 	// working on, may be in.
 	rollingUpdateOutOfOrderBlocks
+
+	// rollingUpdateOutOfOrderHolds is a state, the server leaves on its own. The
+	// run waits for this, before it continues with any server.
+	rollingUpdateOutOfOrderHolds
 )
 
 // rollingUpdateKeptEvacuated tells the control loop, how a server, which the run
@@ -93,6 +104,11 @@ type rollingUpdateStateDefinition struct {
 	// the run instead.
 	retrigger bool
 
+	// awaitMembersOnline holds the trigger back, until the server sees all
+	// cluster members online and they can reach the server. The wait, that falls
+	// back to the trigger, does not check this.
+	awaitMembersOnline bool
+
 	keptEvacuated rollingUpdateKeptEvacuated
 	outOfOrder    rollingUpdateOutOfOrder
 }
@@ -101,8 +117,9 @@ type rollingUpdateStateDefinition struct {
 // rolling restart or rolling reboot.
 //
 // api.ServerUpdateStateUndefined and api.ServerUpdateStateUpdating are
-// deliberately absent: neither is a state of this machine, both end the run
-// wherever they are observed.
+// deliberately absent: neither is a state of this machine. An update ends the run
+// wherever it is observed. An undefined state holds the run and ends it, if the
+// server does not leave the state in time.
 var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition{
 	api.ServerUpdateStateUpToDate: {
 		kind: rollingUpdateStateKindDone,
@@ -142,15 +159,18 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 		kind:       rollingUpdateStateKindWait,
 		step:       provisioning.ServerUpdateStepReboot,
 		timeout:    config.ClusterRollingUpdateRebootTimeout,
-		outOfOrder: rollingUpdateOutOfOrderBlocks,
+		outOfOrder: rollingUpdateOutOfOrderHolds,
 	},
 
 	api.ServerUpdateStateInMaintenanceRestorePending: {
-		kind:          rollingUpdateStateKindTrigger,
-		step:          provisioning.ServerUpdateStepRestore,
-		retries:       config.ClusterRollingUpdateStepRetries,
-		keptEvacuated: rollingUpdateKeptEvacuatedDone,
-		outOfOrder:    rollingUpdateOutOfOrderBlocks,
+		// Right after the reboot, the server and the other members can have a stale
+		// view of each other, and the migrations back to the server can fail.
+		kind:               rollingUpdateStateKindTrigger,
+		step:               provisioning.ServerUpdateStepRestore,
+		retries:            config.ClusterRollingUpdateStepRetries,
+		awaitMembersOnline: true,
+		keptEvacuated:      rollingUpdateKeptEvacuatedDone,
+		outOfOrder:         rollingUpdateOutOfOrderBlocks,
 	},
 
 	api.ServerUpdateStateInMaintenanceRestoring: {
@@ -176,10 +196,32 @@ var rollingUpdateStates = map[api.ServerUpdateState]rollingUpdateStateDefinition
 		outOfOrder: rollingUpdateOutOfOrderBlocks,
 	},
 
+	// The run only reboots evacuated servers, so this reboot is not its own.
 	api.ServerUpdateStateRebooting: {
-		kind:       rollingUpdateStateKindUnsupported,
-		outOfOrder: rollingUpdateOutOfOrderBlocks,
+		kind:       rollingUpdateStateKindHold,
+		outOfOrder: rollingUpdateOutOfOrderHolds,
 	},
+}
+
+// rollingUpdateOrder returns the servers in the order the run works on them. A
+// server, that a run has evacuated, comes first. Behind another server, it would
+// fail the run as being updated out of turn.
+func rollingUpdateOrder(servers provisioning.Servers) provisioning.Servers {
+	servers = slices.Clone(servers)
+	slices.SortStableFunc(servers, func(a provisioning.Server, b provisioning.Server) int {
+		switch {
+		case a.StatusInternal.Update.WasEvacuatedByRun() == b.StatusInternal.Update.WasEvacuatedByRun():
+			return 0
+
+		case a.StatusInternal.Update.WasEvacuatedByRun():
+			return -1
+
+		default:
+			return 1
+		}
+	})
+
+	return servers
 }
 
 // rollingUpdateStepTrigger returns the call, which issues the given step on the
@@ -209,6 +251,130 @@ func (s *clusterService) rollingUpdateStepTrigger(cluster provisioning.Cluster, 
 
 		return func(ctx context.Context) error {
 			return s.serverSvc.RestoreSystemByName(ctx, server.Name, true, false, restoreModeSkip)
+		}
+	}
+
+	return nil
+}
+
+// rollingUpdateAfterMembersOnline runs the trigger, once the server sees all
+// cluster members online and they can reach the server. Otherwise, it fails the
+// run after config.ClusterRollingUpdateMembersOnlineTimeout.
+func (s *clusterService) rollingUpdateAfterMembersOnline(cluster provisioning.Cluster, servers provisioning.Servers, server provisioning.Server, trigger func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		err := s.checkRestoreMembersOnline(ctx, servers, server)
+		if err != nil {
+			return err
+		}
+
+		// The checks can take long enough for the user to cancel the run.
+		currentCluster, err := s.repo.GetByName(ctx, cluster.Name)
+		if err != nil {
+			return fmt.Errorf("Failed to get cluster %q after checking its members: %w", cluster.Name, err)
+		}
+
+		if !isSameRollingUpdateRun(cluster, *currentCluster) {
+			slog.InfoContext(ctx, "Cluster rolling update was canceled or changed during the member checks, skipping", slog.String("cluster", cluster.Name), slog.String("server", server.Name))
+			return nil
+		}
+
+		return trigger(ctx)
+	}
+}
+
+// rollingUpdateWaitsSince returns the time, from which a wait for the state of
+// the server is measured. A server, that did not change since an earlier run,
+// is granted the full time again.
+func rollingUpdateWaitsSince(server provisioning.Server) time.Time {
+	if server.StatusInternal.Update != nil && server.StatusInternal.Update.StartedAt.After(server.LastStatusUpdated) {
+		return server.StatusInternal.Update.StartedAt
+	}
+
+	return server.LastStatusUpdated
+}
+
+// rollingUpdateHold holds the run, until the server has left a state, which the
+// run did not cause. It fails the run after
+// config.ClusterRollingUpdateServerStateTimeout.
+func (s *clusterService) rollingUpdateHold(server provisioning.Server, state api.ServerUpdateState) func(context.Context) error {
+	return func(ctx context.Context) error {
+		status := server.Status.String()
+		if server.StatusDetail != api.ServerStatusDetailNone {
+			status += ", " + server.StatusDetail.String()
+		}
+
+		timeout := config.ClusterRollingUpdateServerStateTimeout
+		if s.now().Sub(rollingUpdateWaitsSince(server)) > timeout {
+			return domain.NewErrorf(domain.ErrTerminal, "", "The rolling update cannot continue, server %q did not become ready within %s, status %q", server.Name, timeout, status).
+				WithHintf("Check the state of server %q, cancel the operation and start it again.", server.Name).
+				WithDetail("server", server.Name).
+				WithDetail("connection_url", server.ConnectionURL).
+				WithDetail("state", state.String()).
+				WithDetail("timeout", timeout.String())
+		}
+
+		return domain.NewRetryableErr(fmt.Errorf("The rolling update waits for server %q, status %q", server.Name, status))
+	}
+}
+
+func (s *clusterService) checkRestoreMembersOnline(ctx context.Context, servers provisioning.Servers, server provisioning.Server) error {
+	evacuatedMembers := []string{server.Name}
+	var membersInService provisioning.Servers
+	for _, member := range servers {
+		if ptr.From(member.VersionData.InMaintenance) == api.InMaintenanceEvacuated {
+			evacuatedMembers = append(evacuatedMembers, member.Name)
+			continue
+		}
+
+		if member.Name != server.Name {
+			membersInService = append(membersInService, member)
+		}
+	}
+
+	err := s.checkRestoredServerMembersOnline(ctx, server, len(servers), evacuatedMembers)
+	if err == nil {
+		err = s.checkServerReachable(ctx, membersInService, server)
+	}
+
+	if err == nil {
+		return nil
+	}
+
+	timeout := config.ClusterRollingUpdateMembersOnlineTimeout
+	if s.now().Sub(rollingUpdateWaitsSince(server)) > timeout {
+		return domain.NewErrorf(domain.ErrTerminal, "", "Server %q is not ready for the restore after %s: %s", server.Name, timeout, domain.UserMessage(err)).
+			WithHintf("Check that all cluster members are online and can reach server %q, cancel the operation and start it again.", server.Name).
+			WithDetail("server", server.Name).
+			WithDetail("step", string(provisioning.ServerUpdateStepRestore)).
+			WithDetail("timeout", timeout.String()).
+			WithCause(err)
+	}
+
+	return domain.NewRetryableErr(fmt.Errorf("Server %q is not ready for the restore yet: %w", server.Name, err))
+}
+
+func (s *clusterService) checkRestoredServerMembersOnline(ctx context.Context, server provisioning.Server, wantMembers int, evacuatedMembers []string) error {
+	ctx, cancel := context.WithTimeout(ctx, config.ClusterRollingUpdateMembersOnlineRequestTimeout)
+	defer cancel()
+
+	return s.checkClusterMembersOnline(ctx, server, wantMembers, evacuatedMembers)
+}
+
+func (s *clusterService) checkMemberReachable(ctx context.Context, member provisioning.Server, serverName string) error {
+	ctx, cancel := context.WithTimeout(ctx, config.ClusterRollingUpdateMembersOnlineRequestTimeout)
+	defer cancel()
+
+	return s.client.CheckClusterMemberReachable(ctx, member, serverName)
+}
+
+// checkServerReachable checks, that the given members can reach the server.
+// Incus reports an evacuated server as "Evacuated", even if the other members
+// still consider it offline. The migrations back to the server then fail.
+func (s *clusterService) checkServerReachable(ctx context.Context, members provisioning.Servers, server provisioning.Server) error {
+	for _, member := range members {
+		err := s.checkMemberReachable(ctx, member, server.Name)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -258,18 +424,63 @@ func rollingRestartPostRestoreDelay(cluster provisioning.Cluster, defaultDelay t
 	return postRestoreDelay
 }
 
+// removeOutdatedRestoreWarning removes the warning about a pending outcome, if
+// the restore has succeeded since the control loop has read the server. The
+// success may have removed the warnings before this one was emitted.
+func (s *clusterService) removeOutdatedRestoreWarning(ctx context.Context, serverName string) error {
+	server, err := s.serverSvc.GetByName(ctx, serverName)
+	if err != nil {
+		return fmt.Errorf("Failed to get server %q to check the outcome of its restore: %w", serverName, err)
+	}
+
+	if server.StatusInternal.Update != nil && !server.StatusInternal.Update.RestoreSucceededAt.IsZero() {
+		s.warning.RemoveStale(ctx, provisioning.ServerLifecycleOperationWarningScope(serverName), nil)
+	}
+
+	return nil
+}
+
 // rollingUpdateSettle ends the settle period after the restore of a server, or
 // parks the run until the delay has passed. Nothing has been triggered on the
 // server, so there is no step to account the period against and no attempt to
 // spend on it.
+//
+// Incus can put the cluster member back into service, even if it fails to move
+// instances back. So the run first waits for the outcome of the restore, at most
+// until the restore timeout. A warning tells the user about the wait, and that
+// the run continues without an outcome.
 func (s *clusterService) rollingUpdateSettle(cluster provisioning.Cluster, server provisioning.Server) func(context.Context) error {
+	if server.StatusInternal.Update.RestoreOutcomePending(s.now()) {
+		return func(ctx context.Context) error {
+			waitsUntil := server.StatusInternal.Update.RestoreTriggeredAt.Add(provisioning.ServerUpdateStepRestore.Timeout())
+			s.warnRestoreOutcomef(ctx, server, "The result of the restore of server %q is not known yet. The cluster operation waits for it until %s.", server.Name, waitsUntil.UTC().Format(time.RFC3339))
+
+			return s.removeOutdatedRestoreWarning(ctx, server.Name)
+		}
+	}
+
 	// The default is taken from the state, this is the settle of, so there is no
 	// way to drive the settle with a delay, the table does not declare.
 	defaultDelay := rollingUpdateStates[api.ServerUpdateStateInMaintenancePostRestore].settleDelay
 
-	if server.LastStatusUpdated.Add(rollingRestartPostRestoreDelay(cluster, defaultDelay)).Before(s.now()) {
+	// Without a reported success, the delay starts at the last status change.
+	settlesSince := server.LastStatusUpdated
+	if server.StatusInternal.Update != nil && !server.StatusInternal.Update.RestoreSucceededAt.IsZero() {
+		settlesSince = server.StatusInternal.Update.RestoreSucceededAt
+	}
+
+	if settlesSince.Add(rollingRestartPostRestoreDelay(cluster, defaultDelay)).Before(s.now()) {
 		return func(ctx context.Context) error {
-			return s.serverSvc.PostRestoreSystemDoneByName(ctx, server.Name)
+			err := s.serverSvc.PostRestoreSystemDoneByName(ctx, server.Name)
+			if err != nil {
+				return err
+			}
+
+			if server.StatusInternal.Update.RestoreOutcomeOpen() {
+				s.warnRestoreOutcomef(ctx, server, "The result of the restore of server %q is unknown. The cluster operation continues. Check that all instances are back on the server.", server.Name)
+			}
+
+			return nil
 		}
 	}
 

@@ -642,11 +642,15 @@ type ExprServerUpdate struct {
 	StepTriggeredAt        time.Time                  `json:"step_triggered_at,omitzero" expr:"step_triggered_at"`
 	RebootPending          bool                       `json:"reboot_pending,omitempty" expr:"reboot_pending"`
 	KeepEvacuated          bool                       `json:"keep_evacuated,omitempty" expr:"keep_evacuated"`
+	EvacuatedByRun         bool                       `json:"evacuated_by_run,omitempty" expr:"evacuated_by_run"`
 	Retries                int                        `json:"retries,omitempty" expr:"retries"`
 	FirstError             string                     `json:"first_error,omitempty" expr:"first_error"`
 	LastError              string                     `json:"last_error,omitempty" expr:"last_error"`
 	FailedAt               time.Time                  `json:"failed_at,omitzero" expr:"failed_at"`
 	AlreadyRunningAccepted bool                       `json:"already_running_accepted,omitempty" expr:"already_running_accepted"`
+	RestoreError           string                     `json:"restore_error,omitempty" expr:"restore_error"`
+	RestoreTriggeredAt     time.Time                  `json:"restore_triggered_at,omitzero" expr:"restore_triggered_at"`
+	RestoreSucceededAt     time.Time                  `json:"restore_succeeded_at,omitzero" expr:"restore_succeeded_at"`
 	StartedAt              time.Time                  `json:"started_at,omitzero" expr:"started_at"`
 	Triggered              *ExprServerTriggeredUpdate `json:"triggered,omitempty" expr:"triggered"`
 }
@@ -1404,11 +1408,15 @@ func ToExprServerUpdate(s ServerUpdate) ExprServerUpdate {
 		StepTriggeredAt:        s.StepTriggeredAt,
 		RebootPending:          s.RebootPending,
 		KeepEvacuated:          s.KeepEvacuated,
+		EvacuatedByRun:         s.EvacuatedByRun,
 		Retries:                s.Retries,
 		FirstError:             s.FirstError,
 		LastError:              s.LastError,
 		FailedAt:               s.FailedAt,
 		AlreadyRunningAccepted: s.AlreadyRunningAccepted,
+		RestoreError:           s.RestoreError,
+		RestoreTriggeredAt:     s.RestoreTriggeredAt,
+		RestoreSucceededAt:     s.RestoreSucceededAt,
 		StartedAt:              s.StartedAt,
 		Triggered:              toPtr(ToExprServerTriggeredUpdate(fromPtr(s.Triggered))),
 	}

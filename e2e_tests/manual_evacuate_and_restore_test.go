@@ -49,8 +49,7 @@ func manualEvacuateAndRestore(ctx context.Context, t *testing.T, tmpDir string) 
 	assertServerMaintenanceSettled(ctx, t, "restore", target, 0, "up to date")
 	assertInstanceLocation(ctx, t, "restore", clusterName, instanceName, target)
 
-	resp := mustRun(t, `../bin/operations-center.linux.%s warning list -f json | jq -r '[ .[] | select(.type == "Server lifecycle operation failed" and .scope.entity == "%s") ] | length'`, cpuArch, target)
-	require.Equal(t, "0", resp.OutputTrimmed(), "expect no failed lifecycle operation warning for %s", target)
+	assertNoLifecycleOperationWarnings(t, fmt.Sprintf("../bin/operations-center.linux.%s", cpuArch), "restore", []string{target})
 }
 
 // assertServerMaintenanceSettled waits until the server is ready, has the

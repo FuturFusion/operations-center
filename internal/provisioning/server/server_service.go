@@ -1625,7 +1625,7 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 		}
 
 		if clusterUpdate {
-			err = s.claimRollingUpdateStep(server, provisioning.ServerUpdateStepEvacuate)
+			err = s.claimClusterUpdateStep(server, provisioning.ServerUpdateStepEvacuate)
 			if err != nil {
 				return err
 			}
@@ -1634,6 +1634,10 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 		// The claim is taken before the snapshot, so a failure to trigger the
 		// evacuation rewinds the status detail but keeps the attempt spent on it.
 		previousServer = server.Clone()
+
+		if !clusterUpdate {
+			server.StatusInternal.Update.ClearEvacuatedByRun()
+		}
 
 		server.StatusDetail = api.ServerStatusDetailReadyEvacuating
 		server.LastStatusUpdated = s.now()
@@ -1663,7 +1667,7 @@ func (s *serverService) EvacuateSystemByName(ctx context.Context, name string, c
 		}
 	})
 
-	callback := s.stepCallback(name, provisioning.ServerUpdateStepEvacuate, clusterUpdate, incusInMaintenance(previousServer))
+	callback := s.stepCallback(name, provisioning.ServerUpdateStepEvacuate, clusterUpdate, previousServer)
 
 	err = s.client.Evacuate(ctx, *server, callback)
 	if err != nil {
@@ -1785,15 +1789,16 @@ func (s *serverService) RebootSystemByName(ctx context.Context, name string, for
 			return err
 		}
 
+		// The claim is taken before the snapshot, so a failure to trigger the
+		// reboot rewinds the status but keeps the attempt spent on it
+		// and the reboot, the run owes the server.
+		previousServer = server.Clone()
+
 		// Triggering the reboot is what settles the reboot, the run owed the
 		// server. Whether the server comes back is the wait, not the trigger.
 		if server.StatusInternal.Update.IsActive() {
 			server.StatusInternal.Update.RebootPending = false
 		}
-
-		// The claim is taken before the snapshot, so a failure to trigger the
-		// reboot rewinds the status but keeps the attempt spent on it.
-		previousServer = server.Clone()
 
 		server.Status = api.ServerStatusOffline
 		server.StatusDetail = api.ServerStatusDetailOfflineRebooting
@@ -1818,6 +1823,13 @@ func (s *serverService) RebootSystemByName(ctx context.Context, name string, for
 	})
 
 	err = s.client.Reboot(ctx, *server)
+	if errors.Is(err, provisioning.ErrOperationOutcomeUnknown) && server.StatusInternal.Update.IsActive() {
+		// The server can be rebooting already. A second trigger would reboot it
+		// again, so the wait for the server decides.
+		slog.WarnContext(ctx, "The result of the reboot trigger is unknown, waiting for the server", slog.String("server", name), logger.Err(err))
+		err = nil
+	}
+
 	if err != nil {
 		previousServer.StatusInternal.Update.Fail(s.now(), provisioning.ServerUpdateStepReboot, err)
 
@@ -1866,7 +1878,7 @@ func (s *serverService) RestoreSystemByName(ctx context.Context, name string, cl
 		}
 
 		if clusterUpdate {
-			err = s.claimRollingUpdateStep(server, provisioning.ServerUpdateStepRestore)
+			err = s.claimClusterUpdateStep(server, provisioning.ServerUpdateStepRestore)
 			if err != nil {
 				return err
 			}
@@ -1904,7 +1916,7 @@ func (s *serverService) RestoreSystemByName(ctx context.Context, name string, cl
 		}
 	})
 
-	callback := s.stepCallback(name, provisioning.ServerUpdateStepRestore, clusterUpdate, incusInMaintenance(previousServer))
+	callback := s.stepCallback(name, provisioning.ServerUpdateStepRestore, clusterUpdate, previousServer)
 
 	err = s.client.Restore(ctx, *server, restoreModeSkip, callback)
 	if err != nil {
@@ -1937,8 +1949,11 @@ func (s *serverService) PostRestoreSystemDoneByName(ctx context.Context, name st
 			return domain.NewErrorf(domain.ErrOperationNotPermitted, "", "Server %q is not of type %q", name, api.ServerTypeIncus)
 		}
 
-		server.StatusDetail = api.ServerStatusDetailNone
-		server.LastStatusUpdated = s.now()
+		// A server, that missed a poll, stays unresponsive until it answers again.
+		if provisioning.ServerUpdateStepRestore.OwnsStatusDetail(server.StatusDetail) {
+			server.StatusDetail = api.ServerStatusDetailNone
+			server.LastStatusUpdated = s.now()
+		}
 
 		for i := range server.VersionData.Applications {
 			if domain.IsApplicationNameIncusKind(server.VersionData.Applications[i].Name) {
@@ -1948,6 +1963,8 @@ func (s *serverService) PostRestoreSystemDoneByName(ctx context.Context, name st
 		}
 
 		server.StatusInternal.Update.Release(provisioning.ServerUpdateStepRestore)
+		server.StatusInternal.Update.SettleRestore()
+		server.StatusInternal.Update.ClearEvacuatedByRun()
 
 		err = s.repo.Update(ctx, *server)
 		if err != nil {
@@ -2389,19 +2406,50 @@ func (s *serverService) handleMaintenanceUpdate(ctx context.Context, server *pro
 		return nil
 	}
 
+	name := server.Name
+
 	// If restoring is happening outside of a rolling cluster update, skip post restore phase.
+	skipPostRestore := false
 	if server.Cluster != nil {
 		cluster, err := s.clusterSvc.GetByName(ctx, *server.Cluster)
 		if err != nil {
-			return fmt.Errorf("Failed to get cluster for server %q: %w", server.Name, err)
+			return fmt.Errorf("Failed to get cluster for server %q: %w", name, err)
 		}
 
-		if !cluster.IsUpdateInProgress() {
+		skipPostRestore = !cluster.IsUpdateInProgress()
+	}
+
+	// The callback of the step reports its outcome at almost the same time. Read
+	// the server again in the transaction, so the outcome is not overwritten.
+	err := transaction.Do(ctx, func(ctx context.Context) error {
+		var err error
+
+		server, err = s.GetByName(ctx, name)
+		if err != nil {
+			return fmt.Errorf("Failed to get server %q by name: %w", name, err)
+		}
+
+		if skipPostRestore {
 			server.StatusDetail = api.ServerStatusDetailNone
 			server.LastStatusUpdated = s.now()
 		}
+
+		s.applyMaintenanceState(server, inMaintenance)
+
+		return s.repo.Update(ctx, *server)
+	})
+	if err != nil {
+		return fmt.Errorf("Failed to update servers in maintenance state: %w", err)
 	}
 
+	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
+
+	return nil
+}
+
+// applyMaintenanceState records the maintenance state, which Incus has reported
+// for the server.
+func (s *serverService) applyMaintenanceState(server *provisioning.Server, inMaintenance api.InMaintenanceState) {
 	if inMaintenance == api.InMaintenanceEvacuated {
 		server.StatusDetail = api.ServerStatusDetailNone
 		server.LastStatusUpdated = s.now()
@@ -2415,6 +2463,7 @@ func (s *serverService) handleMaintenanceUpdate(ctx context.Context, server *pro
 
 	case api.NotInMaintenance:
 		server.StatusInternal.Update.Release(provisioning.ServerUpdateStepRestore)
+		server.StatusInternal.Update.ObserveInService(s.now())
 	}
 
 	for i := range server.VersionData.Applications {
@@ -2423,15 +2472,6 @@ func (s *serverService) handleMaintenanceUpdate(ctx context.Context, server *pro
 			break
 		}
 	}
-
-	err := s.repo.Update(ctx, *server)
-	if err != nil {
-		return fmt.Errorf("Failed to update servers in maintenance state: %w", err)
-	}
-
-	server.SignalLifecycleEvent(s.signalLifecycleEventDelay)
-
-	return nil
 }
 
 func (s *serverService) GetChangelogByName(ctx context.Context, name string) (api.UpdateChangelog, error) {
@@ -2609,6 +2649,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 	var hardwareData api.HardwareData
 	var osData api.OSData
 	var versionData api.ServerVersionData
+	var versionDataAt time.Time
 	var serverType api.ServerType
 	var serverConnectionURL string
 	if updateServerConfiguration {
@@ -2641,6 +2682,7 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			}
 		}
 
+		versionDataAt = s.now()
 		versionData, err = s.client.GetVersionData(ctx, server)
 		if err != nil {
 			return fmt.Errorf("Failed to get version data from server %q: %w", server.Name, err)
@@ -2745,6 +2787,9 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 			server.Status == api.ServerStatusPending && server.StatusDetail == api.ServerStatusDetailPendingRegistering
 
 		server.LastSeen = s.now()
+
+		// An evacuation can have completed after the version data was fetched.
+		versionDataOutdated := server.LastStatusUpdated.After(versionDataAt)
 
 		// Clear status detail, if previous state was not ready, e.g. because
 		// of reboot or reconfiguration.
@@ -2852,8 +2897,17 @@ func (s *serverService) PollServer(ctx context.Context, server provisioning.Serv
 		if updateServerConfiguration {
 			server.HardwareData = hardwareData
 			server.OSData = osData
+
+			if versionDataOutdated {
+				keepIncusInMaintenance(&versionData, server.VersionData)
+			}
+
 			server.VersionData = versionData
 			server.Type = serverType
+
+			if isIncusInService(versionData) && !versionDataOutdated {
+				server.StatusInternal.Update.ObserveInService(s.now())
+			}
 
 			// Empty, if the management role address could not be determined, in which
 			// case the current connection URL is kept.

@@ -370,9 +370,19 @@ var ErrSelfUpdateNotification = errors.New("self update notification")
 // running.
 var ErrAlreadyEvacuating = errors.New("cluster member is already evacuating")
 
+// ErrAlreadyEvacuated marks the error, which ServerClientPort.Evacuate passes to
+// its callback, if the cluster member is evacuated already.
+var ErrAlreadyEvacuated = errors.New("cluster member is already evacuated")
+
 // ErrAlreadyRestoring marks the error, which ServerClientPort.Restore passes to
 // its callback, if an earlier restore of the cluster member is still running.
 var ErrAlreadyRestoring = errors.New("cluster member is already restoring")
+
+// ErrOperationOutcomeUnknown marks the error, which ServerClientPort.Evacuate
+// and ServerClientPort.Restore pass to their callback, if the connection to the
+// operation is lost or the wait for it times out. The operation can still succeed.
+// ServerClientPort.Reboot returns it, if the response to the request is lost.
+var ErrOperationOutcomeUnknown = errors.New("outcome of the operation is unknown")
 
 func DetermineManagementRoleURL(osdata api.OSData) (string, error) {
 	ip := osdata.Network.State.GetInterfaceAddressByRole(incusosapi.SystemNetworkInterfaceRoleManagement)

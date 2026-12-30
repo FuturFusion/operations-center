@@ -395,13 +395,45 @@ steps:
 
 1. It evacuates the server.
 1. It reboots the server.
+1. It waits until the rebooted server sees all other servers of the cluster
+   online or evacuated, and all servers in service can reach the rebooted server.
 1. It restores the server.
 1. It waits for the `post_restore_delay` of the
    [cluster configuration](#cluster-configuration).
 
-Operations Center tries each step up to 3 times. The evacuation and the
-restore can take up to 1 hour each, and the reboot up to 15 minutes. Then the
+Operations Center tries the evacuation and the restore up to 3 times each. Each
+try can take up to 1 hour. If the server does not come back from the reboot
+within 15 minutes, or if all tries fail, the operation fails with the state
+`error`.
+
+While the servers do not see each other after the reboot, Operations Center
+reports a warning and checks again later. If the servers still do not see each
+other 15 minutes after the reboot, the operation fails with the state `error`.
+
+A server can be `pending` or `offline` for a short time, for example if you
+change its network or reboot it yourself. Operations Center then reports a
+warning and waits for the server. If the server is not back after 15 minutes, the
 operation fails with the state `error`.
+
+Incus can put a server back in service, even if it fails to move some
+instances back to it. In this case, the operation fails with the state `error`
+right away. Check that all instances are back on the server. Then cancel the
+operation and start it again.
+
+Operations Center can lose track of a restore, for example if it restarts during
+the restore. It then reports a warning and waits up to 1 hour after the start of
+the restore for the result. After that, it reports another warning and
+continues. Check that all instances are back on the server.
+
+If the operation fails or you cancel it, a server can stay evacuated. The next
+reboot, or the next update with reboot, continues with this server and restores
+it. If the cluster needs no update and no reboot, an update does nothing. In this
+case, restore the server yourself after you cancel the operation.
+
+Operations Center does not restore a server that you evacuated yourself, if the
+evacuation finished before Operations Center starts to evacuate the first server.
+Do not evacuate a server after that. The operation can fail or restore the
+server.
 
 ## Cluster certificate
 

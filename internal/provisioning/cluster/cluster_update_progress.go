@@ -113,6 +113,9 @@ func serverNeedsUpdateInScope(inProgressStatus api.ClusterUpdateInProgressStatus
 // different endpoints, which do not flip together. A server stops reporting a
 // pending reboot as soon as its reboot has been triggered, which is what lets
 // it advance to the restore step afterwards.
+//
+// A server, whose restore still settles, is not up to date. A missed poll drops
+// the status detail, which otherwise keeps it in the post restore state.
 func serverUpdateStateForRollingUpdate(inProgressStatus api.ClusterUpdateInProgressStatus, server provisioning.Server) api.ServerUpdateState {
 	switch inProgressStatus.InProgress {
 	case api.ClusterUpdateInProgressApplyUpdate, api.ClusterUpdateInProgressApplyUpdateWithReboot:
@@ -124,6 +127,13 @@ func serverUpdateStateForRollingUpdate(inProgressStatus api.ClusterUpdateInProgr
 		if server.StatusInternal.Update.RebootOwed() {
 			server.VersionData.NeedsReboot = new(true)
 		}
+
+		state := server.UpdateState()
+		if state == api.ServerUpdateStateUpToDate && server.StatusInternal.Update.RestoreSettling() {
+			return api.ServerUpdateStateInMaintenancePostRestore
+		}
+
+		return state
 	}
 
 	return server.UpdateState()
@@ -162,6 +172,12 @@ func clusterUpdateState(clusterUpdateInProgressStatus api.ClusterUpdateInProgres
 		return strings.Compare(a.Name, b.Name)
 	})
 
+	// The update phase works on the servers by name only.
+	switch clusterUpdateInProgressStatus.InProgress {
+	case api.ClusterUpdateInProgressRollingRestart, api.ClusterUpdateInProgressRollingReboot:
+		servers = rollingUpdateOrder(servers)
+	}
+
 	// The server, the update is currently working on, is reported to the user. The
 	// control loop updates all servers before it restarts any of them, so a server,
 	// which is still being updated, takes precedence over a server, which is waiting
@@ -177,7 +193,7 @@ func clusterUpdateState(clusterUpdateInProgressStatus api.ClusterUpdateInProgres
 
 		state := serverUpdateStateForRollingUpdate(clusterUpdateInProgressStatus, server)
 
-		// Servers, which have been evacuated before the update was triggered, are kept
+		// Servers, which the user has evacuated before the restart phase, are kept
 		// in the evacuated state and therefore have no restore step ahead of them.
 		if rollingUpdateStates[state].keptEvacuated == rollingUpdateKeptEvacuatedDone &&
 			server.StatusInternal.Update.KeepsEvacuated() {

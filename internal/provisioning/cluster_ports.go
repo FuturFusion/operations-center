@@ -105,6 +105,9 @@ type ClusterClientPort interface {
 	EnableCluster(ctx context.Context, server Server) (clusterCertificate string, _ error)
 	GetClusterNodeNames(ctx context.Context, endpoint Endpoint) (nodeNames []string, _ error)
 	GetClusterMemberStatuses(ctx context.Context, endpoint Endpoint) (statuses map[string]string, _ error)
+	// CheckClusterMemberReachable returns an error, if the cluster member behind
+	// the endpoint considers the named member offline or can not connect to it.
+	CheckClusterMemberReachable(ctx context.Context, endpoint Endpoint, memberName string) error
 	GetClusterJoinToken(ctx context.Context, endpoint Endpoint, memberName string) (joinToken string, _ error)
 	JoinCluster(ctx context.Context, server Server, joinToken string, serverAddressOfClusterRole string, endpoint Endpoint, config []api.ClusterMemberConfigKey) error
 	GetOSData(ctx context.Context, endpoint Endpoint) (api.OSData, error)
