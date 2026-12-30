@@ -126,6 +126,8 @@ func (m *membership) resyncSharedConfig(term context.Context) {
 		err := m.ReloadSharedConfig(term)
 		if err != nil {
 			slog.WarnContext(term, "New cluster leader failed to reload the shared config", logger.Err(err))
+		} else {
+			slog.DebugContext(term, "New cluster leader reloaded the shared config")
 		}
 
 		notifier, err := m.gateway.NewNotifier(term, m.gateway.NetworkCert(), m.gateway.ServerCert(), cowsqlcluster.NotifyTryAll)
