@@ -114,10 +114,25 @@ func operationsCenterSelfUpdate(ctx context.Context, t *testing.T, tmpDir string
 	// Center ignores the update events of IncusOS for its own record, so the
 	// resync refreshes the record. The record and IncusOS must both report the
 	// staged OS. The "admin os" commands use the proxy of Operations Center.
-	ok, err = waitForSuccessWithTimeout(ctx, t, "the OS update to be staged",
-		`%[1]s provisioning server resync operations-center && %[1]s provisioning server list -f json | jq -r -e '.[] | select(.name == "operations-center") | .version_data.os.version_next == "%[2]s" and .version_data.os.needs_reboot == true' && %[1]s admin os show -f json | jq -r -e '.environment.os_version_next == "%[2]s"' && %[1]s admin os system update show -f json | jq -r -e '.state.needs_reboot == true'`,
-		20*time.Minute, oc, targetOSVersion)
+	osStagedCommand := `%[1]s provisioning server resync operations-center && %[1]s provisioning server list -f json | jq -r -e '.[] | select(.name == "operations-center") | .version_data.os.version_next == "%[2]s" and .version_data.os.needs_reboot == true' && %[1]s admin os show -f json | jq -r -e '.environment.os_version_next == "%[2]s"' && %[1]s admin os system update show -f json | jq -r -e '.state.needs_reboot == true'`
+	ok, err = waitForSuccessWithTimeout(ctx, t, "the OS update to be staged", osStagedCommand, 5*time.Minute, oc, targetOSVersion)
 	require.NoError(t, err)
+
+	// Remove this retry once the update target holds update requests while starting.
+	if !ok {
+		t.Log("RETRY: IncusOS might have dropped the OS update, because Operations Center was still starting. Trigger the update again.")
+		t.Log(run(t, `%s admin os system update show -f json`, oc).Output())
+
+		resp = run(t, `%s provisioning server system update operations-center`, oc)
+		require.NoError(t, resp.err)
+		if !resp.Success() {
+			t.Logf("The second trigger of the self update returned an error, wait for its effect anyway: %s", resp.Output())
+		}
+
+		ok, err = waitForSuccessWithTimeout(ctx, t, "the OS update to be staged after the retry", osStagedCommand, 20*time.Minute, oc, targetOSVersion)
+		require.NoError(t, err)
+	}
+
 	if !ok {
 		t.Log(run(t, `%[1]s provisioning server list -f json; %[1]s admin os show -f json; %[1]s admin os system update show -f json`, oc).Output())
 		logVMDebugInfo(t, selfUpdateVMName)

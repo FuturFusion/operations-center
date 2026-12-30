@@ -122,6 +122,36 @@ func Test_api10Get_startingRetry(t *testing.T) {
 	require.Equal(t, api.AuthenticationMethodTLS, serverInfo.Auth, "expect the client to be trusted after the security configuration is loaded")
 }
 
+func Test_isUpdateRead(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+
+		want bool
+	}{
+		{name: "updates", method: http.MethodGet, path: "/1.0/provisioning/updates", want: true},
+		{name: "below updates", method: http.MethodGet, path: "/1.0/provisioning/updates/uuid/files/file", want: true},
+		{name: "other method", method: http.MethodPost, path: "/1.0/provisioning/updates", want: false},
+		{name: "same prefix", method: http.MethodGet, path: "/1.0/provisioning/updates-other", want: false},
+		{name: "server information", method: http.MethodGet, path: "/1.0", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Run test
+			got := isUpdateRead(httptest.NewRequest(tc.method, tc.path, http.NoBody))
+
+			// Assert
+			require.Equal(t, tc.want, got, "unexpected decision to hold %s %s", tc.method, tc.path)
+		})
+	}
+}
+
 func newTestClientCertificate(t *testing.T) *incustls.CertInfo {
 	t.Helper()
 
@@ -142,6 +172,7 @@ func newAPI10TestServer(t *testing.T, authenticator authn.Authenticator, opts ..
 	router := newRouter(serveMux).SubGroup("/1.0").AddMiddlewares(authenticator.Middleware(
 		authn.WithIsAuthenticationRequired(isAuthenticationRequired),
 		authn.WithRefuseWhileStarting(),
+		authn.WithHoldWhileStarting(isUpdateRead, startupHoldTimeout, nil),
 	))
 	registerAPI10Handler(router, func() api.ServerEnvironment { return api.ServerEnvironment{} }, func() bool { return false })
 
