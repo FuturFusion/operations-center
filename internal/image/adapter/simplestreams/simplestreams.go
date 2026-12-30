@@ -29,18 +29,18 @@ func New() image.SimplestreamsPort {
 }
 
 func (s *simplestreams) GetImageList(ctx context.Context, source image.IncusImageSource) (image.IncusImages, error) {
-	images, err := s.getImageList(source)
+	images, err := s.getImageList(ctx, source)
 
 	return images, withoutURLSecrets(err)
 }
 
-func (s *simplestreams) getImageList(source image.IncusImageSource) (image.IncusImages, error) {
+func (s *simplestreams) getImageList(ctx context.Context, source image.IncusImageSource) (image.IncusImages, error) {
 	indexURL, err := url.JoinPath(source.URL, "streams/v1/index.json")
 	if err != nil {
 		return nil, err
 	}
 
-	indexResp, err := s.client.Get(indexURL)
+	indexResp, err := s.get(ctx, indexURL)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (s *simplestreams) getImageList(source image.IncusImageSource) (image.Incus
 		return nil, err
 	}
 
-	imageIndexResp, err := s.client.Get(imageIndexURL)
+	imageIndexResp, err := s.get(ctx, imageIndexURL)
 	if err != nil {
 		return nil, err
 	}
@@ -117,27 +117,38 @@ func (s *simplestreams) getImageList(source image.IncusImageSource) (image.Incus
 }
 
 func (s *simplestreams) GetFile(ctx context.Context, source image.IncusImageSource, filePath string) (io.ReadCloser, error) {
-	file, err := s.getFile(source, filePath)
+	file, err := s.getFile(ctx, source, filePath)
 
 	return file, withoutURLSecrets(err)
 }
 
-func (s *simplestreams) getFile(source image.IncusImageSource, filePath string) (io.ReadCloser, error) {
+func (s *simplestreams) getFile(ctx context.Context, source image.IncusImageSource, filePath string) (io.ReadCloser, error) {
 	fileURL, err := urlJoinPathAbsolute(source.URL, filePath)
 	if err != nil {
 		return nil, err
 	}
 
-	resp, err := s.client.Get(fileURL)
+	resp, err := s.get(ctx, fileURL)
 	if err != nil {
 		return nil, err
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+
 		return nil, fmt.Errorf("Unexpected status code received: %d", resp.StatusCode)
 	}
 
 	return resp.Body, nil
+}
+
+func (s *simplestreams) get(ctx context.Context, requestURL string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.client.Do(req)
 }
 
 func urlJoinPathAbsolute(baseHost string, filePath string) (result string, err error) {

@@ -1,6 +1,7 @@
 package simplestreams_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -382,6 +383,52 @@ func TestSimplestreams_secretsInErrors(t *testing.T) {
 			require.NotContains(t, err.Error(), "password", "The error hides the password")
 			require.NotContains(t, err.Error(), "user", "The error hides the user name")
 			require.NotContains(t, err.Error(), "secret", "The error hides the query values")
+		})
+	}
+}
+
+func TestSimplestreams_contextCanceled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		call func(ctx context.Context, source image.IncusImageSource) error
+	}{
+		{
+			name: "image list",
+			call: func(ctx context.Context, source image.IncusImageSource) error {
+				_, err := simplestreams.New().GetImageList(ctx, source)
+				return err
+			},
+		},
+		{
+			name: "file",
+			call: func(ctx context.Context, source image.IncusImageSource) error {
+				_, err := simplestreams.New().GetFile(ctx, source, "images/file.tar.xz")
+				return err
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
+
+			svr := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				cancel()
+				<-r.Context().Done()
+			}))
+			t.Cleanup(svr.Close)
+
+			// Run test
+			err := tc.call(ctx, image.IncusImageSource{Name: "one", URL: svr.URL})
+
+			// Assert
+			require.ErrorIs(t, err, context.Canceled, "The stalled request stops with the context")
 		})
 	}
 }

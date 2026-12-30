@@ -344,6 +344,8 @@ func (u *updateServer) GetUpdateFileByFilenameUnverified(ctx context.Context, in
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+
 		return nil, 0, fmt.Errorf("Unexpected status code received: %d", resp.StatusCode)
 	}
 

@@ -58,6 +58,8 @@ func Copy(source string, dest string) error {
 		}
 	}
 
+	defer func() { _ = d.Close() }()
+
 	_, err = iox.SafeCopy(d, s)
 	if err != nil {
 		return err

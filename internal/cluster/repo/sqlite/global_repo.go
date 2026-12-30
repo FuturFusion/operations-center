@@ -65,6 +65,7 @@ func (g *globalDB) EnterExclusive() error {
 	locked := make(chan struct{})
 	abandoned := make(chan struct{})
 	go func() {
+		//gohawk:ignore lockorder the cleanup function of OnTxStart releases the lock
 		g.mu.Lock()
 
 		select {

@@ -992,6 +992,7 @@ func openCowsqlGlobalDB(ctx context.Context, isClustered bool, membership cluste
 // The wait of the gateway does not support a context.
 func waitUpgradeNotification(ctx context.Context, gateway interface{ WaitUpgradeNotification() }) {
 	done := make(chan struct{})
+	//gohawk:ignore goroutineownership the gateway limits the wait to one minute
 	go func() {
 		defer close(done)
 		gateway.WaitUpgradeNotification()
