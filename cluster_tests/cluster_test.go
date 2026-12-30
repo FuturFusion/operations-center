@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1566,23 +1567,26 @@ func TestCluster(t *testing.T) {
 		via.mustAPI(t, http.MethodDelete, "/1.0/provisioning/tokens/"+tokenID.String(), nil)
 	})
 
-	t.Run("a member, which missed a shared config change, is asked to reload it", func(t *testing.T) {
+	t.Run("a member, which missed a shared config change, reloads it", func(t *testing.T) {
 		c.logOnFailure(t)
 
 		leader := c.leader(t)
 		stale := c.others(leader)[1]
 		want := []string{strings.Repeat("ef", 32)}
-		offset := leader.logSize()
 
-		c.missSecurityChange(t, leader, stale, want)
+		offset := c.missSecurityChange(t, leader, stale, want)
 		c.waitForAllOnline(t)
 
-		// Only the leader logs its request. The periodic reload of the member does not.
-		c.waitFor(t, "the leader to ask "+stale.name+" to reload", func() bool {
-			return strings.Contains(readFrom(filepath.Join(leader.dir, "daemon.log"), offset), "Cluster member available again reloaded the shared config")
+		// The returning member can cause an election. A new leader reloads the shared config itself and asks all others.
+		// A leader does not ask again after an error response. The periodic reload catches up, but does not log a request.
+		reload := regexp.MustCompile(`request_uri=/internal/membership/:reload-config\? status_code=(200|499|500) |msg="New cluster leader (reloaded|failed to reload) the shared config"`)
+		c.waitFor(t, stale.name+" to be asked to reload or to reload as the new leader", func() bool {
+			return reload.MatchString(readFrom(filepath.Join(stale.dir, "daemon.log"), offset))
 		})
 
-		require.Equal(t, fmt.Sprint(want), trustedFingerprints(t, stale), "the member serves the missed change")
+		c.waitFor(t, stale.name+" to serve the missed change", func() bool {
+			return trustedFingerprints(t, stale) == fmt.Sprint(want)
+		})
 	})
 
 	t.Run("a member, which missed a shared config change, does not overwrite it", func(t *testing.T) {
@@ -2083,8 +2087,8 @@ func roles(members []api.ClusterMember) map[string]int {
 }
 
 // missSecurityChange stops stale and changes the trusted client certificate fingerprints through leader, so stale misses the change.
-// It continues stale. The previous fingerprints are restored when the test ends.
-func (c *testCluster) missSecurityChange(t *testing.T, leader *member, stale *member, fingerprints []string) {
+// It continues stale and returns the size its log had before. The previous fingerprints are restored when the test ends.
+func (c *testCluster) missSecurityChange(t *testing.T, leader *member, stale *member, fingerprints []string) int64 {
 	t.Helper()
 
 	var security map[string]any
@@ -2117,7 +2121,10 @@ func (c *testCluster) missSecurityChange(t *testing.T, leader *member, stale *me
 	security["trusted_tls_client_cert_fingerprints"] = fingerprints
 	leader.mustAPI(t, http.MethodPut, "/1.0/system/security", security)
 
+	offset := stale.logSize()
 	require.NoError(t, stale.cmd.Process.Signal(syscall.SIGCONT))
+
+	return offset
 }
 
 // trustedFingerprints returns the trusted client certificate fingerprints m serves.

@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	config "github.com/FuturFusion/operations-center/internal/config/daemon"
+	envMock "github.com/FuturFusion/operations-center/internal/environment/mock"
 )
 
 func TestMembership_resyncReturnedMembers_inFlight(t *testing.T) {
@@ -317,4 +321,50 @@ func TestMembership_resyncSharedConfig(t *testing.T) {
 			require.ElementsMatch(t, tc.wantAsked, asked, tc.wantMsg)
 		})
 	}
+}
+
+// Not parallel, since it changes the global configuration.
+func TestMembership_resyncSharedConfig_localReload(t *testing.T) {
+	// Setup
+	config.InitTest(t, &envMock.EnvironmentMock{
+		HasIncusOSStateDirFunc: func() bool { return false },
+		ClusteredFunc:          func() bool { return true },
+	}, nil)
+
+	want := []string{strings.Repeat("ef", 32)}
+
+	stored := config.SharedConfig{
+		Network:  config.GetNetwork(),
+		Security: config.GetSecurity(),
+		Settings: config.GetSettings(),
+		Updates:  config.GetUpdates(),
+	}
+	stored.Security.TrustedTLSClientCertFingerprints = want
+
+	var repo ConfigRepo = &sharedConfigRepo{stored: stored}
+
+	var mu sync.Mutex
+	var asked []string
+
+	m := &membership{
+		gateway: &memberGateway{addresses: []string{"192.0.2.2:8443", "192.0.2.3:8443"}},
+		reloadConfigOnMember: func(_ context.Context, address string) error {
+			mu.Lock()
+			defer mu.Unlock()
+
+			asked = append(asked, address)
+
+			return nil
+		},
+	}
+
+	m.configRepo.Store(&repo)
+
+	// Run test
+	m.resyncSharedConfig(t.Context())
+	m.configResync.running.Wait()
+
+	// Assert
+	require.Equal(t, want, config.GetSecurity().TrustedTLSClientCertFingerprints, "a new leader applies the stored shared config")
+	require.ElementsMatch(t, []string{"192.0.2.2:8443", "192.0.2.3:8443"}, asked, "a new leader asks every member to reload")
 }
