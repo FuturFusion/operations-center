@@ -30,39 +30,114 @@ func Test_serverHandler_serverPut(t *testing.T) {
 	tests := []struct {
 		name string
 
+		body                string
+		cluster             *string
 		ifMatch             string
 		serviceGetByNameErr error
 		serviceUpdateErr    error
 
-		wantUpdateCalls int
-		wantStatusCode  int
+		wantUpdateCalls  int
+		wantUpdateSystem bool
+		wantChannel      string
+		wantStatusCode   int
 	}{
 		{
 			name: "success",
 
-			wantUpdateCalls: 1,
-			wantStatusCode:  http.StatusOK,
+			body:                `{"channel": "stable"}`,
+			cluster:             nil,
+			ifMatch:             "",
+			serviceGetByNameErr: nil,
+			serviceUpdateErr:    nil,
+
+			wantUpdateCalls:  1,
+			wantUpdateSystem: false,
+			wantChannel:      "stable",
+			wantStatusCode:   http.StatusOK,
 		},
 		{
-			name:                "error - service.GetByName",
+			name: "success - channel changed",
+
+			body:                `{"channel": "testing"}`,
+			cluster:             nil,
+			ifMatch:             "",
+			serviceGetByNameErr: nil,
+			serviceUpdateErr:    nil,
+
+			wantUpdateCalls:  1,
+			wantUpdateSystem: true,
+			wantChannel:      "testing",
+			wantStatusCode:   http.StatusOK,
+		},
+		{
+			name: "success - clustered",
+
+			body:                `{"channel": "stable"}`,
+			cluster:             new("cluster"),
+			ifMatch:             "",
+			serviceGetByNameErr: nil,
+			serviceUpdateErr:    nil,
+
+			wantUpdateCalls:  1,
+			wantUpdateSystem: false,
+			wantChannel:      "stable",
+			wantStatusCode:   http.StatusOK,
+		},
+		{
+			name: "error - clustered, channel changed",
+
+			body:                `{"channel": "testing"}`,
+			cluster:             new("cluster"),
+			ifMatch:             "",
+			serviceGetByNameErr: nil,
+			serviceUpdateErr:    api.StatusErrorf(http.StatusBadRequest, "The channel is managed by the cluster"),
+
+			wantUpdateCalls:  1,
+			wantUpdateSystem: true,
+			wantChannel:      "testing",
+			wantStatusCode:   http.StatusBadRequest,
+		},
+		{
+			name: "error - service.GetByName",
+
+			body:                `{"channel": "stable"}`,
+			cluster:             nil,
+			ifMatch:             "",
 			serviceGetByNameErr: boom.Error,
+			serviceUpdateErr:    nil,
 
-			wantUpdateCalls: 0,
-			wantStatusCode:  http.StatusInternalServerError,
+			wantUpdateCalls:  0,
+			wantUpdateSystem: false,
+			wantChannel:      "",
+			wantStatusCode:   http.StatusInternalServerError,
 		},
 		{
-			name:    "error - ETag mismatch",
-			ifMatch: `"invalid"`,
+			name: "error - ETag mismatch",
 
-			wantUpdateCalls: 0,
-			wantStatusCode:  http.StatusPreconditionFailed,
+			body:                `{"channel": "stable"}`,
+			cluster:             nil,
+			ifMatch:             `"invalid"`,
+			serviceGetByNameErr: nil,
+			serviceUpdateErr:    nil,
+
+			wantUpdateCalls:  0,
+			wantUpdateSystem: false,
+			wantChannel:      "",
+			wantStatusCode:   http.StatusPreconditionFailed,
 		},
 		{
-			name:             "error - service.Update",
-			serviceUpdateErr: boom.Error,
+			name: "error - service.Update",
 
-			wantUpdateCalls: 1,
-			wantStatusCode:  http.StatusInternalServerError,
+			body:                `{"channel": "stable"}`,
+			cluster:             nil,
+			ifMatch:             "",
+			serviceGetByNameErr: nil,
+			serviceUpdateErr:    boom.Error,
+
+			wantUpdateCalls:  1,
+			wantUpdateSystem: false,
+			wantChannel:      "stable",
+			wantStatusCode:   http.StatusInternalServerError,
 		},
 	}
 
@@ -73,11 +148,14 @@ func Test_serverHandler_serverPut(t *testing.T) {
 				GetByNameFunc: func(ctx context.Context, name string) (*provisioning.Server, error) {
 					require.False(t, transaction.IsActive(ctx), "the handler must not open a transaction, the update calls the BMC and the server API")
 
-					return &provisioning.Server{Name: name}, tc.serviceGetByNameErr
+					return &provisioning.Server{Name: name, Channel: "stable", Cluster: tc.cluster}, tc.serviceGetByNameErr
 				},
 				UpdateFunc: func(ctx context.Context, server provisioning.Server, force bool, updateSystem bool, bmcConnectionTest bool) error {
 					require.False(t, transaction.IsActive(ctx), "the handler must not open a transaction, the update calls the BMC and the server API")
 					require.True(t, bmcConnectionTest, "an update through the API must test the BMC connection")
+					require.False(t, force, "force disables the check for a cluster member")
+					require.Equal(t, tc.wantChannel, server.Channel, "the service rejects a changed channel, the handler must pass it on")
+					require.Equal(t, tc.wantUpdateSystem, updateSystem, "only a changed channel triggers an update of the system")
 
 					return tc.serviceUpdateErr
 				},
@@ -87,7 +165,7 @@ func Test_serverHandler_serverPut(t *testing.T) {
 				service: service,
 			}
 
-			req := httptest.NewRequest(http.MethodPut, "/one", strings.NewReader(`{}`))
+			req := httptest.NewRequest(http.MethodPut, "/one", strings.NewReader(tc.body))
 			req.SetPathValue("name", "one")
 			req.Header.Set("If-Match", tc.ifMatch)
 

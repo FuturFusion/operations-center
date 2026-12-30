@@ -87,6 +87,16 @@ test("shows the configuration of the server", async () => {
   );
 });
 
+test.each([
+  ["allows to change the channel of a standalone server", "", true],
+  ["does not allow to change the channel of a cluster member", "c1", false],
+])("%s", async (_, cluster, wantEnabled) => {
+  await renderConfiguration({ [`GET ${base}`]: ok({ ...server, cluster }) });
+
+  const select = await screen.findByRole("combobox");
+  expect(select.matches(":enabled")).toBe(wantEnabled);
+});
+
 test("reports a configuration, which can not be loaded", async () => {
   mockServer({
     [`GET ${base}/system/network`]: apiError(500, "Server offline"),

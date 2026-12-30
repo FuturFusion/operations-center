@@ -24,7 +24,8 @@ considers only the updates of its channel.
   `operations-center provisioning update assign-channels` changes the channels
   of an update.
 * **Servers**: A server gets the channel of the [token](token.md) that it
-  registers with. A server registration scriptlet can change the channel.
+  registers with. This also replaces the channel of a pre-registered server. A
+  server registration scriptlet can change the channel.
   `operations-center provisioning server edit` changes it later.
 * **Tokens and clusters**: A new token or cluster gets the channel in the
   `server_default_channel` update setting, unless you name another channel.

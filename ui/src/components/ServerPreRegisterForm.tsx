@@ -29,7 +29,7 @@ const ServerPreRegisterForm: FC<Props> = ({ onSubmit }) => {
       description: "",
       properties: {},
       public_connection_url: "",
-      channel: "stable",
+      channel: "",
       bmc_endpoint: "",
       bmc_certificate: "",
       bmc_auto_pin_certificate: false,
@@ -99,6 +99,7 @@ const ServerPreRegisterForm: FC<Props> = ({ onSubmit }) => {
               />
             </Form.Group>
             <ChannelSelect
+              hint="Update channel of the server until it registers. Then it gets the channel of the token. If it is empty, Operations Center uses the default channel for new servers."
               value={formik.values.channel}
               onChange={(val) => formik.setFieldValue("channel", val)}
               disabled={formik.isSubmitting}

@@ -339,6 +339,10 @@ func (s *serverService) runInBackground(ctx context.Context, fn func(ctx context
 func (s *serverService) PreRegister(ctx context.Context, newServer provisioning.Server) (provisioning.Server, error) {
 	newServer.NormalizeIdentifiers()
 
+	if newServer.Channel == "" {
+		newServer.Channel = config.GetUpdates().ServerDefaultChannel
+	}
+
 	err := newServer.Validate()
 	if err != nil {
 		return provisioning.Server{}, err

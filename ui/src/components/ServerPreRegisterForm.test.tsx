@@ -60,6 +60,18 @@ test("submits the entered values", async () => {
   });
 });
 
+test("leaves the default channel to the server", async () => {
+  const { user, handleSubmit } = renderForm();
+
+  await user.type(screen.getByLabelText("Name"), "server01");
+  await user.click(screen.getByRole("button", { name: "Pre-register" }));
+
+  await waitFor(() => {
+    expect(handleSubmit).toHaveBeenCalledOnce();
+  });
+  expect(handleSubmit.mock.calls[0][0].channel).toBe("");
+});
+
 test("disables recording the certificate, if one is given", async () => {
   const { user } = renderForm();
   const autoPin = screen.getByLabelText(

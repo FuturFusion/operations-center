@@ -38,7 +38,7 @@ test("pre registers the server", async () => {
     description: "",
     properties: {},
     public_connection_url: "",
-    channel: "stable",
+    channel: "",
     bmc_config: {
       api_type: "redfish-v1-generic",
       endpoint: "https://bmc01",

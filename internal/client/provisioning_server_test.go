@@ -392,7 +392,7 @@ func Test_PreRegisterServer(t *testing.T) {
 			assertFunc: noop,
 		},
 		{
-			name:       "error - validation, empty channel",
+			name:       "success - empty channel, default channel is used",
 			client:     d.socketClient,
 			dbSeedFunc: noop,
 
@@ -400,10 +400,14 @@ func Test_PreRegisterServer(t *testing.T) {
 				Name: "withoutChannel",
 			},
 
-			assertErr: func(tt require.TestingT, err error, a ...any) {
-				require.ErrorContains(tt, err, "channel can not be empty")
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				server, err := d.socketClient.GetServer(t.Context(), "withoutChannel")
+				require.NoError(t, err)
+				require.Equal(t, defaultChannelName, server.Channel)
 			},
-			assertFunc: noop,
 		},
 		{
 			name:       "error - validation, reserved name prefix",
@@ -495,6 +499,63 @@ func Test_UpdateServer(t *testing.T) {
 				require.Equal(t, "updated description", server.Description)
 				require.Equal(t, "https://public.example.com:6443", server.PublicConnectionURL)
 				require.Equal(t, api.ConfigMap{"rack": "A1"}, server.Properties)
+			},
+		},
+		{
+			name:   "success - clustered, channel unchanged",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				seedCluster(t, d, "clusterOne", api.ClusterStatusReady)
+				seedServer(t, d, "clusteredOne", new("clusterOne"))
+			},
+
+			tcNameArg: "clusteredOne",
+			server: api.ServerPut{
+				Channel:     defaultChannelName,
+				Description: "updated description",
+			},
+
+			assertErr: require.NoError,
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				server, err := d.socketClient.GetServer(t.Context(), "clusteredOne")
+				require.NoError(t, err)
+				require.Equal(t, defaultChannelName, server.Channel)
+				require.Equal(t, "updated description", server.Description)
+			},
+		},
+		{
+			name:   "error - clustered, channel changed",
+			client: d.socketClient,
+			dbSeedFunc: func(t *testing.T) {
+				t.Helper()
+
+				seedCluster(t, d, "clusterTwo", api.ClusterStatusReady)
+				seedServer(t, d, "clusteredTwo", new("clusterTwo"))
+			},
+
+			tcNameArg: "clusteredTwo",
+			server: api.ServerPut{
+				Channel:     "testing",
+				Description: "updated description",
+			},
+
+			assertErr: func(tt require.TestingT, err error, a ...any) {
+				var serverErr *client.ServerError
+				require.ErrorAs(tt, err, &serverErr, a...)
+				require.Equal(tt, http.StatusBadRequest, serverErr.StatusCode, a...)
+				require.Equal(tt, api.ErrorReasonServerIsClusterMember, serverErr.Reason, a...)
+			},
+			assertFunc: func(t *testing.T) {
+				t.Helper()
+
+				server, err := d.socketClient.GetServer(t.Context(), "clusteredTwo")
+				require.NoError(t, err)
+				require.Equal(t, defaultChannelName, server.Channel)
+				require.Equal(t, "Test server clusteredTwo", server.Description, "a rejected update must not change the server")
 			},
 		},
 		{

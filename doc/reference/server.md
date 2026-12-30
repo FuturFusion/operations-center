@@ -72,7 +72,11 @@ operations-center provisioning server pre-register <name> --bmc-api-type redfish
   --bmc-endpoint <url> --bmc-username <user> --bmc-password <password>
 ```
 
-See [BMC](#bmc) for the BMC settings. Start the deployment:
+See [BMC](#bmc) for the BMC settings. Without `--channel`, the server gets the
+channel in the `server_default_channel`
+[update setting](settings.md#update-settings). When the server registers, it
+gets the channel of the token instead. This also replaces the channel from
+`--channel`. Start the deployment:
 
 ```shell
 operations-center provisioning server deploy <name> <token-uuid> <token-seed-name>
@@ -348,7 +352,7 @@ You cannot rename or remove a server that is part of a cluster or of an
 first. `remove` only removes the record in Operations Center. It does not
 change the server.
 
-`edit` ignores a change of the channel for a server in a cluster. Change the
+`edit` rejects a change of the channel for a server in a cluster. Change the
 channel of the cluster instead, see
 [update channel of a cluster](cluster.md#update-channel-of-a-cluster).
 

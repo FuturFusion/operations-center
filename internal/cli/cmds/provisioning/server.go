@@ -278,7 +278,7 @@ func (c *cmdServerPreRegister) Command() *cobra.Command {
     --bmc-username admin --bmc-password secret`
 
 	cmd.Flags().StringVar(&c.description, "description", "", "Description of the server")
-	cmd.Flags().StringVar(&c.channel, "channel", "stable", "Update channel of the server")
+	cmd.Flags().StringVar(&c.channel, "channel", "", "Update channel of the server until it registers. Then it gets the channel of the token. The default is the default channel for new servers")
 	cmd.Flags().StringVar(&c.publicConnectionURL, "public-connection-url", "", "Public connection URL of the server")
 	cmd.Flags().StringVar(&c.bmcAPIType, "bmc-api-type", "", "API type of the BMC (redfish-v1-generic)")
 	cmd.Flags().StringVar(&c.bmcEndpoint, "bmc-endpoint", "", "URL of the BMC, for example https://192.0.2.20")

@@ -132,7 +132,7 @@ const ServerForm: FC<Props> = ({
               hint="Update channel of the server. A member of a cluster follows the channel of the cluster."
               value={formik.values.channel}
               onChange={(val) => formik.setFieldValue("channel", val)}
-              disabled={submitting["configuration"]}
+              disabled={submitting["configuration"] || !!server?.cluster}
             />
             <LoadingButton
               isLoading={submitting["configuration"]}

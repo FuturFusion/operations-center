@@ -5956,7 +5956,10 @@ definitions:
                 type: string
                 x-go-name: Certificate
             channel:
-                description: Update channel that the server follows.
+                description: |-
+                    Update channel that the server follows. If it is empty on
+                    pre-registration, Operations Center uses the system setting
+                    `updates.server_default_channel`. An update of the server requires it.
                 example: stable
                 type: string
                 x-go-name: Channel
@@ -6848,7 +6851,10 @@ definitions:
                 $ref: '#/definitions/BMCConfig'
                 description: Configuration of the connection to the BMC of the server.
             channel:
-                description: Update channel that the server follows.
+                description: |-
+                    Update channel that the server follows. If it is empty on
+                    pre-registration, Operations Center uses the system setting
+                    `updates.server_default_channel`. An update of the server requires it.
                 example: stable
                 type: string
                 x-go-name: Channel
@@ -6909,7 +6915,10 @@ definitions:
                 $ref: '#/definitions/BMCConfig'
                 description: Configuration of the connection to the BMC of the server.
             channel:
-                description: Update channel that the server follows.
+                description: |-
+                    Update channel that the server follows. If it is empty on
+                    pre-registration, Operations Center uses the system setting
+                    `updates.server_default_channel`. An update of the server requires it.
                 example: stable
                 type: string
                 x-go-name: Channel
@@ -13770,8 +13779,10 @@ paths:
                 Without a registration token, the request pre-registers a server and needs
                 the regular authentication. The request uses only the fields `name`,
                 `description`, `properties`, `public_connection_url`, `channel` and
-                `bmc_config`. The server gets the status `unregistered`. The response is
-                empty.
+                `bmc_config`. An empty `channel` means the system setting
+                `updates.server_default_channel`. When the server registers, it gets the
+                channel of the token instead. The server gets the status `unregistered`. The
+                response is empty.
             operationId: servers_post
             parameters:
                 - description: Registration token, authenticates the request when set
@@ -13942,7 +13953,10 @@ paths:
         put:
             consumes:
                 - application/json
-            description: Updates the server definition.
+            description: |-
+                Updates the server definition. The field `channel` is required. The request
+                fails if it changes the channel of a server in a cluster. Change the channel
+                of the cluster instead.
             operationId: server_put
             parameters:
                 - description: Name of the server
