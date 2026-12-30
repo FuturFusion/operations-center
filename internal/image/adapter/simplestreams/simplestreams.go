@@ -134,6 +134,8 @@ func (s *simplestreams) getFile(source image.IncusImageSource, filePath string) 
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+
 		return nil, fmt.Errorf("Unexpected status code received: %d", resp.StatusCode)
 	}
 
