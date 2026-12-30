@@ -1,7 +1,7 @@
 // The third-party tools of the build. Run a tool with "go tool -modfile=tools/go.mod <tool>".
 module github.com/FuturFusion/operations-center/tools
 
-go 1.26.10
+go 1.26.12
 
 require golang.org/x/sys v0.51.0 // indirect
 
