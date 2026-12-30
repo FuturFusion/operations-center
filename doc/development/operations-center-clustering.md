@@ -215,6 +215,13 @@ Rules:
 * A route that members need while they start must not use
   `authn.WithRefuseWhileStarting`. The internal API and the Hypervisor OS API stay
   available during startup. Members need them to open the database.
+* While Operations Center starts, requests to `/1.0` and below get status 503.
+  Hypervisor OS does not retry an update request on this status. So `GET`
+  requests to `/1.0/provisioning/updates` and below wait until the startup is
+  done. If this takes more than 30 seconds, they get status 503 too.
+* Do not use `authn.WithHoldWhileStarting` for an endpoint with a permission
+  check. The authorizer is replaced after the authenticator, so a released
+  request can still get status 503.
 * A wrapper of `http.ResponseWriter` must implement `http.Hijacker`. The cowsql
   gateway hijacks connections between members.
 * Do not write headers before the forwarding is done.

@@ -33,6 +33,9 @@ var Component = logger.RegisterComponent("security.authn.oidc")
 const (
 	defaultRetryInterval = 10 * time.Second
 
+	// initialDiscoveryTimeout is short, because the start of the daemon waits for the first discovery.
+	initialDiscoveryTimeout = 5 * time.Second
+
 	// oauthTemporarilyUnavailable is an OAuth error type without a constant in the oidc package.
 	oauthTemporarilyUnavailable = "temporarily_unavailable"
 
@@ -677,7 +680,11 @@ func NewVerifier(ctx context.Context, issuer string, clientid string, scope stri
 	}
 
 	verifier := &Verifier{issuer: issuer, clientID: clientid, scopes: scopes, audience: audience, cookieKey: cookieKey, claim: claim, state: &verifierState{}, retryInterval: defaultRetryInterval}
-	verifier.state.accessTokenVerifier, err = getAccessTokenVerifier(ctx, issuer)
+
+	discoveryCtx, cancel := context.WithTimeout(ctx, initialDiscoveryTimeout)
+	defer cancel()
+
+	verifier.state.accessTokenVerifier, err = getAccessTokenVerifier(discoveryCtx, issuer)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to initialize OIDC verifier, retrying in background", slog.String("issuer", issuer), logger.Err(err))
 		go verifier.retryGetAccessTokenVerifier(ctx)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
@@ -23,6 +24,9 @@ type middlewareConfig struct {
 	isAuthenticationRequired func(r *http.Request) bool
 	isContentTypeCheckExempt func(r *http.Request) bool
 	refuseWhileStarting      bool
+	shouldHold               func(r *http.Request) bool
+	holdTimeout              time.Duration
+	holdStop                 <-chan struct{}
 }
 
 func WithIsAuthenticationRequired(isAuthenticationRequired func(r *http.Request) bool) MiddlewareOption {
@@ -47,6 +51,15 @@ func WithRefuseWhileStarting() MiddlewareOption {
 	}
 }
 
+// WithHoldWhileStarting makes WithRefuseWhileStarting hold the requests matching shouldHold until the daemon is started. They are refused after timeout or once stop is closed.
+func WithHoldWhileStarting(shouldHold func(r *http.Request) bool, timeout time.Duration, stop <-chan struct{}) MiddlewareOption {
+	return func(c *middlewareConfig) {
+		c.shouldHold = shouldHold
+		c.holdTimeout = timeout
+		c.holdStop = stop
+	}
+}
+
 // Middleware returns a http handler middleware, which will try to authenticate
 // a request by probing all provided authers in sequence.
 // Two checks protect against cross-site request forgery. Both run before
@@ -61,6 +74,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 	cfg := &middlewareConfig{
 		isAuthenticationRequired: func(r *http.Request) bool { return true },
 		isContentTypeCheckExempt: func(r *http.Request) bool { return false },
+		shouldHold:               func(r *http.Request) bool { return false },
 	}
 
 	for _, opt := range opts {
@@ -73,7 +87,7 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			// The whole request uses one configuration, also if it is replaced meanwhile.
+			// The whole request uses one configuration, also if it is replaced meanwhile. Only a held request loads it again.
 			current := a.current.Load()
 
 			var username, protocol string
@@ -86,6 +100,22 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 			// context handed to the next handler keeps the component of the
 			// caller, so the whole request is not attributed to authn.
 			logCtx := logger.ContextWithComponent(ctx, componentAuthn)
+
+			if cfg.refuseWhileStarting && current.starting && cfg.shouldHold(r) {
+				slog.DebugContext(logCtx, "Holding request while starting", slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+
+				expired := waitStarted(ctx, current.started, cfg.holdTimeout, cfg.holdStop)
+				if ctx.Err() != nil {
+					w.WriteHeader(response.StatusClientClosedRequest)
+					return
+				}
+
+				current = a.current.Load()
+
+				if expired && current.starting {
+					slog.WarnContext(logCtx, "Refusing held request, startup takes too long", slog.Duration("timeout", cfg.holdTimeout), slog.String("ip", r.RemoteAddr), slog.String("path", r.RequestURI), slog.String("method", r.Method))
+				}
+			}
 
 			// Until the security configuration is loaded, a trust answer could be wrong.
 			if cfg.refuseWhileStarting && current.starting {
@@ -202,6 +232,23 @@ func (a *Authenticator) Middleware(opts ...MiddlewareOption) func(next http.Hand
 			next(w, r)
 		}
 	}
+}
+
+// waitStarted blocks until started or stop is closed, the timeout expires or the request is canceled. It reports whether the timeout expired.
+func waitStarted(ctx context.Context, started <-chan struct{}, timeout time.Duration, stop <-chan struct{}) bool {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return true
+
+	case <-started:
+	case <-stop:
+	case <-ctx.Done():
+	}
+
+	return false
 }
 
 // renderStarting answers a request, which can not be authenticated before the security configuration is loaded, as unavailable.

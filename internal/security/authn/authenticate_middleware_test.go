@@ -5,15 +5,20 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/FuturFusion/operations-center/internal/domain"
 	"github.com/FuturFusion/operations-center/internal/security/authn"
 	"github.com/FuturFusion/operations-center/internal/util/logger"
+	"github.com/FuturFusion/operations-center/internal/util/response"
 	"github.com/FuturFusion/operations-center/internal/util/testing/log"
 )
 
@@ -469,6 +474,194 @@ func TestAuthenticator_Middleware_starting(t *testing.T) {
 			// Assert
 			require.Equal(t, tc.wantStatusCode, w.Code, "unexpected status code, body: %s", w.Body.String())
 			require.Contains(t, w.Body.String(), tc.wantBody, "unexpected response body")
+		})
+	}
+}
+
+func TestAuthenticator_Middleware_holdWhileStarting(t *testing.T) {
+	t.Parallel()
+
+	const (
+		nextHandlerCalled = "next handler called"
+		unavailableBody   = `"error_code":503,"error":"Operations Center is starting up"`
+		holdTimeout       = 30 * time.Second
+		eventDelay        = 10 * time.Second
+	)
+
+	type daemon struct {
+		authenticator authn.Authenticator
+		stop          func()
+		cancelRequest func()
+	}
+
+	tests := []struct {
+		name  string
+		path  string
+		event func(d daemon)
+
+		wantStatusCode int
+		wantBody       string
+		wantWait       time.Duration
+	}{
+		{
+			name: "held - started, replaced twice",
+			path: "/held",
+			event: func(d daemon) {
+				d.authenticator.Replace(authn.New([]authn.Auther{headerAuther{}}))
+				d.authenticator.Replace(authn.New([]authn.Auther{headerAuther{}}))
+			},
+
+			wantStatusCode: http.StatusOK,
+			wantBody:       nextHandlerCalled,
+			wantWait:       eventDelay,
+		},
+		{
+			name:  "held - timeout",
+			path:  "/held",
+			event: func(d daemon) {},
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
+			wantWait:       holdTimeout,
+		},
+		{
+			name:  "held - daemon stops",
+			path:  "/held",
+			event: func(d daemon) { d.stop() },
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
+			wantWait:       eventDelay,
+		},
+		{
+			name:  "held - request canceled",
+			path:  "/held",
+			event: func(d daemon) { d.cancelRequest() },
+
+			wantStatusCode: response.StatusClientClosedRequest,
+			wantBody:       "",
+			wantWait:       eventDelay,
+		},
+		{
+			name:  "not held",
+			path:  "/other",
+			event: func(d daemon) {},
+
+			wantStatusCode: http.StatusServiceUnavailable,
+			wantBody:       unavailableBody,
+			wantWait:       0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				// Setup
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				stopCtx, stop := context.WithCancel(t.Context())
+				defer stop()
+
+				// No request is trusted while starting, so only the new configuration serves the request.
+				authenticator := authn.New(nil, authn.WithStarting())
+				handler := authenticator.Middleware(
+					authn.WithRefuseWhileStarting(),
+					authn.WithHoldWhileStarting(func(r *http.Request) bool { return r.URL.Path == "/held" }, holdTimeout, stopCtx.Done()),
+				)(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(nextHandlerCalled))
+				})
+
+				r := httptest.NewRequestWithContext(ctx, http.MethodGet, tc.path, http.NoBody)
+				r.Header.Set("X-Trusted", "1")
+
+				w := httptest.NewRecorder()
+
+				time.AfterFunc(eventDelay, func() {
+					tc.event(daemon{authenticator: authenticator, stop: stop, cancelRequest: cancel})
+				})
+
+				// Run test
+				start := time.Now()
+				handler(w, r)
+				wait := time.Since(start)
+
+				// Assert
+				require.Equal(t, tc.wantStatusCode, w.Code, "unexpected status code, body: %s", w.Body.String())
+				require.Contains(t, w.Body.String(), tc.wantBody, "unexpected response body")
+				require.Equal(t, tc.wantBody == "", w.Body.Len() == 0, "expect a body only if the request is answered")
+				require.Equal(t, tc.wantWait, wait, "unexpected time the request was held")
+			})
+		})
+	}
+}
+
+// The test replaces the default logger, so it must not run in parallel.
+func TestAuthenticator_Middleware_holdWhileStarting_log(t *testing.T) {
+	const (
+		holdTimeout = 30 * time.Second
+		eventDelay  = 10 * time.Second
+	)
+
+	tests := []struct {
+		name  string
+		event func(authenticator authn.Authenticator, stop func())
+
+		wantWarnings int
+	}{
+		{
+			name:  "timeout",
+			event: func(_ authn.Authenticator, _ func()) {},
+
+			wantWarnings: 1,
+		},
+		{
+			name: "started",
+			event: func(authenticator authn.Authenticator, _ func()) {
+				authenticator.Replace(authn.New([]authn.Auther{headerAuther{}}))
+			},
+
+			wantWarnings: 0,
+		},
+		{
+			name:  "daemon stops",
+			event: func(_ authn.Authenticator, stop func()) { stop() },
+
+			wantWarnings: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Setup
+			logBuf := &log.SyncBuffer{}
+			defaultLogger := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+			t.Cleanup(func() { slog.SetDefault(defaultLogger) })
+
+			synctest.Test(t, func(t *testing.T) {
+				stopCtx, stop := context.WithCancel(t.Context())
+				defer stop()
+
+				authenticator := authn.New(nil, authn.WithStarting())
+				handler := authenticator.Middleware(
+					authn.WithRefuseWhileStarting(),
+					authn.WithHoldWhileStarting(func(*http.Request) bool { return true }, holdTimeout, stopCtx.Done()),
+				)(func(http.ResponseWriter, *http.Request) {})
+
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+				r.Header.Set("X-Trusted", "1")
+
+				time.AfterFunc(eventDelay, func() { tc.event(authenticator, stop) })
+
+				// Run test
+				handler(httptest.NewRecorder(), r)
+			})
+
+			// Assert
+			require.Equal(t, tc.wantWarnings, strings.Count(logBuf.String(), "level=WARN"), "unexpected warnings: %s", logBuf.String())
 		})
 	}
 }

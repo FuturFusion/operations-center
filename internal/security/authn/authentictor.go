@@ -20,6 +20,8 @@ type authenticatorConfig struct {
 	checkTrustedForward func(r *http.Request) bool
 
 	starting bool
+	// started is closed once a configuration replaces the starting one.
+	started chan struct{}
 }
 
 type Option func(a *authenticatorConfig)
@@ -35,6 +37,7 @@ func WithTrustedForward(checkTrustedForward func(r *http.Request) bool) Option {
 func WithStarting() Option {
 	return func(a *authenticatorConfig) {
 		a.starting = true
+		a.started = make(chan struct{})
 	}
 }
 
@@ -53,7 +56,12 @@ func New(authers []Auther, opts ...Option) Authenticator {
 	return a
 }
 
-// Replace makes a and all its copies authenticate the next requests like other.
+// Replace makes a and all its copies authenticate the next requests like other. It releases the requests held while starting.
 func (a Authenticator) Replace(other Authenticator) {
-	a.current.Store(other.current.Load())
+	next := other.current.Load()
+	previous := a.current.Swap(next)
+
+	if previous != next && previous.started != nil {
+		close(previous.started)
+	}
 }

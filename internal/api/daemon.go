@@ -207,6 +207,10 @@ type Daemon struct {
 	restartCh    chan struct{}
 	restarting   atomic.Bool
 	shuttingDown atomic.Bool
+
+	// stopping is closed by stopHolding, so the requests held while starting do not delay the shutdown.
+	stopping    <-chan struct{}
+	stopHolding context.CancelFunc
 }
 
 // The file mover detects PendingFileTargetRepo at runtime. The decorators only implement it if UpdateRepo has its methods.
@@ -254,6 +258,16 @@ func (startingAuthorizer) CheckPermission(context.Context, *authz.RequestDetails
 	return api.StatusErrorf(http.StatusServiceUnavailable, "Operations Center is starting up")
 }
 
+// startupHoldTimeout is the time update requests wait for the daemon to start.
+const startupHoldTimeout = 30 * time.Second
+
+// isUpdateRead matches the requests IncusOS sends right after it restarted Operations Center. IncusOS does not retry them on a 503.
+func isUpdateRead(r *http.Request) bool {
+	const updatesPath = "/1.0/provisioning/updates"
+
+	return r.Method == http.MethodGet && (r.URL.Path == updatesPath || strings.HasPrefix(r.URL.Path, updatesPath+"/"))
+}
+
 func NewDaemon(ctx context.Context, env environment) *Daemon {
 	registerComponentsValidation()
 
@@ -261,6 +275,8 @@ func NewDaemon(ctx context.Context, env environment) *Daemon {
 	replaceableAuthorizer := authz.NewReplaceable(startingAuthorizer{})
 
 	var authorizer authz.Authorizer = replaceableAuthorizer
+
+	stopCtx, stopHolding := context.WithCancel(context.WithoutCancel(ctx))
 
 	d := &Daemon{
 		env:            env,
@@ -274,6 +290,8 @@ func NewDaemon(ctx context.Context, env environment) *Daemon {
 		replaceableAuthorizer: replaceableAuthorizer,
 		requestTasks:          task.NewDetached(),
 		supportBundleTasks:    task.NewDetached(),
+		stopping:              stopCtx.Done(),
+		stopHolding:           stopHolding,
 	}
 
 	d.deployableApplications = domain.DeployablePrimaryApplications()
@@ -354,13 +372,6 @@ func (d *Daemon) Start(ctx context.Context) error {
 		}
 
 		return nil
-	})
-
-	// On update of the security configuration, perform reload of the security
-	// related infrastructure. A failure is reported, so a change reloaded from
-	// another cluster member is reverted.
-	lifecycle.SecurityUpdateSignal.AddListenerWithErr(func(ctx context.Context, cfg apisystem.Security) error {
-		return d.securityConfigReload(ctx, cfg)
 	})
 
 	// Replace the client keypair when the cluster updates it.
@@ -660,6 +671,14 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 
 	d.shutdownFuncs = append(d.shutdownFuncs, unregisterStateMetrics)
+
+	// On update of the security configuration, perform reload of the security
+	// related infrastructure. A failure is reported, so a change reloaded from
+	// another cluster member is reverted.
+	// The reload releases the requests held while starting, so it must not run before the database is registered.
+	lifecycle.SecurityUpdateSignal.AddListenerWithErr(func(ctx context.Context, cfg apisystem.Security) error {
+		return d.securityConfigReload(ctx, cfg)
+	})
 
 	// Load the shared security configuration from the database.
 	err = d.securityConfigReload(ctx, config.GetSecurity())
@@ -1992,6 +2011,7 @@ func (d *Daemon) setupAPIRoutes(
 		authn.WithIsAuthenticationRequired(isAuthenticationRequired),
 		authn.WithIsContentTypeCheckExempt(isContentTypeCheckExempt),
 		authn.WithRefuseWhileStarting(),
+		authn.WithHoldWhileStarting(isUpdateRead, startupHoldTimeout, d.stopping),
 	)
 
 	api10PreInit := router.SubGroup("/1.0")
@@ -3507,6 +3527,10 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	ctx = logger.ContextWithComponent(ctx, componentDaemon)
 
 	d.shuttingDown.Store(true)
+
+	if d.stopHolding != nil {
+		d.stopHolding()
+	}
 
 	d.configReloadMu.Lock()
 	if d.securityRetryCancel != nil {
