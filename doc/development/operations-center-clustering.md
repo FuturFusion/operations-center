@@ -148,6 +148,8 @@ member with a newer schema waits until all members have the new version.
 * Add a new update function to the `updates` map in `internal/sql/dbschema`,
   with the next version number as the key. Never change, remove or reorder an existing update.
 * Change `schema/000001_freshschema.sql` to match the result of all updates.
+* Run `go generate ./...` to update the diagrams of the
+  [database schema](database-schema.md).
 * An update must only change the database. It must not call services or the
   API.
 * Defaults must make existing rows valid. For example, `member_id` defaults to
